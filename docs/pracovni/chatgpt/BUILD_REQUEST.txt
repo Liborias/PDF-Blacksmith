@@ -1,1 +1,1 @@
-Milestone 41 — review build after steps 38–41 (bookmark panel rendering and localization, search results rendering, auxiliary panel contrast and compact layout audit). Source changes through 6df68f3c48bfec4dbf29a06b598c78b9495e64b1. Next milestone 45. Download handoff at step 42.
+Milestone 45 — review build after steps 42–45 (layer tree styling, inventory icons, row tooltips, layer selection and contrast audit, requested File/Open menu flash mitigation). Source changes through b9bfea90995661e0e3f94f4cd955f75ed0734877. Next milestone 49. Download handoff at step 46.
