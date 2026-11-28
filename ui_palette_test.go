@@ -238,7 +238,7 @@ func TestThumbnailFeedbackContrast(t *testing.T) {
 	}
 }
 
-func TestAuxiliaryRowContrast(t *testing.T) {
+func TestAuxiliaryHoverAndScrollbarContrast(t *testing.T) {
 	for name:=range uiPalettes.Palettes {
 		for _,mode:=range []string{"light","dark"} {
 			colors:=uiPalettes.colors(uiTheme{name,mode})
