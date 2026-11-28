@@ -446,6 +446,7 @@ func (v *documentView) localizeBookmarkBranch() {
 	key:=uiBookmarkCollapse
 	if panel.collapsed[panel.selected] { key=uiBookmarkExpand }
 	setText(panel.branch,v.app.uiText(key))
+	v.app.setTooltip(panel.branch,v.app.uiText(key))
 }
 
 func (v *documentView) localizeBookmarkPanel() {
@@ -457,6 +458,12 @@ func (v *documentView) localizeBookmarkPanel() {
 		{panel.undo,uiBookmarkUndo},{panel.add,uiBookmarkNew},
 	} {
 		a.bindUILabel(control.handle,control.key)
+	}
+	for _, control:=range []struct{handle uintptr;key uiMessage}{
+		{panel.list,uiBookmarkTree},{panel.add,uiBookmarkNew},{panel.current,uiBookmarkCurrentPage},
+		{panel.apply,uiBookmarkApply},{panel.undo,uiBookmarkUndo},
+	} {
+		a.setTooltip(control.handle,a.uiText(control.key))
 	}
 	v.localizeBookmarkBranch()
 	// Update owner-drawn labels and preferred width without rebuilding rows,
