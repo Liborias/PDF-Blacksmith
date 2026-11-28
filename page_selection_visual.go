@@ -20,3 +20,10 @@ func selectionMarks(count,index,current,anchor,selectedCount int,selected bool) 
 		anchor:selectedCount>1 && index==anchor,
 	}
 }
+
+// Selected state takes precedence over transient pointer feedback.
+func thumbnailCardRoles(selected,hovered bool) (fill,edge string) {
+	if selected { return "selected","accent" }
+	if hovered { return "hover","focus" }
+	return "panel","thumbnailOutlineSoft"
+}

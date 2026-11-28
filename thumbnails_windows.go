@@ -234,13 +234,16 @@ func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color pale
 	card := rect{bounds.left+int32(d(2)),bounds.top+int32(d(2)),bounds.right-int32(d(2)),bounds.bottom-int32(d(2))}
 	if feedback {
 		marks=v.pageMarks(index)
-		v.paintPageSelectionCard(item.dc,card,panelColor,marks)
+		v.paintThumbnailCard(item.dc,card,marks,v.thumbnailHoverRow==index+1)
 		color=textColor
 	}
 	number := v.order[index]
 	image := v.thumbnails.frames[number].image
 	labelHeight, gap := d(18), d(2)
 	width, height := v.thumbnailWidth(), max(1, int(bounds.bottom-bounds.top)-labelHeight-gap-d(12))
+	if feedback {
+		width = max(1,min(width,int(bounds.right-bounds.left)-d(12)))
+	}
 	size := v.pageDimensions(number, "crop")
 	if image != nil {
 		size = pageSize{float64(image.width), float64(image.height)}
@@ -269,6 +272,7 @@ func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color pale
 	drawText(item.dc, strconv.Itoa(index+1), label, font, color, 1)
 	if feedback { v.paintPageSelectionMarks(item.dc,card,label,marks) }
 	if item.state&16 != 0 {
+		// Use the label band, keeping focus off the rendered PDF preview.
 		v.app.drawFocus(item.dc, label)
 	}
 	if boundary := v.thumbnailDropBoundary(); boundary >= 0 {
@@ -280,7 +284,20 @@ func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color pale
 		default:
 			return
 		}
-		fillColor(item.dc, rect{bounds.left, line, bounds.right, line + int32(d(2))}, selectionColor)
+		if !feedback {
+			fillColor(item.dc, rect{bounds.left, line, bounds.right, line + int32(d(2))}, selectionColor)
+			return
+		}
+		// A thicker, inset insertion marker is separate from the current-page stripe.
+		thickness:=int32(max(1,d(3)))
+		line=max(bounds.top,min(line,bounds.bottom-thickness))
+		left,right:=bounds.left+int32(d(3)),bounds.right-int32(d(3))
+		if right>left && bounds.bottom-line>=thickness {
+			fillColor(item.dc,rect{left,line,right,line+thickness},selectionColor)
+			capBottom:=min(bounds.bottom,line+int32(d(6)))
+			fillColor(item.dc,rect{left,line,min(right,left+thickness),capBottom},selectionColor)
+			fillColor(item.dc,rect{max(left,right-thickness),line,right,capBottom},selectionColor)
+		}
 	}
 }
 
@@ -553,4 +570,27 @@ func (a *app) cancelPageDrag() bool {
 		}
 	}
 	return cancelled
+}
+
+// Presentation only: never consume mouse messages or modify selection/drag.
+func (v *documentView) thumbnailHover(message uint32, position uintptr) {
+	row:=0
+	switch message {
+	case 0x0200: // WM_MOUSEMOVE
+		if v.pageFeedbackEnabled() && v.ready() && !v.app.busy && !v.pageDrag.pressed {
+			xy:=point{int32(int16(position)),int32(int16(position>>16))}
+			if contains(v.pageListBounds(),xy.x,xy.y) && trackMouseLeave(v.pageList) {
+				index:=v.pageAt(xy.y)
+				if index>=0 && index<len(v.order) { row=index+1 }
+			}
+		}
+	case 0x02a3,0x0018,0x000a,0x0082,0x0201,0x0215,0x001f,0x0197:
+		// Leave, visibility, enable, destroy, click, capture or scroll.
+	default:
+		return
+	}
+	if v.thumbnailHoverRow!=row {
+		v.thumbnailHoverRow=row
+		invalidate(v.pageList)
+	}
 }

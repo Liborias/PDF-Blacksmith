@@ -83,6 +83,13 @@ func scrollTrackProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			if bar.hovered || bar.dragging {
 				thumbColor = uiColors["scrollThumbHover"]
 			}
+			// Improve the narrow primary thumbnail scrollbar without changing its geometry.
+			if v:=window.view; v!=nil && v.pageFeedbackEnabled() {
+				if pane:=window.scrollPanes[v.pageList]; pane!=nil && pane.bar==bar {
+					thumbColor=mutedColor
+					if bar.hovered || bar.dragging { thumbColor=selectionColor }
+				}
+			}
 			rounded(dc, track, max(1, window.scale(2)), trackColor, trackColor)
 			rounded(dc, thumb, window.scale(6), thumbColor, thumbColor)
 			user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
@@ -144,6 +151,7 @@ var paneSubclass = syscall.NewCallback(func(hwnd uintptr, message uint32, wParam
 	}
 	if hwnd==window.layers.list { window.layerRowHover(message,wParam,lParam) }
 	thumbs := window.thumbnailView(hwnd)
+	if thumbs != nil { thumbs.thumbnailHover(message,lParam) }
 	if thumbs != nil && thumbs.pageListMouse(message, wParam, lParam) {
 		return 0
 	}

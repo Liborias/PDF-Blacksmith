@@ -297,6 +297,7 @@ type documentView struct {
 	thumbnailZoomRemainder                                                     int
 	thumbnailFeedbackPage, thumbnailFeedbackCount                             int
 	thumbnailFeedbackActive                                                    bool
+	thumbnailHoverRow int // 1-based; zero means no pointer feedback.
 	overviewGrid                                                               overviewLayout
 	overviewBar                                                                *panelScrollbar
 	overviewFit                                                                uintptr

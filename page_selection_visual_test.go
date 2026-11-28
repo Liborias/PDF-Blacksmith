@@ -41,3 +41,15 @@ func TestSelectionMarksIndependent(t *testing.T) {
 		t.Fatal("invalid index marked")
 	}
 }
+
+func TestThumbnailCardRoles(t *testing.T) {
+	for _,tc:=range []struct{selected,hovered bool;fill,edge string}{
+		{false,false,"panel","thumbnailOutlineSoft"},
+		{false,true,"hover","focus"},
+		{true,false,"selected","accent"},
+		{true,true,"selected","accent"},
+	} {
+		f,e:=thumbnailCardRoles(tc.selected,tc.hovered)
+		if f!=tc.fill || e!=tc.edge { t.Errorf("%+v got %s/%s",tc,f,e) }
+	}
+}

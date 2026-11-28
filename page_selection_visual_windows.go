@@ -58,3 +58,11 @@ func (v *documentView) paintPageSelectionMarks(dc uintptr,card,label rect,marks 
 		}
 	}
 }
+
+// Keep the approved palette roles, but use the stronger accent edge for a
+// selected thumbnail where the soft thumbnail outline has little contrast.
+func (v *documentView) paintThumbnailCard(dc uintptr,card rect,marks pageSelectionMarks,hovered bool) {
+	if card.right<=card.left || card.bottom<=card.top { return }
+	fillRole,edgeRole:=thumbnailCardRoles(marks.selected,hovered)
+	rounded(dc,card,v.app.scale(6),uiColors[fillRole],uiColors[edgeRole])
+}

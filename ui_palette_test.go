@@ -219,3 +219,21 @@ func TestToolNavigationPersistentSelectionContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestThumbnailFeedbackContrast(t *testing.T) {
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,p:=range []struct{fg,bg string;minimum float64}{
+				{"text","panel",4.5},{"text","hover",4.5},{"text","selected",4.5},
+				{"accent","panel",3},{"accent","selected",3},{"accent","hover",3},
+				{"focus","panel",3},{"focus","selected",3},{"focus","hover",3},
+				{"muted","panel",3},{"muted","scrollTrack",3},{"accent","scrollTrack",3},
+			} {
+				fg,bg:=paletteLuminance(colors[p.fg]),paletteLuminance(colors[p.bg])
+				ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05)
+				if ratio<p.minimum { t.Errorf("%s/%s %s/%s %.2f < %.1f",name,mode,p.fg,p.bg,ratio,p.minimum) }
+			}
+		}
+	}
+}
