@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,21 +44,21 @@ type bookmarkPanel struct {
 func (v *documentView) buildBookmarkPanel() {
 	a, panel := v.app, &v.bookmarkPanel
 	panel.selected = -1
-	panel.heading = a.label("Záložky", 0, 0, 1, true)
-	panel.add = a.button("Nová záložka…", idBookmarkNew, 0, 0, 1, 0)
+	panel.heading = a.label(a.uiText(uiBookmarks), 0, 0, 1, true)
+	panel.add = a.button(a.uiText(uiBookmarkNew), idBookmarkNew, 0, 0, 1, 0)
 	const listStyle = 0x0001 | 0x0010 | 0x0040 | 0x0100
-	panel.list = a.add("LISTBOX", "Strom záložek", idBookmarkList, 0, 0, 1, 1, wsTabstop|listStyle, 0, a.normalFont)
+	panel.list = a.add("LISTBOX", a.uiText(uiBookmarkTree), idBookmarkList, 0, 0, 1, 1, wsTabstop|listStyle, 0, a.normalFont)
 	sendMessage.Call(panel.list, 0x01a0, 0, uintptr(a.scale(24))) // LB_SETITEMHEIGHT
 	a.addScrollPane(panel.list, a.scale(24), true)
-	panel.empty = a.label("Dokument zatím nemá záložky.", 0, 0, 1, false)
-	panel.branch = a.button("Sbalit větev", idBookmarkBranch, 0, 0, 1, 0)
-	panel.titleLabel = a.label("Název záložky", 0, 0, 1, true)
+	panel.empty = a.label(a.uiText(uiBookmarkEmpty), 0, 0, 1, false)
+	panel.branch = a.button(a.uiText(uiBookmarkCollapse), idBookmarkBranch, 0, 0, 1, 0)
+	panel.titleLabel = a.label(a.uiText(uiBookmarkName), 0, 0, 1, true)
 	panel.title = a.edit(0, 0, 1, false)
-	panel.targetLabel = a.label("Cílová strana", 0, 0, 1, true)
+	panel.targetLabel = a.label(a.uiText(uiBookmarkTarget), 0, 0, 1, true)
 	panel.target = a.edit(0, 0, 1, false)
-	panel.current = a.button("Aktuální strana", idBookmarkCurrent, 0, 0, 1, 0)
-	panel.apply = a.button("Použít úpravu", idBookmarkApply, 0, 0, 1, 0)
-	panel.undo = a.button("Vrátit změnu", idBookmarkUndo, 0, 0, 1, 0)
+	panel.current = a.button(a.uiText(uiBookmarkCurrentPage), idBookmarkCurrent, 0, 0, 1, 0)
+	panel.apply = a.button(a.uiText(uiBookmarkApply), idBookmarkApply, 0, 0, 1, 0)
+	panel.undo = a.button(a.uiText(uiBookmarkUndo), idBookmarkUndo, 0, 0, 1, 0)
 	for _, control := range [...]uintptr{panel.heading, panel.empty, panel.titleLabel, panel.targetLabel} {
 		a.panelLabels[control] = true
 	}
@@ -67,6 +66,7 @@ func (v *documentView) buildBookmarkPanel() {
 		a.panelButtons[control] = true
 	}
 	a.primaryButtons[panel.apply] = true
+	v.localizeBookmarkPanel()
 }
 
 func (v *documentView) layoutBookmarkPanel() {
@@ -83,7 +83,9 @@ func (v *documentView) layoutBookmarkPanel() {
 	d := a.scale
 	margin := min(d(12), width/10)
 	available := width - 2*margin
-	compact := available < d(192)
+	compact := available < d(192) ||
+		a.captionWidth(a.uiText(uiBookmarkCurrentPage),a.labelFont)+d(16)>d(111) ||
+		max(a.captionWidth(a.uiText(uiBookmarkApply),a.labelFont),a.captionWidth(a.uiText(uiBookmarkUndo),a.labelFont))+d(16)>(available-d(8))/2
 	formHeight := d(198)
 	if compact {
 		formHeight = d(269)
@@ -101,13 +103,13 @@ func (v *documentView) layoutBookmarkPanel() {
 	place(panel.title, margin, formTop+d(61), available, d(28))
 	place(panel.targetLabel, margin, formTop+d(96), available, d(22))
 	if compact {
-		setText(panel.add, "Přidat záložku")
+		setText(panel.add, a.uiText(uiBookmarkAdd))
 		place(panel.target, margin, formTop+d(118), available, d(28))
 		place(panel.current, margin, formTop+d(151), available, d(32))
 		place(panel.apply, margin, formTop+d(190), available, d(32))
 		place(panel.undo, margin, formTop+d(228), available, d(32))
 	} else {
-		setText(panel.add, "Nová záložka…")
+		setText(panel.add, a.uiText(uiBookmarkNew))
 		half := (available - d(8)) / 2
 		place(panel.target, margin, formTop+d(120), available-d(119), d(28))
 		place(panel.current, width-margin-d(111), formTop+d(118), d(111), d(32))
@@ -170,11 +172,7 @@ func (v *documentView) showBookmark(index int) {
 	}
 	setText(panel.title, title)
 	setText(panel.target, target)
-	if panel.collapsed[index] {
-		setText(panel.branch, "Rozbalit větev")
-	} else {
-		setText(panel.branch, "Sbalit větev")
-	}
+	v.localizeBookmarkBranch()
 	v.updateBookmarkActions()
 }
 
@@ -195,7 +193,7 @@ func (v *documentView) refreshBookmarks(selected int) {
 			skippedDepth = item.Depth
 		}
 		panel.rows = append(panel.rows, index)
-		title := bookmarkTitle(item)
+		title := bookmarkDisplayTitle(v.app.uiLocale,item.Title)
 		if panel.widest < v.app.scale(286) {
 			width := v.app.captionWidth(title, v.app.normalFont) + v.app.scale(min(max(item.Depth, 0), 12)*13+20)
 			if item.Page>0 {
@@ -223,13 +221,6 @@ func (v *documentView) refreshBookmarks(selected int) {
 	} else {
 		v.layoutBookmarkPanel()
 	}
-}
-
-func bookmarkTitle(item pdfBookmark) string {
-	if strings.TrimSpace(item.Title) == "" {
-		return "Bez názvu"
-	}
-	return item.Title
 }
 
 func (v *documentView) drawBookmarkRow(item *buttonDraw) bool {
@@ -268,7 +259,7 @@ func (v *documentView) drawBookmarkRow(item *buttonDraw) bool {
 	}
 	if layout.titleRight>layout.titleLeft {
 		titleBounds:=rect{bounds.left+int32(layout.titleLeft),bounds.top,bounds.left+int32(layout.titleRight),bounds.bottom}
-		drawText(item.dc,bookmarkTitle(bookmark),titleBounds,v.app.normalFont,style.ink,0x8000)
+		drawText(item.dc,bookmarkDisplayTitle(v.app.uiLocale,bookmark.Title),titleBounds,v.app.normalFont,style.ink,0x8000)
 	}
 	if layout.pageLeft>=0 {
 		pageBounds:=rect{bounds.left+int32(layout.pageLeft),bounds.top,bounds.left+int32(layout.pageRight),bounds.bottom}
@@ -348,7 +339,7 @@ func (v *documentView) startBookmark() {
 	sendMessage.Call(panel.list, 0x0186, ^uintptr(0), 0)
 	v.showBookmark(-1)
 	panel.creating = true
-	setText(panel.title, fmt.Sprintf("Strana %d", v.page+1))
+	setText(panel.title, v.app.uiLocale.formatMessage(localizedMessage{uiBookmarkDefaultTitle,[]any{v.page+1}}))
 	setText(panel.target, strconv.Itoa(v.page+1))
 	v.updateBookmarkActions()
 	setFocus.Call(panel.title)
@@ -363,7 +354,7 @@ func (v *documentView) editBookmark() {
 	}
 	item := pdfBookmark{Title: getText(panel.title)}
 	if strings.TrimSpace(item.Title) == "" {
-		notice(v.app.window, "Zadejte název záložky.", 0x30)
+		notice(v.app.window, v.app.uiText(uiBookmarkNameRequired), 0x30)
 		setFocus.Call(panel.title)
 		return
 	}
@@ -374,7 +365,7 @@ func (v *documentView) editBookmark() {
 	if target != "" || panel.creating {
 		position, err := strconv.Atoi(target)
 		if err != nil || position < 1 || position > len(v.order) {
-			notice(v.app.window, fmt.Sprintf("Zadejte cílovou stranu od 1 do %d.", len(v.order)), 0x30)
+			notice(v.app.window, v.app.uiLocale.formatMessage(localizedMessage{uiBookmarkTargetError,[]any{len(v.order)}}), 0x30)
 			setFocus.Call(panel.target)
 			return
 		}
@@ -448,4 +439,36 @@ func (a *app) drawBookmarkActionIconLabel(item *buttonDraw,ink,background palett
 	}
 	if item.handle==0 || symbol=="" { return false }
 	return a.drawCompactActionIconLabel(item,symbol,ink,background)
+}
+
+func (v *documentView) localizeBookmarkBranch() {
+	panel:=&v.bookmarkPanel
+	key:=uiBookmarkCollapse
+	if panel.collapsed[panel.selected] { key=uiBookmarkExpand }
+	setText(panel.branch,v.app.uiText(key))
+}
+
+func (v *documentView) localizeBookmarkPanel() {
+	panel,a:=&v.bookmarkPanel,v.app
+	if panel.heading==0 { return }
+	for _, control:=range []struct{handle uintptr; key uiMessage}{
+		{panel.heading,uiBookmarks},{panel.empty,uiBookmarkEmpty},{panel.titleLabel,uiBookmarkName},
+		{panel.targetLabel,uiBookmarkTarget},{panel.current,uiBookmarkCurrentPage},{panel.apply,uiBookmarkApply},
+		{panel.undo,uiBookmarkUndo},{panel.add,uiBookmarkNew},
+	} {
+		a.bindUILabel(control.handle,control.key)
+	}
+	v.localizeBookmarkBranch()
+	// Update owner-drawn labels and preferred width without rebuilding rows,
+	// changing selection/scroll position, or touching editable title/target.
+	panel.widest=0
+	for _,index:=range panel.rows {
+		if index<0 || index>=len(v.bookmarks) { continue }
+		item:=v.bookmarks[index]
+		width:=a.captionWidth(bookmarkDisplayTitle(a.uiLocale,item.Title),a.normalFont)+a.scale(min(max(item.Depth,0),12)*13+20)
+		if item.Page>0 { width+=a.captionWidth(strconv.Itoa(len(v.order)),a.normalFont)+a.scale(8) }
+		panel.widest=max(panel.widest,width)
+		if panel.widest>=a.scale(286) { break }
+	}
+	invalidate(panel.list)
 }

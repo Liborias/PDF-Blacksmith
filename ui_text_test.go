@@ -122,3 +122,39 @@ func TestThumbnailSelectionLocalization(t *testing.T) {
 		t.Fatal("thumbnail selection count not localized")
 	}
 }
+
+func TestBookmarkLocalization(t *testing.T) {
+	for _,sample:=range []struct{key uiMessage;cs,en string}{
+		{uiBookmarks,"Záložky","Bookmarks"},
+		{uiBookmarkCurrentPage,"Aktuální strana","Current page"},
+		{uiBookmarkNew,"Nová záložka…","New bookmark…"},
+		{uiBookmarkAdd,"Přidat záložku","Add bookmark"},
+		{uiBookmarkTree,"Strom záložek","Bookmark tree"},
+		{uiBookmarkEmpty,"Dokument zatím nemá záložky.","The document has no bookmarks yet."},
+		{uiBookmarkCollapse,"Sbalit větev","Collapse branch"},
+		{uiBookmarkExpand,"Rozbalit větev","Expand branch"},
+		{uiBookmarkName,"Název záložky","Bookmark name"},
+		{uiBookmarkTarget,"Cílová strana","Destination page"},
+		{uiBookmarkApply,"Použít úpravu","Apply edit"},
+		{uiBookmarkUndo,"Vrátit změnu","Undo change"},
+		{uiBookmarkUntitled,"Bez názvu","Untitled"},
+		{uiBookmarkDefaultTitle,"Strana %d","Page %d"},
+		{uiBookmarkNameRequired,"Zadejte název záložky.","Enter a bookmark name."},
+		{uiBookmarkTargetError,"Zadejte cílovou stranu od 1 do %d.","Enter a destination page from 1 to %d."},
+	} {
+		if uiCzech.text(sample.key)!=sample.cs || uiEnglish.text(sample.key)!=sample.en {
+			t.Errorf("missing or incorrect translation: %s",sample.key)
+		}
+	}
+	for _,sample:=range []struct{locale uiLocale;title,errorText string}{
+		{uiCzech,"Strana 7","Zadejte cílovou stranu od 1 do 20."},
+		{uiEnglish,"Page 7","Enter a destination page from 1 to 20."},
+	} {
+		if sample.locale.formatMessage(localizedMessage{uiBookmarkDefaultTitle,[]any{7}})!=sample.title ||
+			sample.locale.formatMessage(localizedMessage{uiBookmarkTargetError,[]any{20}})!=sample.errorText { t.Fatal("wrong bookmark format") }
+	}
+	for _,title:=range []string{"  Úvod  ","Page 7","Žluťoučký kůň","Záložky","Bez názvu"} {
+		if bookmarkDisplayTitle(uiCzech,title)!=title || bookmarkDisplayTitle(uiEnglish,title)!=title { t.Fatal("PDF title was translated") }
+	}
+	if bookmarkDisplayTitle(uiCzech,"  ")!="Bez názvu" || bookmarkDisplayTitle(uiEnglish,"  ")!="Untitled" { t.Fatal("wrong empty title placeholder") }
+}

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 type uiLocale string
@@ -96,6 +97,21 @@ const (
 	uiOverviewFit          uiMessage = "win32.OverviewFit"
 	uiOverviewSelection    uiMessage = "win32.OverviewSelection"
 	uiThumbnailSelection   uiMessage = "win32.ThumbnailSelection"
+	uiBookmarkCurrentPage uiMessage = "ui.aktualni.strana.e5bc8052eb"
+	uiBookmarkNew uiMessage = "win32.BookmarkNew"
+	uiBookmarkAdd uiMessage = "win32.BookmarkAdd"
+	uiBookmarkTree uiMessage = "win32.BookmarkTree"
+	uiBookmarkEmpty uiMessage = "win32.BookmarkEmpty"
+	uiBookmarkCollapse uiMessage = "win32.BookmarkCollapse"
+	uiBookmarkExpand uiMessage = "win32.BookmarkExpand"
+	uiBookmarkName uiMessage = "win32.BookmarkName"
+	uiBookmarkTarget uiMessage = "win32.BookmarkTarget"
+	uiBookmarkApply uiMessage = "win32.BookmarkApply"
+	uiBookmarkUndo uiMessage = "win32.BookmarkUndo"
+	uiBookmarkUntitled uiMessage = "win32.BookmarkUntitled"
+	uiBookmarkDefaultTitle uiMessage = "win32.BookmarkDefaultTitle"
+	uiBookmarkNameRequired uiMessage = "win32.BookmarkNameRequired"
+	uiBookmarkTargetError uiMessage = "win32.BookmarkTargetError"
 	uiOverviewEmpty        uiMessage = "win32.OverviewEmpty"
 	uiZoomIn               uiMessage = "ui.priblizit.d5195d8843"
 	uiZoomOut              uiMessage = "ui.oddalit.2ca97714a5"
@@ -157,6 +173,20 @@ type uiTranslation struct {
 
 // Strings specific to the Win32 shell that have no corresponding prototype key.
 var win32Translations = map[uiMessage]uiTranslation{
+	uiBookmarkNew: {Czech: "Nová záložka…", English: "New bookmark…"},
+	uiBookmarkAdd: {Czech: "Přidat záložku", English: "Add bookmark"},
+	uiBookmarkTree: {Czech: "Strom záložek", English: "Bookmark tree"},
+	uiBookmarkEmpty: {Czech: "Dokument zatím nemá záložky.", English: "The document has no bookmarks yet."},
+	uiBookmarkCollapse: {Czech: "Sbalit větev", English: "Collapse branch"},
+	uiBookmarkExpand: {Czech: "Rozbalit větev", English: "Expand branch"},
+	uiBookmarkName: {Czech: "Název záložky", English: "Bookmark name"},
+	uiBookmarkTarget: {Czech: "Cílová strana", English: "Destination page"},
+	uiBookmarkApply: {Czech: "Použít úpravu", English: "Apply edit"},
+	uiBookmarkUndo: {Czech: "Vrátit změnu", English: "Undo change"},
+	uiBookmarkUntitled: {Czech: "Bez názvu", English: "Untitled"},
+	uiBookmarkDefaultTitle: {Czech: "Strana %d", English: "Page %d"},
+	uiBookmarkNameRequired: {Czech: "Zadejte název záložky.", English: "Enter a bookmark name."},
+	uiBookmarkTargetError: {Czech: "Zadejte cílovou stranu od 1 do %d.", English: "Enter a destination page from 1 to %d."},
 	uiRecentOpenLocation:   {Czech: "Otevřít umístění souboru", English: "Open file location"},
 	uiRecentCopyPath:       {Czech: "Kopírovat cestu", English: "Copy path"},
 	uiRecentLocationFailed: {Czech: "Umístění souboru se nepodařilo otevřít.", English: "Could not open the file location."},
@@ -247,4 +277,9 @@ func decodeUILanguage(data []byte) uiLocale {
 		return uiEnglish
 	}
 	return uiCzech
+}
+
+func bookmarkDisplayTitle(locale uiLocale,title string) string {
+	if strings.TrimSpace(title)=="" { return locale.text(uiBookmarkUntitled) }
+	return title
 }
