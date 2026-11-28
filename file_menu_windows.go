@@ -81,6 +81,7 @@ func (a *app) showFileMenu() {
 }
 
 func (a *app) showFileMenuAt(anchor uintptr) {
+	a.hideViewHover()
 	if anchor == 0 || a.saveInlineBefore(func() { a.showFileMenuAt(anchor) }) {
 		return
 	}
@@ -178,10 +179,6 @@ func (a *app) focusFileMenu(from, step int) {
 
 func (a *app) fileMenuInput(msg *winMessage) bool {
 	m := &a.fileMenu
-	if msg.message==0x0200 && msg.wParam&3==0 && !m.open &&
-		msg.window==a.headerControl(idHeaderFile) && a.hoveredNavigation!=msg.window {
-		a.previewFileMenu(msg.window)
-	}
 	if !m.open {
 		return false
 	}

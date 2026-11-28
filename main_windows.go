@@ -161,6 +161,7 @@ type app struct {
 	popup                                                          []popupItem
 	popupWidth                                                     int
 	fileMenu                                                       fileMenu
+	viewHover                                                      viewMenuHover
 	options, checkedOptions, panelLabels, panelButtons             map[uintptr]bool
 	readOnlyFields, primaryButtons                                 map[uintptr]bool
 	view                                                           *documentView
@@ -421,6 +422,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 1
 	case 0x0006: // WM_ACTIVATE
 		if wParam&0xffff == 0 {
+			a.hideViewHover()
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)
 			a.cancelPageDrag()
@@ -524,7 +526,11 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 0
 	case 0x0113: // WM_TIMER
 		if wParam == fileMenuHoverTimer {
-			a.tickFileMenuHover()
+			if a.viewHover.open {
+				a.tickViewHover()
+			} else {
+				a.tickFileMenuHover()
+			}
 			return 0
 		}
 		if wParam == readerZoomTimer && a.view != nil {

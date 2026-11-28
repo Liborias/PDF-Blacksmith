@@ -379,7 +379,8 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 			return true
 		}
 		active := control.id == a.commandBar.openMenu ||
-			control.id == idHeaderFile && a.fileMenu.open && a.fileMenu.anchor == control.handle
+			control.id == idHeaderFile && a.fileMenu.open && a.fileMenu.anchor == control.handle ||
+			control.id == idHeaderView && a.viewHover.open
 		symbol := control.symbol
 		switch control.id {
 		case idHeaderPointer:
@@ -470,17 +471,19 @@ func (a *app) headerMenuCommand(id int, label string, enabled, checked bool) hea
 	return headerMenuItem{popupItem{label: label, disabled: !enabled, checked: checked}, func() { a.command(id, 0) }}
 }
 
-func (a *app) showHeaderMenu(id int) {
+// Build the same command snapshot for explicit native menus and mouse previews.
+// This function does not change focus, tools, or document state.
+func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 	v := a.view
 	ready := v.ready() && !a.busy
 	var entries []headerMenuItem
-	a.commandBar.viewMenuIcons = nil
+	var icons []string
 	run := a.headerMenuCommand
 	switch id {
 	case idHeaderView:
 		add := func(entry headerMenuItem, icon string) {
 			entries = append(entries, entry)
-			a.commandBar.viewMenuIcons = append(a.commandBar.viewMenuIcons, icon)
+			icons = append(icons, icon)
 		}
 		sep := func() { add(headerMenuItem{popupItem: popupItem{separator: true}}, "") }
 		add(headerMenuItem{popupItem{label: a.uiText(uiPageByPage), checked: ready && !v.overview && !v.continuous, disabled: !ready}, func() { a.setHeaderFlow(false) }}, "i-fit_page")
@@ -548,6 +551,24 @@ func (a *app) showHeaderMenu(id int) {
 			})
 		}
 	}
+	return entries, icons
+}
+
+func (a *app) headerMenuWidth(id int, entries []headerMenuItem) int {
+	width := 286
+	if id == idHeaderView {
+		for _, entry := range entries {
+			width = max(width, (a.captionWidth(entry.label, a.normalFont)*96+a.dpi-1)/a.dpi+64)
+		}
+	}
+	return width
+}
+
+func (a *app) showHeaderMenu(id int) {
+	a.hideViewHover()
+	a.hideFileMenu(false)
+	entries, icons := a.headerMenuEntries(id)
+	a.commandBar.viewMenuIcons = icons
 	items := make([]popupItem, len(entries))
 	for index, entry := range entries {
 		items[index] = entry.popupItem
@@ -555,13 +576,7 @@ func (a *app) showHeaderMenu(id int) {
 	anchor := a.headerControl(id)
 	a.commandBar.openMenu = id
 	invalidate(anchor)
-	width := 286
-	if id == idHeaderView {
-		for _, entry := range entries {
-			width = max(width, (a.captionWidth(entry.label, a.normalFont)*96+a.dpi-1)/a.dpi+64)
-		}
-	}
-	choice := a.trackPopup(anchor, width, items)
+	choice := a.trackPopup(anchor, a.headerMenuWidth(id, entries), items)
 	a.commandBar.openMenu = 0
 	a.commandBar.viewMenuIcons = nil
 	invalidate(anchor)

@@ -188,6 +188,9 @@ func (a *app) setupWorkspace() bool {
 	if !a.buildFileMenu(className) {
 		return false
 	}
+	// The click-based native View menu still works if this optional
+	// mouse-only preview window cannot be created.
+	a.buildViewHover(className)
 	a.sidebarTitle = a.label("", 0, 0, 298, true)
 	a.panelLabels[a.sidebarTitle] = true
 	a.addDetailButton(idBrowseTab, uiPreview)
@@ -496,6 +499,7 @@ func (a *app) activate(id int) {
 }
 
 func (a *app) layout() {
+	a.hideViewHover()
 	a.hideFileMenu(false)
 	var size rect
 	if ok, _, _ := getClientRect.Call(a.window, uintptr(unsafe.Pointer(&size))); ok == 0 {
@@ -686,6 +690,8 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&paint)))
 		if hwnd == a.propertyHelp.handle {
 			rounded(dc, bounds, a.scale(7), panelColor, divider)
+		} else if hwnd == a.viewHover.handle {
+			a.paintViewHover(dc, bounds)
 		} else if hwnd == a.fileMenu.handle {
 			outline := bounds
 			outline.top -= int32(a.scale(9))
@@ -1501,7 +1507,7 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
-	if a.propertyHelpInput(msg) || a.fileMenuInput(msg) || a.recentContextInput(msg) || a.documentMouseContext(msg) {
+	if a.headerHoverInput(msg) || a.propertyHelpInput(msg) || a.fileMenuInput(msg) || a.recentContextInput(msg) || a.documentMouseContext(msg) {
 		return true
 	}
 	if msg.message == 0x020a { // WM_MOUSEWHEEL
