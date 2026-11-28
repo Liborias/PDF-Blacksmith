@@ -191,7 +191,7 @@ func (a *app) drawPopup(item *buttonDraw) bool {
 		return false
 	}
 	icon := ""
-	if (a.commandBar.openMenu == idHeaderView || a.commandBar.openMenu == idHeaderTools) &&
+	if (a.commandBar.openMenu == idHeaderView || a.commandBar.openMenu == idHeaderTools || a.commandBar.openMenu == idHeaderEdit) &&
 		int(item.itemData) <= len(a.commandBar.headerMenuIcons) {
 		icon = a.commandBar.headerMenuIcons[item.itemData-1]
 	}

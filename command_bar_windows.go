@@ -570,12 +570,29 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		}
 	case idHeaderEdit:
 		editing := a.inlineCurrent() != nil
-		for _, action := range []documentCommand{docUndo, docRedo, docCut, docCopy, docPaste, docDelete, docSelectAll} {
-			item := documentActions[action]
-			entries = append(entries, headerMenuItem{
-				popupItem{label: a.documentActionLabel(action), shortcut: item.shortcut, disabled: !a.canDocumentCommand(v, action, editing)},
-				func() { a.doDocumentCommand(v, action, editing) },
-			})
+		groups := [][]documentCommand{
+			{docUndo, docRedo},
+			{docCut, docCopy, docPaste},
+			{docDelete, docSelectAll},
+		}
+		for index, group := range groups {
+			if index > 0 {
+				sep()
+			}
+			for _, action := range group {
+				item := documentActions[action]
+				icon := ""
+				switch action {
+				case docUndo:
+					icon = "i-undo"
+				case docRedo:
+					icon = "i-redo"
+				}
+				add(headerMenuItem{
+					popupItem{label: a.documentActionLabel(action), shortcut: item.shortcut, disabled: !a.canDocumentCommand(v, action, editing)},
+					func() { a.doDocumentCommand(v, action, editing) },
+				}, icon)
+			}
 		}
 	}
 	return entries, icons
@@ -607,9 +624,17 @@ func headerToolMenuIcon(id int) string {
 
 func (a *app) headerMenuWidth(id int, entries []headerMenuItem) int {
 	width := 286
-	if id == idHeaderView || id == idHeaderTools {
+	if id == idHeaderView || id == idHeaderTools || id == idHeaderEdit {
 		for _, entry := range entries {
-			width = max(width, (a.captionWidth(entry.label, a.normalFont)*96+a.dpi-1)/a.dpi+64)
+			if entry.separator {
+				continue
+			}
+			reserve := 64
+			if entry.shortcut != "" {
+				// paintPopupEntry reserves a 112 logical px shortcut column.
+				reserve += 112
+			}
+			width = max(width, (a.captionWidth(entry.label, a.normalFont)*96+a.dpi-1)/a.dpi+reserve)
 		}
 	}
 	return width
