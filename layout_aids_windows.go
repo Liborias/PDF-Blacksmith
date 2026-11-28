@@ -14,6 +14,8 @@ type layoutAidsPanel struct {
 func (a *app) buildLayoutAidsPanel() {
 	a.beginPropertySection(uiLayoutGrid, 15, uiLayoutGridHelp)
 	a.layoutAids.grid = a.uiButton(uiShowLayoutGrid, idToggleLayoutGrid, 16, 43, 298, bsAutoCheck)
+	a.bindUIHelp(a.layoutAids.grid,uiLayoutGridHelp)
+	watchNavigationHover(a.layoutAids.grid)
 }
 
 func (a *app) toggleLayoutGrid() {
@@ -102,4 +104,36 @@ func (v *documentView) paintLayoutGrid(dc uintptr, page rect, size pageSize) {
 	visitLayoutGridLines(page.top, page.bottom, visible.top, visible.bottom, size.height, gap, func(y int32, major bool) {
 		paint(visible.left, y, visible.right-visible.left, 1, major)
 	})
+}
+
+// Only the existing grid checkbox is restyled. Keep its command, checked
+// state and keyboard focus; do not imply that ruler or snap commands exist.
+func (a *app) drawLayoutGridOption(item *buttonDraw) bool {
+	if item.handle==0 || item.handle!=a.layoutAids.grid || int(item.controlID)!=idToggleLayoutGrid { return false }
+	bounds,d:=item.bounds,a.scale
+	disabled:=item.state&4!=0
+	checked:=a.checked(item.handle)
+	style:=uiColors.navigation(panelColor,disabled,checked,a.navigationHot(item))
+	fillColor(item.dc,bounds,style.fill)
+	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
+		fillColor(item.dc,rect{bounds.left,bounds.top+int32(d(2)),min(bounds.right,bounds.left+int32(max(1,d(2)))),bounds.bottom-int32(d(2))},selectionColor)
+	}
+	label:=getText(item.handle)
+	layout:=layoutGridOption(int(bounds.right-bounds.left),int(bounds.bottom-bounds.top),d(6),d(17),d(14),d(6),a.captionWidth(label,a.normalFont))
+	x,y:=int(bounds.left),int(bounds.top)
+	if layout.checkSize>0 {
+		check:=rect{int32(x+layout.checkLeft),int32(y+layout.checkTop),int32(x+layout.checkLeft+layout.checkSize),int32(y+layout.checkTop+layout.checkSize)}
+		edge,ink:=divider,style.ink
+		if checked && !disabled { edge,ink=selectionColor,selectionColor }
+		rounded(item.dc,check,d(4),inputColor,edge)
+		if checked { drawCheck(item.dc,check,ink) }
+	}
+	if layout.iconLeft>=0 {
+		drawUIIcon(item.dc,"i-toggle_grid",x+layout.iconLeft,y+layout.iconTop,layout.iconSize,style.ink,style.fill)
+	}
+	if layout.textRight>layout.textLeft {
+		drawText(item.dc,label,rect{bounds.left+int32(layout.textLeft),bounds.top,bounds.left+int32(layout.textRight),bounds.bottom},a.normalFont,style.ink,0x8000)
+	}
+	if item.state&16!=0 { a.drawFocus(item.dc,bounds) }
+	return true
 }

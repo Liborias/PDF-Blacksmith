@@ -295,6 +295,7 @@ func (a *app) layoutCommandBar() {
 func (a *app) updateCommandBar() {
 	v := a.view
 	ready := v.ready() && !a.busy
+	if a.layoutAids.grid!=0 { setEnabled(a.layoutAids.grid,ready) }
 	fitChanged := a.commandBar.fitMode != v.fitMode || a.commandBar.overview != v.overview
 	a.commandBar.fitMode = v.fitMode
 	a.commandBar.overview = v.overview
