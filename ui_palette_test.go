@@ -162,3 +162,26 @@ func TestPropertySectionContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestPropertyInputContrast(t *testing.T) {
+	pairs := []struct {
+		foreground, background string
+		minimum float64
+	}{
+		{"text", "input", 4.5}, {"muted", "input", 4.5}, {"text", "hover", 4.5},
+		{"focus", "input", 3}, {"focus", "hover", 3}, {"focus", "panel", 3},
+		{"accent", "hover", 3},
+	}
+	for name := range uiPalettes.Palettes {
+		for _, mode := range []string{"light", "dark"} {
+			colors := uiPalettes.colors(uiTheme{name, mode})
+			for _, pair := range pairs {
+				fg, bg := paletteLuminance(colors[pair.foreground]), paletteLuminance(colors[pair.background])
+				ratio := (max(fg, bg)+0.05)/(min(fg, bg)+0.05)
+				if ratio < pair.minimum {
+					t.Errorf("%s/%s: %s on %s %.2f:1, want %.1f:1", name, mode, pair.foreground, pair.background, ratio, pair.minimum)
+				}
+			}
+		}
+	}
+}
