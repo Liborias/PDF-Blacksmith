@@ -47,6 +47,25 @@ var uiFileExportIcon []byte
 //go:embed assets/ui_print.png
 var uiFilePrintIcon []byte
 
+// Approved Edit menu and layout-aid symbols.
+//go:embed assets/ui_copy.png
+var uiEditCopyIcon []byte
+
+//go:embed assets/ui_paste.png
+var uiEditPasteIcon []byte
+
+//go:embed assets/ui_delete.png
+var uiEditDeleteIcon []byte
+
+//go:embed assets/ui_toggle_guides.png
+var uiGuidesIcon []byte
+
+//go:embed assets/ui_cut.png
+var uiEditCutIcon []byte
+
+//go:embed assets/ui_select_all.png
+var uiEditSelectAllIcon []byte
+
 
 type uiIconAtlas struct {
 	pixels image.Image
@@ -89,6 +108,12 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-save_copy", uiFileSaveCopyIcon},
 		{"i-export", uiFileExportIcon},
 		{"i-print", uiFilePrintIcon},
+		{"i-copy", uiEditCopyIcon},
+		{"i-paste", uiEditPasteIcon},
+		{"i-delete", uiEditDeleteIcon},
+		{"i-toggle_guides", uiGuidesIcon},
+		{"i-cut", uiEditCutIcon},
+		{"i-select_all", uiEditSelectAllIcon},
 	} {
 		icon, err := png.Decode(bytes.NewReader(extra.data))
 		if err != nil {

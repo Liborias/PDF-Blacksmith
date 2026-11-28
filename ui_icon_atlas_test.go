@@ -85,3 +85,20 @@ func TestFileMenuIconsAvailable(t *testing.T) {
 		if !visible { t.Fatalf("empty file menu icon %s",name) }
 	}
 }
+
+func TestEditAndLayoutMenuIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-undo", "i-redo", "i-cut", "i-copy", "i-paste", "i-delete", "i-select_all", "i-toggle_guides"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 {
+			t.Fatalf("missing menu icon %s", name)
+		}
+		visible, transparent := false, false
+		for _, alpha := range mask {
+			visible = visible || alpha >= 128
+			transparent = transparent || alpha == 0
+		}
+		if !visible || !transparent {
+			t.Fatalf("invalid menu icon coverage %s", name)
+		}
+	}
+}

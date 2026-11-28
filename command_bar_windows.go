@@ -416,11 +416,14 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 			active = a.checked(a.layoutAids.grid)
 		case idSearchTab:
 			active = a.mode == idSearchTab && a.settingsWidth > 0
+		case idHeaderHelp, idHeaderHelpIcon:
+			active = a.propertyHelp.anchor != 0 && a.propertyHelp.anchor == control.handle
 		}
 		if disabled {
 			ink, hovered, active = disabledColor, false, false
 		}
-		activeIcon := active && !control.menu
+		// Keep the plain help question mark unframed, even while open.
+		activeIcon := active && !control.menu && control.id != idHeaderHelpIcon
 		switch {
 		case activeIcon && hovered:
 			body = uiColors["toolbarActiveHover"]
@@ -518,7 +521,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false), "i-panel_right")
 		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksTemporarilyCollapsed), "i-nav_thumbnails")
 		sep()
-		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.mode == idLayoutAids), "")
+		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.mode == idLayoutAids), "i-toggle_guides")
 		add(run(idToggleLayoutGrid, a.uiText(uiShowLayoutGrid), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
 	case idHeaderTools:
 		// Keep the existing native tool list and its enabled-state rules.
@@ -587,6 +590,16 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 					icon = "i-undo"
 				case docRedo:
 					icon = "i-redo"
+				case docCut:
+					icon = "i-cut"
+				case docCopy:
+					icon = "i-copy"
+				case docPaste:
+					icon = "i-paste"
+				case docDelete:
+					icon = "i-delete"
+				case docSelectAll:
+					icon = "i-select_all"
 				}
 				add(headerMenuItem{
 					popupItem{label: a.documentActionLabel(action), shortcut: item.shortcut, disabled: !a.canDocumentCommand(v, action, editing)},

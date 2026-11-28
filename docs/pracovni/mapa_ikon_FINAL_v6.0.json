@@ -12,7 +12,8 @@
     "SVG symbol != verified Win32 command ID",
     "No implicit F2 or batch authorization",
     "CurrentColor for UI icons; preserve original magnetic U and author logo",
-    "No missing i-panel_left for interface tab"
+    "No missing i-panel_left for interface tab",
+    "New SVG symbols require user visual approval before registry and implementation; reuse exact approved symbols"
   ],
   "icons": [
     {
@@ -163,6 +164,14 @@
       "symbol": "i-cursor",
       "category": "Text a výběr",
       "label": "Univerzální šipka",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-cut",
+      "category": "Ostatní",
+      "label": "Vyjmout (Ctrl+X)",
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null
@@ -955,6 +964,14 @@
       "symbol": "i-search",
       "category": "Ostatní",
       "label": "search",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-select_all",
+      "category": "Text a výběr",
+      "label": "Vybrat vše (Ctrl+A)",
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null

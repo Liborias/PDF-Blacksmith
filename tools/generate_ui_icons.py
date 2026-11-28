@@ -18,6 +18,12 @@ EXTRA_ICONS = {
     "i-save_copy": ROOT / "assets" / "ui_save_copy.png",
     "i-export": ROOT / "assets" / "ui_export.png",
     "i-print": ROOT / "assets" / "ui_print.png",
+    "i-copy": ROOT / "assets" / "ui_copy.png",
+    "i-paste": ROOT / "assets" / "ui_paste.png",
+    "i-delete": ROOT / "assets" / "ui_delete.png",
+    "i-toggle_guides": ROOT / "assets" / "ui_toggle_guides.png",
+    "i-cut": ROOT / "assets" / "ui_cut.png",
+    "i-select_all": ROOT / "assets" / "ui_select_all.png",
 }
 TILE_SIZE = 96
 SYMBOLS = (

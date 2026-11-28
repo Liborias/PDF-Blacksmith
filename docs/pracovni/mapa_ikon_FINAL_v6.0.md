@@ -12,9 +12,10 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 - `i-guide_eye`, `i-guide_eye_off`, `i-guide_lock`, `i-guide_unlock`, `i-guide_trash`, `i-guide_group`, `i-guide_ungroup`: oko/lock/trash a skupiny jsou nezaměnitelné; koš = smazat, křížek = zavřít. Volba barvy a potvrzení ✓ nepatří do hit-testu ikon.
 - `i-toggle_rulers`, `i-toggle_guides`, `i-toggle_grid`, `i-snap_magnet` jsou čtyři různé akce. Form F2, Preflight, Batch a Compare ikony nesmějí založit produktový command ID bez schválení.
 - UI SVG mají centrální paletovou barvu `currentColor`, typicky plátno 24×24; pro Go/Win32 převod odpovídající DPI, zachování kontrastu a optických velikostí. CMYK značky, originální swatche a obsah PDF se nepřebarvují.
+- Nové symboly před zařazením do mapy a implementací vizuálně schvaluje uživatel. Pokud již existují v závazném SVG/ikonové mapě, přenáší se přesný původní tvar. Schválený doplněk 28. 11. 2026: `i-cut`, `i-select_all`.
 - **Stav níže:** definice inline `<symbol>` v HTML v3.26. Neznamená fungující Go/PDFium příkaz; ten nutno auditovat v příslušném zdrojovém souboru.
 
-## Soupis všech 147 symbolů (bez duplicit)
+## Soupis všech 149 symbolů (bez duplicit)
 
 ### Formuláře (10)
 
@@ -71,7 +72,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-mask_aspect_lock` | Poměr stran / Zámek poměru stran | Definováno ve SVG a atlasu Win32 |
 | `i-mask_invert` | Inverze masky | Definováno ve SVG a atlasu Win32 |
 
-### Ostatní (47)
+### Ostatní (48)
 
 | Symbol | Význam | Status |
 |---|---|---|
@@ -79,6 +80,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-bold` | bold | HTML symbol; Win32 audit |
 | `i-compare_overlay` | compare overlay | HTML symbol; Win32 audit |
 | `i-copy` | copy | HTML symbol; Win32 audit |
+| `i-cut` | Vyjmout (Ctrl+X) | Schváleno uživatelem 28. 11. 2026; SVG a atlas Win32 |
 | `i-delete` | delete | HTML symbol; Win32 audit |
 | `i-document_properties` | document properties | HTML symbol; Win32 audit |
 | `i-duplicate` | duplicate | HTML symbol; Win32 audit |
@@ -168,7 +170,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-zoom_in` | zoom in | HTML symbol; Win32 audit |
 | `i-zoom_out` | zoom out | HTML symbol; Win32 audit |
 
-### Text a výběr (19)
+### Text a výběr (20)
 
 | Symbol | Význam | Status |
 |---|---|---|
@@ -183,6 +185,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-lasso` | Univerzální laso | HTML symbol; Win32 audit |
 | `i-paragraph` | paragraph | HTML symbol; Win32 audit |
 | `i-rect_select` | Univerzální obdélník | HTML symbol; Win32 audit |
+| `i-select_all` | Vybrat vše (Ctrl+A) | Schváleno uživatelem 28. 11. 2026; SVG a atlas Win32 |
 | `i-small_caps` | small caps | HTML symbol; Win32 audit |
 | `i-subscript` | subscript | HTML symbol; Win32 audit |
 | `i-superscript` | superscript | HTML symbol; Win32 audit |

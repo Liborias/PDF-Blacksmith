@@ -92,6 +92,11 @@ func (a *app) updatePropertyHelp() {
 		return
 	}
 	left := max(d(6), min(int(anchor.right)-width, a.width-width-d(6)))
+	if help.anchor == a.headerControl(idHeaderHelp) {
+		// The text menu opens from its left edge, like File and View.
+		// The right-hand question mark retains its right-aligned popup.
+		left = max(d(6), min(int(anchor.left), a.width-width-d(6)))
+	}
 	if parent == a.sidebar {
 		left = max(int(a.detailsArea.left)+d(8), left)
 	}
