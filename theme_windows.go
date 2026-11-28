@@ -310,7 +310,7 @@ func (a *app) drawButton(item *buttonDraw) bool {
 			foreground = disabledColor
 		}
 		rounded(item.dc, bounds, a.scale(5), body, edge)
-		if !a.drawToolIconLabel(item, foreground, body) {
+		if !a.drawToolIconLabel(item, foreground, body) && !a.drawPageActionIconLabel(item, foreground, body) {
 			align := uintptr(1)
 			if id == idCompareTitleLeft || id == idCompareTitleRight {
 				align |= 0x8000 // DT_END_ELLIPSIS

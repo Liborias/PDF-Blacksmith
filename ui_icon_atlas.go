@@ -108,6 +108,19 @@ var uiOpenFolderIcon []byte
 //go:embed assets/ui_nav_help.png
 var uiNavHelpIcon []byte
 
+// Original approved page-operation icons.
+//go:embed assets/ui_rotate_left.png
+var uiPageRotateLeftIcon []byte
+
+//go:embed assets/ui_rotate_right.png
+var uiPageRotateRightIcon []byte
+
+//go:embed assets/ui_move_up.png
+var uiPageMoveUpIcon []byte
+
+//go:embed assets/ui_move_down.png
+var uiPageMoveDownIcon []byte
+
 
 type uiIconAtlas struct {
 	pixels image.Image
@@ -169,6 +182,10 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-fullscreen", uiFullscreenIcon},
 		{"i-open_folder", uiOpenFolderIcon},
 		{"i-nav_help", uiNavHelpIcon},
+		{"i-rotate_left", uiPageRotateLeftIcon},
+		{"i-rotate_right", uiPageRotateRightIcon},
+		{"i-move_up", uiPageMoveUpIcon},
+		{"i-move_down", uiPageMoveDownIcon},
 	} {
 		icon, err := png.Decode(bytes.NewReader(extra.data))
 		if err != nil {

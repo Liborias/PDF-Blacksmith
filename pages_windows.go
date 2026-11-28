@@ -243,3 +243,50 @@ func (v *documentView) deleteSelectedPages() {
 	v.rememberOrder()
 	v.changePageOrder(order, nil, min(selected[0], len(order)-1))
 }
+
+// Symbols of the existing page-panel commands. No command or selection
+// behavior belongs in this paint-only mapping.
+func (v *documentView) pageActionIcon(id int, handle uintptr) string {
+	if v == nil || handle == 0 { return "" }
+	switch id {
+	case idReaderMoveTo:
+		if handle == v.moveButton { return "i-nav_page_order" }
+	case idReaderMoveBack:
+		if handle == v.back { return "i-move_up" }
+	case idReaderMoveAhead:
+		if handle == v.ahead { return "i-move_down" }
+	case idReaderRotateLeft:
+		if handle == v.left { return "i-rotate_left" }
+	case idReaderRotateRight:
+		if handle == v.right { return "i-rotate_right" }
+	case idReaderDeletePages:
+		if handle == v.deleteButton { return "i-delete" }
+	case idReaderUndo:
+		if handle == v.undoButton { return "i-undo" }
+	case idReaderSave:
+		if handle == v.save { return "i-save_copy" }
+	}
+	return ""
+}
+
+func (a *app) drawPageActionIconLabel(item *buttonDraw, ink, background paletteColor) bool {
+	symbol := a.view.pageActionIcon(int(item.controlID), item.handle)
+	if symbol == "" { return false }
+	bounds := item.bounds
+	caption := getText(item.handle)
+	d := a.scale
+	size, gap, pad := d(14), d(6), d(8)
+	textWidth := a.captionWidth(caption, a.labelFont)
+	width := int(bounds.right-bounds.left)
+	// Never sacrifice label legibility in a narrow or localized panel.
+	if textWidth+size+gap+2*pad > width || size+2*d(3) > int(bounds.bottom-bounds.top) {
+		return false
+	}
+	x := int(bounds.left)+(width-textWidth-size-gap)/2
+	y := int(bounds.top+bounds.bottom)/2-size/2
+	drawUIIcon(item.dc, symbol, x, y, size, ink, background)
+	bounds.left = int32(x+size+gap)
+	bounds.right = int32(x+size+gap+textWidth+2)
+	drawText(item.dc, caption, bounds, a.labelFont, ink, 0x8000)
+	return true
+}

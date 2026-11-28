@@ -132,3 +132,13 @@ func TestFolderAndHelpIconsAvailable(t *testing.T) {
 		if !visible || !transparent { t.Fatalf("invalid menu icon %s", name) }
 	}
 }
+
+func TestPageActionIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-nav_page_order", "i-move_up", "i-move_down", "i-rotate_left", "i-rotate_right", "i-delete", "i-undo", "i-save_copy"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 { t.Fatalf("missing page action icon %s", name) }
+		visible, transparent := false, false
+		for _, alpha := range mask { visible = visible || alpha >= 128; transparent = transparent || alpha == 0 }
+		if !visible || !transparent { t.Fatalf("invalid page action icon %s", name) }
+	}
+}

@@ -37,6 +37,10 @@ EXTRA_ICONS = {
     "i-fullscreen": ROOT / "assets" / "ui_fullscreen.png",
     "i-open_folder": ROOT / "assets" / "ui_open_folder.png",
     "i-nav_help": ROOT / "assets" / "ui_nav_help.png",
+    "i-rotate_left": ROOT / "assets" / "ui_rotate_left.png",
+    "i-rotate_right": ROOT / "assets" / "ui_rotate_right.png",
+    "i-move_up": ROOT / "assets" / "ui_move_up.png",
+    "i-move_down": ROOT / "assets" / "ui_move_down.png",
 }
 TILE_SIZE = 96
 SYMBOLS = (
