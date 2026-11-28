@@ -1,1 +1,1 @@
-Milestone 37 — review build after steps 34–37 (page-panel icons, thumbnail context menu, multi-page group moves, selection feedback, selection validation and drag audit). Source changes through ef657c6be34affaec7e6311af9868c39d2842c4f. Next milestone 41. Download handoff at step 38.
+Milestone 41 — review build after steps 38–41 (bookmark panel rendering and localization, search results rendering, auxiliary panel contrast and compact layout audit). Source changes through 6df68f3c48bfec4dbf29a06b598c78b9495e64b1. Next milestone 45. Download handoff at step 42.
