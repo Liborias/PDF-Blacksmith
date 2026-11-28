@@ -26,7 +26,7 @@ func (a *app) buildViewHover(className *uint16) {
 
 func (a *app) previewHeaderMenu(id int, anchor uintptr) {
 	m := &a.viewHover
-	if m.handle==0 || anchor==0 || m.open || a.full || a.busy || a.popup!=nil || a.fileMenu.open || a.view==nil {
+	if m.handle==0 || anchor==0 || m.open || a.full || a.busy || a.fileDialogActive || a.popup!=nil || a.fileMenu.open || a.view==nil {
 		return
 	}
 	entries, icons := a.headerMenuEntries(id)
@@ -153,7 +153,7 @@ func (a *app) headerHoverInput(msg *winMessage) bool {
 	// Switch between previews, but do not steal focus from an explicitly
 	// opened File menu or from an existing captured mouse gesture.
 	if msg.message==0x0200 && msg.wParam&0x73==0 && a.hoveredNavigation!=msg.window &&
-		!a.full && !a.busy && a.popup==nil && a.propertyHelp.anchor==0 && (!a.fileMenu.open || a.fileMenu.hoverOnly) {
+		!a.full && !a.busy && !a.fileDialogActive && a.popup==nil && a.propertyHelp.anchor==0 && (!a.fileMenu.open || a.fileMenu.hoverOnly) {
 		capture,_,_:=user32.NewProc("GetCapture").Call()
 		if capture==0 {
 			switch msg.window {

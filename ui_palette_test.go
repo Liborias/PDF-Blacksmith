@@ -124,3 +124,17 @@ func TestAuxiliaryRowContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestLayerRowFocusContrast(t *testing.T) {
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,role:=range []string{"text","muted"} {
+				fg,bg:=paletteLuminance(colors[role]),paletteLuminance(colors["hover"])
+				if ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05);ratio<4.5 {
+					t.Errorf("%s/%s focused %s %.2f",name,mode,role,ratio)
+				}
+			}
+		}
+	}
+}

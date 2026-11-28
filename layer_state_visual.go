@@ -41,3 +41,15 @@ func layerRowTooltipText(label,defaultState string,ocg bool) string {
 	if ocg && defaultState!="" { return label+"\r\n"+defaultState }
 	return label
 }
+
+func layerCanvasSelected(object,text int,objects,texts map[int]bool) bool {
+	return object!=0 && objects[object] || text!=0 && texts[text]
+}
+
+func layerChevronVisible(layout bookmarkRowLayout,minWidth int) bool {
+	return layout.branchRight-layout.branchLeft>=minWidth
+}
+
+func layerChevronHit(layout bookmarkRowLayout,x,minWidth int) bool {
+	return layerChevronVisible(layout,minWidth) && x>=layout.branchLeft && x<layout.branchRight
+}

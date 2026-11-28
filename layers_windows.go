@@ -284,7 +284,7 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	fillColor(item.dc,bounds,panelColor)
 	if item.itemID>=uint32(len(p.rows)) { return true }
 	row:=p.rows[item.itemID]
-	selected:=row.item!=nil && (p.objects[row.item.Object] || p.text[row.item.Text])
+	selected:=row.item!=nil && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
 	unavailable:=row.item!=nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
 	style:=uiColors.navigation(panelColor,unavailable || item.state&4!=0,selected,false)
 	// Native list focus is not equivalent to actual canvas selection.
@@ -311,7 +311,7 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	if symbol!="" { iconWidth=d(14) }
 	width:=int(bounds.right-bounds.left)
 	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),iconWidth,d(5),d(4),d(24),stateWidth)
-	if row.branch && layout.branchRight-layout.branchLeft>=d(12) {
+	if row.branch && layerChevronVisible(layout,d(12)) {
 		drawTreeChevron(item.dc,bounds.left+int32(layout.branchLeft+d(6)),(bounds.top+bounds.bottom)/2,d(4),d(2),style.ink,p.isFolded(row))
 	}
 	y:=int(bounds.top+bounds.bottom)/2-d(14)/2
@@ -367,8 +367,10 @@ func (a *app) layerMouseAction(location uintptr) {
 	if !contains(bounds, x, y) {
 		return
 	}
-	indent := a.layerIndent(row, int(bounds.right-bounds.left))
-	if row.branch && (row.item == nil || row.item.Object == 0 || int(x) < indent+a.scale(16)) {
+	width:=int(bounds.right-bounds.left)
+	d:=a.scale
+	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),0,d(5),d(4),d(24),0)
+	if row.branch && (row.item == nil || row.item.Object == 0 || layerChevronHit(layout,int(x-bounds.left),d(12))) {
 		a.foldLayerRow(row, !p.isFolded(row))
 	} else {
 		a.selectLayerItem(row)

@@ -162,6 +162,7 @@ type app struct {
 	popupIcons                                                     []string
 	popupWidth                                                     int
 	fileMenu                                                       fileMenu
+	fileDialogActive                                               bool
 	viewHover                                                      viewMenuHover
 	options, checkedOptions, panelLabels, panelButtons             map[uintptr]bool
 	readOnlyFields, primaryButtons                                 map[uintptr]bool
@@ -638,6 +639,17 @@ func (a *app) fileDialog(filter, suggestion, ext string, save bool) string {
 }
 
 func (a *app) fileDialogPaths(filter, suggestion, ext string, save, multiple bool) []string {
+	if a.fileDialogActive { return nil }
+	a.fileDialogActive=true
+	defer func(){ a.fileDialogActive=false }()
+	// Commands may have changed the active tool and laid out new controls.
+	// Finish the owner's pending themed paint before the modal dialog pumps
+	// messages and disables the owner. Never reopen hover menus during it.
+	a.hideFileMenu(false)
+	a.hideViewHover()
+	a.clearLayerRowTooltip()
+	a.setNavigationHover(0)
+	user32.NewProc("RedrawWindow").Call(a.window,0,0,menuRedrawFlags)
 	buffer := make([]uint16, 32768)
 	copy(buffer, utf16.Encode([]rune(suggestion)))
 	filterWords := utf16.Encode([]rune(filter + "\x00\x00"))

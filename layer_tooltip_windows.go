@@ -19,8 +19,8 @@ func (a *app) layerRowHover(message uint32,wParam,lParam uintptr) {
 	p,v:=&a.layers,a.view
 	switch message {
 	case 0x0200: // WM_MOUSEMOVE
-		if a.busy || a.full || v==nil || !v.ready() || a.visibleRightAuxiliary()!=auxiliaryLayers ||
-			p.model==nil || p.failed || p.key!=(layerPageKey{a.activeTab,v.order[v.page],v.generation}) || wParam&0x13!=0 {
+		if a.busy || a.full || a.fileDialogActive || v==nil || !v.ready() || v.page<0 || v.page>=len(v.order) || a.visibleRightAuxiliary()!=auxiliaryLayers ||
+			p.model==nil || p.failed || p.key!=(layerPageKey{a.activeTab,v.order[v.page],v.generation}) || wParam&0x73!=0 {
 			a.clearLayerRowTooltip()
 			return
 		}

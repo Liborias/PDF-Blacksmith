@@ -82,7 +82,7 @@ func (a *app) showFileMenu() {
 
 func (a *app) showFileMenuAt(anchor uintptr) {
 	a.hideViewHover()
-	if anchor == 0 || a.saveInlineBefore(func() { a.showFileMenuAt(anchor) }) {
+	if a.fileDialogActive || anchor == 0 || a.saveInlineBefore(func() { a.showFileMenuAt(anchor) }) {
 		return
 	}
 	m := &a.fileMenu
@@ -100,7 +100,7 @@ func (a *app) showFileMenuAt(anchor uintptr) {
 // Hover only reveals commands. It must not activate another tool, commit
 // an inline edit, change focus, or cancel the pending opening of a PDF.
 func (a *app) previewFileMenu(anchor uintptr) {
-	if anchor==0 || a.busy || a.full || a.fileMenu.open {
+	if anchor==0 || a.busy || a.full || a.fileDialogActive || a.fileMenu.open {
 		return
 	}
 	a.openFileMenuAt(anchor,true)
@@ -108,7 +108,7 @@ func (a *app) previewFileMenu(anchor uintptr) {
 
 func (a *app) openFileMenuAt(anchor uintptr, hover bool) {
 	m:=&a.fileMenu
-	if m.handle==0 || a.busy || a.full || (a.toolsWidth==0 && anchor==a.toolButtons[idFileTab]) {
+	if m.handle==0 || a.busy || a.full || a.fileDialogActive || (a.toolsWidth==0 && anchor==a.toolButtons[idFileTab]) {
 		return
 	}
 	d := a.scale
@@ -160,7 +160,7 @@ func (a *app) openFileMenuAt(anchor uintptr, hover bool) {
 	} else {
 		a.focusFileMenu(-1, 1)
 	}
-	user32.NewProc("RedrawWindow").Call(m.handle, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
+	user32.NewProc("RedrawWindow").Call(m.handle, 0, 0, menuRedrawFlags) // paint palette, no erase
 }
 
 func (a *app) hideFileMenu(restoreFocus bool) {
@@ -170,7 +170,7 @@ func (a *app) hideFileMenu(restoreFocus bool) {
 	}
 	m.open, m.hoverOnly, m.outsideTicks = false,false,0
 	user32.NewProc("KillTimer").Call(a.window,fileMenuHoverTimer)
-	showControl(m.handle, false)
+	a.hideFileMenuSurface(m.handle)
 	invalidate(m.anchor)
 	if restoreFocus {
 		setFocus.Call(m.anchor)
@@ -373,4 +373,37 @@ func (a *app) chooseFileMenuOption(option int) {
 	if a.saveInlineBefore(func(){ a.chooseFileMenuOption(option) }) { return }
 	if a.tool!=idFileTab { a.activate(idFileTab) }
 	a.runFileOption(option)
+}
+
+
+// Repaint the exposed client area without a background erase between
+// hiding the child menu and painting the underlying owner/child controls.
+const menuRedrawFlags = 0x0001 | 0x0020 | 0x0080 | 0x0100 // INVALIDATE | NOERASE | ALLCHILDREN | UPDATENOW
+
+func (a *app) hideFileMenuSurface(handle uintptr) {
+	if handle==0 { return }
+	var screen rect
+	var dirty rect
+	hasDirty:=false
+	if ok,_,_:=user32.NewProc("GetWindowRect").Call(handle,uintptr(unsafe.Pointer(&screen)));ok!=0 {
+		topLeft,bottomRight:=point{screen.left,screen.top},point{screen.right,screen.bottom}
+		convert:=user32.NewProc("ScreenToClient")
+		first,_,_:=convert.Call(a.window,uintptr(unsafe.Pointer(&topLeft)))
+		last,_,_:=convert.Call(a.window,uintptr(unsafe.Pointer(&bottomRight)))
+		if first!=0 && last!=0 {
+			dirty=rect{max(0,topLeft.x),max(0,topLeft.y),min(int32(a.width),bottomRight.x),min(int32(a.height),bottomRight.y)}
+			if dirty.right>dirty.left && dirty.bottom>dirty.top { hasDirty=true }
+		}
+	}
+	// Hide the complete menu in one operation. NOREDRAW avoids a native
+	// intermediate erase of the child button rectangles.
+	if ok,_,_:=user32.NewProc("SetWindowPos").Call(handle,0,0,0,0,0,0x009f);ok==0 {
+		showControl(handle,false)
+	} // NOSIZE | NOMOVE | NOZORDER | NOREDRAW | NOACTIVATE | HIDEWINDOW
+	// Keep the pointer as a syscall argument, not across a later call.
+	if hasDirty {
+		user32.NewProc("RedrawWindow").Call(a.window,uintptr(unsafe.Pointer(&dirty)),0,menuRedrawFlags)
+	} else {
+		user32.NewProc("RedrawWindow").Call(a.window,0,0,menuRedrawFlags)
+	}
 }
