@@ -23,3 +23,32 @@ func iconTooltipPosition(a,work tooltipBox,w,h,gap,side int) (int,int,bool) {
 	}
 	return 0,0,false
 }
+
+// propertyHelpPosition keeps a scrollable help card inside its own work area.
+// Prefer below the anchor, otherwise fit above or shrink to the larger side.
+// The anchor may be partly clipped, or above the work area (header help).
+func propertyHelpPosition(anchor, work tooltipBox, wantedWidth, wantedHeight, minWidth, minHeight, gap int, alignLeft bool) (tooltipBox, bool) {
+	width := min(wantedWidth, work.right-work.left)
+	if width < max(1, minWidth) || wantedHeight < max(1, minHeight) || gap < 0 ||
+		anchor.right <= anchor.left || anchor.bottom <= anchor.top {
+		return tooltipBox{}, false
+	}
+	belowTop := max(work.top, anchor.bottom+gap)
+	aboveBottom := min(work.bottom, anchor.top-gap)
+	below := max(0, work.bottom-belowTop)
+	above := max(0, aboveBottom-work.top)
+	height := min(wantedHeight, max(below, above))
+	if height < max(1, minHeight) {
+		return tooltipBox{}, false
+	}
+	x := anchor.right-width
+	if alignLeft {
+		x = anchor.left
+	}
+	x = max(work.left, min(x, work.right-width))
+	y := belowTop
+	if height > below {
+		y = aboveBottom-height
+	}
+	return tooltipBox{x, y, x+width, y+height}, true
+}
