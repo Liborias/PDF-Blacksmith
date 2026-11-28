@@ -706,6 +706,12 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			(a.comparison.view != nil && hwnd == a.comparison.view.thumbnailSidebar) {
 			fillColor(dc, rect{right: 1, bottom: bounds.bottom}, divider)
 		}
+		// Mirror the thumbnail-panel divider at the edge facing Properties.
+		// Draw inside the auxiliary child so it is not covered by its background.
+		if a.settingsWidth > 0 && a.rightAuxArea.right > a.rightAuxArea.left &&
+			(hwnd == a.bookmarkSidebar || hwnd == a.searchSidebar || hwnd == a.layers.sidebar) && bounds.right > bounds.left {
+			fillColor(dc, rect{bounds.right-1, bounds.top, bounds.right, bounds.bottom}, divider)
+		}
 		user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&paint)))
 		return 0
 	case wmEraseBkgnd:

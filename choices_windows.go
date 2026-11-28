@@ -133,13 +133,13 @@ func (a *app) openChoice(choice *choiceControl) {
 	}
 }
 
-func (a *app) trackPopup(anchorHandle uintptr, width int, items []popupItem) int {
+func (a *app) trackPopup(anchorHandle uintptr, width int, items []popupItem, icons ...string) int {
 	anchor := rect{}
 	user32.NewProc("GetWindowRect").Call(anchorHandle, uintptr(unsafe.Pointer(&anchor)))
-	return a.trackPopupAt(point{anchor.left, anchor.bottom + 2}, width, items)
+	return a.trackPopupAt(point{anchor.left, anchor.bottom + 2}, width, items, icons...)
 }
 
-func (a *app) trackPopupAt(pos point, width int, items []popupItem) int {
+func (a *app) trackPopupAt(pos point, width int, items []popupItem, icons ...string) int {
 	menu, _, _ := user32.NewProc("CreatePopupMenu").Call()
 	if menu == 0 {
 		return -1
@@ -159,9 +159,9 @@ func (a *app) trackPopupAt(pos point, width int, items []popupItem) int {
 		}
 		appendItem.Call(menu, flags, item, item)
 	}
-	a.popup, a.popupWidth = items, width
+	a.popup, a.popupWidth, a.popupIcons = items, width, icons
 	selected, _, _ := user32.NewProc("TrackPopupMenuEx").Call(menu, 0x182, uintptr(pos.x), uintptr(pos.y), a.window, 0)
-	a.popup = nil
+	a.popup, a.popupIcons = nil, nil
 	if index := int(selected) - 1; index >= 0 && index < len(items) && !items[index].disabled && !items[index].separator {
 		return index
 	}
@@ -191,9 +191,8 @@ func (a *app) drawPopup(item *buttonDraw) bool {
 		return false
 	}
 	icon := ""
-	if (a.commandBar.openMenu == idHeaderView || a.commandBar.openMenu == idHeaderTools || a.commandBar.openMenu == idHeaderEdit) &&
-		int(item.itemData) <= len(a.commandBar.headerMenuIcons) {
-		icon = a.commandBar.headerMenuIcons[item.itemData-1]
+	if int(item.itemData) <= len(a.popupIcons) {
+		icon = a.popupIcons[item.itemData-1]
 	}
 	a.paintPopupEntry(item.dc, item.bounds, a.popup[item.itemData-1], item.state&1 != 0, icon)
 	return true

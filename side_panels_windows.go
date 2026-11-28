@@ -68,11 +68,11 @@ func (a *app) primarySidebarRails() (rect, rect) {
 }
 
 func (a *app) panelEarBackground(handle uintptr) paletteColor {
-	if (handle == a.leftPanelsToggle || handle == a.toolsToggle) &&
+	if handle == a.toolsToggle &&
 		a.thumbnailArea.right > a.thumbnailArea.left {
 		return panelColor
 	}
-	if (handle == a.rightPanelsToggle || handle == a.detailsToggle) &&
+	if handle == a.detailsToggle &&
 		a.rightAuxArea.right > a.rightAuxArea.left {
 		return panelColor
 	}
@@ -256,8 +256,9 @@ func (a *app) layoutSidebars() {
 
 func (a *app) layoutRail(rail, auxiliaryRail rect, group, primary uintptr, dock dockVisibility, auxiliaryAvailable bool, collapse, expand uiMessage, auxiliary ...uintptr) {
 	d := a.scale
-	x, y, width := int(rail.left), int(rail.top)+d(10), int(rail.right-rail.left)
-	visible := !a.full && width > 0
+	x, y, width := int(rail.left), int(auxiliaryRail.top)+d(10), int(rail.right-rail.left)
+	outerX, outerWidth := int(auxiliaryRail.left), int(auxiliaryRail.right-auxiliaryRail.left)
+	visible := !a.full && outerWidth > 0
 	panels := visible && !dock.collapsed
 	if visible {
 		label := a.uiText(collapse)
@@ -268,7 +269,9 @@ func (a *app) layoutRail(rail, auxiliaryRail rect, group, primary uintptr, dock 
 			setText(group, label)
 			a.setTooltip(group, label)
 		}
-		place(group, x, y, width, d(30))
+		// The whole-group toggle belongs to the document-facing rail,
+		// even when the primary toggle has its own inner rail.
+		place(group, outerX, y, outerWidth, d(30))
 	}
 	showControl(group, visible)
 	invalidate(group)
@@ -284,7 +287,7 @@ func (a *app) layoutRail(rail, auxiliaryRail rect, group, primary uintptr, dock 
 			}
 			earX, earWidth := x, width
 			if handle != primary {
-				earX, earWidth = int(auxiliaryRail.left), int(auxiliaryRail.right-auxiliaryRail.left)
+				earX, earWidth = outerX, outerWidth
 			}
 			place(handle, earX, y, earWidth, height)
 			y += height + d(6)

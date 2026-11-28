@@ -66,6 +66,31 @@ var uiEditCutIcon []byte
 //go:embed assets/ui_select_all.png
 var uiEditSelectAllIcon []byte
 
+// Original approved document context-menu symbols.
+//go:embed assets/ui_align_left.png
+var uiAlignLeftIcon []byte
+
+//go:embed assets/ui_align_center.png
+var uiAlignCenterIcon []byte
+
+//go:embed assets/ui_align_right.png
+var uiAlignRightIcon []byte
+
+//go:embed assets/ui_align_justify.png
+var uiAlignJustifyIcon []byte
+
+//go:embed assets/ui_bold.png
+var uiBoldIcon []byte
+
+//go:embed assets/ui_italic.png
+var uiItalicIcon []byte
+
+//go:embed assets/ui_underline.png
+var uiUnderlineIcon []byte
+
+//go:embed assets/ui_duplicate.png
+var uiDuplicateIcon []byte
+
 
 type uiIconAtlas struct {
 	pixels image.Image
@@ -114,6 +139,14 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-toggle_guides", uiGuidesIcon},
 		{"i-cut", uiEditCutIcon},
 		{"i-select_all", uiEditSelectAllIcon},
+		{"i-align_left", uiAlignLeftIcon},
+		{"i-align_center", uiAlignCenterIcon},
+		{"i-align_right", uiAlignRightIcon},
+		{"i-align_justify", uiAlignJustifyIcon},
+		{"i-bold", uiBoldIcon},
+		{"i-italic", uiItalicIcon},
+		{"i-underline", uiUnderlineIcon},
+		{"i-duplicate", uiDuplicateIcon},
 	} {
 		icon, err := png.Decode(bytes.NewReader(extra.data))
 		if err != nil {

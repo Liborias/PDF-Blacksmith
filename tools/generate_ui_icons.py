@@ -24,6 +24,14 @@ EXTRA_ICONS = {
     "i-toggle_guides": ROOT / "assets" / "ui_toggle_guides.png",
     "i-cut": ROOT / "assets" / "ui_cut.png",
     "i-select_all": ROOT / "assets" / "ui_select_all.png",
+    "i-align_left": ROOT / "assets" / "ui_align_left.png",
+    "i-align_center": ROOT / "assets" / "ui_align_center.png",
+    "i-align_right": ROOT / "assets" / "ui_align_right.png",
+    "i-align_justify": ROOT / "assets" / "ui_align_justify.png",
+    "i-bold": ROOT / "assets" / "ui_bold.png",
+    "i-italic": ROOT / "assets" / "ui_italic.png",
+    "i-underline": ROOT / "assets" / "ui_underline.png",
+    "i-duplicate": ROOT / "assets" / "ui_duplicate.png",
 }
 TILE_SIZE = 96
 SYMBOLS = (

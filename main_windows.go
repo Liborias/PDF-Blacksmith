@@ -159,6 +159,7 @@ type app struct {
 	choices                                                        map[uintptr]*choiceControl
 	choiceCommands                                                 map[int]*choiceControl
 	popup                                                          []popupItem
+	popupIcons                                                     []string
 	popupWidth                                                     int
 	fileMenu                                                       fileMenu
 	viewHover                                                      viewMenuHover

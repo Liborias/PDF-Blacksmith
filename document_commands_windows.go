@@ -59,6 +59,56 @@ var editMenuMessages = map[documentCommand]uiMessage{
 	docPaste: uiPaste, docDelete: uiDelete, docSelectAll: uiSelectAll,
 }
 
+// Use one semantic icon mapping for both Edit and document context menus.
+func documentCommandIcon(command documentCommand) string {
+	switch command {
+	case docUndo:
+		return "i-undo"
+	case docRedo:
+		return "i-redo"
+	case docCut:
+		return "i-cut"
+	case docCopy:
+		return "i-copy"
+	case docPaste:
+		return "i-paste"
+	case docDelete:
+		return "i-delete"
+	case docSelectAll:
+		return "i-select_all"
+	case docBold:
+		return "i-bold"
+	case docItalic:
+		return "i-italic"
+	case docUnderline:
+		return "i-underline"
+	case docAlignLeft:
+		return "i-align_left"
+	case docAlignCenter:
+		return "i-align_center"
+	case docAlignRight:
+		return "i-align_right"
+	case docAlignJustify:
+		return "i-align_justify"
+	case docFind:
+		return "i-nav_search_pdf"
+	case docZoomIn:
+		return "i-zoom_in"
+	case docZoomOut:
+		return "i-zoom_out"
+	case docFitPage:
+		return "i-fit_page"
+	case docSave:
+		return "i-save"
+	case docPrint:
+		return "i-print"
+	case docDuplicate:
+		return "i-duplicate"
+	}
+	// Page navigation and fullscreen symbols require visual approval.
+	return ""
+}
+
 func (a *app) documentActionLabel(command documentCommand) string {
 	if key, exists := editMenuMessages[command]; exists {
 		return a.uiText(key)
@@ -191,19 +241,26 @@ func (a *app) trackDocumentContext(v *documentView, pos point, editing bool) {
 	}
 	var commands []documentCommand
 	var items []popupItem
+	var icons []string
+	width := 280
 	for i, group := range groups {
 		if i > 0 {
 			commands = append(commands, 0)
 			items = append(items, popupItem{separator: true})
+			icons = append(icons, "")
 		}
 		for _, command := range group {
 			action := documentActions[command]
 			commands = append(commands, command)
-			items = append(items, popupItem{label: a.documentActionLabel(command), shortcut: action.shortcut, disabled: !a.canDocumentCommand(v, command, editing)})
+			label := a.documentActionLabel(command)
+			items = append(items, popupItem{label: label, shortcut: action.shortcut, disabled: !a.canDocumentCommand(v, command, editing)})
+			icons = append(icons, documentCommandIcon(command))
+			// Match the shared menu's label and shortcut columns.
+			width = max(width, (a.captionWidth(label, a.normalFont)*96+a.dpi-1)/a.dpi+176)
 		}
 	}
 	user32.NewProc("ClientToScreen").Call(a.window, uintptr(unsafe.Pointer(&pos)))
-	if index := a.trackPopupAt(pos, 280, items); index >= 0 {
+	if index := a.trackPopupAt(pos, width, items, icons...); index >= 0 {
 		a.doDocumentCommand(v, commands[index], editing)
 	}
 }

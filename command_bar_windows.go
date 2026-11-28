@@ -54,7 +54,6 @@ type commandBar struct {
 	searchEdit uintptr
 	searchSync bool
 	separators []rect
-	headerMenuIcons []string
 }
 
 var headerButtons = []commandBarButton{
@@ -584,27 +583,10 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 			}
 			for _, action := range group {
 				item := documentActions[action]
-				icon := ""
-				switch action {
-				case docUndo:
-					icon = "i-undo"
-				case docRedo:
-					icon = "i-redo"
-				case docCut:
-					icon = "i-cut"
-				case docCopy:
-					icon = "i-copy"
-				case docPaste:
-					icon = "i-paste"
-				case docDelete:
-					icon = "i-delete"
-				case docSelectAll:
-					icon = "i-select_all"
-				}
 				add(headerMenuItem{
 					popupItem{label: a.documentActionLabel(action), shortcut: item.shortcut, disabled: !a.canDocumentCommand(v, action, editing)},
 					func() { a.doDocumentCommand(v, action, editing) },
-				}, icon)
+				}, documentCommandIcon(action))
 			}
 		}
 	}
@@ -657,7 +639,6 @@ func (a *app) showHeaderMenu(id int) {
 	a.hideViewHover()
 	a.hideFileMenu(false)
 	entries, icons := a.headerMenuEntries(id)
-	a.commandBar.headerMenuIcons = icons
 	items := make([]popupItem, len(entries))
 	for index, entry := range entries {
 		items[index] = entry.popupItem
@@ -665,9 +646,8 @@ func (a *app) showHeaderMenu(id int) {
 	anchor := a.headerControl(id)
 	a.commandBar.openMenu = id
 	invalidate(anchor)
-	choice := a.trackPopup(anchor, a.headerMenuWidth(id, entries), items)
+	choice := a.trackPopup(anchor, a.headerMenuWidth(id, entries), items, icons...)
 	a.commandBar.openMenu = 0
-	a.commandBar.headerMenuIcons = nil
 	invalidate(anchor)
 	if choice >= 0 && choice < len(entries) && entries[choice].run != nil {
 		entries[choice].run()

@@ -102,3 +102,13 @@ func TestEditAndLayoutMenuIconsAvailable(t *testing.T) {
 		}
 	}
 }
+
+func TestDocumentContextIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-undo", "i-redo", "i-cut", "i-copy", "i-paste", "i-delete", "i-select_all", "i-bold", "i-italic", "i-underline", "i-align_left", "i-align_center", "i-align_right", "i-align_justify", "i-nav_search_pdf", "i-zoom_in", "i-zoom_out", "i-fit_page", "i-save", "i-print", "i-duplicate"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 { t.Fatalf("missing context menu icon %s", name) }
+		visible, transparent := false, false
+		for _, alpha := range mask { visible = visible || alpha >= 128; transparent = transparent || alpha == 0 }
+		if !visible || !transparent { t.Fatalf("invalid context menu icon %s", name) }
+	}
+}
