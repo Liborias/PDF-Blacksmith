@@ -47,3 +47,27 @@ func TestCompactPropertyHeadersKeepControlsAndReports(t *testing.T) {
 	}
 	if items[2].section!=1 || items[2].height!=30 || items[5].height!=59 { t.Fatal("control or report changed") }
 }
+
+func TestCompactReadoutHeight(t *testing.T) {
+	for _, tc := range []struct{ authored, pixels, dpi, want int }{
+		{82, 16, 96, 22}, {82, 30, 96, 30}, {82, 31, 120, 25},
+		{44, 100, 96, 44}, {179, 100, 192, 50}, {82, 0, 96, 82},
+		{82, 40, 0, 82}, {15, 20, 96, 15},
+	} {
+		if got := compactReadoutHeight(tc.authored, tc.pixels, tc.dpi); got != tc.want {
+			t.Errorf("%+v: got %d", tc, got)
+		}
+	}
+	for _, dpi := range []int{96,120,144,192} {
+		for authored := 22; authored <= 200; authored++ {
+			previous := 0
+			for pixels := 1; pixels <= 600; pixels++ {
+				got := compactReadoutHeight(authored, pixels, dpi)
+				if got < 22 || got > authored || got < previous {
+					t.Fatalf("height %d, previous %d, authored %d, pixels %d, dpi %d", got, previous, authored, pixels, dpi)
+				}
+				previous = got
+			}
+		}
+	}
+}
