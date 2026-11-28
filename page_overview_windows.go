@@ -364,22 +364,25 @@ func (v *documentView) wheelOverview(delta, x, y float64) {
 	bounds, d := v.overviewBounds(), v.app.scale
 	width := int(bounds.right-bounds.left)
 	_, height := v.viewportSize()
-	next := min(max(v.overviewScale, overviewZoomLimit(width, d(172), d(12))),
-		max(0.48, v.overviewScale*math.Pow(1.2, delta)))
+	requested := v.overviewScale * math.Pow(1.2, delta)
+	next := min(max(v.overviewScale, overviewZoomLimit(width, d(172), d(12))), max(0.48, requested))
 	grid := layoutOverview(len(v.order), width, int(float64(d(172))*next), d(12), d(28))
 	if grid.columns == 0 {
 		return
 	}
 	size := v.pageDimensions(v.order[index], "crop")
 	_, previewHeight := overviewPreviewSize(grid, size, d(23), d(7))
-	if overviewWheelSwitch(delta, float64(previewHeight), height, true) {
+	if overviewWheelSwitch(delta, float64(previewHeight), height, true) ||
+		(height > 0 && overviewWidthLimitSwitch(delta, requested, width, d(172), d(12))) {
 		v.openThumbnailPage(index)
 		return
 	}
 	if next != v.overviewScale {
 		v.overviewScale = next
+		v.page, v.reference = index, index
 		v.relayoutOverview(-1, 0, 0)
 		v.centerOverviewPage(index)
+		v.resetPageListSelection()
 		v.changedViewport()
 	}
 }

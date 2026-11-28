@@ -97,3 +97,12 @@ func TestOverviewReturnScale(t *testing.T) {
 		}
 	}
 }
+
+func TestOverviewWidthLimitSwitch(t *testing.T) {
+	if overviewWidthLimitSwitch(1, 1, 500, 172, 12) ||
+		overviewWidthLimitSwitch(-1, 3, 500, 172, 12) ||
+		!overviewWidthLimitSwitch(1, 3, 500, 172, 12) ||
+		overviewWidthLimitSwitch(1, 3, 20, 172, 12) {
+		t.Fatal("only enlargement at the available card width may open the page")
+	}
+}

@@ -108,3 +108,10 @@ func overviewWheelSwitch(delta, pageHeight, viewportHeight float64, overview boo
 	}
 	return delta < 0 && pageHeight <= overviewSwitchFraction*viewportHeight
 }
+
+// A narrow viewport can cap the card width before a wide sheet reaches 60%.
+// Treat further enlargement at that physical limit as opening the sheet.
+func overviewWidthLimitSwitch(delta, requested float64, width, base, gap int) bool {
+	return delta > 0 && width > 2*gap && base > 0 &&
+		requested*float64(base) >= float64(width-2*gap)
+}
