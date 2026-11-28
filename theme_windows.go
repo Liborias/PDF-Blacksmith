@@ -283,22 +283,23 @@ func (a *app) drawButton(item *buttonDraw) bool {
 	}
 	fillColor(item.dc, bounds, background)
 	foreground := textColor
-	if item.state&4 != 0 {
-		foreground = disabledColor
-	}
+	disabled,focused := item.state&4 != 0,item.state&16 != 0
+	hot := !disabled && a.navigationHot(item)
+	if disabled { foreground = disabledColor }
 	if isOption {
+		if hot && a.panelButtons[item.handle] { fillColor(item.dc,bounds,uiColors["hover"]) }
 		offset, edge := int32(a.scale(2)), int32(a.scale(17))
 		top := bounds.top + (bounds.bottom-bounds.top-edge)/2
 		box := rect{bounds.left + offset, top, bounds.left + offset + edge, top + edge}
-		rounded(item.dc, box, a.scale(5), inputColor, divider)
-		if a.checked(item.handle) {
-			if item.state&4 == 0 {
-				foreground = selectionColor
-			}
-			drawCheck(item.dc, box, foreground)
+		boxEdge,checkInk:=divider,foreground
+		if a.checked(item.handle) && !disabled { boxEdge,checkInk=selectionColor,selectionColor }
+		if focused && !disabled { boxEdge=uiColors["focus"] }
+		if box.right<=bounds.right && box.bottom<=bounds.bottom {
+			rounded(item.dc,box,a.scale(5),inputColor,boxEdge)
+			if a.checked(item.handle) { drawCheck(item.dc,box,checkInk) }
 		}
 		bounds.left += int32(a.scale(28))
-		drawText(item.dc, getText(item.handle), bounds, a.normalFont, foreground, 0)
+		if bounds.right>bounds.left { drawText(item.dc,getText(item.handle),bounds,a.normalFont,foreground,0x8000) }
 	} else {
 		selectedDetail := a.mode
 		if a.tool == idFileTab {
@@ -308,27 +309,26 @@ func (a *app) drawButton(item *buttonDraw) bool {
 			(id >= idObjectCropRectangle && id <= idObjectCropCircle && a.checked(item.handle)) ||
 			a.primaryButtons[item.handle] || (id == idReaderDeletePages && a.view.pageDrag.overDelete)
 		body, edge := uiColors["control"], divider
-		if active && item.state&4 == 0 {
-			foreground = selectionColor
+		if active && !disabled {
+			body,edge,foreground=uiColors["selected"],selectionColor,selectionColor
 		}
-		if item.state&1 != 0 {
-			body = uiColors["hover"]
-			foreground = textColor
+		if hot {
+			body,edge,foreground=uiColors["hover"],selectionColor,textColor
 		}
-		if item.state&4 != 0 {
-			body, edge = background, divider
-			foreground = disabledColor
+		if focused && !disabled { edge=uiColors["focus"] }
+		if disabled {
+			body,edge,foreground=background,divider,disabledColor
 		}
 		rounded(item.dc, bounds, a.scale(5), body, edge)
 		if !a.drawToolIconLabel(item, foreground, body) && !a.drawPageActionIconLabel(item, foreground, body) && !a.drawBookmarkActionIconLabel(item,foreground,body) {
 			align := uintptr(1)
-			if id == idCompareTitleLeft || id == idCompareTitleRight {
+			if a.panelButtons[item.handle] || id == idCompareTitleLeft || id == idCompareTitleRight {
 				align |= 0x8000 // DT_END_ELLIPSIS
 			}
 			drawText(item.dc, getText(item.handle), bounds, a.labelFont, foreground, align)
 		}
 	}
-	if item.state&16 != 0 {
+	if focused && !disabled {
 		a.drawFocus(item.dc, item.bounds)
 	}
 	return true

@@ -385,6 +385,9 @@ func (a *app) button(caption string, id, x, y, width int, style uintptr) uintptr
 	h := a.add("BUTTON", caption, id, x, y, width, height,
 		style&^0xf|bsOwnerDraw|wsTabstop, 0, a.labelFont)
 	a.options[h] = option
+	if h!=0 && a.addingTab!=0 && a.controlParent==a.sidebar {
+		watchNavigationHover(h)
+	}
 	return h
 }
 

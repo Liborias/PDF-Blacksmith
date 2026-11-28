@@ -185,3 +185,21 @@ func TestPropertyInputContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelEarAndActionContrast(t *testing.T) {
+	pairs:=[]struct{fg,bg string; minimum float64}{
+		{"text","panel",4.5},{"text","panelTabHover",4.5},{"muted","panelTabIdle",4.5},{"muted","panelTabHover",4.5},
+		{"accent","panel",3},{"accent","panelTabHover",3},{"text","control",4.5},{"muted","panel",4.5},
+		{"accent","input",3},{"accent","selected",4.5},{"text","selected",4.5},{"focus","control",3},
+	}
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,p:=range pairs {
+				fg,bg:=paletteLuminance(colors[p.fg]),paletteLuminance(colors[p.bg])
+				ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05)
+				if ratio<p.minimum { t.Errorf("%s/%s %s/%s %.2f < %.1f",name,mode,p.fg,p.bg,ratio,p.minimum) }
+			}
+		}
+	}
+}

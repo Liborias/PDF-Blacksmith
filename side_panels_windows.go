@@ -373,12 +373,21 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 	// The active ear is literally the same palette surface as its panel.
 	// Inactive/collapsed ears remain identifiable, not falsely active.
 	buttonColor,foreground:=panelColor,textColor
-	if collapsed { buttonColor=uiColors["panelTabIdle"] }
+	if collapsed { buttonColor,foreground=uiColors["panelTabIdle"],mutedColor }
 	auxIcon:=a.auxiliaryEarIcon(item.handle)
 	if a.navigationHot(item) { buttonColor=uiColors["panelTabHover"] }
 	// Extend the rounded outline beyond the attached side, then clip to
 	// the child. Only the free end is rounded, with no border at the root.
 	a.drawAttachedPanelEar(item.dc,bounds,shape,onLeft,buttonColor)
+	// Preserve the physical attachment and add a high-contrast accent
+	// at the free end only when its panel/group is open.
+	if !collapsed && bounds.bottom-bounds.top>int32(d(6)) && bounds.right-bounds.left>int32(d(5)) {
+		stripe:=rect{bounds.left+int32(d(2)),bounds.top+int32(d(4)),bounds.left+int32(d(4)),bounds.bottom-int32(d(4))}
+		if onLeft {
+			stripe.left,stripe.right=bounds.right-int32(d(4)),bounds.right-int32(d(2))
+		}
+		fillColor(item.dc,stripe,selectionColor)
+	}
 	if group {
 		drawText(item.dc, arrow+arrow, bounds, a.normalFont, foreground, 1)
 		if item.state&16 != 0 {
