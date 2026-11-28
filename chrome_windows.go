@@ -192,17 +192,20 @@ func (a *app) drawToolIconLabel(item *buttonDraw, color, body paletteColor) bool
 		return false
 	}
 	bounds := item.bounds
-	size := int32(a.scale(18))
-	left := bounds.left + int32(a.scale(9))
-	top := (bounds.top + bounds.bottom - size) / 2
-	drawUIIcon(item.dc, symbol, int(left), int(top), int(size), color, body)
-	bounds.left = left + size + int32(a.scale(7))
-	bounds.right -= int32(a.scale(5))
-	if id == idFileTab {
-		a.arrow(item.dc, int(bounds.right)-a.scale(8), int(bounds.top+bounds.bottom)/2, color)
-		bounds.right -= int32(a.scale(20))
+	d:=a.scale
+	w,h:=int(bounds.right-bounds.left),int(bounds.bottom-bounds.top)
+	g:=toolLabelGeometry(w,h,d(18),d(9),d(7),d(5),d(20),d(2),id==idFileTab)
+	if g.iconSize>0 {
+		drawUIIcon(item.dc,symbol,int(bounds.left)+g.iconX,int(bounds.top)+g.iconY,g.iconSize,color,body)
 	}
-	drawText(item.dc, getText(item.handle), bounds, a.labelFont, color, 0x8000)
+	if g.arrowX>=0 {
+		a.arrow(item.dc,int(bounds.left)+g.arrowX,int(bounds.top)+h/2,color)
+	}
+	if g.textRight>g.textLeft {
+		bounds.left += int32(g.textLeft)
+		bounds.right = item.bounds.left+int32(g.textRight)
+		drawText(item.dc,getText(item.handle),bounds,a.labelFont,color,0x8000)
+	}
 	return true
 }
 

@@ -30,3 +30,27 @@ func planToolNavigation(height int, groups []int, margin,gap,normalStep,compactS
 	}
 	return p
 }
+
+// Tool labels preserve icon/arrow bounds even in a very narrow or short row.
+// The normal full text is still available through the existing tooltip.
+type toolLabelPlan struct {
+	iconX,iconY,iconSize,textLeft,textRight,arrowX int
+}
+
+func toolLabelGeometry(width,height,icon,pad,gap,endPad,arrowSpace,verticalPad int,withArrow bool) toolLabelPlan {
+	p:=toolLabelPlan{arrowX:-1}
+	if width<=0 || height<=0 { return p }
+	left:=min(pad,width/3)
+	right:=max(left,width-min(endPad,width/3))
+	p.iconSize=max(0,min(icon,min(height-2*verticalPad,right-left)))
+	if p.iconSize>0 {
+		p.iconX,p.iconY=left,(height-p.iconSize)/2
+	}
+	p.textLeft=min(right,left+p.iconSize+gap)
+	p.textRight=right
+	if withArrow && right-p.textLeft>=2*arrowSpace && height>=arrowSpace {
+		p.textRight=right-arrowSpace
+		p.arrowX=right-arrowSpace/2
+	}
+	return p
+}

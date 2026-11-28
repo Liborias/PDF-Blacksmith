@@ -77,11 +77,26 @@ func (a *app) paintNavigation(dc uintptr, bounds rect, base paletteColor, disabl
 
 func (a *app) drawToolNavigation(item *buttonDraw) {
 	disabled := item.state&4 != 0
-	style := a.paintNavigation(item.dc, item.bounds, panelColor, disabled, int(item.controlID) == a.tool, a.navigationHot(item))
-	if !a.drawToolIconLabel(item, style.ink, style.fill) {
-		drawText(item.dc, getText(item.handle), item.bounds, a.labelFont, style.ink, 1)
+	selected := int(item.controlID) == a.tool
+	hot := !disabled && a.navigationHot(item)
+	// Selection remains identifiable while the pointer visits another row.
+	style := uiColors.navigation(panelColor, disabled, selected, hot && !selected)
+	if hot && !selected { style.accent = false }
+	if disabled && selected { style.accent = true }
+	fillColor(item.dc, item.bounds, style.fill)
+	if style.accent {
+		edge := item.bounds
+		edge.right = min(edge.right, edge.left+int32(a.scale(3)))
+		fillColor(item.dc, edge, selectionColor)
 	}
-	if item.state&16 != 0 {
+	if hot && selected {
+		b := item.bounds
+		fillColor(item.dc, rect{b.left+int32(a.scale(3)),b.bottom-1,b.right,b.bottom}, selectionColor)
+	}
+	if !a.drawToolIconLabel(item, style.ink, style.fill) {
+		drawText(item.dc, getText(item.handle), item.bounds, a.labelFont, style.ink, 1|0x8000)
+	}
+	if !disabled && item.state&16 != 0 {
 		a.drawFocus(item.dc, item.bounds)
 	}
 }

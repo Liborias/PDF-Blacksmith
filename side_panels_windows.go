@@ -189,7 +189,8 @@ func (a *app) layoutSidebars() {
 			for i, id := range ids {
 				if id == tab.id && plan.rows[i].height > 0 {
 					row := plan.rows[i]
-					place(button, d(10), int(a.viewport.top)+row.top, max(1, a.toolsWidth-d(20)), row.height)
+					inset:=min(d(10),max(0,(a.toolsWidth-1)/2))
+					place(button, inset, int(a.viewport.top)+row.top, max(1, a.toolsWidth-2*inset), row.height)
 					show = true
 					break
 				}

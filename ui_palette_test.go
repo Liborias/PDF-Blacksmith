@@ -203,3 +203,19 @@ func TestPanelEarAndActionContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestToolNavigationPersistentSelectionContrast(t *testing.T) {
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,pair:=range []struct{fg,bg string;minimum float64}{
+				{"text","panel",4.5},{"text","hover",4.5},{"text","selected",4.5},{"muted","panel",4.5},
+				{"accent","selected",3},{"accent","panel",3},{"focus","panel",3},{"focus","selected",3},{"focus","hover",3},
+			} {
+				fg,bg:=paletteLuminance(colors[pair.fg]),paletteLuminance(colors[pair.bg])
+				ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05)
+				if ratio<pair.minimum { t.Errorf("%s/%s %s/%s %.2f",name,mode,pair.fg,pair.bg,ratio) }
+			}
+		}
+	}
+}

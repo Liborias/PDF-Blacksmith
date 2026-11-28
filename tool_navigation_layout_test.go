@@ -25,3 +25,22 @@ func TestToolNavigationFitsAvailableHeight(t *testing.T) {
 		}
 	}
 }
+
+func TestToolLabelGeometry(t *testing.T) {
+	for _,dpi:=range []int{96,120,144,192} {
+		d:=func(n int) int{return n*dpi/96}
+		for w:=0;w<=320;w++ {
+			for h:=0;h<=64;h++ {
+				for _,file:=range []bool{false,true} {
+					p:=toolLabelGeometry(d(w),d(h),d(18),d(9),d(7),d(5),d(20),d(2),file)
+					if p.iconSize<0 || p.iconX<0 || p.iconY<0 || p.iconX+p.iconSize>d(w) || p.iconY+p.iconSize>d(h) || p.textLeft<0 || p.textRight<p.textLeft || p.textRight>d(w) || (p.arrowX>=0 && (!file || p.arrowX<=p.textRight || p.arrowX>=d(w))) {
+						t.Fatalf("w=%d h=%d dpi=%d file=%t: %+v",w,h,dpi,file,p)
+					}
+					if w>=168 && h>=22 && (p.iconSize!=d(18) || p.textRight<=p.textLeft || file && p.arrowX<0) {
+						t.Fatalf("normal row lost content: %+v",p)
+					}
+				}
+			}
+		}
+	}
+}
