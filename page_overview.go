@@ -69,3 +69,42 @@ func overviewSelection(selected []int, anchor, page int, toggle, extend bool) []
 	}
 	return slices.Insert(picked, index, page)
 }
+
+// Thumbnail geometry is shared by painting and the wheel transition.
+const overviewSwitchFraction = 0.60
+
+func overviewPreviewSize(grid overviewLayout, size pageSize, caption, margin int) (int, int) {
+	fit := min(float64(max(1, grid.cardWidth-2*margin))/size.width,
+		float64(max(1, grid.cardHeight-caption-2*margin))/size.height)
+	return max(1, int(size.width*fit)), max(1, int(size.height*fit))
+}
+
+func overviewZoomLimit(width, base, gap int) float64 {
+	return max(2.6, float64(max(1, width-2*gap))/float64(max(1, base)))
+}
+
+// Use the largest thumbnail below the transition on the way out of reading.
+func overviewReturnScale(width, base, gap, cardCaption, caption, margin int, size pageSize, viewportHeight float64) float64 {
+	low, high := 0.48, overviewZoomLimit(width, base, gap)
+	for i := 0; i < 32; i++ {
+		mid := (low + high) / 2
+		grid := layoutOverview(1, width, int(float64(base)*mid), gap, cardCaption)
+		_, h := overviewPreviewSize(grid, size, caption, margin)
+		if float64(h) < overviewSwitchFraction*viewportHeight {
+			low = mid
+		} else {
+			high = mid
+		}
+	}
+	return low
+}
+
+func overviewWheelSwitch(delta, pageHeight, viewportHeight float64, overview bool) bool {
+	if pageHeight <= 0 || viewportHeight <= 0 {
+		return false
+	}
+	if overview {
+		return delta > 0 && pageHeight >= overviewSwitchFraction*viewportHeight
+	}
+	return delta < 0 && pageHeight <= overviewSwitchFraction*viewportHeight
+}

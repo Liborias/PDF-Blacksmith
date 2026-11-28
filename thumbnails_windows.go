@@ -333,6 +333,14 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 	xy := point{int32(int16(position)), int32(int16(position >> 16))}
 	drag := &v.pageDrag
 	switch msg {
+	case 0x0203: // WM_LBUTTONDBLCLK
+		if v.ready() && !a.busy && keys&(4|8) == 0 && contains(v.pageListBounds(), xy.x, xy.y) {
+			if row := v.pageAt(xy.y); row >= 0 && row < len(v.order) {
+				v.endPageDrag()
+				v.openThumbnailPage(row)
+				return true
+			}
+		}
 	case 0x0201: // WM_LBUTTONDOWN
 		if !v.ready() || a.busy || (!a.comparisonVisible() && a.mode != idPagesTab) ||
 			keys&(4|8) != 0 || !contains(v.pageListBounds(), xy.x, xy.y) { // Use native Shift and Ctrl selection.

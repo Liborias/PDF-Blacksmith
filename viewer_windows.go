@@ -899,7 +899,16 @@ func (v *documentView) finishZoomTimer() {
 
 func (v *documentView) wheel(delta int, control bool, cursor point, tick uint32) {
 	if control {
-		v.zoomAt(float64(delta)/wheelDetent, float64(cursor.x-v.viewport.left), float64(cursor.y-v.viewport.top))
+		if !v.ready() || delta == 0 {
+			return
+		}
+		steps := float64(delta) / wheelDetent
+		x, y := float64(cursor.x-v.viewport.left), float64(cursor.y-v.viewport.top)
+		if v.overview {
+			v.wheelOverview(steps, x, y)
+		} else if !v.wheelReturnToOverview(steps) {
+			v.zoomAt(steps, x, y)
+		}
 		return
 	}
 	if !v.ready() || delta == 0 {
