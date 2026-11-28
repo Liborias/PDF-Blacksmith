@@ -166,6 +166,7 @@ type app struct {
 	viewHover                                                      viewMenuHover
 	options, checkedOptions, panelLabels, panelButtons             map[uintptr]bool
 	readOnlyFields, primaryButtons                                 map[uintptr]bool
+	propertyEdits map[uintptr]bool
 	view                                                           *documentView
 	toolsToggle, detailsToggle, sidebarTitle, status               uintptr
 	footerInfo                                                     footerInfoControls
@@ -365,6 +366,13 @@ func (a *app) edit(x, y, width int, password bool) uintptr {
 	}
 	h := a.add("EDIT", "", 0, x, y, width, 28, style, 0, a.normalFont)
 	sendMessage.Call(h, 0x00d3, 3, uintptr(a.scale(6))|uintptr(a.scale(6))<<16)
+	if h != 0 && a.addingTab != 0 && a.controlParent == a.sidebar {
+		if a.propertyEdits == nil {
+			a.propertyEdits = make(map[uintptr]bool)
+		}
+		a.propertyEdits[h] = true
+		comctl32.NewProc("SetWindowSubclass").Call(h, propertyEditSubclass, 1, 0)
+	}
 	return h
 }
 
