@@ -314,7 +314,7 @@ func (v *documentView) bookmarkAt(location uintptr) (int, bool) {
 	d:=v.app.scale
 	layout:=layoutBookmarkRow(width,v.bookmarkIndent(v.bookmarks[index],width),d(17),d(14),d(5),d(6),d(24),0)
 	localX:=int(x-bounds.left)
-	return index,v.bookmarkHasChildren(index) && localX>=layout.branchLeft && localX<layout.branchRight
+	return index,v.bookmarkHasChildren(index) && layout.branchRight-layout.branchLeft>=d(12) && localX>=layout.branchLeft && localX<layout.branchRight
 }
 
 func (v *documentView) toggleBookmarkBranch(index int) {

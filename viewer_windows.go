@@ -1479,6 +1479,8 @@ func (v *documentView) updatePageList() {
 	sendMessage.Call(v.pageList, 0x000b, 1, 0)
 	v.app.scrollPanes[v.pageList].reflow()
 	invalidate(v.pageList)
+	// Destination labels use the current page order, including undo/redo.
+	if !v.secondary && v.bookmarkPanel.list!=0 { invalidate(v.bookmarkPanel.list) }
 }
 
 func (v *documentView) updateActions() {
