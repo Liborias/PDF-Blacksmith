@@ -249,3 +249,15 @@ func TestCompactThumbnailImageWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestLayoutAidsDockVisibility(t *testing.T) {
+	for bits:=0;bits<8;bits++ {
+		original:=dockVisibility{collapsed:bits&1!=0,primaryCollapsed:bits&2!=0,auxiliaryCollapsed:bits&4!=0}
+		for _,both:=range []bool{false,true} {
+			before:=temporaryDockVisibility(original,both)
+			shown:=layoutAidsDockVisibility(original,both,true)
+			if !shown.showsPrimary() || shown.auxiliaryCollapsed!=original.auxiliaryCollapsed { t.Fatalf("temporary aids: %+v -> %+v",original,shown) }
+			if got:=layoutAidsDockVisibility(original,both,false);got!=before { t.Fatalf("restore: %+v != %+v",got,before) }
+		}
+	}
+}

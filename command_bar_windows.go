@@ -521,7 +521,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false), "i-fullscreen")
 		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksTemporarilyCollapsed), "i-nav_thumbnails")
 		sep()
-		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.mode == idLayoutAids), "i-toggle_guides")
+		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.detailsTab() == idLayoutAids && a.effectiveRightDock().showsPrimary()), "i-toggle_guides")
 		add(run(idToggleLayoutGrid, a.uiText(uiShowLayoutGrid), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
 	case idHeaderTools:
 		// Keep the existing native tool list and its enabled-state rules.

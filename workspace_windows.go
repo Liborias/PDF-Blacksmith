@@ -1560,6 +1560,12 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if msg.wParam == 0x1b && (msg.window == a.window && a.cancelCanvasSelections() || a.cancelPageDrag()) {
 		return true
 	}
+	// Escape cancels an active gesture first (above). Otherwise dismiss
+	// the temporary properties before clearing a committed selection.
+	if msg.wParam==0x1b && !a.full && a.layoutAids.temporary &&
+		(msg.window==a.window || msg.window==a.sidebar || msg.window==a.sidebarTitle || msg.window==a.layoutAids.grid) {
+		if a.dismissLayoutAids() { setFocus.Call(a.window); return true }
+	}
 	if msg.wParam == 0x1b && msg.window == a.window && !a.full {
 		v := a.focusedDocumentView()
 		previous := v.captureCanvasSelection()

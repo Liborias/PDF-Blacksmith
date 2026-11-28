@@ -26,7 +26,6 @@ func (a *app) toggleLayoutGrid() {
 	a.setChecked(p.grid, !a.checked(p.grid))
 	invalidate(a.headerControl(idToggleLayoutGrid))
 	if a.mode != idLayoutAids {
-		a.endTemporaryDocks()
 		p.temporary = true
 		p.revision++
 		a.layout()
@@ -38,11 +37,7 @@ func (a *app) toggleLayoutGrid() {
 }
 
 func (a *app) effectiveRightDock() dockVisibility {
-	dock := a.rightDock
-	if a.layoutAids.temporary {
-		dock.revealPrimary()
-	}
-	return temporaryDockVisibility(dock, a.docksTemporarilyCollapsed)
+	return layoutAidsDockVisibility(a.rightDock,a.docksTemporarilyCollapsed,a.layoutAids.temporary)
 }
 
 func (a *app) layoutAidsOutsideClick(msg *winMessage) uint64 {
@@ -53,6 +48,12 @@ func (a *app) layoutAidsOutsideClick(msg *winMessage) uint64 {
 	if child != 0 || msg.window == a.sidebar || msg.window == a.sidebarTitle {
 		return 0
 	}
+	// The section's own floating help belongs to the temporary panel.
+	if a.propertyHelp.anchor!=0 && a.propertyHelp.handle!=0 {
+		anchorChild,_,_:=user32.NewProc("IsChild").Call(a.sidebar,a.propertyHelp.anchor)
+		helpChild,_,_:=user32.NewProc("IsChild").Call(a.propertyHelp.handle,msg.window)
+		if anchorChild!=0 && (msg.window==a.propertyHelp.handle || helpChild!=0) { return 0 }
+	}
 	return a.layoutAids.revision
 }
 
@@ -61,6 +62,7 @@ func (a *app) dismissLayoutAids() bool {
 		return false
 	}
 	a.layoutAids.temporary = false
+	a.hidePropertyHelp(false)
 	a.layout()
 	return true
 }

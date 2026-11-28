@@ -175,3 +175,11 @@ func compactThumbnailImageWidth(panel, margin, scrollbar, scale int) int {
 	usable := max(1, panel-2*margin-scrollbar)
 	return max(1, usable*(min(60,max(10,scale))+20)/80)
 }
+
+// Layout Aids is a transient right-only override. Never mutate the saved
+// dock or the global temporary-collapse flag to show it.
+func layoutAidsDockVisibility(dock dockVisibility, bothCollapsed, aidsTemporary bool) dockVisibility {
+	dock=temporaryDockVisibility(dock,bothCollapsed)
+	if aidsTemporary { dock.revealPrimary() }
+	return dock
+}

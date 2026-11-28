@@ -87,10 +87,13 @@ func (a *app) visibleRightAuxiliary() auxiliaryPanel {
 }
 
 func (a *app) toggleRightAuxiliary(panel auxiliaryPanel) {
+	// Use what the user actually sees, not the underlying collapsed
+	// snapshot while Layout Aids temporarily reveals the right dock.
+	collapsed := a.effectiveRightDock().collapsed
 	wasTemporary := a.docksTemporarilyCollapsed
 	a.endTemporaryDocks()
-	collapsed := a.rightDock.collapsed || wasTemporary
-	if collapsed {
+	a.layoutAids.temporary = false
+	if collapsed || a.rightDock.collapsed || wasTemporary {
 		a.rightAux.setGroupCollapsed(&a.rightDock, false)
 	}
 	if !collapsed || a.rightAux.panel != panel {
@@ -475,6 +478,8 @@ func (a *app) toggleTemporaryDocks() {
 	if a.saveInlineBefore(a.toggleTemporaryDocks) {
 		return
 	}
+	// Explicit group-wide visibility always wins over a temporary panel.
+	a.layoutAids.temporary = false
 	if !a.endTemporaryDocks() {
 		a.docksTemporarilyCollapsed = true
 		a.view.endPageDrag()
