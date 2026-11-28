@@ -168,6 +168,14 @@ func (v *documentView) rememberOrder() {
 }
 
 func (v *documentView) changePageOrder(order, selection []int, page int) {
+	// In the overview the Shift anchor follows the source page when the
+	// order changes, rather than silently becoming a different page.
+	if v.overview && v.pageFeedbackEnabled() {
+		oldAnchor:=validPageAnchor(len(v.order),v.page,v.overviewAnchor)
+		newAnchor:=-1
+		if oldAnchor>=0 { newAnchor=slices.Index(order,v.order[oldAnchor]) }
+		v.overviewAnchor=validPageAnchor(len(order),page,newAnchor)
+	}
 	v.generation++
 	v.order, v.pageSelection = order, selection
 	v.page, v.reference = page, page
