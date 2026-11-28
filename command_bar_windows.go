@@ -105,6 +105,9 @@ func (a *app) commandBarCaption(button commandBarButton) string {
 	if button.id == idHeaderThemeMode && a.uiTheme.Mode == "light" {
 		key = uiSwitchToDark
 	}
+	if button.id == idHeaderFitPage && a.view.overview {
+		key = uiOverviewFit
+	}
 	if button.id == idHeaderCollapseDocks && a.docksTemporarilyCollapsed {
 		key = uiRestoreBothDocks
 	}
@@ -318,7 +321,9 @@ func (a *app) updateCommandBar() {
 			setEnabled(control.handle, a.canDocumentCommand(v, docSave, false))
 		case idCompareOpen:
 			setEnabled(control.handle, !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1))
-		case idHeaderFlow, idHeaderOverview, idReaderZoomOut, idReaderZoomIn, idHeaderFitPage, idHeaderFitWidth, idHeaderActualSize, idSearchTab, idToggleLayoutGrid, idHeaderZoomPercent:
+		case idHeaderFitPage:
+			setEnabled(control.handle, ready && (!v.overview || len(v.pageSelection)>0))
+		case idHeaderFlow, idHeaderOverview, idReaderZoomOut, idReaderZoomIn, idHeaderFitWidth, idHeaderActualSize, idSearchTab, idToggleLayoutGrid, idHeaderZoomPercent:
 			setEnabled(control.handle, ready)
 		case idHeaderEdit:
 			setEnabled(control.handle, ready)
@@ -331,7 +336,7 @@ func (a *app) updateCommandBar() {
 		if fitChanged && (control.id == idHeaderFitPage || control.id == idHeaderFitWidth || control.id == idHeaderActualSize || control.id == idHeaderOverview || control.id == idHeaderFlow) {
 			invalidate(control.handle)
 		}
-		if control.id == idHeaderFlow || control.id == idHeaderPointer || control.id == idHeaderLasso {
+		if control.id == idHeaderFlow || control.id == idHeaderPointer || control.id == idHeaderLasso || control.id == idHeaderFitPage {
 			label := a.commandBarCaption(control.commandBarButton)
 			if getText(control.handle) != label {
 				setText(control.handle, label)
@@ -504,7 +509,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(headerMenuItem{popupItem{label: a.uiText(uiContinuous), checked: ready && !v.overview && v.continuous, disabled: !ready}, func() { a.setHeaderFlow(true) }}, "i-nav_view")
 		add(run(idHeaderOverview, a.uiText(uiPageOverview), ready, ready && v.overview), "i-nav_thumbnails")
 		sep()
-		add(run(idHeaderFitPage, a.uiText(uiFitPage), ready, ready && !v.overview && v.fitMode == readingZoomFitPage), "i-fit_page")
+		add(headerMenuItem{popupItem{label:a.uiText(uiFitPage),checked:ready && !v.overview && v.fitMode==readingZoomFitPage,disabled:!ready},func(){v.setZoomMode(readingZoomFitPage)}},"i-fit_page")
 		add(run(idHeaderFitWidth, a.uiText(uiFitWidth), ready, ready && !v.overview && v.fitMode == readingZoomFitWidth), "i-fit_width")
 		add(run(idHeaderActualSize, a.uiText(uiActualSize), ready, ready && !v.overview && v.fitMode == readingZoomActual), "i-zoom_1_1")
 		add(headerMenuItem{popupItem{label:a.uiText(uiCustomZoom),checked:ready && !v.overview && v.fitMode==readingZoomManual,disabled:!ready},func(){v.setZoomMode(readingZoomManual)}},"")
@@ -728,7 +733,7 @@ func (a *app) commandBarCommand(id, notification int) bool {
 	case idHeaderOverview:
 		a.togglePageOverview()
 	case idHeaderFitPage:
-		a.view.setZoomMode(readingZoomFitPage)
+		if a.view.overview { a.view.fitOverviewSelection() } else { a.view.setZoomMode(readingZoomFitPage) }
 	case idHeaderFitWidth:
 		a.view.setZoomMode(readingZoomFitWidth)
 	case idHeaderActualSize:

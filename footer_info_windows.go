@@ -26,6 +26,9 @@ func (a *app) footerToolCaption() string {
 			case a.tool == idBrowseTab && a.mode == idPagesTab:
 				return name + " → " + a.uiText(uiPages)
 			}
+			if a.effectiveLeftDock().showsPrimary() {
+				return "" // Already indicated by the selected tool in the visible panel.
+			}
 			return name
 		}
 	}
@@ -86,7 +89,8 @@ func (a *app) layoutFooterInfo() {
 	mode := 0 // The view mode is already indicated in the header.
 	dirty := measure(uiFooterNoChanges,uiFooterUnsaved)
 	// The active tool can change without a resize; give it a stable slot.
-	tool := d(172) // Retain context even when the tools panel is hidden.
+	tool := 0
+	if a.footerToolCaption() != "" { tool=d(172) }
 	widths := fitFooterSlots(available,d(8),mode,dirty,tool,d(70),d(140),d(218))
 	for _, entry := range []struct{ handle uintptr; width int }{
 		{a.status,widths.status},{a.focusHelp,widths.help},{p.mode,widths.mode},
