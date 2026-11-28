@@ -84,13 +84,15 @@ func (a *app) buildTextPanel() {
 	}
 	section.instructions = uiTextSelectionInstructions
 	a.beginPropertySection(uiTextFormat, 91, uiTextFormatHelp)
-	p.original = a.add("STATIC", "", 0, 16, 137, 158, 21, 0x4000, 0, a.normalFont)
+	p.original = a.add("STATIC", "", 0, 16, 133, 158, 21, 0x4000, 0, a.normalFont)
 	a.uiLabel(uiFont, 16, 161, 205, false)
 	a.uiLabel(uiFontSize, 236, 161, 78, false)
 	p.fonts = a.installedTextFonts()
 	p.fontKeys = p.fonts
 	p.font = a.combo(idTextFont, 16, 183, 210, p.fonts)
 	p.size = a.edit(236, 183, 54, false)
+	a.bindUIHelp(p.font, uiFont)
+	a.bindUIHelp(p.size, uiFontSize)
 	p.typography[0] = a.uiTextIconButton(uiSmallerType, idTextSmaller, 180, 128, 32)
 	p.typography[1] = a.uiTextIconButton(uiLargerType, idTextLarger, 216, 128, 32)
 	p.typography[2] = a.uiTextIconButton(uiTypeSizes, idTextSizes, 291, 183, 23)
@@ -121,6 +123,16 @@ func (a *app) buildTextPanel() {
 	p.undo = a.uiTextIconButton(uiUndoTextEdit, idTextUndo, 56, 329, 34)
 	p.ocr = a.uiTextIconButton(uiOCRSelection, idTextOCR, 96, 329, 34)
 	p.report = a.readout(16, 372, 298, 82)
+	// All typography controls share the existing owner-draw hover state.
+	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.copy, p.undo, p.ocr} {
+		watchNavigationHover(handle)
+	}
+	for _, handle := range p.alignments {
+		watchNavigationHover(handle)
+	}
+	for _, handle := range p.typography {
+		watchNavigationHover(handle)
+	}
 	a.syncTextSelectionModes()
 }
 

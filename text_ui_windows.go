@@ -56,9 +56,26 @@ var selectionIcons = map[int]string{
 	idObjectCrop:          "i-image_crop",
 }
 
+// Reuse the already embedded approved SVG-derived masks from the
+// document context menu. Keep the existing vector fallback for other actions.
+var typographyAtlasIcons = map[int]string{
+	idTextBold:         "i-bold",
+	idTextItalic:       "i-italic",
+	idTextUnderline:    "i-underline",
+	idTextAlignLeft:    "i-align_left",
+	idTextAlignCenter:  "i-align_center",
+	idTextAlignRight:   "i-align_right",
+	idTextAlignJustify: "i-align_justify",
+	idTextCopy:         "i-copy",
+	idTextUndo:         "i-undo",
+}
+
 func (a *app) drawTextIcon(item *buttonDraw) bool {
 	id := int(item.controlID)
 	paths, symbol := textIcons[id], selectionIcons[id]
+	if approved := typographyAtlasIcons[id]; approved != "" {
+		symbol = approved
+	}
 	if id == idTextSelectLasso && a.textTool.mode == textCrossing || id == idObjectLasso && a.objects.mode == 3 {
 		symbol = "i-crossing_selection"
 	}
@@ -72,9 +89,10 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 	fillColor(item.dc, item.bounds, base)
 	color, background, edge := textColor, inputColor, divider
 	pressed := item.state&1 != 0
-	hovered := symbol != "" && a.navigationHot(item)
+	disabled, focused := item.state&4 != 0, item.state&16 != 0
+	hovered := !disabled && a.navigationHot(item)
 	switch {
-	case item.state&4 != 0:
+	case disabled:
 		color, background = disabledColor, panelColor
 	case a.checked(item.handle):
 		background, edge = uiColors["toolbarActive"], uiColors["accentStrong"]
@@ -85,6 +103,9 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 		background = divider
 	case hovered:
 		background = uiColors["hover"]
+	}
+	if focused && !disabled {
+		edge = uiColors["focus"]
 	}
 	rounded(item.dc, item.bounds, a.scale(5), background, edge)
 	var mixedMask uint32
@@ -98,15 +119,20 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 	case idTextUnderline:
 		mixedMask = inlineLine
 	}
-	if item.state&4 == 0 && a.textTool.inline.mixedFormat&mixedMask != 0 {
-		right, bottom := item.bounds.right-int32(a.scale(3)), item.bounds.bottom-int32(a.scale(3))
+	bounds := item.bounds
+	width, height := int(bounds.right-bounds.left), int(bounds.bottom-bounds.top)
+	// Preserve the mixed-format marker without drawing outside tiny controls.
+	if !disabled && a.textTool.inline.mixedFormat&mixedMask != 0 && width >= a.scale(14) && height >= a.scale(14) {
+		right, bottom := bounds.right-int32(a.scale(3)), bounds.bottom-int32(a.scale(3))
 		dot := int32(max(3, a.scale(4)))
 		rounded(item.dc, rect{right - dot, bottom - dot, right, bottom}, int(dot), selectionColor, selectionColor)
 	}
-	size := int32(a.scale(18))
-	bounds := item.bounds
-	x := (bounds.left + bounds.right - size) / 2
-	y := (bounds.top + bounds.bottom - size) / 2
+	size := int32(propertyIconSize(width, height, a.scale(18), a.scale(3)))
+	if size < 4 {
+		return true
+	}
+	x := bounds.left + (bounds.right-bounds.left-size)/2
+	y := bounds.top + (bounds.bottom-bounds.top-size)/2
 	if symbol != "" {
 		drawUIIcon(item.dc, symbol, int(x), int(y), int(size), color, background)
 	} else {
@@ -122,7 +148,7 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 		gdiSelect.Call(item.dc, old)
 		gdiDelete.Call(pen)
 	}
-	if item.state&16 != 0 {
+	if focused && !disabled && width > 2*a.scale(5) && height > 2*a.scale(5) {
 		a.drawFocus(item.dc, item.bounds)
 	}
 	return true

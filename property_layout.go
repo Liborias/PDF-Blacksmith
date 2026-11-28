@@ -44,3 +44,8 @@ func compactReadoutHeight(authored, pixels, dpi int) int {
 	}
 	return min(authored, max(22, (pixels*96+dpi-1)/dpi))
 }
+
+// The requested icon stays centered and inside the actual owner-draw control.
+func propertyIconSize(width, height, preferred, padding int) int {
+	return max(0, min(preferred, min(width, height)-2*max(0, padding)))
+}

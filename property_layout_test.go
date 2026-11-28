@@ -71,3 +71,18 @@ func TestCompactReadoutHeight(t *testing.T) {
 		}
 	}
 }
+
+func TestPropertyIconSizeForNarrowTypographyControls(t *testing.T) {
+	for _, dpi := range []int{96,120,144,192} {
+		d := func(n int) int { return n*dpi/96 }
+		for w := 0; w <= d(80); w++ {
+			for h := 0; h <= d(40); h++ {
+				size := propertyIconSize(w,h,d(18),d(3))
+				if size < 0 || size > d(18) || (size > 0 && (size+2*d(3)>w || size+2*d(3)>h)) {
+					t.Fatalf("dpi %d control %dx%d: icon %d",dpi,w,h,size)
+				}
+			}
+		}
+		if got := propertyIconSize(d(32),d(30),d(18),d(3)); got != d(18) { t.Fatalf("normal icon %d",got) }
+	}
+}
