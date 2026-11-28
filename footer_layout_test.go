@@ -27,3 +27,23 @@ func TestFooterSlotsNeverOverlap(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusOnlyFooter(t *testing.T) {
+	for _,dpi:=range []int{96,120,144,192} {
+		d:=func(n int) int{return n*dpi/96}
+		for _,tool:=range []int{0,172} {
+			for space:=0;space<=2000;space++ {
+				a:=d(space)
+				p:=fitFooterSlots(a,d(8),0,d(120),d(tool),d(70),d(140),d(400))
+				used,count:=0,0
+				for _,w:=range []int{p.status,p.help,p.dirty,p.tool} {
+					if w>0 {used+=w;count++}
+				}
+				used+=max(0,count-1)*d(8)
+				if used>a || p.status<min(a,d(140)) || p.mode!=0 || tool==0 && p.tool!=0 {
+					t.Fatalf("status-only footer overflow or duplicate: %+v",p)
+				}
+			}
+		}
+	}
+}
