@@ -54,7 +54,7 @@ type commandBar struct {
 	searchEdit uintptr
 	searchSync bool
 	separators []rect
-	viewMenuIcons []string
+	headerMenuIcons []string
 }
 
 var headerButtons = []commandBarButton{
@@ -479,13 +479,13 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 	var entries []headerMenuItem
 	var icons []string
 	run := a.headerMenuCommand
+	add := func(entry headerMenuItem, icon string) {
+		entries = append(entries, entry)
+		icons = append(icons, icon)
+	}
+	sep := func() { add(headerMenuItem{popupItem: popupItem{separator: true}}, "") }
 	switch id {
 	case idHeaderView:
-		add := func(entry headerMenuItem, icon string) {
-			entries = append(entries, entry)
-			icons = append(icons, icon)
-		}
-		sep := func() { add(headerMenuItem{popupItem: popupItem{separator: true}}, "") }
 		add(headerMenuItem{popupItem{label: a.uiText(uiPageByPage), checked: ready && !v.overview && !v.continuous, disabled: !ready}, func() { a.setHeaderFlow(false) }}, "i-fit_page")
 		add(headerMenuItem{popupItem{label: a.uiText(uiContinuous), checked: ready && !v.overview && v.continuous, disabled: !ready}, func() { a.setHeaderFlow(true) }}, "i-nav_view")
 		add(run(idHeaderOverview, a.uiText(uiPageOverview), ready, ready && v.overview), "i-nav_thumbnails")
@@ -521,23 +521,50 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.mode == idLayoutAids), "")
 		add(run(idToggleLayoutGrid, a.uiText(uiShowLayoutGrid), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
 	case idHeaderTools:
+		// Keep the existing native tool list and its enabled-state rules.
+		// File and View already have their own header menus.
 		for _, tab := range workspaceTabs {
-			if tab.id != idFileTab && tab.id != idBrowseTab {
-				entries = append(entries, run(tab.id, a.uiText(tab.name), !a.busy && (!tab.needsPDF || ready), tab.id == a.tool))
+			if tab.id == idFileTab || tab.id == idBrowseTab {
+				continue
 			}
+			if tab.id == idSplitTab {
+				// The page operations follow the document-editing tools.
+				add(run(idToggleLayers, a.uiText(uiLayersAndObjects), ready, a.rightAux.panel == auxiliaryLayers), a.auxiliaryEarIcon(a.layers.toggle))
+				sep()
+			}
+			add(run(tab.id, a.uiText(tab.name), !a.busy && (!tab.needsPDF || ready), tab.id == a.tool), headerToolMenuIcon(tab.id))
 		}
-		entries = append(entries, run(idToggleLayers, a.uiText(uiLayersAndObjects), ready, a.rightAux.panel == auxiliaryLayers))
-		// The optional right-hand toolbar commands must remain available when
-		// the window is too narrow to show their buttons.
-		for _, control := range a.commandBar.controls {
-			switch control.id {
-			case idHeaderThemeMode, idHeaderSettings:
-				if !a.headerVisible(control.id) {
-					entries = append(entries, run(control.id, a.commandBarCaption(control.commandBarButton), true, false))
+		// Keep hidden toolbar commands accessible, grouped without empty
+		// separators. Preserve their original actions and availability.
+		for _, group := range [][]int{
+			{idHeaderPointer, idHeaderRectangle, idHeaderLasso},
+			{idHeaderThemeMode, idHeaderSettings},
+		} {
+			start := len(entries)
+			for _, id := range group {
+				if a.headerVisible(id) {
+					continue
 				}
-			case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
-				if !a.headerVisible(control.id) {
-					entries = append(entries, run(control.id, a.commandBarCaption(control.commandBarButton), a.canUseHeaderSelection(), false))
+				for _, control := range a.commandBar.controls {
+					if control.id != id {
+						continue
+					}
+					if len(entries) == start {
+						sep()
+					}
+					icon, enabled := control.symbol, true
+					switch id {
+					case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
+						enabled = a.canUseHeaderSelection()
+						if id == idHeaderPointer && a.commandBar.areaMode == 0 && a.canvasTextCursor {
+							icon = "i-text_caret"
+						}
+						if id == idHeaderLasso && a.commandBar.areaMode == textCrossing {
+							icon = "i-crossing_selection"
+						}
+					}
+					add(run(id, a.commandBarCaption(control.commandBarButton), enabled, false), icon)
+					break
 				}
 			}
 		}
@@ -554,9 +581,33 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 	return entries, icons
 }
 
+func headerToolMenuIcon(id int) string {
+	switch id {
+	case idSearchTab:
+		return "i-nav_search_pdf"
+	case idObjectsTab:
+		return "i-nav_objects"
+	case idTextTab:
+		return "i-nav_text"
+	case idOCRTab:
+		return "i-nav_ocr"
+	case idProofTab:
+		return "i-nav_separations"
+	case idSignTab:
+		return "i-nav_signature"
+	case idSplitTab:
+		return "i-nav_split_pdf"
+	case idMergeTab:
+		return "i-nav_merge_pdf"
+	case idPageOrderTool:
+		return "i-nav_page_order"
+	}
+	return ""
+}
+
 func (a *app) headerMenuWidth(id int, entries []headerMenuItem) int {
 	width := 286
-	if id == idHeaderView {
+	if id == idHeaderView || id == idHeaderTools {
 		for _, entry := range entries {
 			width = max(width, (a.captionWidth(entry.label, a.normalFont)*96+a.dpi-1)/a.dpi+64)
 		}
@@ -568,7 +619,7 @@ func (a *app) showHeaderMenu(id int) {
 	a.hideViewHover()
 	a.hideFileMenu(false)
 	entries, icons := a.headerMenuEntries(id)
-	a.commandBar.viewMenuIcons = icons
+	a.commandBar.headerMenuIcons = icons
 	items := make([]popupItem, len(entries))
 	for index, entry := range entries {
 		items[index] = entry.popupItem
@@ -578,7 +629,7 @@ func (a *app) showHeaderMenu(id int) {
 	invalidate(anchor)
 	choice := a.trackPopup(anchor, a.headerMenuWidth(id, entries), items)
 	a.commandBar.openMenu = 0
-	a.commandBar.viewMenuIcons = nil
+	a.commandBar.headerMenuIcons = nil
 	invalidate(anchor)
 	if choice >= 0 && choice < len(entries) && entries[choice].run != nil {
 		entries[choice].run()
