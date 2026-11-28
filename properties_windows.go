@@ -239,8 +239,14 @@ func (a *app) visiblePropertyItems(tab int) []panelItem {
 		}
 		if a.readOnlyFields[item.handle] {
 			// Reports remain outside folding.
-			if getText(item.handle) == "" {
+			value := getText(item.handle)
+			if value == "" {
 				continue
+			}
+			// Compact standalone full-width reports only; keep embedded hints
+			// and the special File panel at their authored dimensions.
+			if tab != idFileDetails && item.x == 16 && item.width == 298 {
+				item.height = a.propertyReadoutHeight(item, value)
 			}
 		} else if item.section > 0 && a.propertySections[item.section-1].collapsed {
 			continue
@@ -255,4 +261,35 @@ func (a *app) visiblePropertyItems(tab int) []panelItem {
 		compactPropertyRowsWithHeaders(visible,headers)
 	}
 	return visible
+}
+
+// propertyReadoutHeight uses the same font and conservative gutter allowance
+// as contextual help. Never exceed the authored height: longer reports retain
+// their native read-only edit, selection and internal scrollbar.
+func (a *app) propertyReadoutHeight(item panelItem, value string) int {
+	pane := a.scrollPanes[item.handle]
+	if pane == nil || pane.list || a.dpi <= 0 {
+		return item.height
+	}
+	width := a.scaleSettingsItem(item).width - a.scale(14) - 2*a.scale(5)
+	if width < a.scale(60) {
+		return item.height
+	}
+	dc, _, _ := user32.NewProc("GetDC").Call(item.handle)
+	if dc == 0 {
+		return item.height
+	}
+	old, _, _ := gdiSelect.Call(dc, a.normalFont)
+	bounds := rect{right: int32(width)}
+	measured, _, _ := winDrawText.Call(dc, uintptr(unsafe.Pointer(wideString(value))), ^uintptr(0),
+		uintptr(unsafe.Pointer(&bounds)), 0x0450) // DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX
+	gdiSelect.Call(dc, old)
+	user32.NewProc("ReleaseDC").Call(item.handle, dc)
+	if measured == 0 {
+		return item.height
+	}
+	// A spare line protects against differences between DrawText and the edit
+	// control's word wrapping and leaves room for visible keyboard selection.
+	pixels := int(bounds.bottom) + max(1, a.textLineHeight(item.handle)) + a.scale(4)
+	return min(item.height, max(22, (pixels*96+a.dpi-1)/a.dpi))
 }
