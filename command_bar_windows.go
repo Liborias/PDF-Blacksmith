@@ -542,6 +542,8 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idCompareOpen, getText(a.comparison.button), !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1), a.comparisonVisible()), "i-side_by_side")
 		add(run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false), "i-fullscreen")
 		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksTemporarilyCollapsed), dockToggleIcon(a.docksTemporarilyCollapsed))
+		add(run(idToggleTools, a.uiText(uiTools), !a.busy, a.effectiveLeftDock().showsPrimary()), "")
+		add(run(idToggleDetails, a.uiText(uiProperties), !a.busy, a.effectiveRightDock().showsPrimary()), "")
 		sep()
 		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.detailsTab() == idLayoutAids && a.effectiveRightDock().showsPrimary()), "i-toggle_guides")
 		add(run(idToggleLayoutGrid, a.uiText(uiShowLayoutGrid), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")

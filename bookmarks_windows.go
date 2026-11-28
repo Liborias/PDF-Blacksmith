@@ -123,7 +123,7 @@ func (v *documentView) layoutBookmarkPanel() {
 }
 
 func (v *documentView) preferredBookmarkWidth() int {
-	return min(v.app.scale(330), max(v.app.scale(216), v.bookmarkPanel.widest+v.app.scale(44)))
+	return v.app.scale(rightAuxiliaryPanelWidth)
 }
 
 func (v *documentView) bookmarkChanges() []bookmarkChange {
@@ -179,7 +179,6 @@ func (v *documentView) showBookmark(index int) {
 
 func (v *documentView) refreshBookmarks(selected int) {
 	panel := &v.bookmarkPanel
-	oldWidth := v.preferredBookmarkWidth()
 	panel.widest = 0
 	panel.rows = panel.rows[:0]
 	sendMessage.Call(panel.list, 0x000b, 0, 0) // WM_SETREDRAW
@@ -217,9 +216,7 @@ func (v *documentView) refreshBookmarks(selected int) {
 		selected = -1
 	}
 	v.showBookmark(selected)
-	if a := v.app; a.visibleRightAuxiliary() == auxiliaryBookmarks && oldWidth != v.preferredBookmarkWidth() {
-		a.layout()
-	} else {
+ else {
 		v.layoutBookmarkPanel()
 	}
 }

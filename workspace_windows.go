@@ -163,8 +163,8 @@ func (a *app) setupWorkspace() bool {
 	a.railFont = a.orientedFont(14, 600, 900)
 	a.toolsToggle = a.shellButton(uiTools, idToggleTools, sidebarRailWidth, 0x04000000)
 	a.detailsToggle = a.shellButton(uiProperties, idToggleDetails, sidebarRailWidth, 0x04000000)
-	watchNavigationHover(a.toolsToggle)
-	watchNavigationHover(a.detailsToggle)
+	showControl(a.toolsToggle, false)
+	showControl(a.detailsToggle, false)
 	a.thumbnailsToggle = a.shellButton(uiThumbnails, idToggleThumbnails, sidebarRailWidth, 0x04000000)
 	watchNavigationHover(a.thumbnailsToggle)
 	a.bookmarksToggle = a.shellButton(uiBookmarks, idToggleBookmarks, sidebarRailWidth, 0x04000000)
@@ -1004,13 +1004,17 @@ func (a *app) command(id, notification int) {
 	case idRecentMore:
 		a.toggleRecentFiles()
 	case idToggleTools:
+		hidden := a.effectiveLeftDock().showsPrimary()
 		a.endTemporaryDocks()
-		a.leftDock.primaryCollapsed = !a.leftDock.primaryCollapsed
+		if !hidden { a.leftDock.collapsed = false }
+		a.leftDock.primaryCollapsed = hidden
 		a.layout()
+		a.view.schedule()
 	case idToggleDetails:
+		hidden := a.effectiveRightDock().showsPrimary()
 		a.endTemporaryDocks()
-		hidden := !a.effectiveRightDock().primaryCollapsed
 		a.layoutAids.temporary = false
+		if !hidden { a.rightAux.setGroupCollapsed(&a.rightDock, false) }
 		a.rightAux.setPropertiesCollapsed(&a.rightDock, hidden)
 		a.layout()
 		a.view.schedule()

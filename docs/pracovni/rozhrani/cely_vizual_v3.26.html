@@ -1218,7 +1218,19 @@ body[data-app-theme] .form-create-view .p-block,body[data-app-theme] .data-impor
 .data-import-view .data-preview td,.data-import-view .data-preview th{padding:5px 7px;border-bottom:1px solid var(--ui-border)}
 .data-import-view .data-preview th{background:var(--ui-subtle)}
 .data-import-view .data-status{padding:7px;background:var(--ui-subtle);border:1px solid var(--ui-border);margin:8px 0}
-</style></head>
+</style><style>
+/* Approved intermediate dock correction: single rails, text-only ears, fixed auxiliary slot. */
+.panel-dock.left-dock:not(.dock-collapsed){padding-right:23px}
+.panel-dock.right-dock:not(.dock-collapsed){padding-left:23px}
+.panel-dock.left-dock .earrail.left{right:0!important;left:auto!important}
+.panel-dock.right-dock .earrail.right{left:0!important;right:auto!important}
+.panel-dock.left-dock .dock-toggle-left{left:auto!important;right:0!important;width:22px}
+.panel-dock.right-dock .dock-toggle-right{right:auto!important;left:0!important;width:22px}
+.panel-dock .earrail .ear[data-panel]{display:flex;align-items:center;justify-content:center;min-height:71px}
+.panel-dock .earrail .ear[data-panel] span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;font-size:11px}
+.right-dock>.aux-pane{width:248px;min-width:248px;max-width:248px;flex:none}
+</style>
+</head>
 <body><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs><symbol id="i-nav_file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g xmlns="http://www.w3.org/2000/svg" transform="translate(1.59328 1.59328) scale(0.867227)" stroke-width="2.0756"><path d="M3 7V5h7l2 2h9v12H3z"/><path d="M3 9h18"/>
 </g></symbol><symbol id="i-nav_view" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g xmlns="http://www.w3.org/2000/svg" transform="translate(2.54656 2.54656) scale(0.787786)" stroke-width="2.2849"><path d="M2 12s3.7-6 10-6 10 6 10 6-3.7 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>
 </g></symbol><symbol id="i-nav_search_pdf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><g xmlns="http://www.w3.org/2000/svg" transform="translate(1.84918 1.63770) scale(0.845902)" stroke-width="2.1279"><path d="M6 3h8l4 4v6 M14 3v4h4"/><circle cx="10" cy="15" r="4"/><path d="m13 18 3.5 3.5"/>
@@ -1425,7 +1437,7 @@ body[data-app-theme] .form-create-view .p-block,body[data-app-theme] .data-impor
 <aside class="thumbpane" id="thumbPane"><div class="thumb-head">Náhledy stránek</div><div class="thumbstack">
 <button class="thumbbutton active" data-thumb="1" title="Otevřít stranu 1"><div class="mini-page"><b>ŽÁDOST</b><span></span><span></span><span></span><span></span><span></span><span></span></div><span class="thumb-index">1</span></button><button class="thumbbutton " data-thumb="2" title="Otevřít stranu 2"><div class="mini-page"><b>ÚDAJE</b><span></span><span></span><span></span><span></span><span></span><span></span></div><span class="thumb-index">2</span></button><button class="thumbbutton " data-thumb="3" title="Otevřít stranu 3"><div class="mini-page"><b>POTVRZENÍ</b><span></span><span></span><span></span><span></span><span></span><span></span></div><span class="thumb-index">3</span></button>
 </div></aside>
-<div class="earrail left" aria-label="Ouška levých pomocných panelů"><button class="ear" data-panel="thumbs" title="Náhledy stránek – zobrazit / skrýt" aria-label="Náhledy stránek"><svg class="ico" aria-hidden="true"><use href="#i-nav_thumbnails"/></svg><span>Náhledy</span></button></div>
+<div class="earrail left" aria-label="Ouška levých pomocných panelů"><button class="ear" data-panel="thumbs" title="Náhledy stránek – zobrazit / skrýt" aria-label="Náhledy stránek"><span>Náhledy</span></button></div>
 <button type="button" class="dock-toggle dock-toggle-left" id="leftDockToggle" data-group-side="left" aria-controls="leftDock" aria-expanded="true" title="Sbalit levou skupinu panelů: Nástroje a Náhledy" aria-label="Sbalit levou skupinu panelů"><span id="leftDockGlyph" aria-hidden="true">«</span></button></section>
 <main class="editor" id="editor"><div class="canvas-note" id="pageCue">Strana 1 · ukázkový formulář</div><article class="pdf-page active" data-page="1" id="pdf1"><div class="pdf-context-test" aria-label="Ukázkové cíle univerzálního výběru"><p class="pdf-context-label">Ukázkové prvky pro automatický výběr</p><div class="pdf-context-row"><span class="pdf-demo-text" data-pdf-kind="text" title="Textový objekt v PDF">Textový vzorek</span><div class="pdf-demo-image" data-pdf-kind="image" tabindex="0" role="img" aria-label="Ukázkový rastrový obrázek na stránce" title="Rastrový obrázek v PDF"><svg viewBox="0 0 105 56" aria-hidden="true"><rect width="105" height="56" fill="#cedde1"/><circle cx="78" cy="13" r="8" fill="#f6d18a"/><path d="M0 45 30 14 52 39 69 25 105 51v5H0" fill="#6e8982"/><path d="M0 51 28 30 49 49 72 39 105 53v3H0" fill="#405a62"/></svg></div></div></div><h1>Žádost o spolupráci</h1><div class="desc">Ukázkový formulář PDF · pracovní návrh ovládání PDF Blacksmith</div><div class="rule"></div>
 <h2>1. Kontaktní údaje</h2>
@@ -1448,7 +1460,7 @@ body[data-app-theme] .form-create-view .p-block,body[data-app-theme] .data-impor
 <h2>6. Potvrzení</h2><div class="field" data-field="potvrzeni"><label for="potvrzeni">Místo potvrzení <span class="required">*</span></label><input data-fid="potvrzeni" id="potvrzeni" placeholder="Např. Brno" required></div><div class="field" data-field="datum2"><label for="datum2">Datum potvrzení</label><input data-fid="datum2" id="datum2" placeholder="DD. MM. RRRR"></div>
 <h2>Podpis</h2><div class="sign-box">Zástupná oblast pro podpis – F1 jej pouze chrání, nevytváří</div>
 <div class="doc-card">Při ukládání rozpracovaného formuláře musí aplikace nabídnout „Uložit přesto“. Tento HTML návrh simuluje pouze dialog, nikoli PDF ukládání.</div><div class="pagefooter">Ukázkový dokument · strana 3 ze 3</div></article></main>
-<section class="panel-dock right-dock" id="rightDock" aria-label="Pravá skupina panelů"><div class="earrail right" aria-label="Ouška pravých pomocných panelů"><button class="ear" data-panel="search-results" title="Výsledky hledání – zobrazit / skrýt" aria-label="Výsledky hledání"><svg class="ico" aria-hidden="true"><use href="#i-nav_search_pdf"/></svg><span>Výsledky</span></button><button class="ear" data-panel="bookmarks" title="Záložky – zobrazit / skrýt" aria-label="Záložky"><svg class="ico" aria-hidden="true"><use href="#i-nav_bookmarks"/></svg><span>Záložky</span></button><button class="ear" data-panel="notes" title="Poznámky – zobrazit / skrýt" aria-label="Poznámky"><svg class="ico" aria-hidden="true"><use href="#i-nav_notes"/></svg><span>Poznámky</span></button><button class="ear" data-panel="history" title="Historie úprav – zobrazit / skrýt" aria-label="Historie úprav"><svg class="ico" aria-hidden="true"><use href="#i-history"/></svg><span>Historie</span></button></div>
+<section class="panel-dock right-dock" id="rightDock" aria-label="Pravá skupina panelů"><div class="earrail right" aria-label="Ouška pravých pomocných panelů"><button class="ear" data-panel="search-results" title="Výsledky hledání – zobrazit / skrýt" aria-label="Výsledky hledání"><span>Výsledky</span></button><button class="ear" data-panel="bookmarks" title="Záložky – zobrazit / skrýt" aria-label="Záložky"><span>Záložky</span></button><button class="ear" data-panel="notes" title="Poznámky – zobrazit / skrýt" aria-label="Poznámky"><span>Poznámky</span></button><button class="ear" data-panel="history" title="Historie úprav – zobrazit / skrýt" aria-label="Historie úprav"><span>Historie</span></button></div>
 <aside class="aux-pane aux-search" id="searchResultsPane" aria-label="Doplňkový panel Výsledky vyhledávání"><div class="aux-head"> <svg class="ico" aria-hidden="true"><use href="#i-nav_search_pdf"/></svg> <strong>Výsledky vyhledávání</strong><button class="aux-close" type="button" data-aux-close="search-results" title="Sbalit Výsledky">×</button></div><div class="aux-body"><div class="aux-caption">Aktivní hledání</div><div class="tool-state" id="auxSearchTerm">Zadejte hledaný výraz</div><div id="demoSearchResults" class="results-list" aria-live="polite"><p class="tool-muted" style="padding:8px">Výskyty se zobrazí při psaní.</p></div><p class="aux-hint">Výsledky patří k aktuálnímu PDF. Tento HTML prototyp hledá jen v ilustračním textu stránky.</p></div></aside>
 <aside class="aux-pane aux-bookmarks" id="bookmarkPane" aria-label="Doplňkový panel Záložky">
  <div class="aux-head"><svg class="ico" aria-hidden="true"><use href="#i-nav_bookmarks"/></svg> <strong>Záložky</strong> <button class="aux-close" data-aux-close="bookmarks" title="Sbalit Záložky">×</button></div>
@@ -3002,12 +3014,9 @@ function updateDockToggles(){
    toggle.setAttribute('aria-label',toggle.title);
    toggle.setAttribute('aria-expanded',String(!collapsed));
  }
- // Position against main panel edge, overlapping the neighbouring auxiliary panel.
- const leftDock=$('leftDock'),rightDock=$('rightDock');
- const leftOpen=!leftDock.classList.contains('dock-collapsed');
- const rightOpen=!rightDock.classList.contains('dock-collapsed');
- $('leftDockToggle').style.left=(leftOpen?Math.max(0,document.querySelector('.toolpane').getBoundingClientRect().width-1):0)+'px';
- $('rightDockToggle').style.right=(rightOpen?Math.max(0,document.querySelector('.props').getBoundingClientRect().width-1):0)+'px';
+ // All remaining ears share the document-facing rail.
+ $('leftDockToggle').style.left='';
+ $('rightDockToggle').style.right='';
 }
 function setDockCollapsed(side,collapsed){
  const dock=$(DOCK_GROUPS[side]);if(!dock)return;

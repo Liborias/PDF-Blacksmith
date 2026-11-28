@@ -126,21 +126,13 @@ func temporaryDockVisibility(dock dockVisibility, collapsed bool) dockVisibility
 }
 
 
-// Reserve the main-panel ears separately when an auxiliary panel is requested.
-// The document-facing ears remain outside the page area.
-func dockRailCount(minimum dockWidths) int {
-	count := 2
-	if minimum[dockThumbnails] > 0 {
-		count++
-	}
-	if minimum[dockRightAuxiliary] > 0 {
-		count++
-	}
-	return count
-}
+// The main-panel ears are removed. A single shared rail remains on each side.
+const rightAuxiliaryPanelWidth = 248
 
-// Main ears sit directly on the primary panel's edge. If there is no
-// auxiliary panel on that side, both kinds of ears share the same gutter.
+func dockRailCount(_ dockWidths) int { return 2 }
+
+// Main and auxiliary panels directly adjoin each other; only the outer rails
+// reserve space next to the document.
 type dockEdges struct {
 	leftAuxStart, leftAuxEnd int
 	documentStart, documentEnd int
@@ -149,14 +141,8 @@ type dockEdges struct {
 
 func dockDocumentEdges(width, gutter int, sizes dockWidths) dockEdges {
 	left := sizes[dockTools]
-	if sizes[dockThumbnails] > 0 {
-		left += gutter
-	}
 	leftEnd := left + sizes[dockThumbnails]
 	right := width - sizes[dockProperties]
-	if sizes[dockRightAuxiliary] > 0 {
-		right -= gutter
-	}
 	rightStart := right - sizes[dockRightAuxiliary]
 	return dockEdges{left, leftEnd, leftEnd + gutter, rightStart - gutter, rightStart, right}
 }

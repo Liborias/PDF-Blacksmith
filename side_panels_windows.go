@@ -54,31 +54,6 @@ func (a *app) sidebarRails() (rect, rect) {
 		rect{right, top, a.rightAuxArea.left, bottom}
 }
 
-// When both kinds of panels are present, main-panel ears are attached
-// to the primary edge, not to the remote edge of the auxiliary panel.
-func (a *app) primarySidebarRails() (rect, rect) {
-	left, right := a.sidebarRails()
-	if !a.full && a.thumbnailArea.right > a.thumbnailArea.left {
-		left.left, left.right = int32(a.toolsWidth), a.thumbnailArea.left
-	}
-	if !a.full && a.rightAuxArea.right > a.rightAuxArea.left {
-		right.left, right.right = a.rightAuxArea.right, int32(a.width-a.settingsWidth)
-	}
-	return left, right
-}
-
-func (a *app) panelEarBackground(handle uintptr) paletteColor {
-	if handle == a.toolsToggle &&
-		a.thumbnailArea.right > a.thumbnailArea.left {
-		return panelColor
-	}
-	if handle == a.detailsToggle &&
-		a.rightAuxArea.right > a.rightAuxArea.left {
-		return panelColor
-	}
-	return editorColor
-}
-
 func (a *app) visibleRightAuxiliary() auxiliaryPanel {
 	if a.full || a.effectiveRightDock().collapsed || !a.view.ready() {
 		return auxiliaryNone
@@ -120,16 +95,10 @@ func (a *app) layoutDocumentPanels() {
 		minimum[dockThumbnails] = d(70)
 		preferred[dockThumbnails] = a.preferredThumbnailsWidth()
 	}
-	switch a.visibleRightAuxiliary() {
-	case auxiliaryBookmarks:
-		minimum[dockRightAuxiliary] = d(145)
-		preferred[dockRightAuxiliary] = a.view.preferredBookmarkWidth()
-	case auxiliaryResults:
-		minimum[dockRightAuxiliary] = d(145)
-		preferred[dockRightAuxiliary] = a.view.preferredSearchWidth()
-	case auxiliaryLayers:
-		minimum[dockRightAuxiliary] = d(145)
-		preferred[dockRightAuxiliary] = max(d(248), a.captionWidth(a.uiText(uiLayersAndObjects), a.labelFont)+d(26))
+	if a.visibleRightAuxiliary() != auxiliaryNone {
+		// All right auxiliary panels share one content-independent slot.
+		minimum[dockRightAuxiliary] = d(rightAuxiliaryPanelWidth)
+		preferred[dockRightAuxiliary] = minimum[dockRightAuxiliary]
 	}
 	preferredDocument := d(265)
 	if compare {
@@ -200,10 +169,12 @@ func (a *app) layoutSidebars() {
 		invalidate(button)
 	}
 	leftRail, rightRail := a.sidebarRails()
-	leftPrimary, rightPrimary := a.primarySidebarRails()
+	// Keep the legacy command handles hidden; the menu still exposes their actions.
+	showControl(a.toolsToggle, false)
+	showControl(a.detailsToggle, false)
 	ready := a.view.ready()
-	a.layoutRail(leftPrimary, leftRail, a.leftPanelsToggle, a.toolsToggle, a.effectiveLeftDock(), ready && !a.comparisonVisible(), uiCollapseLeft, uiExpandLeft, a.thumbnailsToggle)
-	a.layoutRail(rightPrimary, rightRail, a.rightPanelsToggle, a.detailsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle)
+	a.layoutRail(leftRail, a.leftPanelsToggle, a.effectiveLeftDock(), ready && !a.comparisonVisible(), uiCollapseLeft, uiExpandLeft, a.thumbnailsToggle)
+	a.layoutRail(rightRail, a.rightPanelsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle)
 
 	x, top := a.width-a.settingsWidth, int(a.viewport.top)
 	gridWidth := max(1, d(145)+(a.settingsWidth-d(panelWidth))/2)
@@ -258,43 +229,28 @@ func (a *app) layoutSidebars() {
 	a.layoutPanel()
 }
 
-func (a *app) layoutRail(rail, auxiliaryRail rect, group, primary uintptr, dock dockVisibility, auxiliaryAvailable bool, collapse, expand uiMessage, auxiliary ...uintptr) {
+func (a *app) layoutRail(rail rect, group uintptr, dock dockVisibility, auxiliaryAvailable bool, collapse, expand uiMessage, auxiliary ...uintptr) {
 	d := a.scale
-	x, y, width := int(rail.left), int(auxiliaryRail.top)+d(10), int(rail.right-rail.left)
-	outerX, outerWidth := int(auxiliaryRail.left), int(auxiliaryRail.right-auxiliaryRail.left)
-	visible := !a.full && outerWidth > 0
-	panels := visible && !dock.collapsed
+	x, y, width := int(rail.left), int(rail.top)+d(10), int(rail.right-rail.left)
+	visible := !a.full && width > 0
 	if visible {
 		label := a.uiText(collapse)
-		if dock.collapsed {
-			label = a.uiText(expand)
-		}
+		if dock.collapsed { label = a.uiText(expand) }
 		if getText(group) != label {
 			setText(group, label)
 			a.setTooltip(group, label)
 		}
-		// The whole-group toggle belongs to the document-facing rail,
-		// even when the primary toggle has its own inner rail.
-		place(group, outerX, y, outerWidth, d(30))
+		place(group, x, y, width, d(30))
 	}
 	showControl(group, visible)
 	invalidate(group)
 	y += d(36)
-	for _, handle := range append([]uintptr{primary}, auxiliary...) {
-		show := panels && (handle == primary || auxiliaryAvailable)
+	for _, handle := range auxiliary {
+		show := visible && !dock.collapsed && auxiliaryAvailable
 		if show {
-			height := max(d(88), a.captionWidth(getText(handle), a.labelFont)+d(28))
-			if handle == a.thumbnailsToggle {
-				height = d(32)
-			} else if a.auxiliaryEarIcon(handle) != "" {
-				height = max(d(71), a.captionWidth(getText(handle), a.labelFont)+d(32))
-			}
-			earX, earWidth := x, width
-			if handle != primary {
-				earX, earWidth = outerX, outerWidth
-			}
-			place(handle, earX, y, earWidth, height)
-			y += height + d(6)
+			height := max(d(71), a.captionWidth(getText(handle), a.labelFont)+d(28))
+			place(handle, x, y, width, height)
+			y += height+d(6)
 		}
 		showControl(handle, show)
 		invalidate(handle)
@@ -317,15 +273,11 @@ func (a *app) paintSidebars(dc uintptr) {
 			fillColor(dc, rect{int32(d(10)), top, int32(max(d(10),a.toolsWidth-d(10))), top+int32(max(1,d(1)))}, divider)
 		}
 	}
-	// The inner rail belongs visually to the receiving auxiliary panel.
-	// The outer rail belongs to the editor, never to the PDF page itself.
+	// The one shared rail on each side stays outside the PDF page.
 	for _, gutter := range [...]rect{leftRail, rightRail} {
 		fillColor(dc, gutter, editorColor)
 	}
-	leftPrimary,rightPrimary:=a.primarySidebarRails()
-	// Draw the panel boundary in the rail, where the ear's child HWND
-	// covers it. This makes the boundary continuous except at the root
-	// of each ear. No second seam between the inner rail and auxiliary.
+	// Draw only the outer panel boundary; there is no internal ear gutter.
 	drawSeam:=func(rail rect,onLeft bool) {
 		if rail.right<=rail.left || rail.bottom<=rail.top { return }
 		x:=rail.left
@@ -334,10 +286,8 @@ func (a *app) paintSidebars(dc uintptr) {
 	}
 	leftAux:=a.thumbnailArea.right>a.thumbnailArea.left
 	rightAux:=a.rightAuxArea.right>a.rightAuxArea.left
-	if a.toolsWidth>0 { drawSeam(leftPrimary,true) }
-	if a.settingsWidth>0 { drawSeam(rightPrimary,false) }
-	if leftAux { drawSeam(leftRail,true) }
-	if rightAux { drawSeam(rightRail,false) }
+	if a.toolsWidth>0 || leftAux { drawSeam(leftRail,true) }
+	if a.settingsWidth>0 || rightAux { drawSeam(rightRail,false) }
 }
 
 func (a *app) drawPanelToggle(item *buttonDraw) bool {
@@ -366,7 +316,7 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 	if onLeft != collapsed {
 		arrow = "‹"
 	}
-	fillColor(item.dc, item.bounds, a.panelEarBackground(item.handle))
+	fillColor(item.dc, item.bounds, editorColor)
 	d := a.scale
 	shape:=panelEarShape(int(item.bounds.right-item.bounds.left),int(item.bounds.bottom-item.bounds.top),d(3),d(5),onLeft)
 	bounds:=rect{item.bounds.left+int32(shape.left),item.bounds.top,item.bounds.left+int32(shape.right),item.bounds.bottom}
@@ -375,7 +325,6 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 	// Inactive/collapsed ears remain identifiable, not falsely active.
 	buttonColor,foreground:=panelColor,textColor
 	if collapsed { buttonColor,foreground=uiColors["panelTabIdle"],mutedColor }
-	auxIcon:=a.auxiliaryEarIcon(item.handle)
 	if a.navigationHot(item) { buttonColor=uiColors["panelTabHover"] }
 	// Extend the rounded outline beyond the attached side, then clip to
 	// the child. Only the free end is rounded, with no border at the root.
@@ -396,25 +345,7 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 		}
 		return true
 	}
-	arrowBounds := rect{bounds.left, bounds.top + int32(d(1)), bounds.right, bounds.top + int32(d(18))}
-	if auxIcon != "" {
-		size := d(16)
-		x := int(bounds.left+bounds.right)/2-size/2
-		y := int(bounds.top)+d(4)
-		if onLeft {
-			y = int(bounds.top+bounds.bottom)/2-size/2
-		}
-		drawUIIcon(item.dc, auxIcon, x, y, size, foreground, buttonColor)
-		if onLeft {
-			if item.state&16 != 0 {
-				a.drawFocus(item.dc, bounds)
-			}
-			return true
-		}
-		arrowBounds.bottom = int32(y+size+d(4))
-	} else {
-		drawText(item.dc, arrow, arrowBounds, a.normalFont, foreground, 1)
-	}
+	// Auxiliary ears use captions only, centered vertically in the rail.
 	caption := wideString(getText(item.handle))
 	length, _, _ := getTextLen.Call(item.handle)
 	font, _, _ := gdiSelect.Call(item.dc, a.railFont)
@@ -423,7 +354,7 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 	gdiTextColor.Call(item.dc, foreground.win())
 	gdiBkMode.Call(item.dc, 1)
 	x := (bounds.left+bounds.right)/2 + int32(d(5))
-	y := (arrowBounds.bottom + bounds.bottom) / 2
+	y := (bounds.top + bounds.bottom) / 2
 	gdi32.NewProc("TextOutW").Call(item.dc, uintptr(x), uintptr(y), uintptr(unsafe.Pointer(caption)), length)
 	align.Call(item.dc, previous)
 	gdiSelect.Call(item.dc, font)

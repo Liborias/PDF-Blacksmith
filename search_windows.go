@@ -110,8 +110,7 @@ func (v *documentView) buildSearchResults() {
 }
 
 func (v *documentView) preferredSearchWidth() int {
-	d := v.app.scale
-	return min(d(330), max(d(216), v.search.widest+d(36)))
+	return v.app.scale(rightAuxiliaryPanelWidth)
 }
 
 func (v *documentView) layoutSearchResults() {
@@ -432,7 +431,6 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 func (v *documentView) addSearchPage(page *searchPage) {
 	p := &v.search
 	firstResult := len(p.rows) == 0
-	oldWidth := v.preferredSearchWidth()
 	if p.pages == nil {
 		p.pages = make(map[int]*searchPage)
 	}
@@ -460,7 +458,7 @@ func (v *documentView) addSearchPage(page *searchPage) {
 	pane.reflow()
 	invalidate(p.list)
 	v.updateSearchActions()
-	if v.app.visibleRightAuxiliary() == auxiliaryResults && (firstResult || oldWidth != v.preferredSearchWidth()) {
+	if v.app.visibleRightAuxiliary() == auxiliaryResults && firstResult {
 		v.app.layout()
 	}
 	if firstResult && v.app.mode == idSearchTab {

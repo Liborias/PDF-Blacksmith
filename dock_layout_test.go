@@ -164,7 +164,7 @@ func TestTemporaryDockVisibilityDoesNotMutateSearchSnapshot(t *testing.T) {
 }
 
 
-func TestDockDocumentEdgesProtectDocumentAndAttachEars(t *testing.T) {
+func TestDockDocumentEdgesProtectDocumentAndShareRails(t *testing.T) {
 	for _, dpi := range []int{96,120,144,192} {
 		d := func(n int) int { return n*dpi/96 }
 		for _, compare := range []bool{false,true} {
@@ -182,8 +182,6 @@ func TestDockDocumentEdgesProtectDocumentAndAttachEars(t *testing.T) {
 					sizes := fitDockWidths(d(width)-dockRailCount(minimum)*gutter,d(176),prefDoc,minimum,preferred)
 					e := dockDocumentEdges(d(width),gutter,sizes)
 					leftPrimaryEnd, rightPrimaryStart := sizes[dockTools], d(width)-sizes[dockProperties]
-					if sizes[dockThumbnails] > 0 { leftPrimaryEnd += gutter }
-					if sizes[dockRightAuxiliary] > 0 { rightPrimaryStart -= gutter }
 					if e.leftAuxStart != leftPrimaryEnd ||
 						e.leftAuxEnd-e.leftAuxStart != sizes[dockThumbnails] ||
 						e.rightAuxEnd-e.rightAuxStart != sizes[dockRightAuxiliary] ||
@@ -258,6 +256,32 @@ func TestLayoutAidsDockVisibility(t *testing.T) {
 			shown:=layoutAidsDockVisibility(original,both,true)
 			if !shown.showsPrimary() || shown.auxiliaryCollapsed!=original.auxiliaryCollapsed { t.Fatalf("temporary aids: %+v -> %+v",original,shown) }
 			if got:=layoutAidsDockVisibility(original,both,false);got!=before { t.Fatalf("restore: %+v != %+v",got,before) }
+		}
+	}
+}
+
+func TestFixedRightAuxiliarySlot(t *testing.T) {
+	for _,dpi:=range []int{96,120,144,192} {
+		d:=func(n int) int{return n*dpi/96}
+		for width:=980;width<=2200;width+=10 {
+			for mask:=0;mask<8;mask++ {
+				minimum:=dockWidths{dockRightAuxiliary:d(rightAuxiliaryPanelWidth)}
+				preferred:=minimum
+				for bit,panel:=range []int{dockTools,dockProperties,dockThumbnails} {
+					if mask&(1<<bit)!=0 {
+						minimum[panel]=d([]int{168,350,70}[bit])
+						preferred[panel]=minimum[panel]+d(60)
+					}
+				}
+				space:=d(width)-dockRailCount(minimum)*d(28)
+				var required int
+				for _,w:=range minimum {required+=w}
+				sizes:=fitDockWidths(space,d(176),d(265),minimum,preferred)
+				e:=dockDocumentEdges(d(width),d(28),sizes)
+				if dockRailCount(minimum)!=2 || e.leftAuxStart!=sizes[dockTools] || e.rightAuxEnd!=d(width)-sizes[dockProperties] || e.documentEnd-e.documentStart<d(176) || sizes[dockRightAuxiliary]>d(rightAuxiliaryPanelWidth) || (space>=required+d(176) && sizes[dockRightAuxiliary]!=d(rightAuxiliaryPanelWidth)) {
+					t.Fatalf("width=%d dpi=%d mask=%d sizes=%v edges=%+v",width,dpi,mask,sizes,e)
+				}
+			}
 		}
 	}
 }
