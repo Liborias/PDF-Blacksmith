@@ -190,11 +190,15 @@ func (a *app) drawPopup(item *buttonDraw) bool {
 	if item.controlType != 1 || item.itemData == 0 || item.itemData > uintptr(len(a.popup)) {
 		return false
 	}
-	a.paintPopupEntry(item.dc, item.bounds, a.popup[item.itemData-1], item.state&1 != 0)
+	icon := ""
+	if a.commandBar.openMenu == idHeaderView && int(item.itemData) <= len(a.commandBar.viewMenuIcons) {
+		icon = a.commandBar.viewMenuIcons[item.itemData-1]
+	}
+	a.paintPopupEntry(item.dc, item.bounds, a.popup[item.itemData-1], item.state&1 != 0, icon)
 	return true
 }
 
-func (a *app) paintPopupEntry(dc uintptr, bounds rect, entry popupItem, highlighted bool) {
+func (a *app) paintPopupEntry(dc uintptr, bounds rect, entry popupItem, highlighted bool, icons ...string) {
 	base := uiColors["popoverBg"]
 	if entry.separator {
 		fillColor(dc, bounds, base)
@@ -203,9 +207,21 @@ func (a *app) paintPopupEntry(dc uintptr, bounds rect, entry popupItem, highligh
 		return
 	}
 	style := a.paintNavigation(dc, bounds, base, entry.disabled, entry.checked, highlighted)
+	d := a.scale
+	icon := ""
+	if len(icons) > 0 {
+		icon = icons[0]
+	}
+	if icon != "" {
+		size := d(14)
+		drawUIIcon(dc, icon, int(bounds.left)+d(10), int(bounds.top+bounds.bottom)/2-size/2, size, style.ink, style.fill)
+	}
 	if entry.checked {
-		d := a.scale
 		box := rect{bounds.left + int32(d(5)), bounds.top + int32(d(5)), bounds.left + int32(d(23)), bounds.bottom - int32(d(5))}
+		if icon != "" {
+			box.left, box.right = bounds.right-int32(d(25)), bounds.right-int32(d(7))
+			bounds.right -= int32(d(24))
+		}
 		drawCheck(dc, box, style.ink)
 	}
 	bounds.left += int32(a.scale(30))

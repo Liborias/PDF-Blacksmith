@@ -7,7 +7,7 @@ func recentRowLines(height,padding,gap int) (nameTop,nameBottom,pathTop,pathBott
 	space:=height-2*padding
 	gap=min(max(0,gap),space)
 	nameTop=padding
-	nameBottom=nameTop+(space-gap+1)/2
+	nameBottom=nameTop+((space-gap)*55+99)/100
 	pathTop=nameBottom+gap
 	pathBottom=height-padding
 	return

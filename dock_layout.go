@@ -126,8 +126,21 @@ func temporaryDockVisibility(dock dockVisibility, collapsed bool) dockVisibility
 }
 
 
-// Keep ears outside the document rectangle, after all visible dock panels.
-// The two gutters belong to the editor background, not to the panels.
+// Reserve the main-panel ears separately when an auxiliary panel is requested.
+// The document-facing ears remain outside the page area.
+func dockRailCount(minimum dockWidths) int {
+	count := 2
+	if minimum[dockThumbnails] > 0 {
+		count++
+	}
+	if minimum[dockRightAuxiliary] > 0 {
+		count++
+	}
+	return count
+}
+
+// Main ears sit directly on the primary panel's edge. If there is no
+// auxiliary panel on that side, both kinds of ears share the same gutter.
 type dockEdges struct {
 	leftAuxStart, leftAuxEnd int
 	documentStart, documentEnd int
@@ -136,8 +149,14 @@ type dockEdges struct {
 
 func dockDocumentEdges(width, gutter int, sizes dockWidths) dockEdges {
 	left := sizes[dockTools]
+	if sizes[dockThumbnails] > 0 {
+		left += gutter
+	}
 	leftEnd := left + sizes[dockThumbnails]
 	right := width - sizes[dockProperties]
+	if sizes[dockRightAuxiliary] > 0 {
+		right -= gutter
+	}
 	rightStart := right - sizes[dockRightAuxiliary]
 	return dockEdges{left, leftEnd, leftEnd + gutter, rightStart - gutter, rightStart, right}
 }

@@ -13,13 +13,14 @@ import (
 const (
 	recentFileLimit   = 100
 	recentFilePreview = 10
-	recentRowHeight   = 44
+	recentRowHeight   = 54
 )
 
 type recentPanel struct {
 	files                      []string
 	expanded                   bool
 	empty, heading, more, list uintptr
+	pathFont                   uintptr
 }
 
 func (p *recentPanel) visibleCount() int {
@@ -87,6 +88,10 @@ func storeRecentFile(history, document string) ([]string, error) {
 
 func (a *app) buildRecentPanel() {
 	p := &a.recent
+	p.pathFont = a.font(13, 400)
+	if p.pathFont == 0 {
+		p.pathFont = a.normalFont
+	}
 	if history, err := localAppFile("recent-files.json"); err == nil {
 		p.files = readRecentFiles(history)
 	}
@@ -214,11 +219,11 @@ func (a *app) drawRecentRow(item *buttonDraw) bool {
 	bounds.left += int32(a.scale(7))
 	bounds.right -= int32(a.scale(6))
 	path := p.files[item.itemID]
-	nameTop, nameBottom, pathTop, pathBottom := recentRowLines(int(bounds.bottom-bounds.top), a.scale(3), a.scale(2))
+	nameTop, nameBottom, pathTop, pathBottom := recentRowLines(int(bounds.bottom-bounds.top), a.scale(5), a.scale(3))
 	nameBounds := rect{bounds.left,bounds.top+int32(nameTop),bounds.right,bounds.top+int32(nameBottom)}
 	pathBounds := rect{bounds.left,bounds.top+int32(pathTop),bounds.right,bounds.top+int32(pathBottom)}
-	drawText(item.dc, filepath.Base(path), nameBounds, a.normalFont, color, 0x8000) // DT_END_ELLIPSIS
-	drawText(item.dc, filepath.Dir(path), pathBounds, a.normalFont, mutedColor, 0x4000) // DT_PATH_ELLIPSIS
+	drawText(item.dc, filepath.Base(path), nameBounds, a.labelFont, color, 0x8000) // DT_END_ELLIPSIS
+	drawText(item.dc, filepath.Dir(path), pathBounds, p.pathFont, mutedColor, 0x4000) // DT_PATH_ELLIPSIS
 	if item.state&16 != 0 {
 		a.drawFocus(item.dc, item.bounds)
 	}

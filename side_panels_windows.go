@@ -45,11 +45,38 @@ func (a *app) detailsTab() int {
 func (a *app) sidebarRails() (rect, rect) {
 	// The viewport remains the whole document area even when comparison
 	// divides it into two readers and assigns their own thumbnail panes.
-	width := int32(min(a.scale(sidebarRailWidth), a.width/2))
 	left, right := a.viewport.left, a.viewport.right
 	top, bottom := a.viewport.top, a.viewport.bottom
-	return rect{left - width, top, left, bottom},
-		rect{right, top, right + width, bottom}
+	if a.full {
+		return rect{}, rect{}
+	}
+	return rect{a.thumbnailArea.right, top, left, bottom},
+		rect{right, top, a.rightAuxArea.left, bottom}
+}
+
+// When both kinds of panels are present, main-panel ears are attached
+// to the primary edge, not to the remote edge of the auxiliary panel.
+func (a *app) primarySidebarRails() (rect, rect) {
+	left, right := a.sidebarRails()
+	if !a.full && a.thumbnailArea.right > a.thumbnailArea.left {
+		left.left, left.right = int32(a.toolsWidth), a.thumbnailArea.left
+	}
+	if !a.full && a.rightAuxArea.right > a.rightAuxArea.left {
+		right.left, right.right = a.rightAuxArea.right, int32(a.width-a.settingsWidth)
+	}
+	return left, right
+}
+
+func (a *app) panelEarBackground(handle uintptr) paletteColor {
+	if (handle == a.leftPanelsToggle || handle == a.toolsToggle) &&
+		a.thumbnailArea.right > a.thumbnailArea.left {
+		return panelColor
+	}
+	if (handle == a.rightPanelsToggle || handle == a.detailsToggle) &&
+		a.rightAuxArea.right > a.rightAuxArea.left {
+		return panelColor
+	}
+	return editorColor
 }
 
 func (a *app) visibleRightAuxiliary() auxiliaryPanel {
@@ -105,8 +132,9 @@ func (a *app) layoutDocumentPanels() {
 	if compare {
 		preferredDocument = d(420)
 	}
-	rail := min(d(sidebarRailWidth), a.width/2)
-	widths := fitDockWidths(a.width-2*rail, d(minimumDocumentWidth), preferredDocument, minimum, preferred)
+	railCount := dockRailCount(minimum)
+	rail := min(d(sidebarRailWidth), a.width/railCount)
+	widths := fitDockWidths(a.width-railCount*rail, d(minimumDocumentWidth), preferredDocument, minimum, preferred)
 	a.toolsWidth, a.settingsWidth = widths[dockTools], widths[dockProperties]
 	top, bottom := int32(d(workspaceTop)), int32(max(d(workspaceTop+1), a.height-d(footerHeight)))
 	edges := dockDocumentEdges(a.width, rail, widths)
@@ -168,9 +196,10 @@ func (a *app) layoutSidebars() {
 		invalidate(button)
 	}
 	leftRail, rightRail := a.sidebarRails()
+	leftPrimary, rightPrimary := a.primarySidebarRails()
 	ready := a.view.ready()
-	a.layoutRail(leftRail, a.leftPanelsToggle, a.toolsToggle, a.effectiveLeftDock(), ready && !a.comparisonVisible(), uiCollapseLeft, uiExpandLeft, a.thumbnailsToggle)
-	a.layoutRail(rightRail, a.rightPanelsToggle, a.detailsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle)
+	a.layoutRail(leftPrimary, leftRail, a.leftPanelsToggle, a.toolsToggle, a.effectiveLeftDock(), ready && !a.comparisonVisible(), uiCollapseLeft, uiExpandLeft, a.thumbnailsToggle)
+	a.layoutRail(rightPrimary, rightRail, a.rightPanelsToggle, a.detailsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle)
 
 	x, top := a.width-a.settingsWidth, int(a.viewport.top)
 	gridWidth := max(1, d(145)+(a.settingsWidth-d(panelWidth))/2)
@@ -225,7 +254,7 @@ func (a *app) layoutSidebars() {
 	a.layoutPanel()
 }
 
-func (a *app) layoutRail(rail rect, group, primary uintptr, dock dockVisibility, auxiliaryAvailable bool, collapse, expand uiMessage, auxiliary ...uintptr) {
+func (a *app) layoutRail(rail, auxiliaryRail rect, group, primary uintptr, dock dockVisibility, auxiliaryAvailable bool, collapse, expand uiMessage, auxiliary ...uintptr) {
 	d := a.scale
 	x, y, width := int(rail.left), int(rail.top)+d(10), int(rail.right-rail.left)
 	visible := !a.full && width > 0
@@ -253,7 +282,11 @@ func (a *app) layoutRail(rail rect, group, primary uintptr, dock dockVisibility,
 			} else if a.auxiliaryEarIcon(handle) != "" {
 				height = max(d(71), a.captionWidth(getText(handle), a.labelFont)+d(32))
 			}
-			place(handle, x, y, width, height)
+			earX, earWidth := x, width
+			if handle != primary {
+				earX, earWidth = int(auxiliaryRail.left), int(auxiliaryRail.right-auxiliaryRail.left)
+			}
+			place(handle, earX, y, earWidth, height)
 			y += height + d(6)
 		}
 		showControl(handle, show)
@@ -277,10 +310,10 @@ func (a *app) paintSidebars(dc uintptr) {
 			fillColor(dc, rect{int32(d(10)), top, int32(max(d(10),a.toolsWidth-d(10))), top+int32(max(1,d(1)))}, divider)
 		}
 	}
-	// Only the individual buttons are painted as tabs. The reserved
-	// document gutter has the same background as the editor, no rail.
+	// The panel-facing gutter is already covered by panelColor above.
+	// Match the actual PDF canvas (not the application's base color).
 	for _, gutter := range [...]rect{leftRail, rightRail} {
-		fillColor(dc, gutter, canvasColor)
+		fillColor(dc, gutter, editorColor)
 	}
 }
 
@@ -310,7 +343,7 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 	if onLeft != collapsed {
 		arrow = "‹"
 	}
-	fillColor(item.dc, item.bounds, canvasColor)
+	fillColor(item.dc, item.bounds, a.panelEarBackground(item.handle))
 	bounds := item.bounds
 	d := a.scale
 	// Keep the panel-facing side flush with the dock, with clearance

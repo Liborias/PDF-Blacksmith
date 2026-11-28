@@ -179,12 +179,15 @@ func TestDockDocumentEdgesProtectDocumentAndAttachEars(t *testing.T) {
 					gutter := d(28)
 					prefDoc := d(265)
 					if compare { prefDoc = d(420) }
-					sizes := fitDockWidths(d(width)-2*gutter,d(176),prefDoc,minimum,preferred)
+					sizes := fitDockWidths(d(width)-dockRailCount(minimum)*gutter,d(176),prefDoc,minimum,preferred)
 					e := dockDocumentEdges(d(width),gutter,sizes)
-					if e.leftAuxStart != sizes[dockTools] ||
+					leftPrimaryEnd, rightPrimaryStart := sizes[dockTools], d(width)-sizes[dockProperties]
+					if sizes[dockThumbnails] > 0 { leftPrimaryEnd += gutter }
+					if sizes[dockRightAuxiliary] > 0 { rightPrimaryStart -= gutter }
+					if e.leftAuxStart != leftPrimaryEnd ||
 						e.leftAuxEnd-e.leftAuxStart != sizes[dockThumbnails] ||
 						e.rightAuxEnd-e.rightAuxStart != sizes[dockRightAuxiliary] ||
-						d(width)-e.rightAuxEnd != sizes[dockProperties] ||
+						e.rightAuxEnd != rightPrimaryStart ||
 						e.documentStart-e.leftAuxEnd != gutter ||
 						e.rightAuxStart-e.documentEnd != gutter ||
 						e.documentEnd-e.documentStart < d(176) {

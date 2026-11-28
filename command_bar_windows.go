@@ -54,6 +54,7 @@ type commandBar struct {
 	searchEdit uintptr
 	searchSync bool
 	separators []rect
+	viewMenuIcons []string
 }
 
 var headerButtons = []commandBarButton{
@@ -473,42 +474,49 @@ func (a *app) showHeaderMenu(id int) {
 	v := a.view
 	ready := v.ready() && !a.busy
 	var entries []headerMenuItem
+	a.commandBar.viewMenuIcons = nil
 	run := a.headerMenuCommand
 	switch id {
 	case idHeaderView:
-		entries = []headerMenuItem{
-			{popupItem{label: a.uiText(uiPageByPage), checked: !v.overview && !v.continuous, disabled: !ready}, func() { a.setHeaderFlow(false) }},
-			{popupItem{label: a.uiText(uiContinuous), checked: !v.overview && v.continuous, disabled: !ready}, func() { a.setHeaderFlow(true) }},
-			run(idHeaderFitPage, a.uiText(uiFitPage), ready, ready && !v.overview && v.fitMode == readingZoomFitPage),
-			run(idHeaderFitWidth, a.uiText(uiFitWidth), ready, ready && !v.overview && v.fitMode == readingZoomFitWidth),
-			run(idHeaderActualSize, a.uiText(uiActualSize), ready, ready && !v.overview && v.fitMode == readingZoomActual),
-			run(idHeaderOverview, a.uiText(uiPageOverview), ready, v.overview),
-			run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false),
-			run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksTemporarilyCollapsed),
-			run(idCompareOpen, getText(a.comparison.button), !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1), a.comparisonVisible()),
-			run(idLayoutAids, a.uiText(uiLayoutAids), ready, a.mode == idLayoutAids),
-			run(idToggleLayoutGrid, a.uiText(uiShowLayoutGrid), ready, a.checked(a.layoutAids.grid)),
+		add := func(entry headerMenuItem, icon string) {
+			entries = append(entries, entry)
+			a.commandBar.viewMenuIcons = append(a.commandBar.viewMenuIcons, icon)
 		}
-		// Use direct preset actions when the dropdown is hidden, so the popup
-		// is never anchored to a hidden native control.
+		sep := func() { add(headerMenuItem{popupItem: popupItem{separator: true}}, "") }
+		add(headerMenuItem{popupItem{label: a.uiText(uiPageByPage), checked: ready && !v.overview && !v.continuous, disabled: !ready}, func() { a.setHeaderFlow(false) }}, "i-fit_page")
+		add(headerMenuItem{popupItem{label: a.uiText(uiContinuous), checked: ready && !v.overview && v.continuous, disabled: !ready}, func() { a.setHeaderFlow(true) }}, "i-nav_view")
+		add(run(idHeaderOverview, a.uiText(uiPageOverview), ready, ready && v.overview), "i-nav_thumbnails")
+		sep()
+		add(run(idHeaderFitPage, a.uiText(uiFitPage), ready, ready && !v.overview && v.fitMode == readingZoomFitPage), "i-fit_page")
+		add(run(idHeaderFitWidth, a.uiText(uiFitWidth), ready, ready && !v.overview && v.fitMode == readingZoomFitWidth), "i-fit_width")
+		add(run(idHeaderActualSize, a.uiText(uiActualSize), ready, ready && !v.overview && v.fitMode == readingZoomActual), "i-zoom_1_1")
+		// Retain the existing direct zoom fallback when the native toolbar
+		// control is hidden. Keep all percentages together.
 		if !a.headerVisible(idHeaderZoomPercent) {
 			for _, percent := range headerZoomPresets {
-				entries = append(entries, headerMenuItem{
+				add(headerMenuItem{
 					popupItem{label: fmt.Sprintf("%d %%", percent), disabled: !ready,
 						checked: ready && !v.overview && fmt.Sprintf("%.0f", v.zoomPercent()) == fmt.Sprint(percent)},
 					func() { v.setZoomPercent(percent) },
-				})
+				}, "")
 			}
 		}
 		for _, id := range []int{idReaderZoomOut, idReaderZoomIn} {
 			if !a.headerVisible(id) {
-				key := uiZoomOut
+				key, icon := uiZoomOut, "i-zoom_out"
 				if id == idReaderZoomIn {
-					key = uiZoomIn
+					key, icon = uiZoomIn, "i-zoom_in"
 				}
-				entries = append(entries, run(id, a.uiText(key), ready, false))
+				add(run(id, a.uiText(key), ready, false), icon)
 			}
 		}
+		sep()
+		add(run(idCompareOpen, getText(a.comparison.button), !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1), a.comparisonVisible()), "i-side_by_side")
+		add(run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false), "i-panel_right")
+		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksTemporarilyCollapsed), "i-nav_thumbnails")
+		sep()
+		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.mode == idLayoutAids), "")
+		add(run(idToggleLayoutGrid, a.uiText(uiShowLayoutGrid), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
 	case idHeaderTools:
 		for _, tab := range workspaceTabs {
 			if tab.id != idFileTab && tab.id != idBrowseTab {
@@ -547,10 +555,17 @@ func (a *app) showHeaderMenu(id int) {
 	anchor := a.headerControl(id)
 	a.commandBar.openMenu = id
 	invalidate(anchor)
-	choice := a.trackPopup(anchor, 286, items)
+	width := 286
+	if id == idHeaderView {
+		for _, entry := range entries {
+			width = max(width, (a.captionWidth(entry.label, a.normalFont)*96+a.dpi-1)/a.dpi+64)
+		}
+	}
+	choice := a.trackPopup(anchor, width, items)
 	a.commandBar.openMenu = 0
+	a.commandBar.viewMenuIcons = nil
 	invalidate(anchor)
-	if choice >= 0 {
+	if choice >= 0 && choice < len(entries) && entries[choice].run != nil {
 		entries[choice].run()
 	}
 }
