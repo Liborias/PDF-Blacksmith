@@ -95,6 +95,7 @@ const (
 	uiPageOverview         uiMessage = "win32.PageOverview"
 	uiOverviewFit          uiMessage = "win32.OverviewFit"
 	uiOverviewSelection    uiMessage = "win32.OverviewSelection"
+	uiThumbnailSelection   uiMessage = "win32.ThumbnailSelection"
 	uiOverviewEmpty        uiMessage = "win32.OverviewEmpty"
 	uiZoomIn               uiMessage = "ui.priblizit.d5195d8843"
 	uiZoomOut              uiMessage = "ui.oddalit.2ca97714a5"
@@ -188,6 +189,7 @@ var win32Translations = map[uiMessage]uiTranslation{
 	uiPageOverview:         {Czech: "Přehled stran", English: "Page overview"},
 	uiOverviewFit:          {Czech: "Na výšku (Enter)", English: "Fit page (Enter)"},
 	uiOverviewSelection:    {Czech: "Přehled stran · Vybráno %d", English: "Page overview · %d selected"},
+	uiThumbnailSelection:   {Czech: "Vybráno %d/%d", English: "%d/%d selected"},
 	uiOverviewEmpty:        {Czech: "Vyberte alespoň jednu stránku.", English: "Select at least one page."},
 	uiMinimize:             {Czech: "Minimalizovat", English: "Minimize"},
 	uiMaximize:             {Czech: "Maximalizovat nebo obnovit", English: "Maximize or restore"},

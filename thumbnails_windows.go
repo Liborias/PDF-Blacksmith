@@ -51,11 +51,7 @@ func (v *documentView) layoutThumbnails(width, height int) {
 	top := d(31)
 	a := v.app
 	contentWidth := max(1, width-2*margin)
-	heading := a.uiText(uiPageThumbnails)
-	if width < d(137) || a.captionWidth(heading,a.labelFont) > contentWidth {
-		heading = a.uiText(uiThumbnails)
-	}
-	setText(v.thumbnailHeading, heading)
+	v.updateThumbnailHeading()
 	place(v.thumbnailHeading, margin, d(5), contentWidth, d(22))
 	showHint := width >= d(130) && a.captionWidth(a.uiText(uiThumbnailWheelHint),a.normalFont) <= contentWidth
 	if showHint {
@@ -76,6 +72,28 @@ func (v *documentView) layoutThumbnails(width, height int) {
 		pane.reflow()
 		invalidate(v.pageList)
 	}
+}
+
+// Use the full localized count when space allows and a compact fraction
+// for narrow docks. The wheel hint and list geometry are unchanged.
+func (v *documentView) updateThumbnailHeading() {
+	a := v.app
+	width := v.thumbnailPanelPixels
+	if v.thumbnailHeading == 0 || width <= 0 { return }
+	contentWidth := max(1,width-2*min(a.scale(12),width/10))
+	fits := func(label string) bool { return a.captionWidth(label,a.labelFont)<=contentWidth }
+	full,short := a.uiText(uiPageThumbnails),a.uiText(uiThumbnails)
+	heading := full
+	if width<a.scale(137) || !fits(full) { heading=short }
+	if v.pageFeedbackEnabled() && v.ready() && (a.mode==idPagesTab || v.overview || len(v.pageSelection)>1) {
+		count,total:=len(v.selectedPagePositions()),len(v.order)
+		countLabel:=a.uiLocale.formatMessage(localizedMessage{uiThumbnailSelection,[]any{count,total}})
+		fraction:=strconv.Itoa(count)+"/"+strconv.Itoa(total)
+		for _, candidate:=range []string{heading+" · "+countLabel,short+" · "+fraction,countLabel,fraction} {
+			if fits(candidate) { heading=candidate; break }
+		}
+	}
+	if getText(v.thumbnailHeading)!=heading { setText(v.thumbnailHeading,heading) }
 }
 
 func thumbnailWheelSteps(delta int) int {
@@ -207,6 +225,14 @@ func (v *documentView) scheduleThumbnails() bool {
 
 func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color paletteColor) {
 	d, bounds := v.app.scale, item.bounds
+	feedback := v.pageFeedbackEnabled()
+	var marks pageSelectionMarks
+	card := rect{bounds.left+int32(d(2)),bounds.top+int32(d(2)),bounds.right-int32(d(2)),bounds.bottom-int32(d(2))}
+	if feedback {
+		marks=v.pageMarks(index)
+		v.paintPageSelectionCard(item.dc,card,panelColor,marks)
+		color=textColor
+	}
 	number := v.order[index]
 	image := v.thumbnails.frames[number].image
 	labelHeight, gap := d(18), d(2)
@@ -234,7 +260,10 @@ func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color pale
 	}
 	labelLeft := (int(bounds.left+bounds.right) - labelWidth) / 2
 	label := rect{int32(labelLeft), labelTop, int32(labelLeft + labelWidth), labelTop + int32(labelHeight)}
-	drawText(item.dc, strconv.Itoa(index+1), label, v.app.normalFont, color, 1)
+	font:=v.app.normalFont
+	if feedback && marks.active { font=v.app.labelFont }
+	drawText(item.dc, strconv.Itoa(index+1), label, font, color, 1)
+	if feedback { v.paintPageSelectionMarks(item.dc,card,label,marks) }
 	if item.state&16 != 0 {
 		v.app.drawFocus(item.dc, label)
 	}
@@ -387,7 +416,9 @@ func (v *documentView) showPageDragPreview() {
 	drag.preview.show(v.app.window, v.thumbnailScreenPoint(), point{int32(width), int32(height)}, int32(d(13)), int32(d(7)), func(dc uintptr) {
 		bounds := rect{right: int32(width), bottom: int32(height)}
 		fillColor(dc, bounds, panelColor)
-		rounded(dc, bounds, d(7), panelColor, divider)
+		edge:=divider
+		if count>1 && v.pageFeedbackEnabled() { edge=selectionColor }
+		rounded(dc, bounds, d(7), panelColor, edge)
 		x, y := (width-pictureW)/2, (height-pictureH)/2
 		if image != nil {
 			gdi32.NewProc("SetStretchBltMode").Call(dc, 4)
@@ -399,6 +430,7 @@ func (v *documentView) showPageDragPreview() {
 		}
 		if count > 1 {
 			label := strconv.Itoa(count)
+			if v.pageFeedbackEnabled() { label="×"+label }
 			w := v.app.captionWidth(label, v.app.labelFont) + d(14)
 			right, bottom := width-d(2), height-d(2)
 			badge := rect{int32(max(2, right-w)), int32(bottom - d(22)), int32(right), int32(bottom)}

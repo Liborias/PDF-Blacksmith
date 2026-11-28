@@ -115,3 +115,10 @@ func TestRecentAndThumbnailLocalization(t *testing.T) {
 func TestFileCommandsHeadingLocalization(t *testing.T) {
 	if uiCzech.text(uiFileCommands)!="Příkazy souboru" || uiEnglish.text(uiFileCommands)!="File commands" { t.Fatal("missing file menu heading translation") }
 }
+
+func TestThumbnailSelectionLocalization(t *testing.T) {
+	msg:=localizedMessage{uiThumbnailSelection,[]any{3,12}}
+	if uiCzech.formatMessage(msg)!="Vybráno 3/12" || uiEnglish.formatMessage(msg)!="3/12 selected" {
+		t.Fatal("thumbnail selection count not localized")
+	}
+}

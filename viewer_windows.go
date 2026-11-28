@@ -295,6 +295,8 @@ type documentView struct {
 	pageDrag                                                                   thumbnailDrag
 	thumbnailPanelPixels                                                       int
 	thumbnailZoomRemainder                                                     int
+	thumbnailFeedbackPage, thumbnailFeedbackCount                             int
+	thumbnailFeedbackActive                                                    bool
 	overviewGrid                                                               overviewLayout
 	overviewBar                                                                *panelScrollbar
 	overviewFit                                                                uintptr
@@ -1524,6 +1526,7 @@ func (v *documentView) updateActions() {
 			v.app.syncHeaderZoomLabel()
 		}
 	}
+	v.refreshPageSelectionFeedback()
 }
 
 func (v *documentView) displayedZoomPercent() float64 {

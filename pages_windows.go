@@ -78,7 +78,7 @@ func (v *documentView) inPageSelection(index int) bool {
 	return index == v.page
 }
 
-func (v *documentView) resetPageListSelection() {
+func (v *documentView) resetPageListSelection(anchorOverride ...int) {
 	if len(v.order) == 0 {
 		return
 	}
@@ -95,8 +95,10 @@ func (v *documentView) resetPageListSelection() {
 	if v.overview {
 		anchor = min(max(v.overviewAnchor, 0), len(v.order)-1)
 	}
+	if len(anchorOverride)>0 { anchor=validPageAnchor(len(v.order),v.page,anchorOverride[0]) }
 	sendMessage.Call(v.pageList, lbSetAnchorIndex, uintptr(anchor), 0)
 	sendMessage.Call(v.pageList, lbSetCaretIndex, uintptr(v.page), 1)
+	if v.pageFeedbackEnabled() { invalidate(v.pageList) }
 }
 
 func (v *documentView) syncPageListSelection() {
@@ -145,6 +147,7 @@ func (v *documentView) readPageSelection() {
 	} else if !v.secondary {
 		v.updateActions()
 	}
+	if v.pageFeedbackEnabled() { invalidate(v.pageList) }
 }
 
 func (v *documentView) selectOnlyPage(index int) {

@@ -89,6 +89,7 @@ func (v *documentView) setPageOverview(show bool) {
 		v.clearCanvasContent()
 		v.pageSelection = slices.Clone(v.selectedPagePositions())
 		v.overviewAnchor = v.page
+		if v.pageFeedbackEnabled() { v.overviewAnchor=v.nativePageAnchor() }
 	}
 	v.overview = show
 	v.reference = v.page
@@ -98,7 +99,11 @@ func (v *documentView) setPageOverview(show bool) {
 	if show {
 		v.revealOverviewPage(v.page)
 	}
-	v.resetPageListSelection()
+	if !show && v.pageFeedbackEnabled() {
+		v.resetPageListSelection(v.overviewAnchor)
+	} else {
+		v.resetPageListSelection()
+	}
 	v.changedViewport()
 }
 
@@ -253,7 +258,14 @@ func (v *documentView) paintOverview(dc uintptr) {
 		if v.inPageSelection(index) {
 			background, outline = uiColors["selected"], selectionColor
 		}
-		rounded(dc, card, a.scale(6), background, outline)
+		feedback:=v.pageFeedbackEnabled()
+		var marks pageSelectionMarks
+		if feedback {
+			marks=v.pageMarks(index)
+			v.paintPageSelectionCard(dc,card,uiColors["surface"],marks)
+		} else {
+			rounded(dc, card, a.scale(6), background, outline)
+		}
 		if focus == a.window && a.focusedDocumentView() == v && index == v.page {
 			a.drawFocus(dc, card)
 		}
@@ -270,6 +282,9 @@ func (v *documentView) paintOverview(dc uintptr) {
 			fillColor(dc, rect{int32(left), int32(top), int32(left + width), int32(top + height)}, uiColors["subtle"])
 		}
 		label := rect{card.left, card.bottom - int32(captionHeight), card.right, card.bottom}
-		drawText(dc, strconv.Itoa(index+1), label, a.normalFont, textColor, 1)
+		font:=a.normalFont
+		if feedback && marks.active { font=a.labelFont }
+		drawText(dc, strconv.Itoa(index+1), label, font, textColor, 1)
+		if feedback { v.paintPageSelectionMarks(dc,card,label,marks) }
 	}
 }
