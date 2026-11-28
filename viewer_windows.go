@@ -1497,9 +1497,8 @@ func (v *documentView) updateActions() {
 	setEnabled(v.right, editing && len(selected) > 0)
 	setEnabled(v.overviewFit, editing && len(v.pageSelection) > 0)
 	v.syncOverviewFooter()
-	single := len(selected) == 1
-	setEnabled(v.back, editing && single && selected[0] > 0)
-	setEnabled(v.ahead, editing && single && selected[0]+1 < len(v.order))
+	setEnabled(v.back, editing && v.canStepSelectedPages(-1))
+	setEnabled(v.ahead, editing && v.canStepSelectedPages(1))
 	setEnabled(v.scanSelection, editing && len(selected) > 0)
 	setEnabled(v.undoButton, editing && len(v.history) > 0)
 	setEnabled(v.save, editing && v.changed())
@@ -1721,13 +1720,9 @@ func (v *documentView) command(id, notification int) bool {
 		case idReaderRotateRight:
 			v.rotate(90)
 		case idReaderMoveBack:
-			if selected := v.selectedPagePositions(); len(selected) == 1 {
-				v.moveSelectedPages(selected[0] - 1)
-			}
+			v.stepSelectedPages(-1)
 		case idReaderMoveAhead:
-			if selected := v.selectedPagePositions(); len(selected) == 1 {
-				v.moveSelectedPages(selected[0] + 1)
-			}
+			v.stepSelectedPages(1)
 		case idReaderMoveTo:
 			v.moveToPosition()
 		case idReaderDeletePages:

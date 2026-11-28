@@ -199,6 +199,30 @@ func (v *documentView) moveSelectedPages(first int) bool {
 	return true
 }
 
+// Group stepping is limited to the primary page-editing mode; other modes
+// retain their previous single-page behavior.
+func (v *documentView) canStepSelectedPages(step int) bool {
+	selected := v.selectedPagePositions()
+	if len(selected) != 1 && (v.secondary || v.app.comparisonVisible() || v.app.mode != idPagesTab) {
+		return false
+	}
+	return canStepPages(len(v.order),selected,step)
+}
+
+func (v *documentView) stepSelectedPages(step int) {
+	if !v.ready() || v.app.busy || !v.canStepSelectedPages(step) { return }
+	if selected:=v.selectedPagePositions(); len(selected)==1 {
+		v.moveSelectedPages(selected[0]+step)
+		return
+	}
+	order,selection:=stepPages(v.order,v.selectedPagePositions(),step)
+	if order==nil { return }
+	page:=selection[0]
+	if v.inPageSelection(v.page) { page=v.page+step }
+	v.rememberOrder()
+	v.changePageOrder(order,selection,page)
+}
+
 func (v *documentView) moveToPosition() {
 	if !v.ready() || v.app.busy {
 		return
