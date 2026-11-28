@@ -1,1 +1,1 @@
-Milestone 29 — review build after steps 26–29 (panel ears, Recent typography, View grouping and hover, Tools and Edit menus). Source changes through 8a046b0beb4978d6fc685871d0eb6d9adeeb0f7a. Next milestone 33. Download handoff at step 30.
+Milestone 33 — review build after steps 30–33 (approved icons, Help, panel corrections, document context menus, all active header hover menus, navigation and folder icons, preview safety). Source changes through fb60d5e979a135c78cc1036929a5ee64d3789399. Next milestone 37. Download handoff at step 34.
