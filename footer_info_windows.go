@@ -91,7 +91,7 @@ func (a *app) layoutFooterInfo() {
 	// The active tool can change without a resize; give it a stable slot.
 	tool := 0
 	if a.footerToolCaption() != "" { tool=d(172) }
-	widths := fitFooterSlots(available,d(8),mode,dirty,tool,d(70),d(140),d(218))
+	widths := fitFooterSlots(available,d(8),mode,dirty,tool,d(70),d(140),d(400))
 	for _, entry := range []struct{ handle uintptr; width int }{
 		{a.status,widths.status},{a.focusHelp,widths.help},{p.mode,widths.mode},
 		{p.dirty,widths.dirty},{p.tool,widths.tool},

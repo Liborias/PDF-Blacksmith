@@ -46,6 +46,7 @@ func pageJumpProc(hwnd uintptr, message uint32,wParam,lParam uintptr) uintptr {
 		edit:=makeChild("EDIT",strconv.Itoa(a.view.page+1),100,d(12),d(32),width-d(24),d(28),wsTabstop|esAutoHscroll|0x2000)
 		makeChild("BUTTON",a.uiText(uiGoToPage),1,d(12),height-d(38),(width-d(32))/2,d(28),wsTabstop|1)
 		makeChild("BUTTON",a.uiText(uiCancel),2,width/2+d(4),height-d(38),(width-d(32))/2,d(28),wsTabstop)
+		sendMessage.Call(hwnd,0x0401,1,0) // DM_SETDEFID: Enter confirms the page.
 		sendMessage.Call(edit,0x00b1,0,^uintptr(0))
 		setFocus.Call(edit)
 		return 0
