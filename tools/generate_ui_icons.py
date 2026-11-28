@@ -44,6 +44,9 @@ EXTRA_ICONS = {
     "i-guide_eye": ROOT / "assets" / "ui_guide_eye.png",
     "i-guide_eye_off": ROOT / "assets" / "ui_guide_eye_off.png",
     "i-guide_lock": ROOT / "assets" / "ui_guide_lock.png",
+    "i-image_edit": ROOT / "assets" / "ui_image_edit.png",
+    "i-group_objects": ROOT / "assets" / "ui_group_objects.png",
+    "i-nav_forms": ROOT / "assets" / "ui_nav_forms.png",
 }
 TILE_SIZE = 96
 SYMBOLS = (

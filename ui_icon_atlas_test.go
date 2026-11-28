@@ -144,7 +144,7 @@ func TestPageActionIconsAvailable(t *testing.T) {
 }
 
 func TestLayerStateIconsAvailable(t *testing.T) {
-	for _,name:=range []string{"i-guide_eye","i-guide_eye_off","i-guide_lock","i-nav_objects","i-nav_text"} {
+	for _,name:=range []string{"i-guide_eye","i-guide_eye_off","i-guide_lock","i-nav_objects","i-nav_text","i-image_edit","i-group_objects","i-nav_forms"} {
 		mask:=uiIcons.mask(name,14)
 		if len(mask)!=14*14 { t.Fatalf("missing layer icon %s",name) }
 		visible,transparent:=false,false

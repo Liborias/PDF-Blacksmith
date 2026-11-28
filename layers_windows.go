@@ -231,7 +231,9 @@ func (a *app) appendLayerRows() {
 			counts[item.Kind]++
 			row := layerTreeRow{id: item.ID, depth: depth, branch: len(item.Children) > 0, item: item}
 			if visible {
-				row.label = a.uiText(layerItemNames[item.Kind]) + " " + strconv.Itoa(counts[item.Kind])
+				kindLabel:=layerItemNames[item.Kind]
+				if kindLabel=="" { kindLabel=uiObjects }
+				row.label = a.uiText(kindLabel) + " " + strconv.Itoa(counts[item.Kind])
 				if item.Name != "" {
 					row.label += " · " + item.Name
 				}
@@ -239,6 +241,10 @@ func (a *app) appendLayerRows() {
 					if name := names[id]; name != "" {
 						row.label += " · " + name
 					}
+				}
+				// Full text remains in the native list for accessibility.
+				if layerItemUnavailable(row.branch,item.Object,item.Text) {
+					row.label += " · " + a.uiText(uiLayerItemUnavailable)
 				}
 				p.rows = append(p.rows, row)
 			}
@@ -274,7 +280,7 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	if item.itemID>=uint32(len(p.rows)) { return true }
 	row:=p.rows[item.itemID]
 	selected:=row.item!=nil && (p.objects[row.item.Object] || p.text[row.item.Text])
-	unavailable:=row.item!=nil && !row.branch && row.item.Object==0 && row.item.Text==0
+	unavailable:=row.item!=nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
 	style:=uiColors.navigation(panelColor,unavailable || item.state&4!=0,selected,false)
 	// Native list focus is not equivalent to actual canvas selection.
 	// Use a softer background without the canvas-selection accent.
@@ -288,12 +294,12 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	switch {
 	case row.id=="layers" || row.id=="art": symbol="i-nav_objects"
 	case row.item!=nil:
-		switch row.item.Kind {
-		case "text","hidden_text": symbol="i-nav_text"
-		default: symbol="i-nav_objects"
-		}
+		symbol=layerTypeIcon(row.item.Kind)
 	}
 	states:=layerStateIcons(row.state,row.locked)
+	if row.item!=nil && row.item.Kind=="hidden_text" {
+		states=[]string{"i-guide_eye_off"}
+	}
 	stateWidth:=0
 	if len(states)>0 { stateWidth=len(states)*d(14)+(len(states)-1)*d(5) }
 	iconWidth:=0
@@ -309,8 +315,8 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 		drawUIIcon(item.dc,symbol,int(bounds.left)+layout.iconLeft,y,d(14),style.ink,style.fill)
 	}
 	label:=row.label
-	if layout.pageLeft>=0 && tall && row.shortLabel!="" {
-		label=row.shortLabel
+	if layout.pageLeft>=0 && tall && len(states)>0 {
+		if row.shortLabel!="" { label=row.shortLabel }
 		for i,icon:=range states {
 			drawUIIcon(item.dc,icon,int(bounds.left)+layout.pageLeft+i*(d(14)+d(5)),y,d(14),mutedColor,style.fill)
 		}

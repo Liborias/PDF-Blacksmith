@@ -131,6 +131,16 @@ var uiGuideEyeOffIcon []byte
 //go:embed assets/ui_guide_lock.png
 var uiGuideLockIcon []byte
 
+// Approved object inventory symbols.
+//go:embed assets/ui_image_edit.png
+var uiLayerImageIcon []byte
+
+//go:embed assets/ui_group_objects.png
+var uiLayerGroupIcon []byte
+
+//go:embed assets/ui_nav_forms.png
+var uiLayerFormsIcon []byte
+
 
 type uiIconAtlas struct {
 	pixels image.Image
@@ -199,6 +209,9 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-guide_eye", uiGuideEyeIcon},
 		{"i-guide_eye_off", uiGuideEyeOffIcon},
 		{"i-guide_lock", uiGuideLockIcon},
+		{"i-image_edit", uiLayerImageIcon},
+		{"i-group_objects", uiLayerGroupIcon},
+		{"i-nav_forms", uiLayerFormsIcon},
 	} {
 		icon, err := png.Decode(bytes.NewReader(extra.data))
 		if err != nil {

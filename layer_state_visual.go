@@ -10,3 +10,26 @@ func layerStateIcons(state string,locked bool) []string {
 	if locked { icons=append(icons,"i-guide_lock") }
 	return icons
 }
+
+// A Form XObject is a graphics group, not a form widget. Unknown
+// inventory kinds remain generic objects rather than inferred types.
+func layerTypeIcon(kind string) string {
+	switch kind {
+	case "image":
+		return "i-image_edit"
+	case "form", "group":
+		return "i-group_objects"
+	case "widget":
+		return "i-nav_forms"
+	case "text", "hidden_text":
+		return "i-nav_text"
+	default:
+		return "i-nav_objects"
+	}
+}
+
+// A branch can still be expanded without an editable canvas token.
+// Widget object tokens may be negative; zero alone means unavailable.
+func layerItemUnavailable(branch bool, object, text int) bool {
+	return !branch && object == 0 && text == 0
+}
