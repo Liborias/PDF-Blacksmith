@@ -90,3 +90,32 @@ func TestStepPagesPreservesOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidPageSelectionsRejected(t *testing.T) {
+	order:=[]int{1,2,3,4}
+	for _, selected:=range [][]int{{-1},{4},{1,1},{2,1},{0,1,2,3,4}} {
+		if validPagePositions(len(order),selected) || placePages(order,selected,0)!=nil {
+			t.Fatalf("invalid selection accepted: %v",selected)
+		}
+	}
+	if !validPagePositions(0,nil) || !validPagePositions(4,[]int{0,3}) { t.Fatal("valid selection rejected") }
+}
+
+func TestPlacePagesAllSelections(t *testing.T) {
+	for n:=1;n<=9;n++ {
+		order:=make([]int,n)
+		for i:=range order { order[i]=i }
+		for mask:=1;mask<(1<<n);mask++ {
+			var picked,rest []int
+			for i:=range order { if mask&(1<<i)!=0 { picked=append(picked,i) } else { rest=append(rest,i) } }
+			for boundary:=0;boundary<=n;boundary++ {
+				first:=dropPosition(picked,boundary)
+				want:=append(slices.Clone(rest[:first]),picked...)
+				want=append(want,rest[first:]...)
+				got:=placePages(order,picked,first)
+				if slices.Equal(order,want) { if got!=nil { t.Fatal("no-op changed order") }; continue }
+				if !slices.Equal(got,want) { t.Fatalf("n=%d mask=%d boundary=%d got %v want %v",n,mask,boundary,got,want) }
+			}
+		}
+	}
+}

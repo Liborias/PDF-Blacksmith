@@ -526,6 +526,7 @@ func (v *documentView) resetRendering() {
 }
 
 func (v *documentView) resetDocument() {
+	if v.pageDrag.guardPrimary { v.endPageDrag() }
 	v.resetSearch()
 	v.app.clearTextSelection()
 	v.app.resetThumbnailScopes()

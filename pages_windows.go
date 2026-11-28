@@ -56,8 +56,10 @@ func (v *documentView) updatePageEditActions(editing bool) {
 
 func (v *documentView) selectedPagePositions() []int {
 	if v.overview || len(v.pageSelection) > 0 {
+		if !validPagePositions(len(v.order),v.pageSelection) { return nil }
 		return v.pageSelection
 	}
+	if v.page<0 || v.page>=len(v.order) { return nil }
 	return []int{v.page}
 }
 
@@ -71,11 +73,8 @@ func (v *documentView) selectedSourcePages() []int {
 }
 
 func (v *documentView) inPageSelection(index int) bool {
-	if v.overview || len(v.pageSelection) > 0 {
-		_, found := slices.BinarySearch(v.pageSelection, index)
-		return found
-	}
-	return index == v.page
+	_, found := slices.BinarySearch(v.selectedPagePositions(), index)
+	return found
 }
 
 func (v *documentView) resetPageListSelection(anchorOverride ...int) {
@@ -123,22 +122,35 @@ func (v *documentView) readPageSelection() {
 		anchor, _, _ := sendMessage.Call(v.pageList, lbGetAnchorIndex, 0, 0)
 		v.overviewAnchor = min(max(int(int32(anchor)), 0), len(v.order)-1)
 	}
-	v.pageSelection = nil
-	if count > 0 && count <= uintptr(len(v.order)) {
+	if count > uintptr(len(v.order)) {
+		v.resetPageListSelection()
+		return
+	}
+	var selection []int
+	if count > 0 {
 		items := make([]int32, int(count))
 		read, _, _ := sendMessage.Call(v.pageList, lbGetSelItems, count, uintptr(unsafe.Pointer(&items[0])))
-		if read > 0 && read <= count {
+		if read != count {
+			v.resetPageListSelection()
+			return
+		}
+		if read > 0 {
 			selected := make([]int, read)
 			for i, item := range items[:read] {
 				selected[i] = int(item)
 			}
 			slices.Sort(selected)
+			if !validPagePositions(len(v.order),selected) {
+				v.resetPageListSelection()
+				return
+			}
 			if _, found := slices.BinarySearch(selected, index); !found && !v.overview {
 				index = selected[0]
 			}
-			v.pageSelection = selected
+			selection = selected
 		}
 	}
+	v.pageSelection=selection
 	if !v.secondary {
 		v.app.applyThumbnailScope()
 	}
@@ -151,6 +163,7 @@ func (v *documentView) readPageSelection() {
 }
 
 func (v *documentView) selectOnlyPage(index int) {
+	if !v.ready() || index<0 || index>=len(v.order) { return }
 	v.pageSelection = []int{index}
 	if v.overview {
 		v.overviewAnchor = index
@@ -164,7 +177,7 @@ func (v *documentView) selectOnlyPage(index int) {
 
 func (v *documentView) rememberOrder() {
 	v.app.dropRedo(v.app.activeTab)
-	v.history = append(v.history, pageEdit{page: v.page, order: v.order, selection: v.pageSelection})
+	v.history = append(v.history, pageEdit{page: v.page, order: slices.Clone(v.order), selection: slices.Clone(v.pageSelection)})
 }
 
 func (v *documentView) changePageOrder(order, selection []int, page int) {

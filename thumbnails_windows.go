@@ -16,6 +16,10 @@ const (
 type thumbnailDrag struct {
 	start, current              point
 	page, boundary              int
+	primaryTab                  *documentTab
+	primaryGeneration           int
+	primarySelection            []int
+	guardPrimary                bool
 	target                      *documentView
 	preview                     dragPreview
 	pressed, moving, overDelete bool
@@ -320,11 +324,19 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 		if row := v.pageAt(xy.y); row >= 0 && row < len(v.order) {
 			setFocus.Call(v.pageList)
 			*drag = thumbnailDrag{start: xy, current: xy, page: row, boundary: -1, pressed: true}
+			if v==a.view && !a.comparisonVisible() {
+				drag.guardPrimary=true
+				drag.primaryTab,drag.primaryGeneration=a.activeTab,v.generation
+			}
 			user32.NewProc("SetCapture").Call(v.pageList)
+			if drag.guardPrimary {
+				if capture,_,_:=user32.NewProc("GetCapture").Call(); capture!=v.pageList { v.endPageDrag() }
+			}
 			return true
 		}
 	case 0x0200: // WM_MOUSEMOVE
 		if drag.pressed {
+			if !v.validPrimaryThumbnailDrag() { v.endPageDrag(); return true }
 			drag.current = xy
 			deltaX, deltaY := xy.x-drag.start.x, xy.y-drag.start.y
 			distance := max(max(deltaX, -deltaX), max(deltaY, -deltaY))
@@ -333,6 +345,10 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 					v.selectOnlyPage(drag.page)
 				}
 				drag.moving = true
+				if drag.guardPrimary {
+					drag.primarySelection=slices.Clone(v.selectedPagePositions())
+					if len(drag.primarySelection)==0 { v.endPageDrag(); return true }
+				}
 				v.showPageDragPreview()
 				v.schedule()
 				user32.NewProc("SetTimer").Call(v.pageList, thumbnailDragTimer, 160, 0)
@@ -345,6 +361,7 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 		}
 	case 0x0202: // WM_LBUTTONUP
 		if drag.pressed {
+			if !v.validPrimaryThumbnailDrag() { v.endPageDrag(); return true }
 			drag.current = xy
 			if drag.moving {
 				v.updatePageDrop()
@@ -364,6 +381,7 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 		}
 	case 0x0113: // WM_TIMER
 		if keys == thumbnailDragTimer && drag.moving {
+			if !v.validPrimaryThumbnailDrag() { v.endPageDrag(); return true }
 			if target := drag.target; target != nil {
 				xy := v.thumbnailPoint(target)
 				bounds := target.pageListBounds()
@@ -384,8 +402,18 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 	return false
 }
 
+// Do not dispatch a stale primary drag after a document, order or selection change.
+func (v *documentView) validPrimaryThumbnailDrag() bool {
+	drag,a:=&v.pageDrag,v.app
+	if !drag.guardPrimary { return true }
+	return v==a.view && a.activeTab==drag.primaryTab && v.generation==drag.primaryGeneration &&
+		!a.busy && !a.full && !a.comparisonVisible() && a.mode==idPagesTab &&
+		v.ready() && drag.page>=0 && drag.page<len(v.order) &&
+		(!drag.moving || slices.Equal(v.selectedPagePositions(),drag.primarySelection))
+}
+
 func (v *documentView) draggedPage() int {
-	if drag := &v.pageDrag; drag.moving && drag.page < len(v.order) {
+	if drag := &v.pageDrag; drag.moving && drag.page >= 0 && drag.page < len(v.order) {
 		return v.order[drag.page]
 	}
 	return 0

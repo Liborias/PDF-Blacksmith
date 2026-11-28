@@ -91,7 +91,7 @@ func (v *documentView) canThumbnailAction(id int) bool {
 	case idReaderRotateLeft,idReaderRotateRight:
 		return len(selected)>0
 	case idReaderDeletePages:
-		return len(selected)>0 && len(selected)<len(v.order)
+		return len(selected)>0 && len(selected)<len(v.order) && validPagePositions(len(v.order),selected)
 	case idReaderUndo:
 		return len(v.history)>0
 	case idReaderSave:

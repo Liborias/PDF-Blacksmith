@@ -5,7 +5,7 @@ import "slices"
 // placePages inserts the selected positions as a block at its final index.
 // A nil result means the requested order was invalid or unchanged.
 func placePages(order, selected []int, first int) []int {
-	if len(selected) == 0 || first < 0 || first > len(order)-len(selected) {
+	if len(selected) == 0 || !validPagePositions(len(order), selected) || first < 0 || first > len(order)-len(selected) {
 		return nil
 	}
 	result := make([]int, len(order))
@@ -44,13 +44,7 @@ func canStepPages(count int, selected []int, step int) bool {
 	if count <= 0 || len(selected) == 0 || (step != -1 && step != 1) {
 		return false
 	}
-	previous := -1
-	for _, index := range selected {
-		if index <= previous || index >= count {
-			return false
-		}
-		previous = index
-	}
+	if !validPagePositions(count,selected) { return false }
 	return (step < 0 && selected[0] > 0) || (step > 0 && selected[len(selected)-1] < count-1)
 }
 
@@ -74,4 +68,16 @@ func stepPages(order, selected []int, step int) (next, selection []int) {
 		}
 	}
 	return next, selection
+}
+
+// All explicit positions must be valid, unique and in document order.
+// Reject the entire selection instead of editing a valid-looking subset.
+func validPagePositions(count int, selected []int) bool {
+	if count<0 || len(selected)>count { return false }
+	previous:=-1
+	for _, index:=range selected {
+		if index<=previous || index>=count { return false }
+		previous=index
+	}
+	return true
 }
