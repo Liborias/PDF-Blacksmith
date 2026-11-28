@@ -1,1 +1,1 @@
-Milestone 45 — review build after steps 42–45 (layer tree styling, inventory icons, row tooltips, layer selection and contrast audit, requested File/Open menu flash mitigation). Source changes through b9bfea90995661e0e3f94f4cd955f75ed0734877. Next milestone 49. Download handoff at step 46.
+Milestone 49 — review build after steps 46–49 (grid option, dock restoration, requested panel ear correction, section headings and contextual help popup). Source changes through c793a7eafe374ffa4ea8c48a9608af05a8f063d3. Download handoff at step 50. Next milestone 53.
