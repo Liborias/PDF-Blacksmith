@@ -230,6 +230,16 @@ func (a *app) paint(hwnd uintptr) {
 }
 
 func (a *app) colorControl(msg uint32, dc, handle uintptr) uintptr {
+	if a.propertyEdits[handle] {
+		ink := textColor
+		if enabled, _, _ := user32.NewProc("IsWindowEnabled").Call(handle); enabled == 0 {
+			ink = mutedColor
+		}
+		gdiTextColor.Call(dc, ink.win())
+		gdiBkColor.Call(dc, inputColor.win())
+		gdiBkMode.Call(dc, 2)
+		return a.inputBrush
+	}
 	gdiTextColor.Call(dc, textColor.win())
 	if handle == a.focusHelp {
 		gdiTextColor.Call(dc, uiColors["helpText"].win())
@@ -333,4 +343,44 @@ func (a *app) disposeTheme() {
 	if a.logo != 0 {
 		user32.NewProc("DestroyIcon").Call(a.logo)
 	}
+}
+
+// Native property edits keep their original caret, selection, password
+// masking, validation and input messages. Draw only the perimeter after
+// native painting; no custom text rendering or input interception.
+var propertyEditSubclass = syscall.NewCallback(propertyEditProc)
+
+func propertyEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintptr) uintptr {
+	result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
+	switch message {
+	case 0x0082: // WM_NCDESTROY
+		if window != nil {
+			delete(window.propertyEdits, hwnd)
+		}
+		comctl32.NewProc("RemoveWindowSubclass").Call(hwnd, propertyEditSubclass, id)
+	case 0x0007, 0x0008, 0x000a: // focus / enable
+		invalidate(hwnd)
+	case wmPaint:
+		var b rect
+		getClientRect.Call(hwnd, uintptr(unsafe.Pointer(&b)))
+		if b.right-b.left < 4 || b.bottom-b.top < 4 {
+			break
+		}
+		dc, _, _ := user32.NewProc("GetDC").Call(hwnd)
+		if dc == 0 {
+			break
+		}
+		edge := divider
+		focus, _, _ := user32.NewProc("GetFocus").Call()
+		enabled, _, _ := user32.NewProc("IsWindowEnabled").Call(hwnd)
+		if enabled != 0 && focus == hwnd {
+			edge = uiColors["focus"]
+		}
+		fillColor(dc, rect{b.left, b.top, b.right, b.top+1}, edge)
+		fillColor(dc, rect{b.left, b.bottom-1, b.right, b.bottom}, edge)
+		fillColor(dc, rect{b.left, b.top, b.left+1, b.bottom}, edge)
+		fillColor(dc, rect{b.right-1, b.top, b.right, b.bottom}, edge)
+		user32.NewProc("ReleaseDC").Call(hwnd, dc)
+	}
+	return result
 }
