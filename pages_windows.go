@@ -320,6 +320,10 @@ func (v *documentView) pageActionIcon(id int, handle uintptr) string {
 func (a *app) drawPageActionIconLabel(item *buttonDraw, ink, background paletteColor) bool {
 	symbol := a.view.pageActionIcon(int(item.controlID), item.handle)
 	if symbol == "" { return false }
+	return a.drawCompactActionIconLabel(item,symbol,ink,background)
+}
+
+func (a *app) drawCompactActionIconLabel(item *buttonDraw,symbol string,ink,background paletteColor) bool {
 	bounds := item.bounds
 	caption := getText(item.handle)
 	d := a.scale

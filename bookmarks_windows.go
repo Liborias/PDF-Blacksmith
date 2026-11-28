@@ -197,7 +197,10 @@ func (v *documentView) refreshBookmarks(selected int) {
 		panel.rows = append(panel.rows, index)
 		title := bookmarkTitle(item)
 		if panel.widest < v.app.scale(286) {
-			width := v.app.captionWidth(title, v.app.normalFont) + v.app.scale(min(item.Depth, 12)*13)
+			width := v.app.captionWidth(title, v.app.normalFont) + v.app.scale(min(max(item.Depth, 0), 12)*13+20)
+			if item.Page>0 {
+				width += v.app.captionWidth(strconv.Itoa(len(v.order)),v.app.normalFont)+v.app.scale(8)
+			}
 			panel.widest = max(panel.widest, width)
 		}
 		sendMessage.Call(panel.list, 0x0180, 0, uintptr(unsafe.Pointer(wideString(title))))
@@ -240,22 +243,38 @@ func (v *documentView) drawBookmarkRow(item *buttonDraw) bool {
 		return true
 	}
 	index := panel.rows[item.itemID]
+	if index<0 || index>=len(v.bookmarks) { return true }
 	bookmark := v.bookmarks[index]
-	color := textColor
-	if item.state&1 != 0 {
-		color = selectionColor
-	}
 	d := v.app.scale
-	bounds.left += int32(v.bookmarkIndent(bookmark, int(bounds.right-bounds.left)))
-	if v.bookmarkHasChildren(index) {
-		drawTreeChevron(item.dc, bounds.left+int32(d(6)), (bounds.top+bounds.bottom)/2, d(4), d(2), color, panel.collapsed[index])
+	style := uiColors.navigation(panelColor,item.state&4!=0,item.state&1!=0,false)
+	fillColor(item.dc,bounds,style.fill)
+	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
+		fillColor(item.dc,rect{bounds.left,bounds.top+int32(d(2)),min(bounds.right,bounds.left+int32(max(1,d(2)))),bounds.bottom-int32(d(2))},selectionColor)
 	}
-	bounds.left += int32(d(17))
-	bounds.right -= int32(d(6))
-	drawText(item.dc, bookmarkTitle(bookmark), bounds, v.app.normalFont, color, 0x8000)
-	if item.state&16 != 0 {
-		v.app.drawFocus(item.dc, item.bounds)
+	width:=int(bounds.right-bounds.left)
+	indent:=v.bookmarkIndent(bookmark,width)
+	pageLabel:=""
+	if position:=slices.Index(v.order,bookmark.Page); position>=0 {
+		pageLabel=strconv.Itoa(position+1)
 	}
+	pageWidth:=0
+	if pageLabel!="" { pageWidth=v.app.captionWidth(pageLabel,v.app.normalFont) }
+	layout:=layoutBookmarkRow(width,indent,d(17),d(14),d(5),d(6),d(24),pageWidth)
+	if v.bookmarkHasChildren(index) && layout.branchRight>layout.branchLeft && layout.branchRight-layout.branchLeft>=d(12) {
+		drawTreeChevron(item.dc,bounds.left+int32(layout.branchLeft+d(6)),(bounds.top+bounds.bottom)/2,d(4),d(2),style.ink,panel.collapsed[index])
+	}
+	if layout.iconLeft>=0 && bounds.bottom-bounds.top>=int32(d(14)) {
+		drawUIIcon(item.dc,"i-nav_bookmarks",int(bounds.left)+layout.iconLeft,int(bounds.top+bounds.bottom)/2-d(14)/2,d(14),style.ink,style.fill)
+	}
+	if layout.titleRight>layout.titleLeft {
+		titleBounds:=rect{bounds.left+int32(layout.titleLeft),bounds.top,bounds.left+int32(layout.titleRight),bounds.bottom}
+		drawText(item.dc,bookmarkTitle(bookmark),titleBounds,v.app.normalFont,style.ink,0x8000)
+	}
+	if layout.pageLeft>=0 {
+		pageBounds:=rect{bounds.left+int32(layout.pageLeft),bounds.top,bounds.left+int32(layout.pageRight),bounds.bottom}
+		drawText(item.dc,pageLabel,pageBounds,v.app.normalFont,mutedColor,2)
+	}
+	if item.state&16 != 0 { v.app.drawFocus(item.dc,item.bounds) }
 	return true
 }
 
@@ -274,7 +293,7 @@ func drawTreeChevron(dc uintptr, x, y int32, length, halfHeight int, ink palette
 
 func (v *documentView) bookmarkIndent(bookmark pdfBookmark, width int) int {
 	d := v.app.scale
-	return min(d(7+min(bookmark.Depth, 12)*13), max(d(7), width-d(66)))
+	return min(d(7+min(max(bookmark.Depth, 0), 12)*13), max(d(7), width-d(66)))
 }
 
 func (v *documentView) bookmarkAt(location uintptr) (int, bool) {
@@ -284,14 +303,18 @@ func (v *documentView) bookmarkAt(location uintptr) (int, bool) {
 		return -1, false
 	}
 	var bounds rect
-	sendMessage.Call(panel.list, 0x0198, row, uintptr(unsafe.Pointer(&bounds))) // LB_GETITEMRECT
+	if result,_,_:=sendMessage.Call(panel.list, 0x0198, row, uintptr(unsafe.Pointer(&bounds))); int32(result)<0 { return -1,false } // LB_GETITEMRECT
 	x, y := int32(int16(location)), int32(int16(location>>16))
 	if !contains(bounds, x, y) {
 		return -1, false
 	}
 	index := panel.rows[row]
-	indent := int(bounds.left) + v.bookmarkIndent(v.bookmarks[index], int(bounds.right-bounds.left))
-	return index, v.bookmarkHasChildren(index) && int(x) >= indent && int(x) < indent+v.app.scale(17)
+	if index<0 || index>=len(v.bookmarks) { return -1,false }
+	width:=int(bounds.right-bounds.left)
+	d:=v.app.scale
+	layout:=layoutBookmarkRow(width,v.bookmarkIndent(v.bookmarks[index],width),d(17),d(14),d(5),d(6),d(24),0)
+	localX:=int(x-bounds.left)
+	return index,v.bookmarkHasChildren(index) && localX>=layout.branchLeft && localX<layout.branchRight
 }
 
 func (v *documentView) toggleBookmarkBranch(index int) {
@@ -411,4 +434,18 @@ func (v *documentView) bookmarkCommand(id, notification int) bool {
 		v.undo()
 	}
 	return true
+}
+
+// Add only existing, approved symbols to actual bookmark controls.
+func (a *app) drawBookmarkActionIconLabel(item *buttonDraw,ink,background paletteColor) bool {
+	if a.view==nil { return false }
+	panel:=&a.view.bookmarkPanel
+	symbol:=""
+	switch item.handle {
+	case panel.add: symbol="i-nav_bookmarks"
+	case panel.current: symbol="i-view_pages"
+	case panel.undo: symbol="i-undo"
+	}
+	if item.handle==0 || symbol=="" { return false }
+	return a.drawCompactActionIconLabel(item,symbol,ink,background)
 }
