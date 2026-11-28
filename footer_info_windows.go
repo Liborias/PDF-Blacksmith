@@ -26,8 +26,13 @@ func (a *app) footerToolCaption() string {
 			case a.tool == idBrowseTab && a.mode == idPagesTab:
 				return name + " → " + a.uiText(uiPages)
 			}
-			if a.effectiveLeftDock().showsPrimary() {
-				return "" // Already indicated by the selected tool in the visible panel.
+			if a.effectiveLeftDock().showsPrimary() && a.toolsWidth>0 {
+				plan,ids:=a.toolNavigationLayout()
+				for i,id:=range ids {
+					if id==a.tool && plan.rows[i].height>=a.scale(18) {
+						return "" // The selected tool is visible in the panel.
+					}
+				}
 			}
 			return name
 		}
