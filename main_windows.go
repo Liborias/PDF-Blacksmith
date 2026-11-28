@@ -384,7 +384,8 @@ func (a *app) readout(x, y, width, height int) uintptr {
 	h := a.add("EDIT", "", 0, x, y, width, height,
 		wsTabstop|0x0044|esReadonly, 0, a.normalFont)
 	a.readOnlyFields[h] = true
-	sendMessage.Call(h, 0x00d3, 3, uintptr(a.scale(5))<<16)
+	margin := uintptr(a.scale(5))
+	sendMessage.Call(h, 0x00d3, 3, margin|margin<<16) // Equal readout text margins.
 	a.addScrollPane(h, a.textLineHeight(h), false)
 	return h
 }
@@ -601,7 +602,10 @@ func writeControlText(handle uintptr, value string) {
 		if old == value {
 			return
 		}
-		if (old == "") != (value == "") && !window.propertyLayoutQueued {
+		// A nonempty report can change its wrapped height too. Coalesce
+		// layout requests; popup and other non-panel edits retain the old rule.
+		parent, _, _ := user32.NewProc("GetParent").Call(handle)
+		if (parent == window.sidebar || (old == "") != (value == "")) && !window.propertyLayoutQueued {
 			result, _, _ := postMessage.Call(window.window, wmPropertyReadoutLayout, 0, 0)
 			window.propertyLayoutQueued = result != 0
 		}
