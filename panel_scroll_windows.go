@@ -142,6 +142,7 @@ var paneSubclass = syscall.NewCallback(func(hwnd uintptr, message uint32, wParam
 	if hwnd==window.recent.list {
 		window.recentPathHover(message,wParam,lParam)
 	}
+	if hwnd==window.layers.list { window.layerRowHover(message,wParam,lParam) }
 	thumbs := window.thumbnailView(hwnd)
 	if thumbs != nil && thumbs.pageListMouse(message, wParam, lParam) {
 		return 0
@@ -227,6 +228,7 @@ func (pane *scrollPane) syncScrollbar() {
 	total, visible, position := pane.lines()
 	old := pane.bar.position
 	pane.bar.update(total, visible, position, true)
+	if pane.handle==window.layers.list && old!=pane.bar.position { window.clearLayerRowTooltip() }
 	if v := window.thumbnailView(pane.handle); v != nil && old != pane.bar.position {
 		postMessage.Call(window.window, wmThumbnailUpdate, v.readerMessageSource(), 0)
 	}

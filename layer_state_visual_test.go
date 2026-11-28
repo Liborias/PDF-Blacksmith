@@ -37,3 +37,15 @@ func TestLayerUnavailable(t *testing.T) {
 		if got:=layerItemUnavailable(tt.branch,tt.object,tt.text);got!=tt.want { t.Fatalf("%+v: %t",tt,got) }
 	}
 }
+
+func TestLayerRowTooltipText(t *testing.T) {
+	for _,tt:=range []struct{label,defaultState string;ocg bool;want string}{
+		{"Kóty · vypnuto · uzamčeno","Vrstvy PDF · výchozí stav",true,"Kóty · vypnuto · uzamčeno\r\nVrstvy PDF · výchozí stav"},
+		{"Dimensions · unspecified","PDF layers · default state",true,"Dimensions · unspecified\r\nPDF layers · default state"},
+		{"Neviditelný text 1","Vrstvy PDF · výchozí stav",false,"Neviditelný text 1"},
+		{"Form field 1 · Field name","",false,"Form field 1 · Field name"},
+		{"","PDF layers · default state",true,""},
+	} {
+		if got:=layerRowTooltipText(tt.label,tt.defaultState,tt.ocg);got!=tt.want { t.Fatalf("%q != %q",got,tt.want) }
+	}
+}

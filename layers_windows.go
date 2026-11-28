@@ -51,6 +51,7 @@ type layersPanel struct {
 	model                                  *pageInventory
 	requested, failed                      bool
 	rows                                   []layerTreeRow
+	hoverLabel                             string
 	folded                                 map[string]bool
 	objects, text                          map[int]bool
 }
@@ -82,6 +83,7 @@ func (a *app) layoutLayers() {
 	width, height := int(area.right-area.left), int(area.bottom-area.top)
 	show := width > 0 && a.visibleRightAuxiliary() == auxiliaryLayers
 	if !show {
+		a.clearLayerRowTooltip()
 		pane.arrange(rect{}, false)
 		showControl(p.sidebar, false)
 		return
@@ -92,6 +94,7 @@ func (a *app) layoutLayers() {
 	place(p.heading, margin, d(8), width-2*margin, d(22))
 	place(p.status, margin, d(34), width-2*margin, d(22))
 	bottom:=max(d(62),height-margin)
+	if height-margin<=d(62) || len(p.rows)==0 { a.clearLayerRowTooltip() }
 	pane.arrange(rect{int32(margin), int32(d(62)), int32(width - margin), int32(bottom)}, len(p.rows) > 0 && height-margin>d(62))
 	showControl(p.sidebar, true)
 }
@@ -105,6 +108,7 @@ func (a *app) syncLayersPage() {
 	if p.key == next {
 		return
 	}
+	a.clearLayerRowTooltip()
 	visible := a.visibleRightAuxiliary() == auxiliaryLayers
 	needsReset := visible || p.requested || len(p.rows) > 0
 	p.key, p.model = next, nil
@@ -147,6 +151,7 @@ func (a *app) rebuildLayerRows(keepPosition bool) {
 	if p.list == 0 {
 		return
 	}
+	a.clearLayerRowTooltip()
 	selected := p.selected()
 	_, _, top := a.scrollPanes[p.list].lines()
 	p.rows = nil

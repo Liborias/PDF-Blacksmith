@@ -33,3 +33,11 @@ func layerTypeIcon(kind string) string {
 func layerItemUnavailable(branch bool, object, text int) bool {
 	return !branch && object == 0 && text == 0
 }
+
+// Compose a localized display-only tooltip. OCG states in the inventory are
+// declared defaults, not computed per-occurrence visibility.
+func layerRowTooltipText(label,defaultState string,ocg bool) string {
+	if label=="" { return "" }
+	if ocg && defaultState!="" { return label+"\r\n"+defaultState }
+	return label
+}

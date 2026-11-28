@@ -1513,6 +1513,11 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
+	// Some keyboard/wheel messages are consumed before the child subclass.
+	if msg.message==0x0100 || msg.message==0x0104 || msg.message==0x020a || msg.message==0x020e ||
+		msg.message==0x0201 || msg.message==0x0204 || msg.message==0x0207 {
+		a.clearLayerRowTooltip()
+	}
 	if a.headerHoverInput(msg) || a.propertyHelpInput(msg) || a.fileMenuInput(msg) || a.recentContextInput(msg) || a.thumbnailContextInput(msg) || a.documentMouseContext(msg) {
 		return true
 	}

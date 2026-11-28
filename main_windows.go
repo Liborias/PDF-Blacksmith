@@ -426,6 +426,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.hideViewHover()
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)
+			a.clearLayerRowTooltip()
 			a.cancelPageDrag()
 			a.cancelObjectGesture()
 			a.cancelCanvasSelections()
