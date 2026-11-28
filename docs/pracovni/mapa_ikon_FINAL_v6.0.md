@@ -15,7 +15,9 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 - Nové symboly před zařazením do mapy a implementací vizuálně schvaluje uživatel. Pokud již existují v závazném SVG/ikonové mapě, přenáší se přesný původní tvar. Schválený doplněk 28. 11. 2026: `i-cut`, `i-select_all`.
 - **Stav níže:** definice inline `<symbol>` v HTML v3.26. Neznamená fungující Go/PDFium příkaz; ten nutno auditovat v příslušném zdrojovém souboru.
 
-## Soupis všech 153 symbolů (bez duplicit)
+- Schválený doplněk 28. 11. 2026: `i-collapse_both_docks` ↔ `i-restore_both_docks` ukazuje příští akci (šipky ven/dovnitř); `i-side_by_side` výhradně pro porovnání dokumentů.
+
+## Soupis všech 155 symbolů (bez duplicit)
 
 ### Formuláře (10)
 
@@ -120,6 +122,8 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-search` | search | HTML symbol; Win32 audit |
 | `i-settings_interface` | Nastavení → Rozhraní | HTML symbol; Win32 audit |
 | `i-side_by_side` | side by side | HTML symbol; Win32 audit |
+| `i-collapse_both_docks` | Skrýt oba panely | HTML symbol; Win32 |
+| `i-restore_both_docks` | Zobrazit oba panely | HTML symbol; Win32 |
 | `i-signature_verify` | signature verify | HTML symbol; Win32 audit |
 | `i-strikethrough` | strikethrough | HTML symbol; Win32 audit |
 | `i-stroke_width` | stroke width | HTML symbol; Win32 audit |

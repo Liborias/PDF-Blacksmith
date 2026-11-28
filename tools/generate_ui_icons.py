@@ -10,6 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs" / "pracovni"
 ATLAS = ROOT / "assets" / "ui_icons"
 EXTRA_ICONS = {
+    "i-collapse_both_docks": ROOT / "assets" / "ui_collapse_both_docks.png",
+    "i-restore_both_docks": ROOT / "assets" / "ui_restore_both_docks.png",
     "i-zoom_1_1": ROOT / "assets" / "ui_zoom_1_1.png",
     "i-toggle_grid": ROOT / "assets" / "ui_toggle_grid.png",
     "i-nav_bookmarks": ROOT / "assets" / "ui_nav_bookmarks.png",

@@ -142,6 +142,17 @@ var uiLayerGroupIcon []byte
 var uiLayerFormsIcon []byte
 
 
+//go:embed assets/ui_collapse_both_docks.png
+var uiCollapseDocksIcon []byte
+
+//go:embed assets/ui_restore_both_docks.png
+var uiRestoreDocksIcon []byte
+
+func dockToggleIcon(collapsed bool) string {
+	if collapsed { return "i-restore_both_docks" }
+	return "i-collapse_both_docks"
+}
+
 type uiIconAtlas struct {
 	pixels image.Image
 	tile   int
@@ -176,6 +187,8 @@ func loadUIIconAtlas() uiIconAtlas {
 		data []byte
 	}{
 		{"i-zoom_1_1", uiActualSizeIcon},
+		{"i-collapse_both_docks", uiCollapseDocksIcon},
+		{"i-restore_both_docks", uiRestoreDocksIcon},
 		{"i-toggle_grid", uiGridIcon},
 		{"i-nav_bookmarks", uiBookmarksIcon},
 		{"i-open_document", uiFileOpenDocumentIcon},

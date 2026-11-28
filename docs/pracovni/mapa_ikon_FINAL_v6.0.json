@@ -13,7 +13,8 @@
     "No implicit F2 or batch authorization",
     "CurrentColor for UI icons; preserve original magnetic U and author logo",
     "No missing i-panel_left for interface tab",
-    "New SVG symbols require user visual approval before registry and implementation; reuse exact approved symbols"
+    "New SVG symbols require user visual approval before registry and implementation; reuse exact approved symbols",
+    "Dock toggle uses i-collapse_both_docks / i-restore_both_docks for next action, i-side_by_side for comparison only."
   ],
   "icons": [
     {
@@ -1236,6 +1237,22 @@
       "symbol": "i-zoom_out",
       "category": "Stránky a zobrazení",
       "label": "zoom out",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-collapse_both_docks",
+      "category": "Ostatní",
+      "label": "Skrýt oba panely",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-restore_both_docks",
+      "category": "Ostatní",
+      "label": "Zobrazit oba panely",
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null

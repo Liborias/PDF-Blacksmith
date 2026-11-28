@@ -152,3 +152,12 @@ func TestLayerStateIconsAvailable(t *testing.T) {
 		if !visible||!transparent { t.Fatalf("invalid layer icon %s",name) }
 	}
 }
+
+func TestDockToggleIcons(t *testing.T) {
+	for _, size := range []int{14,18,27,36} {
+		a,b,compare := uiIcons.mask(dockToggleIcon(false),size),uiIcons.mask(dockToggleIcon(true),size),uiIcons.mask("i-side_by_side",size)
+		if len(a)!=size*size || len(b)!=size*size || len(compare)!=size*size || string(a)==string(b) || string(a)==string(compare) || string(b)==string(compare) {
+			t.Fatalf("dock toggle icons missing or duplicated at %d px",size)
+		}
+	}
+}

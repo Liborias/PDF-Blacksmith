@@ -82,7 +82,7 @@ var headerButtons = []commandBarButton{
 	{id: idHeaderPageCount, label: uiGoToPage},
 	{id: idHeaderNextPage, label: uiNextPage, symbol: "i-page_next"},
 	{id: idCompareOpen, label: uiSideBySide, symbol: "i-side_by_side"},
-	{id: idHeaderCollapseDocks, label: uiCollapseBothDocks, symbol: "i-side_by_side"},
+	{id: idHeaderCollapseDocks, label: uiCollapseBothDocks, symbol: "i-collapse_both_docks"},
 	{id: idHeaderSave, label: uiSave, symbol: "i-save", shortcut: "Ctrl+S"},
 	{id: idHeaderThemeMode, label: uiSwitchToLight, symbol: themeToggleIcon},
 	{id: idHeaderSettings, label: uiSettings, symbol: "i-nav_settings"},
@@ -406,6 +406,7 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 			active = a.comparisonVisible()
 		case idHeaderCollapseDocks:
 			active = a.docksTemporarilyCollapsed
+			symbol = dockToggleIcon(active)
 		case idHeaderFitPage:
 			active = !a.view.overview && a.view.fitMode == readingZoomFitPage
 		case idHeaderFitWidth:
@@ -519,7 +520,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		sep()
 		add(run(idCompareOpen, getText(a.comparison.button), !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1), a.comparisonVisible()), "i-side_by_side")
 		add(run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false), "i-fullscreen")
-		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksTemporarilyCollapsed), "i-nav_thumbnails")
+		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksTemporarilyCollapsed), dockToggleIcon(a.docksTemporarilyCollapsed))
 		sep()
 		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.detailsTab() == idLayoutAids && a.effectiveRightDock().showsPrimary()), "i-toggle_guides")
 		add(run(idToggleLayoutGrid, a.uiText(uiShowLayoutGrid), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
