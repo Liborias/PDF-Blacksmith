@@ -76,7 +76,9 @@ Volba 100 % je v nabídce Zobrazení a v dolním přepínači měřítka. Přepo
 
 Přehled stran má samostatnou ikonu a volbu v nabídce Zobrazení. Při změně šířky a zoomu se karty přeskupují. Kliknutí, Ctrl, Shift a Vybrat vše používají jeden výběr s miniaturami a navazujícími volbami rozsahu. Enter v plátně nebo tlačítko Na výšku otevře vybranou stránku v režimu Po stránkách. Náhledy viditelných karet se načítají postupně ze společné mezipaměti.
 
-**Done:** testy 3 stránek + velký soubor, zoom 30–900 % podle návrhu, DPI, focus, scroll anchoring, otáčení stran a dual view.
+**Schválené upřesnění 29. 11. 2026 (mezikrok po 56):** dvojklik bez modifikátorů na miniaturu v bočním panelu nebo v Přehledu otevře právě tuto stránku na výšku pracovní plochy v posledním režimu Po stránkách/Souvisle. Ctrl+kolečko v Přehledu při jednom vybraném listu kotví jeho střed; při dosažení 60 % výšky viewportu přejde na čtení na výšku. Při oddalování z čtečky na 60 % nebo méně (nejvýše jeden výběr) se obnoví Přehled s aktuální stránkou vybranou a měřítkem těsně pod hranicí. Pokud šířka pracovní plochy nedovolí dosáhnout 60 %, přejít při maximální dostupné šířce. Široký list může vyžadovat vodorovný posun. Běžné kolečko stále posouvá, Ctrl+kolečko v bočním panelu mění pouze jeho miniatury. Vícenásobný výběr, aktivní editační/tažná gesta a laso mají přednost; Enter v Přehledu nadále explicitně otevře stránku v režimu Po stránkách. Nejde o změnu PDF dat.
+
+**Done:** testy 3 stránek + velký soubor, zoom 30–900 % podle návrhu, DPI, focus, scroll anchoring, otáčení stran a dual view; dvojklik obou miniatur, přechod na 60 % oběma směry, poslední režim čtení, úzká plocha a více vybraných stran.
 
 ## Fáze 4 – výběr a editační pomůcky
 **4A. Dispatcher:** sjednotit šipku/I-kurzor, univerzální obdélník/laso, Text/Objekty/OCR bez paralelních handlerů; nejdříve provést audit všech aktuálních kláves T/V/M/L.

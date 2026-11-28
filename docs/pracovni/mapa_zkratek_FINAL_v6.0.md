@@ -52,10 +52,12 @@
 
 | Gesto | Výsledek | Kontext |
 |---|---|---|
-| Ctrl+kolečko | Lokální zoom PDF (HTML), přibližně pod kurzorem | editor |
+| Ctrl+kolečko | Lokální zoom PDF pod kurzorem; při oddálení na ≤60 % výšky viewportu přejít do Přehledu, nejvýše jeden výběr | editor / čtečka |
+| Ctrl+kolečko | Jeden vybraný list: kotvit jeho střed, při přiblížení na ≥60 % výšky viewportu (nebo limit šířky) přejít do posledního režimu čtení na výšku | editor / Přehled |
+| Dvojklik bez modifikátorů | Otevřít kliknutou stranu na výšku v posledním režimu Po stránkách/Souvisle | miniatury / Přehled |
 | Ctrl+kolečko | Lokální změna velikosti miniatur, bez změny PDF zoomu | thumbnails |
 | Ctrl+kolečko | Mimo editor a miniatury NEBLOKOVAT browser zoom | outside |
-| Levé tlačítko + kolečko | Normální svislé listování, na okraji další/předchozí stránka | pages |
+| Kolečko bez Ctrl | Normální svislé listování, na okraji další/předchozí stránka | pages |
 | Klik | Vybrat jednu stránku | page overview |
 | Ctrl+levý klik | Přidat/odebrat stránku ze sdíleného stránkového výběru | page overview/thumbnails |
 | Shift+klik | Souvislý rozsah stránek | page overview/thumbnails |

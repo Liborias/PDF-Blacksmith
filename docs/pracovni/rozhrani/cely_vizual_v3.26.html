@@ -4146,10 +4146,11 @@ function demoRectMove(e){const g=selectionUX.gesture;if(!g||g.type!=='rect')retu
 function demoRectEnd(e){const g=selectionUX.gesture;if(!g||g.type!=='rect')return;const pt=pagePosition(g.page,e),scale=g.page.getBoundingClientRect().width/g.page.offsetWidth,r=g.page.getBoundingClientRect();const left=r.left+Math.min(g.origin.x,pt.x)*scale,top=r.top+Math.min(g.origin.y,pt.y)*scale;const box={left,top,right:left+Math.abs(pt.x-g.origin.x)*scale,bottom:top+Math.abs(pt.y-g.origin.y)*scale};const hits=demoKindsAt(g.page,box);clearDemoGesture();applyDemoSelection(hits,true);showToast('Ukázka výběru: '+detectedSelectionLabel());}
 function updateLasso(page,temporary){let overlay=page.querySelector('.pdf-gesture.lasso');if(!overlay){overlay=document.createElementNS('http://www.w3.org/2000/svg','svg');overlay.setAttribute('class','pdf-gesture lasso');overlay.style.cssText='left:0;top:0;width:100%;height:100%';page.appendChild(overlay)}overlay.setAttribute('viewBox',`0 0 ${page.offsetWidth} ${page.offsetHeight}`);const coords=[...demoGeometry.lassoPoints, ...(temporary?[temporary]:[])].map(x=>x.x+','+x.y).join(' ');overlay.innerHTML=`<polyline points="${coords}" fill="#b04a7920" stroke="#b04a79" stroke-width="1.4" stroke-dasharray="5 3"/>`;}
 function finishLasso(){const page=demoGeometry.lassoPage,pts=demoGeometry.lassoPoints;if(!page||pts.length<3){clearDemoGesture();return}const scale=page.getBoundingClientRect().width/page.offsetWidth,r=page.getBoundingClientRect(),xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);const rect={left:r.left+Math.min(...xs)*scale,right:r.left+Math.max(...xs)*scale,top:r.top+Math.min(...ys)*scale,bottom:r.top+Math.max(...ys)*scale};const candidates=demoKindsAt(page,rect).filter(({el})=>{const box=el.getBoundingClientRect();const x=(box.left+box.right-2*r.left)/2/scale,y=(box.top+box.bottom-2*r.top)/2/scale;let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){if((pts[i].y>y)!==(pts[j].y>y) && x<(pts[j].x-pts[i].x)*(y-pts[i].y)/(pts[j].y-pts[i].y)+pts[i].x)inside=!inside}return inside});clearDemoGesture();demoGeometry.lassoPage=null;applyDemoSelection(candidates,true);showToast('Ukázka lasa: '+detectedSelectionLabel())}
-$('editor').addEventListener('pointerdown',e=>{if(e.button!==0||selectionUX.areaMode!=='rect')return;const page=e.target.closest('.pdf-page');if(!page||e.target.closest('input,select,textarea,button'))return;e.preventDefault();demoRectStart(e,page)});
+$('editor').addEventListener('pointerdown',e=>{if(state.viewMode==='flow'||e.button!==0||selectionUX.areaMode!=='rect')return;const page=e.target.closest('.pdf-page');if(!page||e.target.closest('input,select,textarea,button'))return;e.preventDefault();demoRectStart(e,page)});
 $('editor').addEventListener('pointermove',demoRectMove);
 $('editor').addEventListener('pointerup',demoRectEnd);
 $('editor').addEventListener('click',e=>{
+ if(state.viewMode==='flow')return;
  const page=e.target.closest('.pdf-page');if(!page||e.target.closest('input,select,textarea,button'))return;
  if(selectionUX.areaMode==='rect')return;
  if(selectionUX.areaMode==='lasso') {e.preventDefault();const p=pagePosition(page,e);if(demoGeometry.lassoPage&&demoGeometry.lassoPage!==page){clearDemoGesture()}demoGeometry.lassoPage=page;demoGeometry.lassoPoints.push(p);updateLasso(page);return;}
@@ -4158,7 +4159,7 @@ $('editor').addEventListener('click',e=>{
  else if(txt)applyDemoSelection([{el:txt,kind:'text'}]);
  else if(selectionUX.primary==='text'&&state.tool==='nav_text')showToast('Ukázka: zde by vznikl bodový text; PDF se nemění.');
 });
-$('editor').addEventListener('dblclick',e=>{if(selectionUX.areaMode==='lasso'&&demoGeometry.lassoPage){e.preventDefault();finishLasso()}});
+$('editor').addEventListener('dblclick',e=>{if(state.viewMode!=='flow'&&selectionUX.areaMode==='lasso'&&demoGeometry.lassoPage){e.preventDefault();finishLasso()}});
 $('editor').addEventListener('pointermove',e=>{if(selectionUX.areaMode==='lasso'&&demoGeometry.lassoPage){updateLasso(demoGeometry.lassoPage,pagePosition(demoGeometry.lassoPage,e))}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){clearDemoGesture();demoGeometry.lassoPage=null;}if(e.key==='Enter'&&demoGeometry.lassoPage){e.preventDefault();finishLasso()}});
 
@@ -4916,7 +4917,7 @@ setUILanguage(settingsApplied.language);applyAppTheme(settingsApplied);
 
 
 /* v3.26: interactive page overview, scoped Ctrl+wheel, form creation mock-up and CSV mapping. */
-const pbOverview={order:[1,2,3],dragging:null,thumbnailZoom:1};
+const pbOverview={order:[1,2,3],dragging:null,thumbnailZoom:1,lastReadingMode:state.viewMode==='continuous'?'continuous':'pages'};
 const pbFormDesigner={mode:'fill',tool:'',fields:[],selected:null,nextId:1,source:'csv',table:[],headers:[],mapping:{},record:0};
 window.pbFormDesigner=pbFormDesigner;
 VIEW_ACTIONS.splice(2,0,{id:'flow',label:'Přehled stran · pružné rozložení',icon:'nav_thumbnails'});
@@ -4956,7 +4957,10 @@ applyViewMode=function(mode){
   if(state.zoom>55)setZoom(45,false);
   $('viewModeStatus').textContent='Přehled stran';
   $('editor').scrollTop=0;
- }else oldApplyViewMode(mode);
+ }else{
+  if(mode==='pages'||mode==='continuous')pbOverview.lastReadingMode=mode;
+  oldApplyViewMode(mode);
+ }
  flowSync();
 };
 const oldSelectViewAction=selectViewAction;
@@ -4970,7 +4974,7 @@ renderViewProperties=function(){
  if(state.viewAction!=='flow')return oldRenderViewProperties();
  return block('Pružný přehled stran','nav_thumbnails',tip('Vybrání stran a přesouvání funguje v HTML pouze jako náhled. Ctrl+kolečko v ploše přibližuje dokument; v panelu miniatur mění velikost náhledů. Enter otevře vybranou stránku na výšku.'));
 };
-$('flowModeToggle').addEventListener('click',()=>applyViewMode(state.viewMode==='flow'?'pages':'flow'));
+$('flowModeToggle').addEventListener('click',()=>applyViewMode(state.viewMode==='flow'?pbOverview.lastReadingMode:'flow'));
 function flowFit(){const n=selectionUX.pageSelected.has(state.page)?state.page:[...selectionUX.pageSelected][0];if(!n)return;applyViewMode('pages');switchPage(n);fit('page',false)}
 $('flowFitSelected').addEventListener('click',flowFit);
 $('flowSelectAll').addEventListener('click',()=>{selectionUX.pageSelected=new Set(pbOverview.order);syncPageThumbSelection()});
@@ -4998,18 +5002,70 @@ $('editor').addEventListener('drop',e=>{
  showToast('Pořadí stránek přeuspořádáno pouze v HTML náhledu.');
 });
 $('editor').addEventListener('dragend',()=>{pbOverview.dragging=null});
+/* Dvojklik a obousměrný přechod při 60 % skutečné výšky stránky. */
+const pbPageAt=n=>document.querySelector('.pdf-page[data-page="'+n+'"]');
+const pbSwitchFraction=.6;
+function pbCenterPage(page){
+ if(!page)return;
+ const el=$('editor'),a=el.getBoundingClientRect(),b=page.getBoundingClientRect();
+ el.scrollLeft+=b.left+b.width/2-a.left-el.clientWidth/2;
+ el.scrollTop+=b.top+b.height/2-a.top-el.clientHeight/2;
+}
+function pbOpenThumbnail(n){
+ const page=pbPageAt(n),el=$('editor');if(!page)return;
+ selectionUX.pageSelected=new Set([n]);selectionUX.pageAnchor=n;
+ applyViewMode(pbOverview.lastReadingMode);switchPage(n);
+ state.autoViewportZoom=false;
+ // The demo uses fixed-size paper; actual native fit uses PDFium dimensions.
+ const base=page.getBoundingClientRect().height*100/state.zoom;
+ setZoom(Math.ceil(Math.max(1,el.clientHeight-60)*100/Math.max(1,base)),false);
+ syncPageThumbSelection();pbCenterPage(page);
+}
+function pbThumbnailDblClick(e,n){
+ if(e.ctrlKey||e.shiftKey||e.metaKey||!n||pbOverview.dragging)return;
+ e.preventDefault();e.stopImmediatePropagation();pbOpenThumbnail(n);
+}
+$('thumbPane').addEventListener('dblclick',e=>{
+ const thumb=e.target.closest('[data-thumb]');if(thumb)pbThumbnailDblClick(e,+thumb.dataset.thumb);
+},{capture:true});
+$('editor').addEventListener('dblclick',e=>{
+ if(state.viewMode!=='flow'||pbFormDesigner.mode==='design'||e.target.closest('input,select,button,textarea,[contenteditable]'))return;
+ const page=e.target.closest('.pdf-page');if(page)pbThumbnailDblClick(e,+page.dataset.page);
+},{capture:true});
 /* Use non-passive capturing listeners to avoid default document zoom inside the two zones. */
 function pbLocalZoom(e,area){
  if(!e.ctrlKey||e.deltaY===0)return;
  e.preventDefault();e.stopImmediatePropagation();
- const factor=e.deltaY<0?1.1:1/1.1;
+ const factor=e.deltaY<0?1.2:1/1.2;
  if(area==='thumb'){
   pbOverview.thumbnailZoom=Math.max(.65,Math.min(2.25,+((pbOverview.thumbnailZoom*factor).toFixed(2))));
   $('thumbPane').style.setProperty('--thumb-local-zoom',pbOverview.thumbnailZoom);
  }else{
-  const el=$('editor'),before=state.zoom,after=Math.round(Math.max(MIN_DOC_ZOOM,Math.min(MAX_DOC_ZOOM,before*factor)));
+  const el=$('editor'),before=state.zoom,requested=before*factor;
+  const after=Math.round(Math.max(MIN_DOC_ZOOM,Math.min(MAX_DOC_ZOOM,requested)));
+  const single=selectionUX.pageSelected.size===1;
+  const busyGesture=pbOverview.dragging||selectionUX.gesture||demoGeometry.lassoPage||e.target.closest('input,select,textarea,[contenteditable]');
+  const page=pbPageAt(state.viewMode==='flow'&&single?[...selectionUX.pageSelected][0]:state.page);
+  if(!busyGesture&&page){
+   const b=page.getBoundingClientRect(),h=el.clientHeight;
+   const predicted=b.height*after/before;
+   if(state.viewMode==='flow'&&single){
+    const css=getComputedStyle(el),available=el.clientWidth-(parseFloat(css.paddingLeft)||0)-(parseFloat(css.paddingRight)||0);
+    if(factor>1&&h>0&&(predicted>=pbSwitchFraction*h||b.width*requested/before>=available)){
+     pbOpenThumbnail(+page.dataset.page);return;
+    }
+    state.autoViewportZoom=false;setZoom(after,false);pbCenterPage(page);return;
+   }
+   if(state.viewMode!=='flow'&&selectionUX.pageSelected.size<=1&&factor<1&&h>0&&b.height*requested/before<=pbSwitchFraction*h){
+    const n=+page.dataset.page,base=b.height*100/before;
+    selectionUX.pageSelected=new Set([n]);selectionUX.pageAnchor=n;
+    applyViewMode('flow');
+    setZoom(Math.max(MIN_DOC_ZOOM,Math.ceil(pbSwitchFraction*h*100/Math.max(1,base))-1),false);
+    syncPageThumbSelection();pbCenterPage(page);return;
+   }
+  }
   const x=e.clientX-el.getBoundingClientRect().left,y=e.clientY-el.getBoundingClientRect().top;
-  const sx=el.scrollLeft,sy=el.scrollTop;setZoom(after,false);
+  const sx=el.scrollLeft,sy=el.scrollTop;state.autoViewportZoom=false;setZoom(after,false);
   el.scrollLeft=(sx+x)*after/before-x;el.scrollTop=(sy+y)*after/before-y;
  }
 }
