@@ -142,3 +142,13 @@ func TestPageActionIconsAvailable(t *testing.T) {
 		if !visible || !transparent { t.Fatalf("invalid page action icon %s", name) }
 	}
 }
+
+func TestLayerStateIconsAvailable(t *testing.T) {
+	for _,name:=range []string{"i-guide_eye","i-guide_eye_off","i-guide_lock","i-nav_objects","i-nav_text"} {
+		mask:=uiIcons.mask(name,14)
+		if len(mask)!=14*14 { t.Fatalf("missing layer icon %s",name) }
+		visible,transparent:=false,false
+		for _,alpha:=range mask { visible=visible||alpha>=128; transparent=transparent||alpha==0 }
+		if !visible||!transparent { t.Fatalf("invalid layer icon %s",name) }
+	}
+}

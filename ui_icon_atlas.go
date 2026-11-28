@@ -121,6 +121,16 @@ var uiPageMoveUpIcon []byte
 //go:embed assets/ui_move_down.png
 var uiPageMoveDownIcon []byte
 
+// Original approved visibility and lock symbols.
+//go:embed assets/ui_guide_eye.png
+var uiGuideEyeIcon []byte
+
+//go:embed assets/ui_guide_eye_off.png
+var uiGuideEyeOffIcon []byte
+
+//go:embed assets/ui_guide_lock.png
+var uiGuideLockIcon []byte
+
 
 type uiIconAtlas struct {
 	pixels image.Image
@@ -186,6 +196,9 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-rotate_right", uiPageRotateRightIcon},
 		{"i-move_up", uiPageMoveUpIcon},
 		{"i-move_down", uiPageMoveDownIcon},
+		{"i-guide_eye", uiGuideEyeIcon},
+		{"i-guide_eye_off", uiGuideEyeOffIcon},
+		{"i-guide_lock", uiGuideLockIcon},
 	} {
 		icon, err := png.Decode(bytes.NewReader(extra.data))
 		if err != nil {

@@ -36,6 +36,8 @@ type layerTreeRow struct {
 	depth     int
 	branch    bool
 	item      *inventoryItem
+	shortLabel, state string // PDF layer state; presentation only.
+	locked bool
 }
 
 type layerPageKey struct {
@@ -89,7 +91,8 @@ func (a *app) layoutLayers() {
 	margin := min(d(12), width/10)
 	place(p.heading, margin, d(8), width-2*margin, d(22))
 	place(p.status, margin, d(34), width-2*margin, d(22))
-	pane.arrange(rect{int32(margin), int32(d(62)), int32(width - margin), int32(height - margin)}, len(p.rows) > 0)
+	bottom:=max(d(62),height-margin)
+	pane.arrange(rect{int32(margin), int32(d(62)), int32(width - margin), int32(bottom)}, len(p.rows) > 0 && height-margin>d(62))
 	showControl(p.sidebar, true)
 }
 
@@ -208,7 +211,9 @@ func (a *app) appendLayerRows() {
 		if layer.Locked {
 			caption += " · " + a.uiText(uiLayerLocked)
 		}
-		p.rows = append(p.rows, layerTreeRow{id: "ocg/" + layer.ID, label: caption, depth: 1})
+		shortLabel:=name
+		if layer.State!="on" && layer.State!="off" { shortLabel+=" · "+a.uiText(state) }
+		p.rows = append(p.rows, layerTreeRow{id: "ocg/" + layer.ID, label: caption, depth: 1, shortLabel:shortLabel,state:layer.State,locked:layer.Locked})
 	}
 	p.rows = append(p.rows, layerTreeRow{id: "art", label: a.uiText(uiLayerContents), branch: len(model.Items) > 0})
 	if p.folded["art"] {
@@ -258,45 +263,64 @@ func (p *layersPanel) selected() layerTreeRow {
 
 func (a *app) layerIndent(row layerTreeRow, width int) int {
 	d := a.scale
-	return min(d(4+row.depth*12), max(d(4), width-d(70)))
+	return min(d(4+min(max(row.depth,0),12)*12), max(d(4), width-d(70)))
 }
 
 func (a *app) drawLayerRow(item *buttonDraw) bool {
-	p := &a.layers
-	if p.list == 0 || item.handle != p.list || item.controlType != 2 {
-		return false
+	p:=&a.layers
+	if p.list==0 || item.handle!=p.list || item.controlType!=2 { return false }
+	bounds:=item.bounds
+	fillColor(item.dc,bounds,panelColor)
+	if item.itemID>=uint32(len(p.rows)) { return true }
+	row:=p.rows[item.itemID]
+	selected:=row.item!=nil && (p.objects[row.item.Object] || p.text[row.item.Text])
+	unavailable:=row.item!=nil && !row.branch && row.item.Object==0 && row.item.Text==0
+	style:=uiColors.navigation(panelColor,unavailable || item.state&4!=0,selected,false)
+	// Native list focus is not equivalent to actual canvas selection.
+	// Use a softer background without the canvas-selection accent.
+	if !selected && item.state&1!=0 { style.fill=uiColors["hover"] }
+	fillColor(item.dc,bounds,style.fill)
+	d:=a.scale
+	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
+		fillColor(item.dc,rect{bounds.left,bounds.top+int32(d(2)),min(bounds.right,bounds.left+int32(max(1,d(2)))),bounds.bottom-int32(d(2))},selectionColor)
 	}
-	bounds, fill, ink := item.bounds, panelColor, textColor
-	if item.itemID >= uint32(len(p.rows)) {
-		fillColor(item.dc, bounds, fill)
-		return true
+	symbol:=""
+	switch {
+	case row.id=="layers" || row.id=="art": symbol="i-nav_objects"
+	case row.item!=nil:
+		switch row.item.Kind {
+		case "text","hidden_text": symbol="i-nav_text"
+		default: symbol="i-nav_objects"
+		}
 	}
-	row := p.rows[item.itemID]
-	selected := row.item != nil && (p.objects[row.item.Object] || p.text[row.item.Text])
-	if selected {
-		fill, ink = uiColors["selected"], selectionColor
-	} else if row.item != nil && !row.branch && row.item.Object == 0 && row.item.Text == 0 {
-		ink = mutedColor
+	states:=layerStateIcons(row.state,row.locked)
+	stateWidth:=0
+	if len(states)>0 { stateWidth=len(states)*d(14)+(len(states)-1)*d(5) }
+	iconWidth:=0
+	if symbol!="" { iconWidth=d(14) }
+	width:=int(bounds.right-bounds.left)
+	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),iconWidth,d(5),d(4),d(24),stateWidth)
+	if row.branch && layout.branchRight-layout.branchLeft>=d(12) {
+		drawTreeChevron(item.dc,bounds.left+int32(layout.branchLeft+d(6)),(bounds.top+bounds.bottom)/2,d(4),d(2),style.ink,p.isFolded(row))
 	}
-	fillColor(item.dc, bounds, fill)
-	d := a.scale
-	if selected {
-		fillColor(item.dc, rect{bounds.left, bounds.top, bounds.left + int32(d(2)), bounds.bottom}, selectionColor)
+	y:=int(bounds.top+bounds.bottom)/2-d(14)/2
+	tall:=bounds.bottom-bounds.top>=int32(d(14))
+	if layout.iconLeft>=0 && tall {
+		drawUIIcon(item.dc,symbol,int(bounds.left)+layout.iconLeft,y,d(14),style.ink,style.fill)
 	}
-	bounds.left += int32(a.layerIndent(row, int(bounds.right-bounds.left)))
-	if row.branch {
-		drawTreeChevron(item.dc, bounds.left+int32(d(6)), (bounds.top+bounds.bottom)/2, d(4), d(2), ink, p.isFolded(row))
+	label:=row.label
+	if layout.pageLeft>=0 && tall && row.shortLabel!="" {
+		label=row.shortLabel
+		for i,icon:=range states {
+			drawUIIcon(item.dc,icon,int(bounds.left)+layout.pageLeft+i*(d(14)+d(5)),y,d(14),mutedColor,style.fill)
+		}
 	}
-	font := a.normalFont
-	if row.depth == 0 {
-		font = a.labelFont
+	font:=a.normalFont
+	if row.depth==0 { font=a.labelFont }
+	if layout.titleRight>layout.titleLeft {
+		drawText(item.dc,label,rect{bounds.left+int32(layout.titleLeft),bounds.top,bounds.left+int32(layout.titleRight),bounds.bottom},font,style.ink,0x8000)
 	}
-	bounds.left += int32(d(17))
-	bounds.right -= int32(d(4))
-	drawText(item.dc, row.label, bounds, font, ink, 0x8000) // DT_END_ELLIPSIS
-	if item.state&16 != 0 {
-		a.drawFocus(item.dc, item.bounds)
-	}
+	if item.state&16!=0 { a.drawFocus(item.dc,item.bounds) }
 	return true
 }
 
@@ -327,7 +351,7 @@ func (a *app) layerMouseAction(location uintptr) {
 	}
 	row := p.rows[index]
 	var bounds rect
-	sendMessage.Call(p.list, 0x0198, index, uintptr(unsafe.Pointer(&bounds))) // LB_GETITEMRECT
+	if result,_,_:=sendMessage.Call(p.list, 0x0198, index, uintptr(unsafe.Pointer(&bounds))); int32(result)<0 { return } // LB_GETITEMRECT
 	x, y := int32(int16(location)), int32(int16(location>>16))
 	if !contains(bounds, x, y) {
 		return
