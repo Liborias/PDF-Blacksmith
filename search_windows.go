@@ -94,7 +94,7 @@ func (v *documentView) buildSearchPanel() {
 
 func (v *documentView) buildSearchResults() {
 	a, p := v.app, &v.search
-	p.heading = a.uiLabel(uiResults, 0, 0, 1, true)
+	p.heading = a.uiLabel(uiSearchResults, 0, 0, 1, true)
 	a.panelLabels[p.heading] = true
 	p.close = a.button("×", idCloseSearchResults, 0, 0, 1, 0)
 	a.panelButtons[p.close] = true
@@ -131,12 +131,17 @@ func (v *documentView) layoutSearchResults() {
 	d := a.scale
 	margin := min(d(12), width/10)
 	available := width - 2*margin
-	place(p.heading, margin, d(8), available-d(34), d(22))
+	heading:=uiSearchResults
+	if a.captionWidth(a.uiText(heading),a.labelFont)>max(0,available-d(34)) { heading=uiResults }
+	setText(p.heading,a.uiText(heading))
+	place(p.heading, margin, d(8), max(1,available-d(34)), d(22))
 	place(p.close, width-margin-d(26), d(6), d(26), d(24))
 	left, right := int32(margin), int32(width-margin)
 	term.arrange(rect{left, int32(d(37)), right, int32(d(82))}, true)
 	status.arrange(rect{left, int32(d(86)), right, int32(d(133))}, p.query != "")
-	list.arrange(rect{left, int32(d(137)), right, int32(height - margin)}, len(p.rows) > 0)
+	// Keep the existing status message visible for zero results, in
+	// progress and errors. The list is only shown for actual hits.
+	list.arrange(rect{left, int32(d(137)), right, int32(max(d(137),height - margin))}, len(p.rows) > 0 && height-margin>d(137))
 	showControl(a.searchSidebar, true)
 	user32.NewProc("RedrawWindow").Call(a.searchSidebar, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
 }
@@ -539,25 +544,47 @@ func (v *documentView) searchCommand(id, notification int) bool {
 
 func (v *documentView) drawSearchRow(item *buttonDraw) bool {
 	p := &v.search
-	if item.controlType != 2 || item.handle != p.list {
-		return false
-	}
+	if item.controlType != 2 || item.handle != p.list { return false }
 	bounds := item.bounds
 	fillColor(item.dc, bounds, panelColor)
-	if item.itemID >= uint32(len(p.rows)) {
-		return true
-	}
+	if item.itemID >= uint32(len(p.rows)) { return true }
 	row := p.rows[item.itemID]
-	foreground := textColor
-	if item.state&1 != 0 {
-		foreground = selectionColor
+	if row.page==nil || row.index<0 || row.index>=len(row.page.Hits) { return true }
+	a,d:=v.app,v.app.scale
+	style:=uiColors.navigation(panelColor,item.state&4!=0,item.state&1!=0,false)
+	fillColor(item.dc,bounds,style.fill)
+	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
+		fillColor(item.dc,rect{bounds.left,bounds.top+int32(d(2)),min(bounds.right,bounds.left+int32(max(1,d(2)))),bounds.bottom-int32(d(2))},selectionColor)
 	}
-	bounds.left += int32(v.app.scale(7))
-	bounds.right -= int32(v.app.scale(6))
-	drawText(item.dc, fmt.Sprintf("%d · %s", row.page.Position, row.page.Hits[row.index].Text), bounds, v.app.normalFont, foreground, 0x8000)
-	if item.state&16 != 0 {
-		v.app.drawFocus(item.dc, item.bounds)
+	page:=fmt.Sprint(row.page.Position)
+	width:=int(bounds.right-bounds.left)
+	layout:=layoutSearchResult(width,d(7),d(8),d(14),d(5),d(24),a.captionWidth(page,a.normalFont))
+	if layout.iconLeft>=0 && bounds.bottom-bounds.top>=int32(d(14)) {
+		drawUIIcon(item.dc,"i-search",int(bounds.left)+layout.iconLeft,int(bounds.top+bounds.bottom)/2-d(14)/2,d(14),style.ink,style.fill)
 	}
+	if layout.pageLeft>=0 {
+		drawText(item.dc,page,rect{bounds.left+int32(layout.pageLeft),bounds.top,bounds.left+int32(layout.pageRight),bounds.bottom},a.normalFont,mutedColor,2)
+	}
+	if layout.textRight>layout.textLeft {
+		measure:=func(text string,match bool) int {
+			font:=a.normalFont
+			if match { font=a.labelFont }
+			return a.captionWidth(text,font)
+		}
+		runs:=fitSearchSnippet(row.page.Hits[row.index].Text,p.query,layout.textRight-layout.textLeft,measure)
+		x:=layout.textLeft
+		for _,run:=range runs {
+			w:=measure(run.text,run.match)
+			if w<=0 { continue }
+			font:=a.normalFont
+			if run.match { font=a.labelFont }
+			right:=min(layout.textRight,x+w)
+			if right<=x { break }
+			drawText(item.dc,run.text,rect{bounds.left+int32(x),bounds.top,bounds.left+int32(right),bounds.bottom},font,style.ink,0)
+			x=right
+		}
+	}
+	if item.state&16 != 0 { a.drawFocus(item.dc,item.bounds) }
 	return true
 }
 
