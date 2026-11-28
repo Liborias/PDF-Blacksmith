@@ -74,7 +74,7 @@ func (a *app) layoutFooterInfo() {
 	}
 	a.refreshFooterInfo()
 	d := a.scale
-	x, y := d(628), a.height-d(33)
+	x, y := d(12), a.height-d(33)
 	available := max(0,a.width-x-d(13))
 	measure := func(keys ...uiMessage) int {
 		width := 0
@@ -83,14 +83,14 @@ func (a *app) layoutFooterInfo() {
 		}
 		return width+d(10)
 	}
-	mode := measure(uiPageByPage,uiPageOverview,uiContinuous)
+	mode := 0 // The view mode is already indicated in the header.
 	dirty := measure(uiFooterNoChanges,uiFooterUnsaved)
 	// The active tool can change without a resize; give it a stable slot.
-	tool := d(172)
+	tool := d(172) // Retain context even when the tools panel is hidden.
 	widths := fitFooterSlots(available,d(8),mode,dirty,tool,d(70),d(140),d(218))
 	for _, entry := range []struct{ handle uintptr; width int }{
-		{p.mode,widths.mode},{a.focusHelp,widths.help},{p.dirty,widths.dirty},
-		{p.tool,widths.tool},{a.status,widths.status},
+		{a.status,widths.status},{a.focusHelp,widths.help},{p.mode,widths.mode},
+		{p.dirty,widths.dirty},{p.tool,widths.tool},
 	} {
 		show := entry.width > 0
 		if show {

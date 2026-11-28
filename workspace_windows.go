@@ -525,11 +525,11 @@ func (a *app) layout() {
 	if a.full {
 		chrome = 0
 	}
-	a.layoutFooterInfo()
 	for _, handle := range a.windowButtons {
 		showWindow.Call(handle, chrome)
 	}
 	a.layoutCommandBar()
+	a.layoutFooterInfo()
 	a.layoutDocumentTabs()
 	a.view.showToolbar(chrome)
 	active := a.layoutComparison()

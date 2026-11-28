@@ -130,6 +130,7 @@ func (a *app) localizeCommandBar() {
 	a.localizeHeaderSearch()
 	for _, control := range a.commandBar.controls {
 		if control.id == idHeaderPageCount {
+			a.setTooltip(control.handle, a.uiText(uiGoToPage))
 			continue
 		}
 		caption := a.commandBarCaption(control.commandBarButton)
@@ -147,9 +148,10 @@ func (a *app) buildCommandBar() {
 		caption := a.commandBarCaption(button)
 		var handle uintptr
 		if button.id == idHeaderPageCount {
-			// Read-only count, not a keyboard tab stop or a new navigation action.
-			handle = a.add("BUTTON", "— / —", button.id, 0, 0, 1, 30, bsOwnerDraw, 0, a.normalFont)
+			handle = a.button("— / —", button.id, 0, 0, 1, 0)
+			watchNavigationHover(handle)
 			setEnabled(handle, false)
+			a.setTooltip(handle, a.uiText(uiGoToPage))
 		} else {
 			handle = a.button(caption, button.id, 0, 0, 1, 0x04000000)
 			watchNavigationHover(handle)
@@ -351,11 +353,10 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 		body, ink := titleColor, textColor
 		hovered, disabled := a.navigationHot(item), item.state&4 != 0
 		if control.id == idHeaderPageCount {
-			fillColor(item.dc, item.bounds, titleColor)
-			if !a.view.ready() {
-				ink = mutedColor
-			}
+			if disabled { ink = mutedColor } else if hovered { body = uiColors["hover"] }
+			fillColor(item.dc, item.bounds, body)
 			drawText(item.dc, getText(control.handle), item.bounds, a.normalFont, ink, 1|0x8000)
+			if item.state&16 != 0 && !disabled { a.drawFocus(item.dc,item.bounds) }
 			return true
 		}
 		if control.id == idHeaderZoomPercent {
@@ -490,6 +491,15 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 	sep := func() { add(headerMenuItem{popupItem: popupItem{separator: true}}, "") }
 	switch id {
 	case idHeaderView:
+		if !a.headerVisible(idHeaderPageCount) {
+			add(run(idHeaderPreviousPage,a.uiText(uiPreviousPage),ready && v.page>0,false),"i-page_previous")
+			add(run(idHeaderPageCount,a.uiText(uiGoToPage),ready,false),"")
+			add(run(idHeaderNextPage,a.uiText(uiNextPage),ready && v.page+1<len(v.order),false),"i-page_next")
+			sep()
+		}
+		if v.overview {
+			add(run(idFitOverviewPage,a.uiText(uiOverviewFit),ready && len(v.pageSelection)>0,false),"i-fit_page")
+		}
 		add(headerMenuItem{popupItem{label: a.uiText(uiPageByPage), checked: ready && !v.overview && !v.continuous, disabled: !ready}, func() { a.setHeaderFlow(false) }}, "i-fit_page")
 		add(headerMenuItem{popupItem{label: a.uiText(uiContinuous), checked: ready && !v.overview && v.continuous, disabled: !ready}, func() { a.setHeaderFlow(true) }}, "i-nav_view")
 		add(run(idHeaderOverview, a.uiText(uiPageOverview), ready, ready && v.overview), "i-nav_thumbnails")
@@ -497,6 +507,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idHeaderFitPage, a.uiText(uiFitPage), ready, ready && !v.overview && v.fitMode == readingZoomFitPage), "i-fit_page")
 		add(run(idHeaderFitWidth, a.uiText(uiFitWidth), ready, ready && !v.overview && v.fitMode == readingZoomFitWidth), "i-fit_width")
 		add(run(idHeaderActualSize, a.uiText(uiActualSize), ready, ready && !v.overview && v.fitMode == readingZoomActual), "i-zoom_1_1")
+		add(headerMenuItem{popupItem{label:a.uiText(uiCustomZoom),checked:ready && !v.overview && v.fitMode==readingZoomManual,disabled:!ready},func(){v.setZoomMode(readingZoomManual)}},"")
 		// Retain the existing direct zoom fallback when the native toolbar
 		// control is hidden. Keep all percentages together.
 		if !a.headerVisible(idHeaderZoomPercent) {
@@ -736,7 +747,7 @@ func (a *app) commandBarCommand(id, notification int) bool {
 			a.command(idReaderNext, 0)
 		}
 	case idHeaderPageCount:
-		return true
+		a.showPageJumpDialog()
 	case idHeaderSave:
 		a.doDocumentCommand(a.view, docSave, false)
 	default:
@@ -838,9 +849,12 @@ func (a *app) syncHeaderPageNavigation() {
 	}
 	v := a.view
 	count, previous, next := headerPageNavigationState(v.ready(), a.busy, v.page, len(v.order))
-	if handle := a.headerControl(idHeaderPageCount); handle != 0 && getText(handle) != count {
-		setText(handle, count)
-		invalidate(handle)
+	if handle := a.headerControl(idHeaderPageCount); handle != 0 {
+		setEnabled(handle, v.ready() && !a.busy)
+		if getText(handle) != count {
+			setText(handle, count)
+			invalidate(handle)
+		}
 	}
 	if handle := a.headerControl(idHeaderPreviousPage); handle != 0 {
 		setEnabled(handle, previous)

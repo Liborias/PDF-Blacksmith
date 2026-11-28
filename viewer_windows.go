@@ -371,31 +371,19 @@ func (a *app) localizeReaderHelp() {
 	}
 }
 
-func (v *documentView) layoutToolbar() {
-	d := v.app.scale
-	y := v.app.height - d(40)
-	place(v.previous, d(12), y, d(35), d(32))
-	place(v.pageInput, d(53), y+d(3), d(46), d(28))
-	place(v.location, d(108), y+d(7), d(61), d(22))
-	place(v.next, d(173), y, d(35), d(32))
-	place(v.jump, d(216), y, d(63), d(32))
-	place(v.zoomOut, d(304), y, d(36), d(32))
-	place(v.zoomLabel, d(350), y+d(7), d(56), d(22))
-	place(v.zoomIn, d(408), y, d(36), d(32))
-	place(v.fit, d(461), y+d(3), d(156), d(28))
-	place(v.overviewFit, d(461), y+d(3), d(156), d(28))
-}
+// The reader's old footer handles remain as internal state for existing
+// handlers. Navigation, zoom and fit actions live in the header/View menu.
+func (v *documentView) layoutToolbar() {}
 
-func (v *documentView) showToolbar(show uintptr) {
-	for _, h := range []uintptr{v.previous, v.next, v.jump, v.pageInput, v.location, v.zoomOut, v.zoomIn, v.zoomLabel} {
-		showWindow.Call(h, show)
+func (v *documentView) showToolbar(_ uintptr) {
+	for _, h := range []uintptr{v.previous,v.next,v.jump,v.pageInput,v.location,v.zoomOut,v.zoomIn,v.zoomLabel,v.fit,v.overviewFit} {
+		showControl(h,false)
 	}
-	v.syncOverviewFooter()
 }
 
 func (v *documentView) syncOverviewFooter() {
-	showControl(v.fit, !v.app.full && !v.overview)
-	showControl(v.overviewFit, !v.app.full && v.overview)
+	showControl(v.fit,false)
+	showControl(v.overviewFit,false)
 }
 
 func (v *documentView) buildProofPanel(catalog []profileChoice) {

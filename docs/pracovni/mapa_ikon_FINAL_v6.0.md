@@ -74,7 +74,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-mask_aspect_lock` | Poměr stran / Zámek poměru stran | Definováno ve SVG a atlasu Win32 |
 | `i-mask_invert` | Inverze masky | Definováno ve SVG a atlasu Win32 |
 
-### Ostatní (49)
+### Ostatní (51)
 
 | Symbol | Význam | Status |
 |---|---|---|
