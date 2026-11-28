@@ -94,8 +94,9 @@ func (v *documentView) layoutBookmarkPanel() {
 	place(panel.heading, margin, d(8), available, d(22))
 	place(panel.add, margin, d(34), available, d(32))
 	empty := len(v.bookmarks) == 0
-	place(panel.empty, margin, d(75), available, d(56))
-	showControl(panel.empty, empty)
+	emptyHeight:=max(0,min(d(56),formTop-d(7)-d(75)))
+	place(panel.empty, margin, d(75), available, emptyHeight)
+	showControl(panel.empty, empty && emptyHeight>0)
 	pane.arrange(rect{int32(margin), int32(d(74)), int32(width - margin), int32(formTop - d(7))}, !empty)
 	place(panel.branch, margin, formTop, available, d(32))
 	showControl(panel.branch, !empty)
@@ -103,13 +104,13 @@ func (v *documentView) layoutBookmarkPanel() {
 	place(panel.title, margin, formTop+d(61), available, d(28))
 	place(panel.targetLabel, margin, formTop+d(96), available, d(22))
 	if compact {
-		setText(panel.add, a.uiText(uiBookmarkAdd))
+		if getText(panel.add)!=a.uiText(uiBookmarkAdd) { setText(panel.add, a.uiText(uiBookmarkAdd)) }
 		place(panel.target, margin, formTop+d(118), available, d(28))
 		place(panel.current, margin, formTop+d(151), available, d(32))
 		place(panel.apply, margin, formTop+d(190), available, d(32))
 		place(panel.undo, margin, formTop+d(228), available, d(32))
 	} else {
-		setText(panel.add, a.uiText(uiBookmarkNew))
+		if getText(panel.add)!=a.uiText(uiBookmarkNew) { setText(panel.add, a.uiText(uiBookmarkNew)) }
 		half := (available - d(8)) / 2
 		place(panel.target, margin, formTop+d(120), available-d(119), d(28))
 		place(panel.current, width-margin-d(111), formTop+d(118), d(111), d(32))

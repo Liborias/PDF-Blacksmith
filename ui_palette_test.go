@@ -106,3 +106,21 @@ func paletteLuminance(color paletteColor) float64 {
 	}
 	return 0.2126*linear(color.red) + 0.7152*linear(color.green) + 0.0722*linear(color.blue)
 }
+
+// Auxiliary lists use the same palette roles as navigation. Test every
+// mode, including the muted destination-page column on selected rows.
+func TestAuxiliaryRowContrast(t *testing.T) {
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,selected:=range []bool{false,true} {
+				style:=colors.navigation(colors["panel"],false,selected,false)
+				for _,role:=range []string{"text","muted","accent"} {
+					fg,bg:=paletteLuminance(colors[role]),paletteLuminance(style.fill)
+					ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05)
+					if ratio<4.5 { t.Errorf("%s/%s selected=%t %s %.2f",name,mode,selected,role,ratio) }
+				}
+			}
+		}
+	}
+}

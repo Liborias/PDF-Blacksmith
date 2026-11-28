@@ -137,11 +137,15 @@ func (v *documentView) layoutSearchResults() {
 	place(p.heading, margin, d(8), max(1,available-d(34)), d(22))
 	place(p.close, width-margin-d(26), d(6), d(26), d(24))
 	left, right := int32(margin), int32(width-margin)
-	term.arrange(rect{left, int32(d(37)), right, int32(d(82))}, true)
-	status.arrange(rect{left, int32(d(86)), right, int32(d(133))}, p.query != "")
-	// Keep the existing status message visible for zero results, in
-	// progress and errors. The list is only shown for actual hits.
-	list.arrange(rect{left, int32(d(137)), right, int32(max(d(137),height - margin))}, len(p.rows) > 0 && height-margin>d(137))
+	// Clip each readout to the available client area, without changing
+	// the result list or its selection when the window is resized.
+	bottom:=max(0,height-margin)
+	band:=func(top,end int) rect {
+		return rect{left,int32(min(top,bottom)),right,int32(min(end,bottom))}
+	}
+	term.arrange(band(d(37),d(82)),bottom>d(37))
+	status.arrange(band(d(86),d(133)),p.query!="" && bottom>d(86))
+	list.arrange(band(d(137),bottom),len(p.rows)>0 && bottom>d(137))
 	showControl(a.searchSidebar, true)
 	user32.NewProc("RedrawWindow").Call(a.searchSidebar, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
 }
@@ -566,10 +570,24 @@ func (v *documentView) drawSearchRow(item *buttonDraw) bool {
 		drawText(item.dc,page,rect{bounds.left+int32(layout.pageLeft),bounds.top,bounds.left+int32(layout.pageRight),bounds.bottom},a.normalFont,mutedColor,2)
 	}
 	if layout.textRight>layout.textLeft {
+		// Measure the actual paint DC rather than repeatedly acquiring
+		// the main window DC. Include spaces between separately drawn runs.
+		type measureKey struct { text string; match bool }
+		widths:=make(map[measureKey]int)
 		measure:=func(text string,match bool) int {
+			key:=measureKey{text,match}
+			if w,ok:=widths[key];ok { return w }
 			font:=a.normalFont
 			if match { font=a.labelFont }
-			return a.captionWidth(text,font)
+			chars:=wideString(text)
+			old,_,_:=gdiSelect.Call(item.dc,font)
+			var extent point
+			ok,_,_:=gdi32.NewProc("GetTextExtentPoint32W").Call(item.dc,uintptr(unsafe.Pointer(chars)),uintptr(len(syscall.StringToUTF16(text))-1),uintptr(unsafe.Pointer(&extent)))
+			gdiSelect.Call(item.dc,old)
+			w:=int(extent.x)
+			if ok==0 { w=a.captionWidth(text,font) }
+			widths[key]=w
+			return w
 		}
 		runs:=fitSearchSnippet(row.page.Hits[row.index].Text,p.query,layout.textRight-layout.textLeft,measure)
 		x:=layout.textLeft
