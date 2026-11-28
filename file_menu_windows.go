@@ -112,7 +112,8 @@ func (a *app) openFileMenuAt(anchor uintptr, hover bool) {
 		return
 	}
 	d := a.scale
-	height := d(24+len(m.buttons)*31+8)
+	rowHeight := 31
+	height := d(24+len(m.buttons)*rowHeight+8)
 	width := max(a.toolsWidth,d(168))
 	for index, option := range fileOptions {
 		reserve:=d(42)
@@ -121,9 +122,18 @@ func (a *app) openFileMenuAt(anchor uintptr, hover bool) {
 		setEnabled(m.buttons[index], a.fileOptionEnabled(option.id))
 	}
 	width=max(width,a.captionWidth(a.uiText(uiFileCommands),a.normalFont)+d(20))
+	var anchorBounds rect
+	if ok,_,_:=user32.NewProc("GetWindowRect").Call(anchor, uintptr(unsafe.Pointer(&anchorBounds))); ok==0 { return }
+	pos := point{anchorBounds.left, anchorBounds.bottom}
+	if ok,_,_:=user32.NewProc("ScreenToClient").Call(a.window, uintptr(unsafe.Pointer(&pos))); ok==0 { return }
+	if hover && !headerPreviewFits(width,height,a.width,a.height-int(pos.y)) {
+		rowHeight=24
+		height=d(24+len(m.buttons)*rowHeight+8)
+		if !headerPreviewFits(width,height,a.width,a.height-int(pos.y)) { return }
+	}
 	width = min(width, a.width)
 	for index, button := range m.buttons {
-		place(button, 1, d(24+index*31)+1, width-2, d((index+1)*31)-d(index*31))
+		place(button, 1, d(24+index*rowHeight)+1, width-2, d((index+1)*rowHeight)-d(index*rowHeight))
 	}
 	radius := max(2, d(9))
 	region, _, _ := gdi32.NewProc("CreateRoundRectRgn").Call(0, uintptr(-radius), uintptr(width+1), uintptr(height+1), uintptr(radius), uintptr(radius))
@@ -132,19 +142,21 @@ func (a *app) openFileMenuAt(anchor uintptr, hover bool) {
 			gdiDelete.Call(region)
 		}
 	}
-	var anchorBounds rect
-	user32.NewProc("GetWindowRect").Call(anchor, uintptr(unsafe.Pointer(&anchorBounds)))
-	pos := point{anchorBounds.left, anchorBounds.bottom}
-	user32.NewProc("ScreenToClient").Call(a.window, uintptr(unsafe.Pointer(&pos)))
 	left := 0
 	if anchor != a.toolButtons[idFileTab] {
 		left = max(0, min(int(pos.x), a.width-width))
 	}
 	m.open, m.anchor, m.hoverOnly, m.outsideTicks = true, anchor, hover, 0
-	user32.NewProc("SetWindowPos").Call(m.handle, 0, uintptr(left), uintptr(pos.y), uintptr(width), uintptr(height), 0x0050) // SWP_SHOWWINDOW | SWP_NOACTIVATE
+	if ok,_,_:=user32.NewProc("SetWindowPos").Call(m.handle, 0, uintptr(left), uintptr(pos.y), uintptr(width), uintptr(height), 0x0050); ok==0 {
+		a.hideFileMenu(false)
+		return
+	} // SWP_SHOWWINDOW | SWP_NOACTIVATE
 	invalidate(anchor)
 	if hover {
-		user32.NewProc("SetTimer").Call(a.window,fileMenuHoverTimer,100,0)
+		if timer,_,_:=user32.NewProc("SetTimer").Call(a.window,fileMenuHoverTimer,100,0); timer==0 {
+			a.hideFileMenu(false)
+			return
+		}
 	} else {
 		a.focusFileMenu(-1, 1)
 	}
@@ -184,7 +196,7 @@ func (a *app) fileMenuInput(msg *winMessage) bool {
 	}
 	// A mouse preview does not take keyboard focus. Let the original
 	// target receive keys normally (including global shortcuts).
-	if m.hoverOnly && msg.message==0x0100 {
+	if m.hoverOnly && headerPreviewKey(msg.message) {
 		a.hideFileMenu(false)
 		return false
 	}
@@ -345,12 +357,13 @@ func (a *app) tickFileMenuHover() {
 		return
 	}
 	if a.busy || a.full { a.hideFileMenu(false); return }
+	if visible,_,_:=user32.NewProc("IsWindowVisible").Call(m.anchor); visible==0 { a.hideFileMenu(false); return }
 	var p point
 	var anchor,popup rect
 	if ok,_,_:=user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&p))); ok==0 { a.hideFileMenu(false); return }
 	getRect:=user32.NewProc("GetWindowRect")
-	getRect.Call(m.anchor,uintptr(unsafe.Pointer(&anchor)))
-	getRect.Call(m.handle,uintptr(unsafe.Pointer(&popup)))
+	if ok,_,_:=getRect.Call(m.anchor,uintptr(unsafe.Pointer(&anchor))); ok==0 { a.hideFileMenu(false); return }
+	if ok,_,_:=getRect.Call(m.handle,uintptr(unsafe.Pointer(&popup))); ok==0 { a.hideFileMenu(false); return }
 	m.outsideTicks=fileMenuOutsideTicks(m.outsideTicks,contains(anchor,p.x,p.y)||contains(popup,p.x,p.y))
 	if m.outsideTicks>=2 { a.hideFileMenu(false) }
 }

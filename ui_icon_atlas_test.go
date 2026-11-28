@@ -122,3 +122,13 @@ func TestPageNavigationMenuIconsAvailable(t *testing.T) {
 		if !visible || !transparent { t.Fatalf("invalid navigation icon %s", name) }
 	}
 }
+
+func TestFolderAndHelpIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-open_folder", "i-nav_help"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 { t.Fatalf("missing menu icon %s", name) }
+		visible, transparent := false, false
+		for _, alpha := range mask { visible = visible || alpha >= 128; transparent = transparent || alpha == 0 }
+		if !visible || !transparent { t.Fatalf("invalid menu icon %s", name) }
+	}
+}

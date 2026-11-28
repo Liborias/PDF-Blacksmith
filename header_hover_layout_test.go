@@ -39,3 +39,19 @@ func TestHeaderHoverHitAndClick(t *testing.T) {
 		}
 	}
 }
+
+func TestHeaderPreviewFits(t *testing.T) {
+	for w := 0; w <= 500; w++ {
+		for h := 0; h <= 500; h++ {
+			if headerPreviewFits(286, 280, w, h) != (w >= 286 && h >= 280) { t.Fatalf("fit %dx%d", w, h) }
+		}
+	}
+	if headerPreviewFits(0, 10, 500, 500) || headerPreviewFits(10, -1, 500, 500) { t.Fatal("empty preview") }
+}
+
+func TestHeaderPreviewKey(t *testing.T) {
+	keys := map[uint32]bool{0x0100:true,0x0102:true,0x0103:true,0x0104:true,0x0106:true,0x0107:true,0x0109:true}
+	for msg := uint32(0); msg < 0x400; msg++ {
+		if headerPreviewKey(msg) != keys[msg] { t.Fatalf("message %x", msg) }
+	}
+}

@@ -15,7 +15,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 - Nové symboly před zařazením do mapy a implementací vizuálně schvaluje uživatel. Pokud již existují v závazném SVG/ikonové mapě, přenáší se přesný původní tvar. Schválený doplněk 28. 11. 2026: `i-cut`, `i-select_all`.
 - **Stav níže:** definice inline `<symbol>` v HTML v3.26. Neznamená fungující Go/PDFium příkaz; ten nutno auditovat v příslušném zdrojovém souboru.
 
-## Soupis všech 152 symbolů (bez duplicit)
+## Soupis všech 153 symbolů (bez duplicit)
 
 ### Formuláře (10)
 
@@ -72,7 +72,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-mask_aspect_lock` | Poměr stran / Zámek poměru stran | Definováno ve SVG a atlasu Win32 |
 | `i-mask_invert` | Inverze masky | Definováno ve SVG a atlasu Win32 |
 
-### Ostatní (48)
+### Ostatní (49)
 
 | Symbol | Význam | Status |
 |---|---|---|
@@ -106,6 +106,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-new_document` | new document | HTML symbol; Win32 audit |
 | `i-ocr_region` | ocr region | HTML symbol; Win32 audit |
 | `i-open_document` | open document | HTML symbol; Win32 audit |
+| `i-open_folder` | Otevřít umístění | Schváleno uživatelem 28. 11. 2026; SVG a atlas Win32 |
 | `i-panel_right` | panel right | HTML symbol; Win32 audit |
 | `i-paragraph_spacing` | paragraph spacing | HTML symbol; Win32 audit |
 | `i-paste` | paste | HTML symbol; Win32 audit |

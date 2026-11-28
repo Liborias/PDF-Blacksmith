@@ -36,3 +36,18 @@ func headerHoverHit(offsets []int, separators, disabled []bool, y int) int {
 func headerHoverClick(pressed, released int) bool {
 	return pressed >= 0 && pressed == released
 }
+
+// A preview must fit in the client area without clipping any command.
+func headerPreviewFits(width, height, clientWidth, availableHeight int) bool {
+	return width > 0 && height > 0 && width <= clientWidth && height <= availableHeight
+}
+
+// A hover preview is not a keyboard target; system keys and character input
+// close it as well as ordinary key presses, without consuming those messages.
+func headerPreviewKey(message uint32) bool {
+	switch message {
+	case 0x0100, 0x0102, 0x0103, 0x0104, 0x0106, 0x0107, 0x0109:
+		return true
+	}
+	return false
+}

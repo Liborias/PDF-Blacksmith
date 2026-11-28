@@ -42,8 +42,8 @@ func (a *app) previewHeaderMenu(id int, anchor uintptr) {
 	d:=a.scale
 	padding:=max(1,d(4))
 	offsets, ok:=headerHoverRows(separators,a.height-int(pos.y),d(31),d(9),d(24),d(7),padding)
-	width:=min(a.width,d(a.headerMenuWidth(id,entries)))
-	if !ok || width<=d(64) { return }
+	width:=d(a.headerMenuWidth(id,entries))
+	if !ok || !headerPreviewFits(width,offsets[len(offsets)-1]+padding,a.width,a.height-int(pos.y)) { return }
 	height:=offsets[len(offsets)-1]+padding
 	left:=max(0,min(int(pos.x),a.width-width))
 	m.anchor,m.open,m.outsideTicks=anchor,true,0
@@ -115,8 +115,8 @@ func (a *app) tickViewHover() {
 	var anchor,popup rect
 	if ok,_,_:=user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&p))); ok==0 { a.hideViewHover(); return }
 	getRect:=user32.NewProc("GetWindowRect")
-	getRect.Call(m.anchor,uintptr(unsafe.Pointer(&anchor)))
-	getRect.Call(m.handle,uintptr(unsafe.Pointer(&popup)))
+	if ok,_,_:=getRect.Call(m.anchor,uintptr(unsafe.Pointer(&anchor))); ok==0 { a.hideViewHover(); return }
+	if ok,_,_:=getRect.Call(m.handle,uintptr(unsafe.Pointer(&popup))); ok==0 { a.hideViewHover(); return }
 	insidePopup:=contains(popup,p.x,p.y)
 	m.outsideTicks=fileMenuOutsideTicks(m.outsideTicks,contains(anchor,p.x,p.y)||insidePopup)
 	if !insidePopup {
@@ -174,10 +174,23 @@ func (a *app) headerHoverInput(msg *winMessage) bool {
 			}
 		}
 	}
+	// Wheel messages can target the focused editor instead of the popup.
+	// Test the screen position before the main reader can scroll or zoom.
+	if msg.message==0x020a || msg.message==0x020e {
+		popup:=uintptr(0)
+		if m.open { popup=m.handle } else if a.fileMenu.open { popup=a.fileMenu.handle }
+		if popup!=0 {
+			var bounds rect
+			if ok,_,_:=user32.NewProc("GetWindowRect").Call(popup,uintptr(unsafe.Pointer(&bounds))); ok!=0 && contains(bounds,int32(int16(msg.lParam)),int32(int16(msg.lParam>>16))) {
+				m.pressed=-1
+				return true
+			}
+		}
+	}
 	if !m.open { return false }
 	// Keep every key, including Escape and global shortcuts, at its original
 	// target. The preview has no focusable child controls.
-	if msg.message==0x0100 || msg.message==0x0104 || msg.message==0x0106 {
+	if headerPreviewKey(msg.message) {
 		a.hideViewHover()
 		return false
 	}

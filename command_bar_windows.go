@@ -592,7 +592,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 	case idHeaderHelp:
 		// Hover offers the existing help action; only selecting it may
 		// open the focusable, scrollable help panel.
-		add(run(idHeaderHelp, a.uiText(uiHelp), !a.busy, false), "")
+		add(run(idHeaderHelp, a.uiText(uiHelp), !a.busy, false), "i-nav_help")
 	}
 	return entries, icons
 }

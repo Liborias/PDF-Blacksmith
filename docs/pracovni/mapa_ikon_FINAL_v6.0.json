@@ -809,6 +809,14 @@
       "externalSource": null
     },
     {
+      "symbol": "i-open_folder",
+      "category": "Ostatní",
+      "label": "Otevřít umístění",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
       "symbol": "i-overprint_preview",
       "category": "Separace a barvy",
       "label": "overprint preview",

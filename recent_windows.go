@@ -265,7 +265,7 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 	a.clearRecentPathTooltip()
 	user32.NewProc("ClientToScreen").Call(p.list, uintptr(unsafe.Pointer(&pos)))
 	options := []popupItem{{label: a.uiText(uiRecentOpen)}, {label: a.uiText(uiRecentOpenLocation)}, {label: a.uiText(uiRecentCopyPath)}}
-	switch a.trackPopupAt(pos, max(238, (a.captionWidth(a.uiText(uiRecentOpenLocation), a.normalFont)*96+a.dpi-1)/a.dpi+40), options, "i-open_document", "", "i-copy") {
+	switch a.trackPopupAt(pos, max(238, (a.captionWidth(a.uiText(uiRecentOpenLocation), a.normalFont)*96+a.dpi-1)/a.dpi+40), options, "i-open_document", "i-open_folder", "i-copy") {
 	case 0:
 		a.openDocument(path, "")
 	case 1:

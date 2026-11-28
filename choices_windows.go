@@ -140,6 +140,9 @@ func (a *app) trackPopup(anchorHandle uintptr, width int, items []popupItem, ico
 }
 
 func (a *app) trackPopupAt(pos point, width int, items []popupItem, icons ...string) int {
+	// Explicit native popups supersede any mouse-only header preview.
+	a.hideViewHover()
+	if a.fileMenu.open && a.fileMenu.hoverOnly { a.hideFileMenu(false) }
 	menu, _, _ := user32.NewProc("CreatePopupMenu").Call()
 	if menu == 0 {
 		return -1

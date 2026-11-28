@@ -101,6 +101,13 @@ var uiPageNextIcon []byte
 //go:embed assets/ui_fullscreen.png
 var uiFullscreenIcon []byte
 
+// Approved folder and help symbols.
+//go:embed assets/ui_open_folder.png
+var uiOpenFolderIcon []byte
+
+//go:embed assets/ui_nav_help.png
+var uiNavHelpIcon []byte
+
 
 type uiIconAtlas struct {
 	pixels image.Image
@@ -160,6 +167,8 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-page_previous", uiPagePreviousIcon},
 		{"i-page_next", uiPageNextIcon},
 		{"i-fullscreen", uiFullscreenIcon},
+		{"i-open_folder", uiOpenFolderIcon},
+		{"i-nav_help", uiNavHelpIcon},
 	} {
 		icon, err := png.Decode(bytes.NewReader(extra.data))
 		if err != nil {
