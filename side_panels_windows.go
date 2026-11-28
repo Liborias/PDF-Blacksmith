@@ -313,11 +313,27 @@ func (a *app) paintSidebars(dc uintptr) {
 			fillColor(dc, rect{int32(d(10)), top, int32(max(d(10),a.toolsWidth-d(10))), top+int32(max(1,d(1)))}, divider)
 		}
 	}
-	// The panel-facing gutter is already covered by panelColor above.
-	// Match the actual PDF canvas (not the application's base color).
+	// The inner rail belongs visually to the receiving auxiliary panel.
+	// The outer rail belongs to the editor, never to the PDF page itself.
 	for _, gutter := range [...]rect{leftRail, rightRail} {
 		fillColor(dc, gutter, editorColor)
 	}
+	leftPrimary,rightPrimary:=a.primarySidebarRails()
+	// Draw the panel boundary in the rail, where the ear's child HWND
+	// covers it. This makes the boundary continuous except at the root
+	// of each ear. No second seam between the inner rail and auxiliary.
+	drawSeam:=func(rail rect,onLeft bool) {
+		if rail.right<=rail.left || rail.bottom<=rail.top { return }
+		x:=rail.left
+		if !onLeft { x=rail.right-1 }
+		fillColor(dc,rect{x,rail.top,x+1,rail.bottom},divider)
+	}
+	leftAux:=a.thumbnailArea.right>a.thumbnailArea.left
+	rightAux:=a.rightAuxArea.right>a.rightAuxArea.left
+	if a.toolsWidth>0 { drawSeam(leftPrimary,true) }
+	if a.settingsWidth>0 { drawSeam(rightPrimary,false) }
+	if leftAux { drawSeam(leftRail,true) }
+	if rightAux { drawSeam(rightRail,false) }
 }
 
 func (a *app) drawPanelToggle(item *buttonDraw) bool {
@@ -347,32 +363,19 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 		arrow = "‹"
 	}
 	fillColor(item.dc, item.bounds, a.panelEarBackground(item.handle))
-	bounds := item.bounds
 	d := a.scale
-	// Keep the panel-facing side flush with the dock, with clearance
-	// only on the document-facing side.
-	if onLeft {
-		bounds.right -= int32(d(3))
-	} else {
-		bounds.left += int32(d(3))
-	}
-	buttonColor, foreground := uiColors["panelTabActive"], textColor
-	if collapsed {
-		buttonColor = uiColors["panelTabIdle"]
-	}
-	auxIcon := a.auxiliaryEarIcon(item.handle)
-	hover := item.state&(1|64) != 0
-	if auxIcon != "" {
-		hover = a.navigationHot(item)
-	}
-	if hover {
-		buttonColor = uiColors["panelTabHover"]
-	}
-	border := divider
-	if auxIcon != "" && (!collapsed || hover) {
-		border = uiColors["accentStrong"]
-	}
-	rounded(item.dc, bounds, d(5), buttonColor, border)
+	shape:=panelEarShape(int(item.bounds.right-item.bounds.left),int(item.bounds.bottom-item.bounds.top),d(3),d(5),onLeft)
+	bounds:=rect{item.bounds.left+int32(shape.left),item.bounds.top,item.bounds.left+int32(shape.right),item.bounds.bottom}
+	if bounds.right<=bounds.left || bounds.bottom<=bounds.top { return true }
+	// The active ear is literally the same palette surface as its panel.
+	// Inactive/collapsed ears remain identifiable, not falsely active.
+	buttonColor,foreground:=panelColor,textColor
+	if collapsed { buttonColor=uiColors["panelTabIdle"] }
+	auxIcon:=a.auxiliaryEarIcon(item.handle)
+	if a.navigationHot(item) { buttonColor=uiColors["panelTabHover"] }
+	// Extend the rounded outline beyond the attached side, then clip to
+	// the child. Only the free end is rounded, with no border at the root.
+	a.drawAttachedPanelEar(item.dc,bounds,shape,onLeft,buttonColor)
 	if group {
 		drawText(item.dc, arrow+arrow, bounds, a.normalFont, foreground, 1)
 		if item.state&16 != 0 {
@@ -519,4 +522,26 @@ func (a *app) toolNavigationLayout() (toolNavigationPlan, []int) {
 	d := a.scale
 	plan := planToolNavigation(int(a.viewport.bottom-a.viewport.top), groups, d(10),d(5),d(39),d(27),d(25),d(7))
 	return plan,ids
+}
+
+func (a *app) drawAttachedPanelEar(dc uintptr,bounds rect,shape panelEarGeometry,onLeft bool,body paletteColor) {
+	outline:=bounds
+	if onLeft { outline.left-=int32(shape.extension) } else { outline.right+=int32(shape.extension) }
+	saved,_,_:=gdi32.NewProc("SaveDC").Call(dc)
+	if saved!=0 {
+		clipped,_,_:=gdi32.NewProc("IntersectClipRect").Call(dc,uintptr(bounds.left),uintptr(bounds.top),uintptr(bounds.right),uintptr(bounds.bottom))
+		if clipped!=0 {
+			rounded(dc,outline,shape.radius,body,divider)
+			gdi32.NewProc("RestoreDC").Call(dc,saved)
+			return
+		}
+		gdi32.NewProc("RestoreDC").Call(dc,saved)
+	}
+	// Safe square-ended fallback, still no closing stroke at the root.
+	fillColor(dc,bounds,body)
+	fillColor(dc,rect{bounds.left,bounds.top,bounds.right,bounds.top+1},divider)
+	fillColor(dc,rect{bounds.left,bounds.bottom-1,bounds.right,bounds.bottom},divider)
+	tip:=bounds.left
+	if onLeft { tip=bounds.right-1 }
+	fillColor(dc,rect{tip,bounds.top,tip+1,bounds.bottom},divider)
 }

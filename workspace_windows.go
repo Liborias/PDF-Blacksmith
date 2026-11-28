@@ -163,6 +163,8 @@ func (a *app) setupWorkspace() bool {
 	a.railFont = a.orientedFont(14, 600, 900)
 	a.toolsToggle = a.shellButton(uiTools, idToggleTools, sidebarRailWidth, 0)
 	a.detailsToggle = a.shellButton(uiProperties, idToggleDetails, sidebarRailWidth, 0)
+	watchNavigationHover(a.toolsToggle)
+	watchNavigationHover(a.detailsToggle)
 	a.thumbnailsToggle = a.shellButton(uiThumbnails, idToggleThumbnails, sidebarRailWidth, 0)
 	watchNavigationHover(a.thumbnailsToggle)
 	a.bookmarksToggle = a.shellButton(uiBookmarks, idToggleBookmarks, sidebarRailWidth, 0)
@@ -171,6 +173,8 @@ func (a *app) setupWorkspace() bool {
 	watchNavigationHover(a.resultsToggle)
 	a.leftPanelsToggle = a.button("", idToggleLeftPanels, 0, 0, sidebarRailWidth, 0)
 	a.rightPanelsToggle = a.button("", idToggleRightPanels, 0, 0, sidebarRailWidth, 0)
+	watchNavigationHover(a.leftPanelsToggle)
+	watchNavigationHover(a.rightPanelsToggle)
 	a.windowButtons[0] = a.shellButton(uiMinimize, idMinimize, 36, 0)
 	a.windowButtons[1] = a.shellButton(uiMaximize, idMaximize, 36, 0)
 	a.windowButtons[2] = a.shellButton(uiClose, idCloseWindow, 36, 0)
@@ -702,15 +706,10 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		} else {
 			fillColor(dc, bounds, panelColor)
 		}
-		if hwnd == a.thumbnailSidebar || hwnd == a.bookmarkSidebar || hwnd == a.searchSidebar || hwnd == a.layers.sidebar ||
-			(a.comparison.view != nil && hwnd == a.comparison.view.thumbnailSidebar) {
+		// Main dock seams are painted in the owner rail so attached ears
+		// interrupt them. Keep the independent comparison thumbnail edge.
+		if a.comparison.view != nil && hwnd == a.comparison.view.thumbnailSidebar {
 			fillColor(dc, rect{right: 1, bottom: bounds.bottom}, divider)
-		}
-		// Mirror the thumbnail-panel divider at the edge facing Properties.
-		// Draw inside the auxiliary child so it is not covered by its background.
-		if a.settingsWidth > 0 && a.rightAuxArea.right > a.rightAuxArea.left &&
-			(hwnd == a.bookmarkSidebar || hwnd == a.searchSidebar || hwnd == a.layers.sidebar) && bounds.right > bounds.left {
-			fillColor(dc, rect{bounds.right-1, bounds.top, bounds.right, bounds.bottom}, divider)
 		}
 		user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&paint)))
 		return 0
