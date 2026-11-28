@@ -59,7 +59,7 @@ type layersPanel struct {
 func (a *app) buildLayersPanel() {
 	p := &a.layers
 	a.controlParent = 0
-	p.toggle = a.shellButton(uiLayers, idToggleLayers, sidebarRailWidth, 0)
+	p.toggle = a.shellButton(uiLayers, idToggleLayers, sidebarRailWidth, 0x04000000)
 	a.controlParent = p.sidebar
 	p.heading = a.uiLabel(uiLayersAndObjects, 0, 0, 1, true)
 	a.panelLabels[p.heading] = true

@@ -161,18 +161,18 @@ func (a *app) setupWorkspace() bool {
 	}
 
 	a.railFont = a.orientedFont(14, 600, 900)
-	a.toolsToggle = a.shellButton(uiTools, idToggleTools, sidebarRailWidth, 0)
-	a.detailsToggle = a.shellButton(uiProperties, idToggleDetails, sidebarRailWidth, 0)
+	a.toolsToggle = a.shellButton(uiTools, idToggleTools, sidebarRailWidth, 0x04000000)
+	a.detailsToggle = a.shellButton(uiProperties, idToggleDetails, sidebarRailWidth, 0x04000000)
 	watchNavigationHover(a.toolsToggle)
 	watchNavigationHover(a.detailsToggle)
-	a.thumbnailsToggle = a.shellButton(uiThumbnails, idToggleThumbnails, sidebarRailWidth, 0)
+	a.thumbnailsToggle = a.shellButton(uiThumbnails, idToggleThumbnails, sidebarRailWidth, 0x04000000)
 	watchNavigationHover(a.thumbnailsToggle)
-	a.bookmarksToggle = a.shellButton(uiBookmarks, idToggleBookmarks, sidebarRailWidth, 0)
+	a.bookmarksToggle = a.shellButton(uiBookmarks, idToggleBookmarks, sidebarRailWidth, 0x04000000)
 	watchNavigationHover(a.bookmarksToggle)
-	a.resultsToggle = a.shellButton(uiResults, idToggleSearchResults, sidebarRailWidth, 0)
+	a.resultsToggle = a.shellButton(uiResults, idToggleSearchResults, sidebarRailWidth, 0x04000000)
 	watchNavigationHover(a.resultsToggle)
-	a.leftPanelsToggle = a.button("", idToggleLeftPanels, 0, 0, sidebarRailWidth, 0)
-	a.rightPanelsToggle = a.button("", idToggleRightPanels, 0, 0, sidebarRailWidth, 0)
+	a.leftPanelsToggle = a.button("", idToggleLeftPanels, 0, 0, sidebarRailWidth, 0x04000000)
+	a.rightPanelsToggle = a.button("", idToggleRightPanels, 0, 0, sidebarRailWidth, 0x04000000)
 	watchNavigationHover(a.leftPanelsToggle)
 	watchNavigationHover(a.rightPanelsToggle)
 	a.windowButtons[0] = a.shellButton(uiMinimize, idMinimize, 36, 0)
@@ -535,6 +535,7 @@ func (a *app) layout() {
 	active := a.layoutComparison()
 	a.layoutSidebars()
 	a.view.resize(active)
+	a.raiseHeaderMenuSurface()
 	invalidate(a.window)
 }
 

@@ -32,6 +32,14 @@ func pageJumpProc(hwnd uintptr, message uint32,wParam,lParam uintptr) uintptr {
 	switch message {
 	case 0x0110: // WM_INITDIALOG
 		setText(hwnd,a.uiText(uiGoToPage))
+		// Match the existing settings dialog's DPI-scaled client sizing.
+		var owner rect
+		user32.NewProc("GetWindowRect").Call(a.window,uintptr(unsafe.Pointer(&owner)))
+		frame:=rect{right:int32(a.scale(260)),bottom:int32(a.scale(122))}
+		user32.NewProc("AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&frame)),interfaceDialogStyle,0,0)
+		w,h:=int(frame.right-frame.left),int(frame.bottom-frame.top)
+		place(hwnd,(int(owner.left+owner.right)-w)/2,(int(owner.top+owner.bottom)-h)/2,w,h)
+		a.applyWindowTheme(hwnd)
 		var b rect
 		getClientRect.Call(hwnd,uintptr(unsafe.Pointer(&b)))
 		d:=a.scale

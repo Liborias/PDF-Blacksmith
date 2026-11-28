@@ -496,12 +496,17 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 	sep := func() { add(headerMenuItem{popupItem: popupItem{separator: true}}, "") }
 	switch id {
 	case idHeaderView:
-		if !a.headerVisible(idHeaderPageCount) {
+		navigationStart := len(entries)
+		if !a.headerVisible(idHeaderPreviousPage) {
 			add(run(idHeaderPreviousPage,a.uiText(uiPreviousPage),ready && v.page>0,false),"i-page_previous")
-			add(run(idHeaderPageCount,a.uiText(uiGoToPage),ready,false),"")
-			add(run(idHeaderNextPage,a.uiText(uiNextPage),ready && v.page+1<len(v.order),false),"i-page_next")
-			sep()
 		}
+		if !a.headerVisible(idHeaderPageCount) {
+			add(run(idHeaderPageCount,a.uiText(uiGoToPage),ready,false),"")
+		}
+		if !a.headerVisible(idHeaderNextPage) {
+			add(run(idHeaderNextPage,a.uiText(uiNextPage),ready && v.page+1<len(v.order),false),"i-page_next")
+		}
+		if len(entries)>navigationStart { sep() }
 		if v.overview {
 			add(run(idFitOverviewPage,a.uiText(uiOverviewFit),ready && len(v.pageSelection)>0,false),"i-fit_page")
 		}

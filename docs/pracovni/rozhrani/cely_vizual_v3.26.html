@@ -3017,7 +3017,9 @@ function setDockCollapsed(side,collapsed){
 }
 function toggleDock(side){
  if(side==='right'&&autoSearchAuxSession)autoSearchAuxSession.manualDock=true;
- const dock=$(DOCK_GROUPS[side]);setDockCollapsed(side,!dock.classList.contains('dock-collapsed'));
+ const dock=$(DOCK_GROUPS[side]),next=!dock.classList.contains('dock-collapsed');
+ if(fullWidthSnapshot){restoreFullWidth();}
+ setDockCollapsed(side,next);
 }
 function setAuxPanel(name,wantOpen){
  const cls=AUX_PANEL_CLASSES[name];if(!cls)return;
@@ -3366,7 +3368,9 @@ $('modal').addEventListener('click',e=>{if(e.target===$('modal'))$('modal').clas
 $('help').addEventListener('click',()=>showToast('HTML návrh v3.18: překlady, skupiny vodítek, přichytávání a kontextový výběr; skutečné PDF se nemění.'));
 $('newTab').addEventListener('click',()=>showToast('Ukázka vzhledu záložek dokumentů. Další PDF se nenačítá.'));
 let fullWidthSnapshot=null;
-$('fullWidth').addEventListener('click',()=>{const button=$('fullWidth');if(fullWidthSnapshot){setDockCollapsed('left',fullWidthSnapshot[0]);setDockCollapsed('right',fullWidthSnapshot[1]);fullWidthSnapshot=null;}else{fullWidthSnapshot=[$('leftDock').classList.contains('dock-collapsed'),$('rightDock').classList.contains('dock-collapsed')];setDockCollapsed('left',true);setDockCollapsed('right',true);}button.querySelector('use').setAttribute('href',fullWidthSnapshot?'#i-restore_both_docks':'#i-collapse_both_docks');button.title=fullWidthSnapshot?'Zobrazit panely':'Skrýt oba panely';button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(!!fullWidthSnapshot));});
+function updateFullWidthIcon(){const button=$('fullWidth');button.querySelector('use').setAttribute('href',fullWidthSnapshot?'#i-restore_both_docks':'#i-collapse_both_docks');button.title=fullWidthSnapshot?'Zobrazit panely':'Skrýt oba panely';button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(!!fullWidthSnapshot));}
+function restoreFullWidth(){if(!fullWidthSnapshot)return;const previous=fullWidthSnapshot;fullWidthSnapshot=null;setDockCollapsed('left',previous[0]);setDockCollapsed('right',previous[1]);updateFullWidthIcon();}
+$('fullWidth').addEventListener('click',()=>{if(fullWidthSnapshot){restoreFullWidth();return;}fullWidthSnapshot=[$('leftDock').classList.contains('dock-collapsed'),$('rightDock').classList.contains('dock-collapsed')];setDockCollapsed('left',true);setDockCollapsed('right',true);updateFullWidthIcon();});
 $('undo').addEventListener('click',()=>showToast('V této HTML ukázce se historie změn PDF neprovádí.'));
 $('redo').addEventListener('click',()=>showToast('V této HTML ukázce se historie změn PDF neprovádí.'));
 $('selectPointer').addEventListener('click',()=>setPointerChoice(nextPointerChoice));

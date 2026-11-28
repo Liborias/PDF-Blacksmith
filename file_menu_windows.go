@@ -61,7 +61,7 @@ func (a *app) activeFileOption() int {
 func (a *app) buildFileMenu(className *uint16) bool {
 	m := &a.fileMenu
 	m.handle, _, _ = createWindow.Call(0x10000, uintptr(unsafe.Pointer(className)), 0,
-		wsChild|0x02000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
+		wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
 	if m.handle == 0 {
 		return false
 	}
@@ -405,5 +405,19 @@ func (a *app) hideFileMenuSurface(handle uintptr) {
 		user32.NewProc("RedrawWindow").Call(a.window,uintptr(unsafe.Pointer(&dirty)),0,menuRedrawFlags)
 	} else {
 		user32.NewProc("RedrawWindow").Call(a.window,0,0,menuRedrawFlags)
+	}
+}
+
+// All custom header menus are child surfaces. Reassert their sibling
+// z-order after layout without moving, resizing or stealing keyboard focus.
+func (a *app) raiseHeaderMenuSurface() {
+	var handle uintptr
+	if a.fileMenu.open {
+		handle = a.fileMenu.handle
+	} else if a.viewHover.open {
+		handle = a.viewHover.handle
+	}
+	if handle != 0 {
+		user32.NewProc("SetWindowPos").Call(handle, 0, 0, 0, 0, 0, 0x0013) // NOSIZE | NOMOVE | NOACTIVATE
 	}
 }

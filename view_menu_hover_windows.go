@@ -21,7 +21,7 @@ type viewMenuHover struct {
 func (a *app) buildViewHover(className *uint16) {
 	m := &a.viewHover
 	m.handle, _, _ = createWindow.Call(0x10000, uintptr(unsafe.Pointer(className)), 0,
-		wsChild|0x04000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
+		wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
 }
 
 func (a *app) previewHeaderMenu(id int, anchor uintptr) {
@@ -69,7 +69,7 @@ func (a *app) hideViewHover() {
 	handle,anchor:=m.handle,m.anchor
 	*m=viewMenuHover{handle:handle,hot:-1,pressed:-1}
 	user32.NewProc("KillTimer").Call(a.window,fileMenuHoverTimer)
-	showControl(handle,false)
+	a.hideFileMenuSurface(handle)
 	invalidate(anchor)
 }
 
