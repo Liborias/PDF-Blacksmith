@@ -35,3 +35,12 @@ func compactPropertyRowsWithHeaders(items []panelItem, headers map[uintptr]bool)
 		item.y -= removed
 	}
 }
+
+// compactReadoutHeight converts measured pixels to logical units without
+// exceeding the authored height, preserving room for at least one full line.
+func compactReadoutHeight(authored, pixels, dpi int) int {
+	if authored <= 0 || pixels <= 0 || dpi <= 0 {
+		return authored
+	}
+	return min(authored, max(22, (pixels*96+dpi-1)/dpi))
+}
