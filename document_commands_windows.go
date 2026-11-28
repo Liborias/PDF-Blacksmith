@@ -104,8 +104,13 @@ func documentCommandIcon(command documentCommand) string {
 		return "i-print"
 	case docDuplicate:
 		return "i-duplicate"
+	case docPrevious:
+		return "i-page_previous"
+	case docNext:
+		return "i-page_next"
+	case docFullscreen:
+		return "i-fullscreen"
 	}
-	// Page navigation and fullscreen symbols require visual approval.
 	return ""
 }
 

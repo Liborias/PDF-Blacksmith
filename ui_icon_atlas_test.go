@@ -112,3 +112,13 @@ func TestDocumentContextIconsAvailable(t *testing.T) {
 		if !visible || !transparent { t.Fatalf("invalid context menu icon %s", name) }
 	}
 }
+
+func TestPageNavigationMenuIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-page_previous", "i-page_next", "i-fullscreen"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 { t.Fatalf("missing navigation icon %s", name) }
+		visible, transparent := false, false
+		for _, alpha := range mask { visible = visible || alpha >= 128; transparent = transparent || alpha == 0 }
+		if !visible || !transparent { t.Fatalf("invalid navigation icon %s", name) }
+	}
+}

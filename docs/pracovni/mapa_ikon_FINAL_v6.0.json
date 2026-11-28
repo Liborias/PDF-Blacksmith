@@ -353,6 +353,14 @@
       "externalSource": null
     },
     {
+      "symbol": "i-fullscreen",
+      "category": "Stránky a zobrazení",
+      "label": "Celá obrazovka",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
       "symbol": "i-group_objects",
       "category": "Objekty",
       "label": "group objects",
@@ -828,6 +836,22 @@
       "symbol": "i-page_insert",
       "category": "Stránky a zobrazení",
       "label": "page insert",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-page_next",
+      "category": "Stránky a zobrazení",
+      "label": "Další strana",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-page_previous",
+      "category": "Stránky a zobrazení",
+      "label": "Předchozí strana",
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null

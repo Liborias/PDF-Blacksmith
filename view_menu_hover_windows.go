@@ -6,6 +6,7 @@ import "unsafe"
 // Keyboard/click activation of the header retains TrackPopupMenuEx.
 type viewMenuHover struct {
 	handle, anchor uintptr
+	menuID int
 	open bool
 	outsideTicks int
 	hot, pressed int
@@ -23,12 +24,13 @@ func (a *app) buildViewHover(className *uint16) {
 		wsChild|0x04000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
 }
 
-func (a *app) previewViewMenu(anchor uintptr) {
+func (a *app) previewHeaderMenu(id int, anchor uintptr) {
 	m := &a.viewHover
 	if m.handle==0 || anchor==0 || m.open || a.full || a.busy || a.popup!=nil || a.fileMenu.open || a.view==nil {
 		return
 	}
-	entries, icons := a.headerMenuEntries(idHeaderView)
+	entries, icons := a.headerMenuEntries(id)
+	if len(entries)==0 { return }
 	separators, disabled := make([]bool,len(entries)), make([]bool,len(entries))
 	for i, entry := range entries {
 		separators[i], disabled[i] = entry.separator, entry.disabled
@@ -40,11 +42,12 @@ func (a *app) previewViewMenu(anchor uintptr) {
 	d:=a.scale
 	padding:=max(1,d(4))
 	offsets, ok:=headerHoverRows(separators,a.height-int(pos.y),d(31),d(9),d(24),d(7),padding)
-	width:=min(a.width,d(a.headerMenuWidth(idHeaderView,entries)))
+	width:=min(a.width,d(a.headerMenuWidth(id,entries)))
 	if !ok || width<=d(64) { return }
 	height:=offsets[len(offsets)-1]+padding
 	left:=max(0,min(int(pos.x),a.width-width))
 	m.anchor,m.open,m.outsideTicks=anchor,true,0
+	m.menuID=id
 	m.hot,m.pressed=-1,-1
 	m.entries,m.icons,m.separators,m.disabled,m.offsets=entries,icons,separators,disabled,offsets
 	m.tab,m.view=a.activeTab,a.view
@@ -104,7 +107,7 @@ func (a *app) viewHoverHot(index int) {
 func (a *app) tickViewHover() {
 	m:=&a.viewHover
 	if !m.open { return }
-	if a.full || a.busy || m.tab!=a.activeTab || m.view!=a.view {
+	if a.full || a.busy || m.tab!=a.activeTab || m.view!=a.view || !a.headerVisible(m.menuID) {
 		a.hideViewHover()
 		return
 	}
@@ -132,7 +135,7 @@ func (a *app) chooseViewHover(index int) {
 		return
 	}
 	old:=m.entries[index].popupItem
-	entries,icons:=a.headerMenuEntries(idHeaderView)
+	entries,icons:=a.headerMenuEntries(m.menuID)
 	same:=len(entries)==len(m.entries) && len(icons)==len(m.icons)
 	if same {
 		for i,entry:=range entries {
@@ -150,7 +153,7 @@ func (a *app) headerHoverInput(msg *winMessage) bool {
 	// Switch between previews, but do not steal focus from an explicitly
 	// opened File menu or from an existing captured mouse gesture.
 	if msg.message==0x0200 && msg.wParam&0x73==0 && a.hoveredNavigation!=msg.window &&
-		!a.full && !a.busy && a.popup==nil && (!a.fileMenu.open || a.fileMenu.hoverOnly) {
+		!a.full && !a.busy && a.popup==nil && a.propertyHelp.anchor==0 && (!a.fileMenu.open || a.fileMenu.hoverOnly) {
 		capture,_,_:=user32.NewProc("GetCapture").Call()
 		if capture==0 {
 			switch msg.window {
@@ -159,10 +162,14 @@ func (a *app) headerHoverInput(msg *winMessage) bool {
 					a.hideViewHover()
 					a.previewFileMenu(msg.window)
 				}
-			case a.headerControl(idHeaderView):
-				if msg.window!=0 {
+			default:
+				for _, id := range []int{idHeaderView,idHeaderTools,idHeaderEdit,idHeaderHelp} {
+					if msg.window==0 || msg.window!=a.headerControl(id) { continue }
+					if m.open && m.anchor==msg.window { break }
+					a.hideViewHover()
 					a.hideFileMenu(false)
-					a.previewViewMenu(msg.window)
+					a.previewHeaderMenu(id,msg.window)
+					break
 				}
 			}
 		}

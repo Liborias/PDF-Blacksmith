@@ -91,6 +91,16 @@ var uiUnderlineIcon []byte
 //go:embed assets/ui_duplicate.png
 var uiDuplicateIcon []byte
 
+// Approved navigation symbols.
+//go:embed assets/ui_page_previous.png
+var uiPagePreviousIcon []byte
+
+//go:embed assets/ui_page_next.png
+var uiPageNextIcon []byte
+
+//go:embed assets/ui_fullscreen.png
+var uiFullscreenIcon []byte
+
 
 type uiIconAtlas struct {
 	pixels image.Image
@@ -147,6 +157,9 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-italic", uiItalicIcon},
 		{"i-underline", uiUnderlineIcon},
 		{"i-duplicate", uiDuplicateIcon},
+		{"i-page_previous", uiPagePreviousIcon},
+		{"i-page_next", uiPageNextIcon},
+		{"i-fullscreen", uiFullscreenIcon},
 	} {
 		icon, err := png.Decode(bytes.NewReader(extra.data))
 		if err != nil {

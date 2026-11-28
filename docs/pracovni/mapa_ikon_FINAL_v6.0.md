@@ -15,7 +15,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 - Nové symboly před zařazením do mapy a implementací vizuálně schvaluje uživatel. Pokud již existují v závazném SVG/ikonové mapě, přenáší se přesný původní tvar. Schválený doplněk 28. 11. 2026: `i-cut`, `i-select_all`.
 - **Stav níže:** definice inline `<symbol>` v HTML v3.26. Neznamená fungující Go/PDFium příkaz; ten nutno auditovat v příslušném zdrojovém souboru.
 
-## Soupis všech 149 symbolů (bez duplicit)
+## Soupis všech 152 symbolů (bez duplicit)
 
 ### Formuláře (10)
 
@@ -151,12 +151,15 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-spot_color` | spot color | HTML symbol; Win32 audit |
 | `i-tac_measure` | tac measure | HTML symbol; Win32 audit |
 
-### Stránky a zobrazení (14)
+### Stránky a zobrazení (17)
 
 | Symbol | Význam | Status |
 |---|---|---|
 | `i-fit_page` | fit page | HTML symbol; Win32 audit |
 | `i-fit_width` | fit width | HTML symbol; Win32 audit |
+| `i-page_previous` | Předchozí strana | Schválený směr uživatelem 28. 11. 2026; SVG a atlas Win32 |
+| `i-page_next` | Další strana | Schválený směr uživatelem 28. 11. 2026; SVG a atlas Win32 |
+| `i-fullscreen` | Celá obrazovka | Schválený směr uživatelem 28. 11. 2026; SVG a atlas Win32 |
 | `i-merge_pages` | merge pages | HTML symbol; Win32 audit |
 | `i-page_delete` | page delete | HTML symbol; Win32 audit |
 | `i-page_extract` | page extract | HTML symbol; Win32 audit |

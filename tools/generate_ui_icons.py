@@ -32,6 +32,9 @@ EXTRA_ICONS = {
     "i-italic": ROOT / "assets" / "ui_italic.png",
     "i-underline": ROOT / "assets" / "ui_underline.png",
     "i-duplicate": ROOT / "assets" / "ui_duplicate.png",
+    "i-page_previous": ROOT / "assets" / "ui_page_previous.png",
+    "i-page_next": ROOT / "assets" / "ui_page_next.png",
+    "i-fullscreen": ROOT / "assets" / "ui_fullscreen.png",
 }
 TILE_SIZE = 96
 SYMBOLS = (

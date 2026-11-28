@@ -158,12 +158,14 @@ func (a *app) showDocumentList() {
 		return
 	}
 	items := make([]popupItem, len(a.tabs))
+	icons := make([]string, len(a.tabs))
 	for index, tab := range a.tabs {
+		icons[index] = "i-nav_file"
 		label:=a.contentOf(tab).path
 		if a.documentTabDirty(tab) { label="● "+label }
 		items[index] = popupItem{label: label, checked: a.activeTab == tab}
 	}
-	if index := a.trackPopup(a.tabList, 480, items); index >= 0 {
+	if index := a.trackPopup(a.tabList, 480, items, icons...); index >= 0 {
 		a.selectDocumentTab(a.tabs[index])
 	}
 }

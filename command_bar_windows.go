@@ -78,9 +78,9 @@ var headerButtons = []commandBarButton{
 	{id: idHeaderFitPage, label: uiFitPage, symbol: "i-fit_page"},
 	{id: idHeaderFitWidth, label: uiFitWidth, symbol: "i-fit_width"},
 	{id: idSearchTab, label: uiFind, symbol: "i-search", shortcut: "Ctrl+F"},
-	{id: idHeaderPreviousPage, label: uiPreviousPage, symbol: "‹"},
+	{id: idHeaderPreviousPage, label: uiPreviousPage, symbol: "i-page_previous"},
 	{id: idHeaderPageCount, label: uiGoToPage},
-	{id: idHeaderNextPage, label: uiNextPage, symbol: "›"},
+	{id: idHeaderNextPage, label: uiNextPage, symbol: "i-page_next"},
 	{id: idCompareOpen, label: uiSideBySide, symbol: "i-side_by_side"},
 	{id: idHeaderCollapseDocks, label: uiCollapseBothDocks, symbol: "i-side_by_side"},
 	{id: idHeaderSave, label: uiSave, symbol: "i-save", shortcut: "Ctrl+S"},
@@ -379,7 +379,7 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 		}
 		active := control.id == a.commandBar.openMenu ||
 			control.id == idHeaderFile && a.fileMenu.open && a.fileMenu.anchor == control.handle ||
-			control.id == idHeaderView && a.viewHover.open
+			a.viewHover.open && a.viewHover.anchor == control.handle
 		symbol := control.symbol
 		switch control.id {
 		case idHeaderPointer:
@@ -416,7 +416,7 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 		case idSearchTab:
 			active = a.mode == idSearchTab && a.settingsWidth > 0
 		case idHeaderHelp, idHeaderHelpIcon:
-			active = a.propertyHelp.anchor != 0 && a.propertyHelp.anchor == control.handle
+			active = active || a.propertyHelp.anchor != 0 && a.propertyHelp.anchor == control.handle
 		}
 		if disabled {
 			ink, hovered, active = disabledColor, false, false
@@ -441,9 +441,9 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 		} else {
 			fillColor(item.dc, item.bounds, body)
 		}
-		if control.menu || symbol == "?" || isHeaderPageNavigation(control.id) {
+		if control.menu || symbol == "?" {
 			caption, font := a.uiText(control.label), a.normalFont
-			if symbol == "?" || isHeaderPageNavigation(control.id) {
+			if symbol == "?" {
 				caption, font = symbol, a.titleFont
 			}
 			drawText(item.dc, caption, item.bounds, font, ink, 1)
@@ -517,7 +517,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		}
 		sep()
 		add(run(idCompareOpen, getText(a.comparison.button), !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1), a.comparisonVisible()), "i-side_by_side")
-		add(run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false), "i-panel_right")
+		add(run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false), "i-fullscreen")
 		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksTemporarilyCollapsed), "i-nav_thumbnails")
 		sep()
 		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.mode == idLayoutAids), "i-toggle_guides")
@@ -589,6 +589,10 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 				}, documentCommandIcon(action))
 			}
 		}
+	case idHeaderHelp:
+		// Hover offers the existing help action; only selecting it may
+		// open the focusable, scrollable help panel.
+		add(run(idHeaderHelp, a.uiText(uiHelp), !a.busy, false), "")
 	}
 	return entries, icons
 }
@@ -619,7 +623,7 @@ func headerToolMenuIcon(id int) string {
 
 func (a *app) headerMenuWidth(id int, entries []headerMenuItem) int {
 	width := 286
-	if id == idHeaderView || id == idHeaderTools || id == idHeaderEdit {
+	if id == idHeaderView || id == idHeaderTools || id == idHeaderEdit || id == idHeaderHelp {
 		for _, entry := range entries {
 			if entry.separator {
 				continue
@@ -699,6 +703,10 @@ func (a *app) commandBarCommand(id, notification int) bool {
 	case idHeaderView, idHeaderTools, idHeaderEdit:
 		a.showHeaderMenu(id)
 	case idHeaderHelp, idHeaderHelpIcon:
+		a.hideViewHover()
+		if a.fileMenu.open && a.fileMenu.hoverOnly {
+			a.hideFileMenu(false)
+		}
 		a.togglePropertyHelp(a.headerControl(id), nil)
 	case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
 		a.setHeaderSelection(id)
