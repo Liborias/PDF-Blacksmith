@@ -1,1 +1,2 @@
 Milestone 57 — Windows x64 review build after steps 54–57 (tool navigation, fixed auxiliary dock slot and shared rails, thumbnail feedback, auxiliary rows/tooltips, double-click and 60% wheel transition between reading and overview). Source changes through 381f0c4f02fe3095c5a2c3a0f47030b25f50a3db. Download handoff at step 58. Next milestone 61.
+Retry 57.1 — keep both auxiliary contrast tests under unique names; correction 35a1b8129a1b890e13e458bd44e20b56f290d4a2.
