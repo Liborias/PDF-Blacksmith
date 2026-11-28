@@ -390,7 +390,9 @@ func (v *documentView) wheelOverview(delta, x, y float64) {
 func (v *documentView) wheelReturnToOverview(delta float64) bool {
 	a := v.app
 	if delta >= 0 || a.busy || (!v.secondary && a.inlineDirty()) ||
-		v.page < 0 || v.page >= len(v.order) || len(v.pageSelection) > 1 {
+		v.page < 0 || v.page >= len(v.order) || len(v.pageSelection) > 1 ||
+		v.dragging || v.pageDrag.pressed || v.selection.active() || v.contentMove.pick.source != 0 ||
+		(!v.secondary && (a.objects.pressed || a.objects.crop.dragging)) {
 		return false
 	}
 	index := v.page
