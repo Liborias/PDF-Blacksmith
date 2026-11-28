@@ -216,9 +216,7 @@ func (v *documentView) refreshBookmarks(selected int) {
 		selected = -1
 	}
 	v.showBookmark(selected)
- else {
-		v.layoutBookmarkPanel()
-	}
+	v.layoutBookmarkPanel()
 }
 
 func (v *documentView) drawBookmarkRow(item *buttonDraw) bool {
