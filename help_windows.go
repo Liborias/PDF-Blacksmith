@@ -48,6 +48,12 @@ func (a *app) setFocusedHelp(handle uintptr) {
 	if a.focusHelp != 0 {
 		label:=a.tooltipCaptions[handle].label
 		if handle!=0 && handle==a.layers.list { label=a.uiText(uiLayerTreeHelp) }
+		if a.view!=nil && handle!=0 {
+			switch handle {
+			case a.view.bookmarkPanel.list: label=a.uiText(uiBookmarkTree)
+			case a.view.search.list: label=a.uiText(uiSearchResults)
+			}
+		}
 		setText(a.focusHelp,label)
 	}
 }

@@ -92,6 +92,7 @@ func (v *documentView) layoutBookmarkPanel() {
 	}
 	formTop := max(d(104), height-formHeight)
 	place(panel.heading, margin, d(8), available, d(22))
+	a.setTooltip(panel.heading,a.uiText(uiBookmarks))
 	place(panel.add, margin, d(34), available, d(32))
 	empty := len(v.bookmarks) == 0
 	emptyHeight:=max(0,min(d(56),formTop-d(7)-d(75)))
@@ -233,7 +234,7 @@ func (v *documentView) drawBookmarkRow(item *buttonDraw) bool {
 	if index<0 || index>=len(v.bookmarks) { return true }
 	bookmark := v.bookmarks[index]
 	d := v.app.scale
-	style := uiColors.navigation(panelColor,item.state&4!=0,item.state&1!=0,false)
+	style := v.app.auxiliaryRowStyle(item,item.state&4!=0,item.state&1!=0,false)
 	fillColor(item.dc,bounds,style.fill)
 	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
 		fillColor(item.dc,rect{bounds.left,bounds.top+int32(d(2)),min(bounds.right,bounds.left+int32(max(1,d(2)))),bounds.bottom-int32(d(2))},selectionColor)
@@ -261,7 +262,7 @@ func (v *documentView) drawBookmarkRow(item *buttonDraw) bool {
 		pageBounds:=rect{bounds.left+int32(layout.pageLeft),bounds.top,bounds.left+int32(layout.pageRight),bounds.bottom}
 		drawText(item.dc,pageLabel,pageBounds,v.app.normalFont,mutedColor,2)
 	}
-	if item.state&16 != 0 { v.app.drawFocus(item.dc,item.bounds) }
+	if item.state&16 != 0 && item.state&4==0 { v.app.drawFocus(item.dc,item.bounds) }
 	return true
 }
 

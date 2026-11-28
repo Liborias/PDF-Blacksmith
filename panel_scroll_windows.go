@@ -90,6 +90,10 @@ func scrollTrackProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 					if bar.hovered || bar.dragging { thumbColor=selectionColor }
 				}
 			}
+			if window.isAuxiliaryScrollbar(bar) {
+				thumbColor=mutedColor
+				if bar.hovered || bar.dragging { thumbColor=selectionColor }
+			}
 			rounded(dc, track, max(1, window.scale(2)), trackColor, trackColor)
 			rounded(dc, thumb, window.scale(6), thumbColor, thumbColor)
 			user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
@@ -143,6 +147,7 @@ type scrollPane struct {
 	shown, narrow bool
 	lineHeight    int
 	list          bool
+	auxHoverRow int // 1-based; zero means no pointer feedback.
 }
 
 var paneSubclass = syscall.NewCallback(func(hwnd uintptr, message uint32, wParam, lParam, id, data uintptr) uintptr {
@@ -150,6 +155,7 @@ var paneSubclass = syscall.NewCallback(func(hwnd uintptr, message uint32, wParam
 		window.recentPathHover(message,wParam,lParam)
 	}
 	if hwnd==window.layers.list { window.layerRowHover(message,wParam,lParam) }
+	window.auxiliaryRowHover(hwnd,message,wParam,lParam)
 	thumbs := window.thumbnailView(hwnd)
 	if thumbs != nil { thumbs.thumbnailHover(message,lParam) }
 	if thumbs != nil && thumbs.pageListMouse(message, wParam, lParam) {

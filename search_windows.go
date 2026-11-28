@@ -104,6 +104,7 @@ func (v *documentView) buildSearchResults() {
 	const listStyle = 0x0001 | 0x0010 | 0x0040 | 0x0100
 	p.list = a.add("LISTBOX", "", idSearchList, 0, 0, 1, 1, wsTabstop|listStyle, 0, a.normalFont)
 	a.bindUILabel(p.list, uiSearchResults)
+	a.setTooltip(p.list,a.uiText(uiSearchResults))
 	sendMessage.Call(p.list, 0x01a0, 0, uintptr(a.scale(26))) // LB_SETITEMHEIGHT
 	a.addScrollPane(p.list, a.scale(26), true)
 	a.setUIMessage(p.term, uiSearchPrompt)
@@ -133,6 +134,7 @@ func (v *documentView) layoutSearchResults() {
 	heading:=uiSearchResults
 	if a.captionWidth(a.uiText(heading),a.labelFont)>max(0,available-d(34)) { heading=uiResults }
 	setText(p.heading,a.uiText(heading))
+	a.setTooltip(p.heading,a.uiText(uiSearchResults))
 	place(p.heading, margin, d(8), max(1,available-d(34)), d(22))
 	place(p.close, width-margin-d(26), d(6), d(26), d(24))
 	left, right := int32(margin), int32(width-margin)
@@ -553,7 +555,7 @@ func (v *documentView) drawSearchRow(item *buttonDraw) bool {
 	row := p.rows[item.itemID]
 	if row.page==nil || row.index<0 || row.index>=len(row.page.Hits) { return true }
 	a,d:=v.app,v.app.scale
-	style:=uiColors.navigation(panelColor,item.state&4!=0,item.state&1!=0,false)
+	style:=a.auxiliaryRowStyle(item,item.state&4!=0,item.state&1!=0,false)
 	fillColor(item.dc,bounds,style.fill)
 	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
 		fillColor(item.dc,rect{bounds.left,bounds.top+int32(d(2)),min(bounds.right,bounds.left+int32(max(1,d(2)))),bounds.bottom-int32(d(2))},selectionColor)
@@ -600,7 +602,7 @@ func (v *documentView) drawSearchRow(item *buttonDraw) bool {
 			x=right
 		}
 	}
-	if item.state&16 != 0 { a.drawFocus(item.dc,item.bounds) }
+	if item.state&16 != 0 && item.state&4==0 { a.drawFocus(item.dc,item.bounds) }
 	return true
 }
 

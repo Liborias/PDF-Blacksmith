@@ -91,6 +91,10 @@ func (a *app) layoutLayers() {
 	place(p.sidebar, int(area.left), int(area.top), width, height)
 	d := a.scale
 	margin := min(d(12), width/10)
+	heading:=uiLayersAndObjects
+	if a.captionWidth(a.uiText(heading),a.labelFont)>width-2*margin { heading=uiLayers }
+	setText(p.heading,a.uiText(heading))
+	a.setTooltip(p.heading,a.uiText(uiLayersAndObjects))
 	place(p.heading, margin, d(8), width-2*margin, d(22))
 	place(p.status, margin, d(34), width-2*margin, d(22))
 	bottom:=max(d(62),height-margin)
@@ -286,10 +290,8 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	row:=p.rows[item.itemID]
 	selected:=row.item!=nil && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
 	unavailable:=row.item!=nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
-	style:=uiColors.navigation(panelColor,unavailable || item.state&4!=0,selected,false)
 	// Native list focus is not equivalent to actual canvas selection.
-	// Use a softer background without the canvas-selection accent.
-	if !selected && item.state&1!=0 { style.fill=uiColors["hover"] }
+	style:=a.auxiliaryRowStyle(item,unavailable || item.state&4!=0,selected,item.state&1!=0)
 	fillColor(item.dc,bounds,style.fill)
 	d:=a.scale
 	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
@@ -331,7 +333,7 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	if layout.titleRight>layout.titleLeft {
 		drawText(item.dc,label,rect{bounds.left+int32(layout.titleLeft),bounds.top,bounds.left+int32(layout.titleRight),bounds.bottom},font,style.ink,0x8000)
 	}
-	if item.state&16!=0 { a.drawFocus(item.dc,item.bounds) }
+	if item.state&16!=0 && item.state&4==0 { a.drawFocus(item.dc,item.bounds) }
 	return true
 }
 
