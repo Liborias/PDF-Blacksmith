@@ -291,5 +291,5 @@ func (a *app) propertyReadoutHeight(item panelItem, value string) int {
 	// A spare line protects against differences between DrawText and the edit
 	// control's word wrapping and leaves room for visible keyboard selection.
 	pixels := int(bounds.bottom) + max(1, a.textLineHeight(item.handle)) + a.scale(4)
-	return min(item.height, max(22, (pixels*96+a.dpi-1)/a.dpi))
+	return compactReadoutHeight(item.height, pixels, a.dpi)
 }
