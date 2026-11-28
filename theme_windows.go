@@ -348,7 +348,11 @@ func (a *app) disposeTheme() {
 // Native property edits keep their original caret, selection, password
 // masking, validation and input messages. Draw only the perimeter after
 // native painting; no custom text rendering or input interception.
-var propertyEditSubclass = syscall.NewCallback(propertyEditProc)
+var propertyEditSubclass uintptr
+
+func init() {
+	propertyEditSubclass = syscall.NewCallback(propertyEditProc)
+}
 
 func propertyEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintptr) uintptr {
 	result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
