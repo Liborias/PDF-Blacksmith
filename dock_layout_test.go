@@ -292,7 +292,7 @@ func TestGlobalDockExpansion(t *testing.T) {
 		right:=dockVisibility{collapsed:mask&8!=0,primaryCollapsed:mask&16!=0}
 		for availability:=0;availability<4;availability++ {
 			thumbs,slot:=availability&1!=0,availability&2!=0
-			for _, panel:=range []auxiliaryPanel{auxiliaryNone,auxiliaryBookmarks,auxiliaryResults,auxiliaryLayers} {
+			for _, panel:=range []auxiliaryPanel{auxiliaryNone,auxiliaryBookmarks,auxiliaryResults,auxiliaryLayers,auxiliaryHistory} {
 				l,r:=left,right
 				aux:=rightAuxiliary{panel:panel,lastPanel:auxiliaryLayers}
 				want:=mask&27!=0 || (thumbs && mask&4!=0) || (slot && panel==auxiliaryNone)
@@ -325,4 +325,16 @@ func TestExplicitDockExpansionKeepsSearchSnapshot(t *testing.T) {
 	aux=rightAuxiliary{}
 	aux.revealPanel(false)
 	if aux.panel!=auxiliaryBookmarks { t.Fatal("normal fallback") }
+}
+
+func TestHistoryAuxiliaryManualChoice(t *testing.T) {
+	aux:=rightAuxiliary{panel:auxiliaryBookmarks}
+	dock:=dockVisibility{}
+	aux.syncSearch(true,&dock)
+	aux.togglePanel(auxiliaryHistory)
+	aux.syncSearch(false,&dock)
+	if aux.panel!=auxiliaryHistory || aux.lastPanel!=auxiliaryHistory { t.Fatal("history lost during search restore") }
+	aux.togglePanel(auxiliaryHistory)
+	aux.revealPanel(false)
+	if aux.panel!=auxiliaryHistory { t.Fatal("history not remembered") }
 }

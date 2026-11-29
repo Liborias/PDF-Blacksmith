@@ -24,6 +24,7 @@ const (
 	auxiliaryBookmarks
 	auxiliaryResults
 	auxiliaryLayers
+	auxiliaryHistory
 )
 
 type rightAuxiliary struct {

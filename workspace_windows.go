@@ -137,7 +137,9 @@ func (a *app) setupWorkspace() bool {
 		wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
 	a.layers.sidebar, _, _ = createWindow.Call(0x10000, uintptr(unsafe.Pointer(className)), 0,
 		wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
-	if a.sidebar == 0 || a.thumbnailSidebar == 0 || a.bookmarkSidebar == 0 || a.searchSidebar == 0 || a.layers.sidebar == 0 {
+	a.historyPanel.sidebar, _, _ = createWindow.Call(0x10000, uintptr(unsafe.Pointer(className)), 0,
+		wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
+	if a.sidebar == 0 || a.thumbnailSidebar == 0 || a.bookmarkSidebar == 0 || a.searchSidebar == 0 || a.layers.sidebar == 0 || a.historyPanel.sidebar == 0 {
 		return false
 	}
 	a.sideScroll = a.addPanelScrollbar(a.sidebar, func(offset int) {
@@ -244,6 +246,8 @@ func (a *app) setupWorkspace() bool {
 	a.view.buildSearchResults()
 	a.buildLayersPanel()
 	watchNavigationHover(a.layers.toggle)
+	a.buildHistoryPanel()
+	watchNavigationHover(a.historyPanel.toggle)
 	a.controlParent = a.thumbnailSidebar
 	a.view.buildThumbnails()
 	a.controlParent = 0
@@ -821,7 +825,7 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			fillColor(dc, rect{right: 1, bottom: bounds.bottom}, divider)
 		}
 		if a.settingsWidth > 0 && a.rightAuxArea.right > a.rightAuxArea.left &&
-			(hwnd == a.bookmarkSidebar || hwnd == a.searchSidebar || hwnd == a.layers.sidebar) && bounds.right > 0 {
+			(hwnd == a.bookmarkSidebar || hwnd == a.searchSidebar || hwnd == a.layers.sidebar || hwnd == a.historyPanel.sidebar) && bounds.right > 0 {
 			fillColor(dc, rect{left: bounds.right-1, right: bounds.right, bottom: bounds.bottom}, divider)
 		}
 		user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&paint)))
@@ -1007,6 +1011,7 @@ func (a *app) command(id, notification int) {
 		a.doDocumentCommand(a.view, command, false)
 		return
 	}
+	if a.historyPanelCommand(id,notification) { return }
 	if a.comparisonCommand(id, notification) || a.textCommand(id, notification) ||
 		a.objectCommand(id, notification) || a.view.command(id, notification) {
 		return

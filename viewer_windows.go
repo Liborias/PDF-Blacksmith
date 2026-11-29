@@ -1524,6 +1524,7 @@ func (v *documentView) updateActions() {
 	loaded := v.ready()
 	if !v.secondary {
 		v.app.updateCommandBar()
+		v.app.refreshHistoryPanel()
 	}
 	editing := loaded && !v.app.busy
 	v.app.updateMergeInputButtons()

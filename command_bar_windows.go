@@ -627,6 +627,8 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 				}, documentCommandIcon(action))
 			}
 		}
+		sep()
+		add(run(idToggleHistoryPanel,a.uiText(uiHistoryPanelTitle),ready && !a.busy,a.rightAux.panel==auxiliaryHistory),"i-history")
 	case idHeaderHelp:
 		// Hover offers the existing help action; only selecting it may
 		// open the focusable, scrollable help panel.

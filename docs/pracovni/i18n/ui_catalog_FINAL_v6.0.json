@@ -5801,6 +5801,144 @@
       "en": "Double-click to open a page; drag to reorder or insert pages between documents. Ctrl + mouse wheel resizes thumbnails.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.HistoryPanelTitle": {
+      "cs": "Historie úprav",
+      "en": "Edit history",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelEar": {
+      "cs": "Historie",
+      "en": "History",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelHelp": {
+      "cs": "Výběr řádku nemění PDF. Šipky vrací nebo obnovují jeden krok dokumentu.",
+      "en": "Selecting a row does not change the PDF. The arrows undo or redo one document step.",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelBlocked": {
+      "cs": "Nejprve dokončete rozepsanou úpravu nebo použijte běžné Zpět/Znovu pro výběr či text.",
+      "en": "Finish the pending edit or use regular Undo/Redo for selection or text first.",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelUndo": {
+      "cs": "Vrátit změnu PDF",
+      "en": "Undo PDF change",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelRedo": {
+      "cs": "Obnovit změnu PDF",
+      "en": "Redo PDF change",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelUndoHelp": {
+      "cs": "Vrátí jeden skutečný krok dokumentu, nikoli dočasný výběr.",
+      "en": "Undo one actual document step, not a temporary selection.",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelRedoHelp": {
+      "cs": "Znovu použije jeden skutečný krok dokumentu.",
+      "en": "Redo one actual document step.",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelBaseline": {
+      "cs": "Nejstarší dostupný stav",
+      "en": "Oldest available state",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelUnknown": {
+      "cs": "Změna dokumentu",
+      "en": "Document change",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelRotate": {
+      "cs": "Otočení stránek",
+      "en": "Rotate pages",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelReorder": {
+      "cs": "Změna pořadí stránek",
+      "en": "Reorder pages",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelDelete": {
+      "cs": "Odstranění stránek",
+      "en": "Delete pages",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelBookmarks": {
+      "cs": "Úprava záložek",
+      "en": "Edit bookmarks",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelOCR": {
+      "cs": "Rozpoznávání OCR",
+      "en": "OCR recognition",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelInsert": {
+      "cs": "Vložení stránek",
+      "en": "Insert pages",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelObject": {
+      "cs": "Úprava objektu",
+      "en": "Edit object",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelText": {
+      "cs": "Úprava textu",
+      "en": "Edit text",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelDraft": {
+      "cs": "Úprava pracovního PDF",
+      "en": "Edit working PDF",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelCurrent": {
+      "cs": "Aktuální",
+      "en": "Current",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelFuture": {
+      "cs": "Dostupné přes Znovu",
+      "en": "Available via Redo",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelPageCount": {
+      "cs": "Strany: %d",
+      "en": "Pages: %d",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelSourceChanged": {
+      "cs": "Zdroj nebo pracovní verze PDF se změnila. Krok historie nebyl proveden.",
+      "en": "The PDF source or working version changed. No history step was performed.",
+      "context": "document history panel",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

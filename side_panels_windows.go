@@ -176,7 +176,7 @@ func (a *app) layoutSidebars() {
 	showControl(a.detailsToggle, false)
 	ready := a.view.ready()
 	a.layoutRail(leftRail, a.leftPanelsToggle, a.effectiveLeftDock(), ready && !a.comparisonVisible(), uiCollapseLeft, uiExpandLeft, a.thumbnailsToggle)
-	a.layoutRail(rightRail, a.rightPanelsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle)
+	a.layoutRail(rightRail, a.rightPanelsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle, a.historyPanel.toggle)
 
 	x, top := a.width-a.settingsWidth, int(a.viewport.top)
 	gridWidth := max(1, d(145)+(a.settingsWidth-d(panelWidth))/2)
@@ -227,6 +227,7 @@ func (a *app) layoutSidebars() {
 	a.view.layoutBookmarkPanel()
 	a.view.layoutSearchResults()
 	a.layoutLayers()
+	a.layoutHistoryPanel()
 	a.syncLayerSelection()
 	a.layoutPanel()
 }
@@ -324,6 +325,8 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 		collapsed = a.visibleRightAuxiliary()!=auxiliaryResults || a.rightAuxArea.right<=a.rightAuxArea.left
 	case a.layers.toggle:
 		collapsed = a.visibleRightAuxiliary()!=auxiliaryLayers || a.rightAuxArea.right<=a.rightAuxArea.left
+	case a.historyPanel.toggle:
+		collapsed = a.visibleRightAuxiliary()!=auxiliaryHistory || a.rightAuxArea.right<=a.rightAuxArea.left
 	default:
 		return false
 	}
@@ -475,6 +478,8 @@ func (a *app) auxiliaryEarIcon(handle uintptr) string {
 		return "i-nav_bookmarks"
 	case a.layers.toggle:
 		return "i-nav_objects"
+	case a.historyPanel.toggle:
+		return "i-history"
 	}
 	return ""
 }
