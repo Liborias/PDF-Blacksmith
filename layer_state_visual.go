@@ -53,3 +53,38 @@ func layerChevronVisible(layout bookmarkRowLayout,minWidth int) bool {
 func layerChevronHit(layout bookmarkRowLayout,x,minWidth int) bool {
 	return layerChevronVisible(layout,minWidth) && x>=layout.branchLeft && x<layout.branchRight
 }
+
+// A row's explanation describes only real capabilities. OCG status icons
+// and hidden text markers are indicators, not visibility/lock commands.
+type layerHelpKind uint8
+const (
+	layerHelpDefault layerHelpKind = iota
+	layerHelpBranch
+	layerHelpSelectableBranch
+	layerHelpObject
+	layerHelpUnavailable
+	layerHelpOCG
+	layerHelpHiddenText
+	layerHelpHiddenTextUnavailable
+)
+
+func layerHelpForRow(ocg,branch,hiddenText,hasItem bool,object,text int) layerHelpKind {
+	if ocg { return layerHelpOCG }
+	if branch {
+		if hasItem && object!=0 { return layerHelpSelectableBranch }
+		return layerHelpBranch
+	}
+	if !hasItem { return layerHelpDefault }
+	if hiddenText {
+		if object!=0 || text!=0 { return layerHelpHiddenText }
+		return layerHelpHiddenTextUnavailable
+	}
+	if object!=0 || text!=0 { return layerHelpObject }
+	return layerHelpUnavailable
+}
+
+func layerHelpLayout(width,height,base,band,minList,minWidth int) (listTop int,shown bool) {
+	shown=width>=minWidth && height>=base+band+minList
+	if shown { return base+band,true }
+	return base,false
+}

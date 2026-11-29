@@ -472,7 +472,26 @@ const (
 	uiIconHelpBookmarkUndo uiMessage = "win32.properties.iconHelpBookmarkUndo"
 )
 
+const (
+	uiIconHelpLayerDefault uiMessage = "win32.properties.iconHelpLayerDefault"
+	uiIconHelpLayerBranch uiMessage = "win32.properties.iconHelpLayerBranch"
+	uiIconHelpLayerSelectableBranch uiMessage = "win32.properties.iconHelpLayerSelectableBranch"
+	uiIconHelpLayerObject uiMessage = "win32.properties.iconHelpLayerObject"
+	uiIconHelpLayerUnavailable uiMessage = "win32.properties.iconHelpLayerUnavailable"
+	uiIconHelpLayerOCG uiMessage = "win32.properties.iconHelpLayerOCG"
+	uiIconHelpLayerHiddenText uiMessage = "win32.properties.iconHelpLayerHiddenText"
+	uiIconHelpLayerHiddenTextUnavailable uiMessage = "win32.properties.iconHelpLayerHiddenTextUnavailable"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpLayerDefault: {Czech: "Vyberte dostupný objekt nebo rozbalte větev. Oči a zámky pouze ukazují stav.", English: "Select an available object or expand a branch. Eyes and locks only indicate status."},
+	uiIconHelpLayerBranch: {Czech: "Kliknutím nebo šipkami vlevo/vpravo sbalíte či rozbalíte větev.", English: "Click or use Left/Right to collapse or expand the branch."},
+	uiIconHelpLayerSelectableBranch: {Czech: "Klikněte na objekt pro výběr, na šipku pro sbalení či rozbalení větve.", English: "Click the object to select it, or the arrow to collapse or expand its branch."},
+	uiIconHelpLayerObject: {Czech: "Kliknutím nebo Enter vyberete objekt. Shift a Ctrl upravují výběr.", English: "Click or press Enter to select the object. Shift and Ctrl modify selection."},
+	uiIconHelpLayerUnavailable: {Czech: "Položka je pouze v přehledu; v tomto zobrazení ji nelze vybrat.", English: "This item is listed for reference and cannot be selected in this view."},
+	uiIconHelpLayerOCG: {Czech: "Oko a zámek označují výchozí stav PDF vrstvy. Nejsou to přepínače.", English: "The eye and lock indicate the PDF layer's default state. They are not switches."},
+	uiIconHelpLayerHiddenText: {Czech: "Oko označuje neviditelný text. Dostupný text lze vybrat.", English: "The eye indicates invisible text. Available text can be selected."},
+	uiIconHelpLayerHiddenTextUnavailable: {Czech: "Oko označuje neviditelný text. Tuto položku nelze vybrat.", English: "The eye indicates invisible text. This item cannot be selected."},
 	uiIconHelpResultsDefault: {Czech: "Vyberte výsledek nebo přejděte šipkami na předchozí či další výskyt.", English: "Select a result or use the arrows to go to the previous or next match."},
 	uiIconHelpBookmarkList: {Czech: "Vyberte záložku ze stromu nebo vytvořte novou.", English: "Select a bookmark in the tree or create a new one."},
 	uiIconHelpBookmarkNew: {Czech: "Připraví novou záložku pro aktuální stranu. Potvrďte ji tlačítkem Použít úpravu.", English: "Prepare a new bookmark for the current page. Confirm it with Apply edit."},

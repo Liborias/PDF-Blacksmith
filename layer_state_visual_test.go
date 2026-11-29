@@ -72,3 +72,41 @@ func TestLayerChevronHit(t *testing.T) {
 		}
 	}
 }
+
+func TestLayerHelpForRow(t *testing.T) {
+	for _,tt:=range []struct{
+		ocg,branch,hidden,hasItem bool
+		object,text int
+		want layerHelpKind
+	}{
+		{false,false,false,false,0,0,layerHelpDefault},
+		{true,false,false,false,0,0,layerHelpOCG},
+		{false,true,false,false,0,0,layerHelpBranch},
+		{false,true,false,true,0,7,layerHelpBranch},
+		{false,true,false,true,2,0,layerHelpSelectableBranch},
+		{false,false,false,true,-1,0,layerHelpObject},
+		{false,false,false,true,0,7,layerHelpObject},
+		{false,false,false,true,0,0,layerHelpUnavailable},
+		{false,false,true,true,0,7,layerHelpHiddenText},
+		{false,false,true,true,0,0,layerHelpHiddenTextUnavailable},
+	} {
+		if got:=layerHelpForRow(tt.ocg,tt.branch,tt.hidden,tt.hasItem,tt.object,tt.text);got!=tt.want {
+			t.Fatalf("%+v: %v != %v",tt,got,tt.want)
+		}
+	}
+}
+
+// At short heights keep the list instead of a fixed explanation band.
+func TestLayerHelpLayout(t *testing.T) {
+	for _,dpi:=range []int{96,120,144,192} {
+		d:=func(n int)int{return n*dpi/96}
+		for width:=0;width<=d(320);width++ {
+			for height:=0;height<=d(600);height+=7 {
+				top,shown:=layerHelpLayout(width,height,d(62),d(60),d(24),d(120))
+				if top<d(62) || (!shown && top!=d(62)) || (shown && (width<d(120) || height-top<d(24))) {
+					t.Fatalf("width=%d height=%d dpi=%d top=%d shown=%v",width,height,dpi,top,shown)
+				}
+			}
+		}
+	}
+}

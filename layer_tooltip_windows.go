@@ -7,8 +7,26 @@ import (
 
 // Restore the ordinary list help rather than deleting its keyboard help tool.
 // The hovered row is display-only, never an input or a selection target.
+func (a *app) setLayerHelp(kind layerHelpKind) {
+	key:=uiIconHelpLayerDefault
+	switch kind {
+	case layerHelpBranch: key=uiIconHelpLayerBranch
+	case layerHelpSelectableBranch: key=uiIconHelpLayerSelectableBranch
+	case layerHelpObject: key=uiIconHelpLayerObject
+	case layerHelpUnavailable: key=uiIconHelpLayerUnavailable
+	case layerHelpOCG: key=uiIconHelpLayerOCG
+	case layerHelpHiddenText: key=uiIconHelpLayerHiddenText
+	case layerHelpHiddenTextUnavailable: key=uiIconHelpLayerHiddenTextUnavailable
+	}
+	if h:=a.layers.help;h!=0 {
+		caption:=a.uiText(key)
+		if getText(h)!=caption { setText(h,caption) }
+	}
+}
+
 func (a *app) clearLayerRowTooltip() {
 	p:=&a.layers
+	a.setLayerHelp(layerHelpDefault)
 	if p.hoverLabel=="" { return }
 	p.hoverLabel=""
 	if a.tooltip!=0 { sendMessage.Call(a.tooltip,0x0400+28,0,0) } // TTM_POP
@@ -48,6 +66,13 @@ func (a *app) layerRowHover(message uint32,wParam,lParam uintptr) {
 		row:=p.rows[index]
 		label:=layerRowTooltipText(row.label,a.uiText(uiPDFLayers),strings.HasPrefix(row.id,"ocg/"))
 		if label=="" { a.clearLayerRowTooltip(); return }
+		object,text:=0,0
+		hidden:=false
+		if row.item!=nil {
+			object,text=row.item.Object,row.item.Text
+			hidden=row.item.Kind=="hidden_text"
+		}
+		a.setLayerHelp(layerHelpForRow(strings.HasPrefix(row.id,"ocg/"),row.branch,hidden,row.item!=nil,object,text))
 		if p.hoverLabel!=label || a.tooltipCaptions[p.list].label!=label {
 			if a.tooltip!=0 { sendMessage.Call(a.tooltip,0x0400+28,0,0) }
 			a.setTooltip(p.list,label)

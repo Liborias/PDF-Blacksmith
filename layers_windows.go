@@ -47,6 +47,7 @@ type layerPageKey struct {
 
 type layersPanel struct {
 	sidebar, toggle, heading, status, list uintptr
+	help uintptr
 	key                                    layerPageKey
 	model                                  *pageInventory
 	requested, failed                      bool
@@ -65,6 +66,11 @@ func (a *app) buildLayersPanel() {
 	a.panelLabels[p.heading] = true
 	p.status = a.label("", 0, 0, 1, false)
 	a.panelLabels[p.status] = true
+	// A fixed explanation band follows the same presentation policy as
+	// the other auxiliary panels, without adding fake command buttons.
+	p.help=a.add("STATIC","",0,0,0,1,1,0,0,a.normalFont)
+	a.panelLabels[p.help]=true
+	a.setLayerHelp(layerHelpDefault)
 	const style = 0x0001 | 0x0010 | 0x0040 | 0x0100 // Notify, owner draw, strings, partial rows.
 	p.list = a.add("LISTBOX", "", idLayerTree, 0, 0, 1, 1, wsTabstop|style, 0, a.normalFont)
 	a.bindUILabel(p.list, uiLayersAndObjects)
@@ -97,9 +103,12 @@ func (a *app) layoutLayers() {
 	a.setTooltip(p.heading,a.uiText(uiLayersAndObjects))
 	place(p.heading, margin, d(8), width-2*margin, d(22))
 	place(p.status, margin, d(34), width-2*margin, d(22))
-	bottom:=max(d(62),height-margin)
-	if height-margin<=d(62) || len(p.rows)==0 { a.clearLayerRowTooltip() }
-	pane.arrange(rect{int32(margin), int32(d(62)), int32(width - margin), int32(bottom)}, len(p.rows) > 0 && height-margin>d(62))
+	listTop,helpVisible:=layerHelpLayout(width-2*margin,height-margin,d(62),d(60),d(24),d(120))
+	if helpVisible { place(p.help,margin,d(59),width-2*margin,d(56)) }
+	showControl(p.help,helpVisible)
+	bottom:=max(listTop,height-margin)
+	if height-margin<=listTop || len(p.rows)==0 { a.clearLayerRowTooltip() }
+	pane.arrange(rect{int32(margin), int32(listTop), int32(width - margin), int32(bottom)}, len(p.rows) > 0 && height-margin>listTop)
 	showControl(p.sidebar, true)
 }
 

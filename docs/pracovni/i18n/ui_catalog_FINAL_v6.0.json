@@ -5735,6 +5735,54 @@
       "en": "Undo the last document history step, not just a bookmark change.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerDefault": {
+      "cs": "Vyberte dostupný objekt nebo rozbalte větev. Oči a zámky pouze ukazují stav.",
+      "en": "Select an available object or expand a branch. Eyes and locks only indicate status.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerBranch": {
+      "cs": "Kliknutím nebo šipkami vlevo/vpravo sbalíte či rozbalíte větev.",
+      "en": "Click or use Left/Right to collapse or expand the branch.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerSelectableBranch": {
+      "cs": "Klikněte na objekt pro výběr, na šipku pro sbalení či rozbalení větve.",
+      "en": "Click the object to select it, or the arrow to collapse or expand its branch.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerObject": {
+      "cs": "Kliknutím nebo Enter vyberete objekt. Shift a Ctrl upravují výběr.",
+      "en": "Click or press Enter to select the object. Shift and Ctrl modify selection.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerUnavailable": {
+      "cs": "Položka je pouze v přehledu; v tomto zobrazení ji nelze vybrat.",
+      "en": "This item is listed for reference and cannot be selected in this view.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerOCG": {
+      "cs": "Oko a zámek označují výchozí stav PDF vrstvy. Nejsou to přepínače.",
+      "en": "The eye and lock indicate the PDF layer's default state. They are not switches.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerHiddenText": {
+      "cs": "Oko označuje neviditelný text. Dostupný text lze vybrat.",
+      "en": "The eye indicates invisible text. Available text can be selected.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerHiddenTextUnavailable": {
+      "cs": "Oko označuje neviditelný text. Tuto položku nelze vybrat.",
+      "en": "The eye indicates invisible text. This item cannot be selected.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {
