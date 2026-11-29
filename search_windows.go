@@ -230,6 +230,8 @@ func (v *documentView) setSearchInputs(query string) {
 	if !v.secondary {
 		handles = append(handles, a.commandBar.searchEdit)
 	}
+	// Only synchronize a live reader's own document. During reset the
+	// outgoing tab has already been parked, so do not mutate its raw query here.
 	for _, handle := range handles {
 		if handle != 0 && getText(handle) != query {
 			setText(handle, query)
@@ -238,6 +240,7 @@ func (v *documentView) setSearchInputs(query string) {
 }
 
 func (a *app) searchInputChanged(handle uintptr) bool {
+	if a.comparisonSearchChanged(handle) {return true}
 	if a.view == nil || handle == 0 ||
 		(handle != a.commandBar.searchEdit && handle != a.view.search.input) {
 		return false
@@ -257,6 +260,8 @@ func (a *app) searchInputChanged(handle uintptr) bool {
 		if a.mode != idSearchTab {
 			return
 		}
+		tab.query=query
+		for i,t:=range a.comparison.tabs {if t==tab {a.syncComparisonSearchInput(i,query)}}
 		a.view.setSearchInputs(query)
 		// Avoid relaunching the worker for whitespace-only formatting changes.
 		if strings.Join(strings.Fields(query), " ") != a.view.search.query {
@@ -355,6 +360,9 @@ func (v *documentView) queueSearch(query string) {
 	if !v.ready() || v.app.busy {
 		return
 	}
+	tab:=v.app.activeTab
+	if v.secondary {tab=v.app.comparison.tab}
+	if tab!=nil {tab.query=query;for i,t:=range v.app.comparison.tabs {if t==tab {v.app.syncComparisonSearchInput(i,query)}}}
 	v.setSearchInputs(query)
 	query = strings.Join(strings.Fields(query), " ")
 	if query == "" {
@@ -644,6 +652,7 @@ func (v *documentView) searchCommand(id, notification int) bool {
 	case idSearchRun:
 		v.queueSearch(getText(p.input))
 	case idSearchClear:
+		if tab:=v.app.activeTab;tab!=nil {tab.query="";for i,t:=range v.app.comparison.tabs {if t==tab {v.app.syncComparisonSearchInput(i,"")}}}
 		v.resetSearch()
 		v.app.layout()
 		setFocus.Call(p.input)

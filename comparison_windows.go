@@ -28,6 +28,7 @@ type comparisonPane struct {
 	title, thumbs, previous, next, location, pageInput, selection uintptr
 	local [len(comparisonLocalActions)]uintptr
 	localMenu uintptr
+	searchInput, searchClear uintptr
 	localMode int
 	hiddenThumbs                            bool
 	rail, footer                            rect
@@ -70,6 +71,12 @@ func (a *app) buildComparison(className *uint16) bool {
 		p.location = a.add("STATIC","",0,0,0,1,22,0x4000|0x100,0,a.normalFont)
 		p.pageInput=a.edit(0,0,48,false)
 		p.selection=a.label("",0,0,120,false)
+		p.searchInput=a.edit(0,0,1,false)
+		sendMessage.Call(p.searchInput,0x00c5,256,0)
+		a.bindUICue(p.searchInput,uiSearchPrompt)
+		p.searchClear=a.button("×",idCompareLocalBase+2*len(comparisonLocalActions)+2+i,0,0,1,0)
+		watchNavigationHover(p.searchClear)
+		a.bindUIHelp(p.searchClear,uiClear)
 		a.setTooltip(p.pageInput,a.uiText(uiGoToPage))
 		p.localMenu = a.button("…", idCompareLocalBase+2*len(comparisonLocalActions)+i, 0, 0, 1, 0)
 		watchNavigationHover(p.localMenu)
@@ -142,6 +149,8 @@ func (a *app) setComparisonTab(tab *documentTab) {
 		v.storeReadingPosition(c.tab)
 		v.parkThumbnails(c.tab)
 		v.parkSearch(c.tab)
+		// The secondary reader has no shared edit control.
+		// Local input changes keep the document's raw query on its tab.
 		c.tab.content = v.documentContent
 		if v.readerError != "" {
 			c.tab.status, c.tab.documentInfo = v.readerError, v.readerError
@@ -205,6 +214,8 @@ func (a *app) layoutComparison() rect {
 		if !show { showControl(p.thumbs,false) }
 		for _, h := range p.local { showControl(h,false) }
 		showControl(p.localMenu,false)
+		showControl(p.searchInput,false)
+		showControl(p.searchClear,false)
 		p.localMode=0
 	}
 	c.thumbnailArea = rect{}
@@ -232,7 +243,10 @@ func (a *app) layoutComparison() rect {
 		x,w := int(pane.left),int(pane.right-pane.left)
 		// Reclaim the former title band. The bottom strip belongs to the
 		// whole local document column, not just its raster viewport.
-		pane.bottom=max(pane.top,pane.bottom-int32(d(54)))
+		footerHeight:=d(54)
+		searchVisible:=w>=d(110) && int(pane.bottom-pane.top)>=d(170)
+		if searchVisible {footerHeight=d(84)}
+		pane.bottom=max(pane.top,pane.bottom-int32(footerHeight))
 		p.footer=rect{pane.left,pane.bottom,pane.right,a.viewport.bottom}
 		bottom:=int(pane.bottom)+d(3)
 		footer:=comparisonFooterLayout(w,d(4),d(29),d(6),d(162),d(54))
@@ -249,6 +263,12 @@ func (a *app) layoutComparison() rect {
 			visible:=control.width>0 && int(p.footer.bottom-p.footer.top)>=control.offset+control.height+d(3)
 			if visible { place(control.handle,x+control.left,bottom+control.offset,control.width,control.height) }
 			showControl(control.handle,visible)
+		}
+		if searchVisible {
+			place(p.searchInput,x+d(4),bottom+d(52),max(1,w-d(39)),d(25))
+			place(p.searchClear,x+w-d(31),bottom+d(52),d(27),d(25))
+			showControl(p.searchInput,true)
+			showControl(p.searchClear,true)
 		}
 		var thumbs rect
 		if column.railLeft>column.left {
@@ -400,6 +420,9 @@ func (a *app) updateComparisonNavigation() {
 		focus,_,_:=user32.NewProc("GetFocus").Call()
 		if focus!=p.pageInput {a.setComparisonLabel(p.pageInput,pageNumberText(v))}
 		setEnabled(p.pageInput,v.ready()&&!a.busy)
+		setEnabled(p.searchInput,v.ready()&&!a.busy)
+		setEnabled(p.searchClear,v.ready()&&!a.busy)
+		a.syncComparisonSearchInput(i,tab.query)
 		a.setComparisonLabel(p.selection,a.pageSelectionCaption(v))
 		a.setComparisonLabel(p.localMenu,a.uiText(uiView)+" …")
 		if a.tooltipCaptions[p.localMenu].label!=a.uiText(uiView) {a.setTooltip(p.localMenu,a.uiText(uiView))}
@@ -419,6 +442,11 @@ func (a *app) updateComparisonNavigation() {
 func (a *app) comparisonCommand(id, notification int) bool {
 	if notification != 0 {
 		return false
+	}
+	if id>=idCompareLocalBase+2*len(comparisonLocalActions)+2 && id<idCompareLocalBase+2*len(comparisonLocalActions)+4 {
+		i:=id-idCompareLocalBase-2*len(comparisonLocalActions)-2
+		if a.comparisonVisible() && !a.busy {setText(a.comparison.panes[i].searchInput,"");a.comparisonSearchChanged(a.comparison.panes[i].searchInput)}
+		return true
 	}
 	if id>=idCompareLocalBase+2*len(comparisonLocalActions) && id<idCompareLocalBase+2*len(comparisonLocalActions)+2 {
 		a.showComparisonLocalMenu(id-idCompareLocalBase-2*len(comparisonLocalActions))
@@ -661,4 +689,39 @@ func (a *app) showComparisonLocalMenu(i int) {
 	if j>=0 && j<len(comparisonLocalActions) && a.comparisonVisible() && a.activeTab==source && a.comparison.tabs[i]==tab {
 		a.runComparisonLocal(i*len(comparisonLocalActions)+j)
 	}
+}
+
+func (a *app) syncComparisonSearchInput(i int, query string) {
+	h:=a.comparison.panes[i].searchInput
+	if h==0 || getText(h)==query {return}
+	old:=a.commandBar.searchSync
+	a.commandBar.searchSync=true
+	defer func(){a.commandBar.searchSync=old}()
+	setText(h,query)
+}
+
+func (a *app) comparisonSearchChanged(handle uintptr) bool {
+	for i,p:=range a.comparison.panes {
+		if handle==0 || handle!=p.searchInput {continue}
+		if a.commandBar.searchSync || !a.comparisonVisible() || a.busy {return true}
+		tab:=a.comparison.tabs[i]
+		if tab==nil {return true}
+		query:=getText(handle)
+		run:=func(){
+			if !a.comparisonVisible() || a.busy || a.comparison.tabs[i]!=tab || getText(handle)!=query {return}
+			v:=a.view
+			if tab!=a.activeTab {
+				if a.comparison.tab!=tab {return}
+				v=a.comparison.view
+			}
+			if !v.ready() {return}
+			tab.query=query
+			v.setSearchInputs(query)
+			if strings.Join(strings.Fields(query)," ")!=v.search.query {v.queueSearch(query)}
+		}
+		if tab==a.activeTab && a.saveInlineBefore(run) {return true}
+		run()
+		return true
+	}
+	return false
 }
