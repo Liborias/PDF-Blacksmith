@@ -182,12 +182,14 @@ func (a *app) layoutComparison() rect {
 	attached := c.tab != other
 	a.setComparisonTab(other)
 	activeArea := a.viewport
-	mid := (a.viewport.left + a.viewport.right) / 2
-	left, right := a.viewport, a.viewport
-	left.right, right.left = mid-1, mid+1
 	d := a.scale
+	// Split only the document viewport. The outer dock rectangles remain
+	// owned by layoutDocumentPanels even when active readers switch.
+	columns := comparisonColumns(int(a.viewport.left),int(a.viewport.right),d(51),d(115),
+		[2]bool{c.panes[0].hiddenThumbs,c.panes[1].hiddenThumbs})
 	thumbButtonWidth := max(d(70), a.captionWidth(a.uiText(uiThumbnails), a.labelFont)+d(12))
-	for i, pane := range [...]rect{left, right} {
+	for i, column := range columns {
+		pane:=rect{int32(column.left),a.viewport.top,int32(column.right),a.viewport.bottom}
 		p, tab := &c.panes[i], c.tabs[i]
 		x, y, w := int(pane.left), int(pane.top), int(pane.right-pane.left)
 		th := min(thumbButtonWidth, max(1, w-d(32)))
@@ -202,10 +204,9 @@ func (a *app) layoutComparison() rect {
 		place(p.next, int(pane.right)-d(33), bottom, d(29), d(25))
 		place(p.location, x+d(39), bottom+d(3), max(1, w-d(78)), d(22))
 		var thumbs rect
-		if !p.hiddenThumbs {
-			width := int32(max(d(51), min(d(115), w/4)))
-			thumbs = rect{pane.left, pane.top, pane.left + width, pane.bottom}
-			pane.left += width
+		if column.documentLeft>column.left {
+			thumbs = rect{pane.left, pane.top, int32(column.documentLeft), pane.bottom}
+			pane.left = int32(column.documentLeft)
 		}
 		if tab == a.activeTab {
 			a.thumbnailArea, activeArea = thumbs, pane

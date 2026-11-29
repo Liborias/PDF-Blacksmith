@@ -43,14 +43,15 @@ func (a *app) detailsTab() int {
 }
 
 func (a *app) sidebarRails() (rect, rect) {
-	// The viewport remains the whole document area even when comparison
-	// divides it into two readers and assigns their own thumbnail panes.
+	// The viewport and dockThumbnailArea are outer-shell geometry.
+	// thumbnailArea belongs to the active reader and may move or disappear
+	// when either comparison pane changes its thumbnails.
 	left, right := a.viewport.left, a.viewport.right
 	top, bottom := a.viewport.top, a.viewport.bottom
 	if a.full {
 		return rect{}, rect{}
 	}
-	return rect{a.thumbnailArea.right, top, left, bottom},
+	return rect{a.dockThumbnailArea.right, top, left, bottom},
 		rect{right, top, a.rightAuxArea.left, bottom}
 }
 
@@ -110,7 +111,8 @@ func (a *app) layoutDocumentPanels() {
 	a.toolsWidth, a.settingsWidth = widths[dockTools], widths[dockProperties]
 	top, bottom := int32(d(workspaceTop)), int32(max(d(workspaceTop+1), a.height-d(footerHeight)))
 	edges := dockDocumentEdges(a.width, rail, widths)
-	a.thumbnailArea = rect{int32(edges.leftAuxStart), top, int32(edges.leftAuxEnd), bottom}
+	a.dockThumbnailArea = rect{int32(edges.leftAuxStart), top, int32(edges.leftAuxEnd), bottom}
+	a.thumbnailArea = a.dockThumbnailArea
 	a.rightAuxArea = rect{int32(edges.rightAuxStart), top, int32(edges.rightAuxEnd), bottom}
 	a.viewport = rect{int32(edges.documentStart), top, int32(edges.documentEnd), bottom}
 }
@@ -285,12 +287,12 @@ func (a *app) paintSidebars(dc uintptr) {
 		if !onLeft { x=rail.right-1 }
 		fillColor(dc,rect{x,rail.top,x+1,rail.bottom},divider)
 	}
-	leftAux:=a.thumbnailArea.right>a.thumbnailArea.left
+	leftAux:=a.dockThumbnailArea.right>a.dockThumbnailArea.left
 	rightAux:=a.rightAuxArea.right>a.rightAuxArea.left
 	if a.toolsWidth>0 || leftAux { drawSeam(leftRail,true) }
 	if a.settingsWidth>0 || rightAux { drawSeam(rightRail,false) }
 	if a.toolsWidth>0 && leftAux {
-		x:=a.thumbnailArea.left-1
+		x:=a.dockThumbnailArea.left-1
 		fillColor(dc,rect{x,leftRail.top,x+1,leftRail.bottom},divider)
 	}
 	if a.settingsWidth>0 && rightAux {
@@ -311,7 +313,7 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 	case a.detailsToggle:
 		collapsed = a.effectiveRightDock().primaryCollapsed
 	case a.thumbnailsToggle:
-		collapsed, onLeft = a.thumbnailArea.right<=a.thumbnailArea.left, true
+		collapsed, onLeft = a.dockThumbnailArea.right<=a.dockThumbnailArea.left, true
 	case a.bookmarksToggle:
 		collapsed = a.visibleRightAuxiliary()!=auxiliaryBookmarks || a.rightAuxArea.right<=a.rightAuxArea.left
 	case a.resultsToggle:

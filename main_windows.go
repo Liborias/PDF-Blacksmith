@@ -114,6 +114,8 @@ type app struct {
 	sidebar, thumbnailSidebar, bookmarkSidebar, controlParent      uintptr
 	searchSidebar                                                  uintptr
 	detailsArea, thumbnailArea, rightAuxArea                       rect
+	// Outer dock geometry never follows the active comparison reader.
+	dockThumbnailArea                                             rect
 	panelItems                                                     map[int][]panelItem
 	panelScroll                                                    map[int]int
 	sideScroll                                                     *panelScrollbar

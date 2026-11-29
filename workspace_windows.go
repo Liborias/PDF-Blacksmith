@@ -582,7 +582,7 @@ func (a *app) layout() {
 	if a.width == 0 || a.height == 0 {
 		return
 	}
-	a.thumbnailArea, a.rightAuxArea = rect{}, rect{}
+	a.thumbnailArea, a.dockThumbnailArea, a.rightAuxArea = rect{}, rect{}, rect{}
 	if a.full {
 		a.viewport = size
 	} else {
@@ -809,7 +809,8 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		if a.comparison.view != nil && hwnd == a.comparison.view.thumbnailSidebar {
 			fillColor(dc, rect{right: 1, bottom: bounds.bottom}, divider)
 		}
-		if hwnd == a.thumbnailSidebar && a.toolsWidth > 0 && a.thumbnailArea.right > a.thumbnailArea.left {
+		if hwnd == a.thumbnailSidebar && a.thumbnailArea.right > a.thumbnailArea.left &&
+			(a.comparisonVisible() || (a.toolsWidth > 0 && a.dockThumbnailArea.right > a.dockThumbnailArea.left)) {
 			fillColor(dc, rect{right: 1, bottom: bounds.bottom}, divider)
 		}
 		if a.settingsWidth > 0 && a.rightAuxArea.right > a.rightAuxArea.left &&
