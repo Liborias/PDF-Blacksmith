@@ -107,6 +107,22 @@ func plateCaption(name string) string {
 	}
 }
 
+// Process swatches are stable identifiers, not a proof of printed color.
+// Spot swatches are shown only when Ghostscript supplies a real equivalent.
+func proofPlateSwatch(plate plateInfo) (paletteColor, bool) {
+	switch plate.Name {
+	case "Cyan": return paletteColor{0,183,209}, true
+	case "Magenta": return paletteColor{204,56,148}, true
+	case "Yellow": return paletteColor{223,197,55}, true
+	case "Black": return paletteColor{22,22,22}, true
+	}
+	c:=plate.PreviewCMYK
+	if len(c)!=4 { return paletteColor{},false }
+	for _,n:=range c { if n<0 || n>32760 { return paletteColor{},false } }
+	channel:=func(n int) uint8 { return uint8(math.Round(255*(1-float64(n)/32760)*(1-float64(c[3])/32760))) }
+	return paletteColor{channel(c[0]),channel(c[1]),channel(c[2])},true
+}
+
 func coverageText(plate plateInfo) string {
 	if plate.Active && plate.Coverage < 0.01 {
 		return "<0,01 %"
@@ -167,7 +183,15 @@ func (v *documentView) drawListRow(item *buttonDraw) bool {
 		if !plate.Active && !selected {
 			foreground = mutedColor
 		}
-		bounds.left += int32(v.app.scale(30))
+		if swatch,ok:=proofPlateSwatch(plate); ok && bounds.right-bounds.left>=int32(v.app.scale(70)) {
+			x:=bounds.left+int32(v.app.scale(28))
+			h:=int32(v.app.scale(13))
+			y:=bounds.top+(bounds.bottom-bounds.top-h)/2
+			rounded(item.dc,rect{x,y,x+int32(v.app.scale(16)),y+h},v.app.scale(2),swatch,divider)
+			bounds.left += int32(v.app.scale(50))
+		} else {
+			bounds.left += int32(v.app.scale(30))
+		}
 	}
 	drawText(item.dc, label, bounds, v.app.normalFont, foreground, 0x8000)
 	if item.state&16 != 0 {
@@ -1682,6 +1706,16 @@ func (v *documentView) undo() {
 
 func (v *documentView) command(id, notification int) bool {
 	if v.bookmarkCommand(id, notification) || v.searchCommand(id, notification) {
+		return true
+	}
+	if id==idReaderPlateList && notification==2 { // LBN_DBLCLK: isolate focused plate
+		if !v.ready() || v.app.busy { return true }
+		index,_,_:=sendMessage.Call(v.list,0x019f,0,0) // LB_GETCARETINDEX
+		if index<uintptr(len(v.plates)) {
+			for i,plate:=range v.plates { v.hidden[plate.Name]=uintptr(i)!=index }
+			v.syncPlateSelection()
+			v.platesChanged()
+		}
 		return true
 	}
 	if notification == 1 {

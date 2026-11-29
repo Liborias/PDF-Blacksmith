@@ -352,6 +352,10 @@ def page_proof(pdf, src, req, exe, gs, stage):
         names = sorted((name for name in group if name is not None), key=plate_order)
         overview = dict(pages=len(pdf.pages), dpi=dpi, plates=[stat(group[name], name) for name in names],
                         output_intent=output_intent(pdf), simulation=label)
+        for plate in overview["plates"]:
+            weights = spot_colors.get(plate["name"])
+            if weights is not None and len(weights) == 4:
+                plate["preview_cmyk"] = list(weights)
         cost = sum(path.stat().st_size for path in group.values()) + len(profile or b"")
         if cost <= PROOF_CACHE_LIMIT:
             while len(_proof_cache) >= 2 or sum(entry[1] for entry in _proof_cache.values()) + cost > PROOF_CACHE_LIMIT:

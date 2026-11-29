@@ -86,6 +86,7 @@ type viewRequest struct {
 
 type plateInfo struct {
 	Name     string  `json:"name"`
+	PreviewCMYK []int `json:"preview_cmyk,omitempty"`
 	Active   bool    `json:"active"`
 	Coverage float64 `json:"coverage"`
 	Maximum  float64 `json:"maximum"`
