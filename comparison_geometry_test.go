@@ -77,3 +77,11 @@ func TestComparisonClickActivation(t *testing.T) {
 		if got:=comparisonClickActivates(left,inside,ready,busy,gesture);got!=(mask==7) { t.Fatalf("mask %d: %v",mask,got) }
 	}
 }
+
+func TestComparisonWheelReplay(t *testing.T) {
+	for _, deferred := range []bool{false,true} {
+		for _, same := range []bool{false,true} {
+			if comparisonWheelReplayAllowed(deferred,same) != (!deferred || same) { t.Fatal("invalid deferred wheel policy") }
+		}
+	}
+}

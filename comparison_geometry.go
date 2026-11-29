@@ -77,3 +77,8 @@ func comparisonFooterLayout(width,pad,button,gap,locationPreferred,nameMin int) 
 func comparisonClickActivates(leftPress,inOther,ready,busy,gesture bool) bool {
 	return leftPress && inOther && ready && !busy && !gesture
 }
+
+// A deferred wheel is valid only at its original pointer location.
+func comparisonWheelReplayAllowed(deferred, samePointer bool) bool {
+	return !deferred || samePointer
+}

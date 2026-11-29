@@ -448,6 +448,61 @@ func (a *app) pointer(msg uint32, param uintptr) bool {
 	return a.view.pointer(msg, param)
 }
 
+// A wheel over the secondary canvas belongs to that document, not to
+// the old active reader. Never replay a queued gesture into a different tab.
+func (a *app) comparisonWheelBlocked() bool {
+	v := a.view
+	other := a.comparison.view
+	return v.selection.active() || v.contentMove.pick.source != 0 ||
+		a.objects.pressed || a.objects.crop.dragging || v.dragging ||
+		v.pageDrag.pressed || (other != nil && (other.dragging || other.selection.active() || other.pageDrag.pressed))
+}
+
+func (a *app) activateComparisonWheel(delta int, control bool, pos point, tick uint32) {
+	source, target := a.activeTab, a.comparison.tab
+	if delta == 0 || source == nil || target == nil || !a.comparisonVisible() ||
+		!comparisonClickActivates(true, contains(a.comparison.view.viewport, pos.x, pos.y),
+			a.comparison.view.ready(), a.busy, a.comparisonWheelBlocked()) {
+		return
+	}
+	screen := pos
+	if ok, _, _ := user32.NewProc("ClientToScreen").Call(a.window, uintptr(unsafe.Pointer(&screen))); ok == 0 {
+		return
+	}
+	apply := func(deferred bool) {
+		if a.busy || !a.comparisonVisible() || a.activeTab != source ||
+			a.comparison.tab != target || !a.comparison.view.ready() || a.comparisonWheelBlocked() {
+			return
+		}
+		if deferred {
+			var current point
+			ok, _, _ := user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&current)))
+			if ok == 0 || !comparisonWheelReplayAllowed(deferred, current == screen) {
+				return
+			}
+		}
+		client := screen
+		if ok, _, _ := user32.NewProc("ScreenToClient").Call(a.window, uintptr(unsafe.Pointer(&client))); ok == 0 ||
+			!contains(a.comparison.view.viewport, client.x, client.y) {
+			return
+		}
+		a.selectDocumentTab(target)
+		if a.activeTab != target || a.busy || !a.comparisonVisible() || !a.view.ready() {
+			return
+		}
+		client = screen
+		if ok, _, _ := user32.NewProc("ScreenToClient").Call(a.window, uintptr(unsafe.Pointer(&client))); ok == 0 ||
+			!contains(a.view.viewport, client.x, client.y) {
+			return
+		}
+		a.view.wheel(delta, control, client, tick)
+	}
+	if a.saveInlineBefore(func() { apply(true) }) {
+		return
+	}
+	apply(false)
+}
+
 func (a *app) comparisonKeeps(tab *documentTab) bool {
 	return a.comparison.tabs[0] != nil && slices.Contains(a.comparison.tabs[:], tab)
 }

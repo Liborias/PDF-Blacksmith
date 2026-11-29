@@ -1723,7 +1723,11 @@ func (a *app) handleInput(msg *winMessage) bool {
 				reader.pageWheel = pageWheelGesture{}
 				return false
 			}
-			reader.wheel(delta, control, pos, msg.time)
+			if reader != a.view {
+				a.activateComparisonWheel(delta, control, pos, msg.time)
+			} else {
+				reader.wheel(delta, control, pos, msg.time)
+			}
 			return true
 		}
 		if contains(a.thumbnailArea, pos.x, pos.y) || contains(a.comparison.thumbnailArea, pos.x, pos.y) {
