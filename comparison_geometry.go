@@ -3,10 +3,10 @@ package main
 // Comparison columns are local to the document viewport; none of these
 // coordinates belong to the outer Tools/Properties docks.
 type comparisonColumn struct {
-	left, right, documentLeft int
+	left, right, railLeft, documentLeft int
 }
 
-func comparisonColumns(left, right, minThumb, maxThumb int, hidden [2]bool) [2]comparisonColumn {
+func comparisonColumns(left, right, minThumb, maxThumb, railWidth int, hidden [2]bool) [2]comparisonColumn {
 	right = max(left, right)
 	mid := left + (right-left)/2
 	// Preserve the two-pixel separator whenever both readers can fit.
@@ -20,13 +20,31 @@ func comparisonColumns(left, right, minThumb, maxThumb int, hidden [2]bool) [2]c
 	}
 	for i := range columns {
 		c := &columns[i]
-		c.documentLeft = c.left
+		width := c.right-c.left
+		// Reserve a local rail even when thumbnails are hidden. Give at
+		// least half of a very narrow column to the reader itself.
+		rail := min(max(0,railWidth),max(0,width/2))
+		budget := max(0,width-rail-max(1,width/2))
+		c.railLeft = c.left
 		if !hidden[i] {
-			width := c.right-c.left
 			thumb := max(minThumb,min(maxThumb,width/4))
-			// A thumbnail strip must not consume the entire reader.
-			c.documentLeft += min(max(0,thumb),max(0,width-1))
+			c.railLeft += min(max(0,thumb),budget)
 		}
+		c.documentLeft = c.railLeft+rail
 	}
 	return columns
+}
+
+// An overlay hides both thumbnail strips without changing their manual state.
+func comparisonHiddenThumbs(manual, available [2]bool, temporary bool) [2]bool {
+	return [2]bool{manual[0] || !available[0] || temporary,manual[1] || !available[1] || temporary}
+}
+
+func comparisonNeedsExpansion(manual, available [2]bool) bool {
+	return (available[0] && manual[0]) || (available[1] && manual[1])
+}
+
+func expandComparisonThumbs(manual, available [2]bool) [2]bool {
+	for i := range manual { if available[i] { manual[i]=false } }
+	return manual
 }

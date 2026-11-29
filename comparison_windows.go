@@ -22,6 +22,8 @@ const (
 type comparisonPane struct {
 	title, thumbs, previous, next, location uintptr
 	hiddenThumbs                            bool
+	rail                                    rect
+	thumbsVisible                           bool
 }
 
 type documentComparison struct {
@@ -51,7 +53,8 @@ func (a *app) buildComparison(className *uint16) bool {
 	for i := range c.panes {
 		p := &c.panes[i]
 		p.title = a.button("", idCompareTitleLeft+i, 0, 0, 1, 0)
-		p.thumbs = a.shellButton(uiThumbnails, idCompareThumbsLeft+i, 1, 0)
+		p.thumbs = a.shellButton(uiThumbnails, idCompareThumbsLeft+i, sidebarRailWidth, 0x04000000)
+		watchNavigationHover(p.thumbs)
 		p.previous = a.button("‹", idComparePrevLeft+i, 0, 0, 1, 0)
 		p.next = a.button("›", idCompareNextLeft+i, 0, 0, 1, 0)
 		p.location = a.label("", 0, 0, 1, false)
@@ -163,10 +166,13 @@ func (v *documentView) restoreReadingPosition(tab *documentTab) {
 func (a *app) layoutComparison() rect {
 	c := &a.comparison
 	show := a.comparisonVisible()
-	for _, p := range c.panes {
-		for _, handle := range []uintptr{p.title, p.thumbs, p.previous, p.next, p.location} {
+	for i := range c.panes {
+		p:=&c.panes[i]
+		p.rail,p.thumbsVisible=rect{},false
+		for _, handle := range []uintptr{p.title, p.previous, p.next, p.location} {
 			showControl(handle, show)
 		}
+		if !show { showControl(p.thumbs,false) }
 	}
 	c.thumbnailArea = rect{}
 	if !show {
@@ -185,18 +191,15 @@ func (a *app) layoutComparison() rect {
 	d := a.scale
 	// Split only the document viewport. The outer dock rectangles remain
 	// owned by layoutDocumentPanels even when active readers switch.
-	columns := comparisonColumns(int(a.viewport.left),int(a.viewport.right),d(51),d(115),
-		[2]bool{c.panes[0].hiddenThumbs,c.panes[1].hiddenThumbs})
-	thumbButtonWidth := max(d(70), a.captionWidth(a.uiText(uiThumbnails), a.labelFont)+d(12))
+	hidden:=comparisonHiddenThumbs(a.comparisonManualThumbs(),a.comparisonThumbAvailability(),a.docksTemporarilyCollapsed)
+	columns := comparisonColumns(int(a.viewport.left),int(a.viewport.right),d(51),d(115),d(sidebarRailWidth),hidden)
 	for i, column := range columns {
 		pane:=rect{int32(column.left),a.viewport.top,int32(column.right),a.viewport.bottom}
 		p, tab := &c.panes[i], c.tabs[i]
 		x, y, w := int(pane.left), int(pane.top), int(pane.right-pane.left)
-		th := min(thumbButtonWidth, max(1, w-d(32)))
 		a.setComparisonLabel(p.title, filepath.Base(a.contentOf(tab).path))
 		a.primaryButtons[p.title] = tab == a.activeTab
-		place(p.title, x+d(4), y+d(3), max(1, w-th-d(12)), d(26))
-		place(p.thumbs, int(pane.right)-th-d(4), y+d(3), th, d(26))
+		place(p.title, x+d(4), y+d(3), max(1, w-d(8)), d(26))
 		pane.top += int32(d(33))
 		pane.bottom -= int32(d(32))
 		bottom := int(pane.bottom) + d(3)
@@ -204,10 +207,21 @@ func (a *app) layoutComparison() rect {
 		place(p.next, int(pane.right)-d(33), bottom, d(29), d(25))
 		place(p.location, x+d(39), bottom+d(3), max(1, w-d(78)), d(22))
 		var thumbs rect
-		if column.documentLeft>column.left {
-			thumbs = rect{pane.left, pane.top, int32(column.documentLeft), pane.bottom}
-			pane.left = int32(column.documentLeft)
+		if column.railLeft>column.left {
+			thumbs = rect{pane.left, pane.top, int32(column.railLeft), pane.bottom}
 		}
+		p.thumbsVisible=thumbs.right>thumbs.left && thumbs.bottom>thumbs.top
+		p.rail=rect{int32(column.railLeft),pane.top,int32(column.documentLeft),pane.bottom}
+		pane.left=int32(column.documentLeft)
+		earHeight:=min(max(d(71),a.captionWidth(a.uiText(uiThumbnails),a.labelFont)+d(28)),max(0,int(p.rail.bottom-p.rail.top)-d(10)))
+		earWidth:=int(p.rail.right-p.rail.left)
+		earShown:=earWidth>=d(12) && earHeight>=d(40)
+		if earShown {
+			place(p.thumbs,int(p.rail.left),int(p.rail.top)+d(10),earWidth,earHeight)
+			a.setTooltip(p.thumbs,a.uiText(uiThumbnails)+" — "+filepath.Base(a.contentOf(tab).path))
+		}
+		showControl(p.thumbs,earShown)
+		invalidate(p.thumbs)
 		if tab == a.activeTab {
 			a.thumbnailArea, activeArea = thumbs, pane
 		} else {
@@ -223,6 +237,35 @@ func (a *app) layoutComparison() rect {
 	}
 	a.updateComparisonNavigation()
 	return activeArea
+}
+
+func (a *app) comparisonManualThumbs() [2]bool {
+	return [2]bool{a.comparison.panes[0].hiddenThumbs,a.comparison.panes[1].hiddenThumbs}
+}
+
+func (a *app) comparisonThumbAvailability() (available [2]bool) {
+	if !a.comparisonVisible() { return available }
+	for i,tab:=range a.comparison.tabs {
+		if tab==a.activeTab { available[i]=a.view.ready() } else if a.comparison.tab==tab && a.comparison.view!=nil {
+			available[i]=a.comparison.view.ready()
+		}
+	}
+	return available
+}
+
+func (a *app) expandComparisonThumbnailPanels() {
+	manual:=expandComparisonThumbs(a.comparisonManualThumbs(),a.comparisonThumbAvailability())
+	for i:=range manual { a.comparison.panes[i].hiddenThumbs=manual[i] }
+}
+
+func (a *app) paintComparisonRails(dc uintptr) {
+	if !a.comparisonVisible() { return }
+	for _,p:=range a.comparison.panes {
+		r:=p.rail
+		if r.right<=r.left || r.bottom<=r.top { continue }
+		fillColor(dc,r,editorColor)
+		fillColor(dc,rect{r.left,r.top,r.left+1,r.bottom},divider)
+	}
 }
 
 func (a *app) layoutComparisonThumbnails(bounds rect) {
@@ -266,7 +309,6 @@ func (a *app) updateComparisonNavigation() {
 		setEnabled(p.next, v.ready() && v.page+1 < len(v.order))
 		setEnabled(p.thumbs, v.ready())
 		setEnabled(v.pageList, v.ready())
-		a.primaryButtons[p.thumbs] = !p.hiddenThumbs
 		location := ""
 		if v.ready() {
 			location = fmt.Sprintf("%d / %d   ·   %.0f %%", v.page+1, len(v.order), v.zoomPercent())
@@ -297,9 +339,16 @@ func (a *app) comparisonCommand(id, notification int) bool {
 	case idCompareTitleLeft, idCompareTitleRight:
 		a.selectDocumentTab(tab)
 	case idCompareThumbsLeft, idCompareThumbsRight:
-		c.panes[i].hiddenThumbs = !c.panes[i].hiddenThumbs
+		if !v.ready() || a.busy { return true }
+		// A click on a temporarily hidden strip reveals it. Manual
+		// interaction wins over the global overlay, not the saved state.
+		temporary:=a.endTemporaryDocks()
+		if temporary { c.panes[i].hiddenThumbs=false } else {
+			c.panes[i].hiddenThumbs = !c.panes[i].hiddenThumbs
+		}
 		a.layout()
-		v.schedule()
+		a.view.schedule()
+		c.view.schedule()
 	case idComparePrevLeft, idComparePrevRight:
 		v.gotoPage(v.page-1, false)
 	case idCompareNextLeft, idCompareNextRight:

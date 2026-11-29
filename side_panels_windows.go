@@ -314,6 +314,10 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 		collapsed = a.effectiveRightDock().primaryCollapsed
 	case a.thumbnailsToggle:
 		collapsed, onLeft = a.dockThumbnailArea.right<=a.dockThumbnailArea.left, true
+	case a.comparison.panes[0].thumbs:
+		collapsed,onLeft=!a.comparison.panes[0].thumbsVisible,true
+	case a.comparison.panes[1].thumbs:
+		collapsed,onLeft=!a.comparison.panes[1].thumbsVisible,true
 	case a.bookmarksToggle:
 		collapsed = a.visibleRightAuxiliary()!=auxiliaryBookmarks || a.rightAuxArea.right<=a.rightAuxArea.left
 	case a.resultsToggle:
@@ -404,7 +408,8 @@ func (a *app) effectiveLeftDock() dockVisibility {
 
 func (a *app) docksShouldExpand() bool {
 	ready:=a.view!=nil && a.view.ready()
-	return docksNeedExpansion(a.leftDock,a.rightDock,a.rightAux.panel,ready && !a.comparisonVisible(),ready,a.docksTemporarilyCollapsed)
+	return docksNeedExpansion(a.leftDock,a.rightDock,a.rightAux.panel,ready && !a.comparisonVisible(),ready,a.docksTemporarilyCollapsed) ||
+		comparisonNeedsExpansion(a.comparisonManualThumbs(),a.comparisonThumbAvailability())
 }
 
 func (a *app) dockCollapseCaption() string {
@@ -448,12 +453,14 @@ func (a *app) toggleTemporaryDocks() {
 		a.endTemporaryDocks()
 		ready:=a.view.ready()
 		expandAvailableDocks(&a.leftDock,&a.rightDock,&a.rightAux,ready && !a.comparisonVisible(),ready,a.mode==idSearchTab)
+		if a.comparisonVisible() { a.expandComparisonThumbnailPanels() }
 	} else {
 		a.docksTemporarilyCollapsed = true
-		a.view.endPageDrag()
+		a.cancelPageDrag()
 	}
 	a.layout()
 	a.view.schedule()
+	if a.comparisonVisible() { a.comparison.view.schedule() }
 }
 
 // The native panels stay on their existing sides. Layers has no dedicated

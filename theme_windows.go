@@ -226,6 +226,7 @@ func (a *app) paint(hwnd uintptr) {
 		a.comparison.view.paint(dc)
 	}
 	a.view.paint(dc)
+	a.paintComparisonRails(dc)
 	user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 }
 
