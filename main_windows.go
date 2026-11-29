@@ -638,9 +638,12 @@ func (a *app) checked(handle uintptr) bool {
 }
 
 func (a *app) setChecked(handle uintptr, checked bool) {
+	changed := a.checked(handle) != checked
 	a.checkedOptions[handle] = checked
 	invalidate(handle)
-	a.refreshPropertyIconHelp()
+	if changed && a.hasPropertyIconHelp(handle) {
+		a.refreshPropertyIconHelp()
+	}
 }
 
 func notice(owner uintptr, text string, flags uintptr) uintptr {

@@ -44,8 +44,11 @@ func tooltipFocusProc(hwnd uintptr, message uint32, wParam, lParam, id, data uin
 }
 
 func (a *app) setFocusedHelp(handle uintptr) {
+	previous := a.focusedHelpTarget
 	a.focusedHelpTarget = handle
-	a.refreshPropertyIconHelp()
+	if a.hasPropertyIconHelp(previous) || a.hasPropertyIconHelp(handle) {
+		a.refreshPropertyIconHelp()
+	}
 	if a.focusHelp != 0 {
 		label:=a.tooltipCaptions[handle].label
 		if handle!=0 && handle==a.layers.list { label=a.uiText(uiLayerTreeHelp) }

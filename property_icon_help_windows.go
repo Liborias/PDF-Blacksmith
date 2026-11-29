@@ -38,6 +38,8 @@ func (a *app) refreshPropertyIconHelp() {
 	for _,row:=range a.iconHelpRows {
 		states:=make([]propertyIconHelpState,len(row.items))
 		for i,item:=range row.items {
+			visible,_,_:=user32.NewProc("IsWindowVisible").Call(item.handle)
+			if visible == 0 { continue }
 			enabled,_,_:=user32.NewProc("IsWindowEnabled").Call(item.handle)
 			states[i]=propertyIconHelpState{a.hoveredNavigation==item.handle,a.checked(item.handle),a.focusedHelpTarget==item.handle,enabled!=0}
 		}

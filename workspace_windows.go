@@ -665,6 +665,7 @@ func (a *app) layoutPanel() {
 			showControl(control.handle, show)
 		}
 	}
+	a.refreshPropertyIconHelp()
 	invalidate(a.sidebar)
 	a.updatePropertyHelp()
 }

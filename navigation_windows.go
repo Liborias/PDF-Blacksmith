@@ -45,7 +45,9 @@ func navigationButtonProc(hwnd uintptr, message uint32, wParam, lParam, id, data
 func (a *app) setNavigationHover(handle uintptr) {
 	previous := a.hoveredNavigation
 	a.hoveredNavigation = handle
-	a.refreshPropertyIconHelp()
+	if a.hasPropertyIconHelp(previous) || a.hasPropertyIconHelp(handle) {
+		a.refreshPropertyIconHelp()
+	}
 	if previous != 0 {
 		invalidate(previous)
 	}

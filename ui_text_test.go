@@ -9,8 +9,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 829 {
-		t.Fatalf("got %d canonical entries, want 829", len(uiTranslations))
+	if len(uiTranslations) != 858 {
+		t.Fatalf("got %d canonical entries, want 858", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -157,4 +157,17 @@ func TestBookmarkLocalization(t *testing.T) {
 		if bookmarkDisplayTitle(uiCzech,title)!=title || bookmarkDisplayTitle(uiEnglish,title)!=title { t.Fatal("PDF title was translated") }
 	}
 	if bookmarkDisplayTitle(uiCzech,"  ")!="Bez názvu" || bookmarkDisplayTitle(uiEnglish,"  ")!="Untitled" { t.Fatal("wrong empty title placeholder") }
+}
+
+func TestPropertyIconHelpTranslations(t *testing.T) {
+	count := 0
+	for key, canonical := range uiTranslations {
+		if !strings.HasPrefix(string(key), "win32.properties.icon") { continue }
+		count++
+		native, ok := propertyTranslations[key]
+		if !ok || canonical.Czech == "" || canonical.English == "" || native != canonical {
+			t.Errorf("missing or divergent property icon translation %s", key)
+		}
+	}
+	if count != 29 { t.Fatalf("got %d property icon entries, want 29", count) }
 }
