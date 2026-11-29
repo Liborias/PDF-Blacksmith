@@ -48,9 +48,11 @@ func (a *app) buildViewPropertyIcons() {
 	a.addPropertyIconHelpRow(166,uiViewModeHelp,[]propertyIconHelpItem{
 		add(idHeaderFlow,uiSwitchToContinuous,uiIconHelpViewPages,"i-view_pages",16,128),
 		add(idHeaderOverview,uiPageOverview,uiIconHelpViewOverview,"i-nav_thumbnails",56,128),
-		add(idHeaderFitPage,uiFitPage,uiIconHelpViewFitPage,"i-fit_page",96,128),
-		add(idHeaderFitWidth,uiFitWidth,uiIconHelpViewFitWidth,"i-fit_width",136,128),
-		add(idHeaderActualSize,uiActualSize,uiIconHelpViewActual,"i-zoom_1_1",176,128),
+	})
+	a.addPropertyIconHelpRow(252,uiViewModeHelp,[]propertyIconHelpItem{
+		add(idHeaderFitPage,uiFitPage,uiIconHelpViewFitPage,"i-fit_page",16,214),
+		add(idHeaderFitWidth,uiFitWidth,uiIconHelpViewFitWidth,"i-fit_width",56,214),
+		add(idHeaderActualSize,uiActualSize,uiIconHelpViewActual,"i-zoom_1_1",96,214),
 	})
 }
 
@@ -68,13 +70,13 @@ func (a *app) syncViewPropertyIcons() {
 			active=a.comparisonVisible()
 			label,detail:=uiStartSideBySide,uiIconHelpViewCompare
 			if active { label,detail=uiStopSideBySide,uiIconHelpViewCompareClose }
-			a.bindUIHelp(h,label)
+			a.syncPropertyIconCaption(h,label)
 			a.updatePropertyIconHelpItem(h,"i-side_by_side",detail)
 		case idHeaderFlow:
 			active=ready && !v.overview
 			label,symbol,detail:=uiSwitchToContinuous,"i-view_pages",uiIconHelpViewPages
 			if v.continuous { label,symbol,detail=uiSwitchToPages,"i-view_continuous",uiIconHelpViewContinuous }
-			a.bindUIHelp(h,label)
+			a.syncPropertyIconCaption(h,label)
 			a.updatePropertyIconHelpItem(h,symbol,detail)
 		case idHeaderOverview:
 			active=ready && v.overview
@@ -83,7 +85,7 @@ func (a *app) syncViewPropertyIcons() {
 			active=ready && !v.overview && v.fitMode==readingZoomFitPage
 			label,detail:=uiFitPage,uiIconHelpViewFitPage
 			if v.overview { label,detail=uiOverviewFit,uiIconHelpViewOverviewFit }
-			a.bindUIHelp(h,label)
+			a.syncPropertyIconCaption(h,label)
 			a.updatePropertyIconHelpItem(h,"i-fit_page",detail)
 		case idHeaderFitWidth:
 			active=ready && !v.overview && v.fitMode==readingZoomFitWidth

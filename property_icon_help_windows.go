@@ -63,3 +63,12 @@ func (a *app) updatePropertyIconHelpItem(handle uintptr, symbol string, detail u
 		}
 	}
 }
+
+// Keep the accessible button name, localization key and short tooltip in
+// sync when a two-state icon changes its next action.
+func (a *app) syncPropertyIconCaption(handle uintptr, key uiMessage) {
+	if a.uiLabels[handle] != key || getText(handle) != a.uiText(key) {
+		a.bindUILabel(handle,key)
+	}
+	a.bindUIHelp(handle,key)
+}
