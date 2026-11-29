@@ -53,3 +53,27 @@ func TestComparisonThumbOverlay(t *testing.T) {
 		}
 	}
 }
+
+func TestComparisonFooterLayout(t *testing.T) {
+	for _,dpi:=range []int{96,120,144,192} {
+		d:=func(n int)int{return n*dpi/96}
+		for width:=0;width<=d(2400);width++ {
+			p:=comparisonFooterLayout(width,d(4),d(29),d(6),d(162),d(54))
+			end:=0
+			for _,r:=range [][2]int{{p.previous,p.buttonWidth},{p.nameLeft,p.nameWidth},{p.locationLeft,p.locationWidth},{p.next,p.buttonWidth}} {
+				if r[1]==0 { continue }
+				if r[0]<end || r[0]+r[1]>width { t.Fatalf("overlap or out of bounds: width=%d plan=%+v",width,p) }
+				end=r[0]+r[1]
+			}
+			if p.nameWidth>0 && (p.nameWidth<d(54)||p.locationWidth!=d(162)) { t.Fatal("name displaces navigation") }
+			if width>=d(400) && (p.nameWidth==0 || p.buttonWidth==0) { t.Fatal("normal footer lost controls") }
+		}
+	}
+}
+
+func TestComparisonClickActivation(t *testing.T) {
+	for mask:=0;mask<32;mask++ {
+		left,inside,ready,busy,gesture:=mask&1!=0,mask&2!=0,mask&4!=0,mask&8!=0,mask&16!=0
+		if got:=comparisonClickActivates(left,inside,ready,busy,gesture);got!=(mask==7) { t.Fatalf("mask %d: %v",mask,got) }
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"unsafe"
 )
 
@@ -22,7 +23,7 @@ const (
 type comparisonPane struct {
 	title, thumbs, previous, next, location uintptr
 	hiddenThumbs                            bool
-	rail                                    rect
+	rail, footer                            rect
 	thumbsVisible                           bool
 }
 
@@ -52,12 +53,13 @@ func (a *app) buildComparison(className *uint16) bool {
 	a.controlParent = 0
 	for i := range c.panes {
 		p := &c.panes[i]
-		p.title = a.button("", idCompareTitleLeft+i, 0, 0, 1, 0)
+		// A passive status label, not a document-switch button.
+		p.title = a.add("STATIC","",0,0,0,1,22,0x4000|0x100,0,a.normalFont)
 		p.thumbs = a.shellButton(uiThumbnails, idCompareThumbsLeft+i, sidebarRailWidth, 0x04000000)
 		watchNavigationHover(p.thumbs)
 		p.previous = a.button("‹", idComparePrevLeft+i, 0, 0, 1, 0)
 		p.next = a.button("›", idCompareNextLeft+i, 0, 0, 1, 0)
-		p.location = a.label("", 0, 0, 1, false)
+		p.location = a.add("STATIC","",0,0,0,1,22,0x4000|0x100,0,a.normalFont)
 	}
 	return true
 }
@@ -168,7 +170,7 @@ func (a *app) layoutComparison() rect {
 	show := a.comparisonVisible()
 	for i := range c.panes {
 		p:=&c.panes[i]
-		p.rail,p.thumbsVisible=rect{},false
+		p.rail,p.footer,p.thumbsVisible=rect{},rect{},false
 		for _, handle := range []uintptr{p.title, p.previous, p.next, p.location} {
 			showControl(handle, show)
 		}
@@ -196,16 +198,23 @@ func (a *app) layoutComparison() rect {
 	for i, column := range columns {
 		pane:=rect{int32(column.left),a.viewport.top,int32(column.right),a.viewport.bottom}
 		p, tab := &c.panes[i], c.tabs[i]
-		x, y, w := int(pane.left), int(pane.top), int(pane.right-pane.left)
-		a.setComparisonLabel(p.title, filepath.Base(a.contentOf(tab).path))
-		a.primaryButtons[p.title] = tab == a.activeTab
-		place(p.title, x+d(4), y+d(3), max(1, w-d(8)), d(26))
-		pane.top += int32(d(33))
-		pane.bottom -= int32(d(32))
-		bottom := int(pane.bottom) + d(3)
-		place(p.previous, x+d(4), bottom, d(29), d(25))
-		place(p.next, int(pane.right)-d(33), bottom, d(29), d(25))
-		place(p.location, x+d(39), bottom+d(3), max(1, w-d(78)), d(22))
+		x,w := int(pane.left),int(pane.right-pane.left)
+		// Reclaim the former title band. The bottom strip belongs to the
+		// whole local document column, not just its raster viewport.
+		pane.bottom=max(pane.top,pane.bottom-int32(d(32)))
+		p.footer=rect{pane.left,pane.bottom,pane.right,a.viewport.bottom}
+		bottom:=int(pane.bottom)+d(3)
+		footer:=comparisonFooterLayout(w,d(4),d(29),d(6),d(162),d(54))
+		for _,control:=range []struct{handle uintptr; left,width,height,offset int}{
+			{p.previous,footer.previous,footer.buttonWidth,d(25),0},
+			{p.next,footer.next,footer.buttonWidth,d(25),0},
+			{p.title,footer.nameLeft,footer.nameWidth,d(22),d(3)},
+			{p.location,footer.locationLeft,footer.locationWidth,d(22),d(3)},
+		} {
+			visible:=control.width>0 && int(p.footer.bottom-p.footer.top)>=d(30)
+			if visible { place(control.handle,x+control.left,bottom+control.offset,control.width,control.height) }
+			showControl(control.handle,visible)
+		}
 		var thumbs rect
 		if column.railLeft>column.left {
 			thumbs = rect{pane.left, pane.top, int32(column.railLeft), pane.bottom}
@@ -260,11 +269,20 @@ func (a *app) expandComparisonThumbnailPanels() {
 
 func (a *app) paintComparisonRails(dc uintptr) {
 	if !a.comparisonVisible() { return }
-	for _,p:=range a.comparison.panes {
+	for i,p:=range a.comparison.panes {
 		r:=p.rail
-		if r.right<=r.left || r.bottom<=r.top { continue }
-		fillColor(dc,r,editorColor)
-		fillColor(dc,rect{r.left,r.top,r.left+1,r.bottom},divider)
+		if r.right>r.left && r.bottom>r.top {
+			fillColor(dc,r,editorColor)
+			fillColor(dc,rect{r.left,r.top,r.left+1,r.bottom},divider)
+		}
+		r=p.footer
+		if r.right>r.left && r.bottom>r.top {
+			fillColor(dc,r,canvasColor)
+			ink:=divider
+			thickness:=int32(1)
+			if a.comparison.tabs[i]==a.activeTab { ink=selectionColor; thickness=int32(max(1,a.scale(2))) }
+			fillColor(dc,rect{r.left,r.top,r.right,min(r.bottom,r.top+thickness)},ink)
+		}
 	}
 }
 
@@ -304,7 +322,20 @@ func (a *app) updateComparisonNavigation() {
 		if tab == a.activeTab {
 			v = a.view
 		}
-		setEnabled(p.title, !a.busy)
+		path:=a.contentOf(tab).path
+		name:=filepath.Base(path)
+		for _,other:=range c.tabs {
+			if other!=nil && other!=tab && strings.EqualFold(name,filepath.Base(a.contentOf(other).path)) {
+				name+=" · "+filepath.Dir(path)
+				break
+			}
+		}
+		if a.documentTabDirty(tab) { name+=" *" }
+		if tab==a.activeTab { name="● "+name }
+		a.setComparisonLabel(p.title,name)
+		for _,handle:=range []uintptr{p.title,p.location} {
+			if a.tooltipCaptions[handle].label!=path { a.setTooltip(handle,path) }
+		}
 		setEnabled(p.previous, v.ready() && v.page > 0)
 		setEnabled(p.next, v.ready() && v.page+1 < len(v.order))
 		setEnabled(p.thumbs, v.ready())
@@ -325,7 +356,7 @@ func (a *app) comparisonCommand(id, notification int) bool {
 		a.chooseComparison()
 		return true
 	}
-	if id < idCompareTitleLeft || id > idCompareNextRight || !a.comparisonVisible() {
+	if id < idCompareThumbsLeft || id > idCompareNextRight || !a.comparisonVisible() {
 		return false
 	}
 	c := &a.comparison
@@ -336,8 +367,6 @@ func (a *app) comparisonCommand(id, notification int) bool {
 		v = a.view
 	}
 	switch id {
-	case idCompareTitleLeft, idCompareTitleRight:
-		a.selectDocumentTab(tab)
 	case idCompareThumbsLeft, idCompareThumbsRight:
 		if !v.ready() || a.busy { return true }
 		// A click on a temporarily hidden strip reveals it. Manual
@@ -378,7 +407,15 @@ func (a *app) pointer(msg uint32, param uintptr) bool {
 		}
 		if msg == 0x0201 || msg == 0x0207 {
 			x, y := int32(int16(param)), int32(int16(param>>16))
-			a.comparison.canvasFocused = contains(v.viewport, x, y)
+			inOther:=contains(v.viewport,x,y)
+			// A first left click activates the other document only. The
+			// existing selectDocumentTab transaction guards unsaved inline
+			// work and may defer the switch until that edit has completed.
+			if comparisonClickActivates(msg==0x0201,inOther,v.ready() && a.comparison.tab!=nil,a.busy,v.dragging || v.selection.active()) {
+				a.selectDocumentTab(a.comparison.tab)
+				return true
+			}
+			a.comparison.canvasFocused = inOther
 		}
 		if v.pointer(msg, param) {
 			return true

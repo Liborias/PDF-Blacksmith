@@ -48,3 +48,32 @@ func expandComparisonThumbs(manual, available [2]bool) [2]bool {
 	for i := range manual { if available[i] { manual[i]=false } }
 	return manual
 }
+
+// A footer prioritizes page/zoom readout and navigation over a long name.
+// All positions are relative to the local reader column.
+type comparisonFooterPlan struct {
+	previous,next,buttonWidth,nameLeft,nameWidth,locationLeft,locationWidth int
+}
+
+func comparisonFooterLayout(width,pad,button,gap,locationPreferred,nameMin int) comparisonFooterPlan {
+	var p comparisonFooterPlan
+	width=max(0,width)
+	pad=min(max(0,pad),width/2)
+	left,right:=pad,width-pad
+	if right-left>=2*(button+gap)+nameMin {
+		p.previous,p.next,p.buttonWidth=left,right-button,button
+		left+=button+gap
+		right-=button+gap
+	}
+	available:=max(0,right-left)
+	p.locationWidth=min(available,locationPreferred)
+	p.locationLeft=right-p.locationWidth
+	if available-p.locationWidth-gap>=nameMin {
+		p.nameLeft,p.nameWidth=left,available-p.locationWidth-gap
+	}
+	return p
+}
+
+func comparisonClickActivates(leftPress,inOther,ready,busy,gesture bool) bool {
+	return leftPress && inOther && ready && !busy && !gesture
+}
