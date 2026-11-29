@@ -128,6 +128,35 @@ func (a *app) buildObjectPanel() {
 	e.cropApply = a.uiButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 454, 145, 0)
 	e.cropCancel = a.uiButton(uiCancelImageCrop, idObjectCancelCrop, 169, 454, 145, 0)
 	e.cropReset = a.uiButton(uiResetImageCrop, idObjectResetCrop, 16, 495, 298, 0)
+	// Localized full captions remain available when a narrow panel elides text.
+	for _, control := range []struct {
+		handle uintptr
+		key uiMessage
+	}{
+		{e.copy, uiObjectCopyKey}, {e.paste, uiObjectPasteKey},
+		{e.duplicate, uiObjectDuplicateKey}, {e.remove, uiObjectRemoveKey},
+		{e.undo, uiObjectUndoKey}, {e.cropApply, uiConfirmImageCrop},
+		{e.cropCancel, uiCancelImageCrop}, {e.cropReset, uiResetImageCrop},
+	} {
+		a.bindUIHelp(control.handle, control.key)
+	}
+}
+
+// Use the same approved icon-plus-label rendering as Pages and Bookmarks.
+// In a narrow panel the shared helper falls back to the full-width caption.
+func (a *app) drawObjectActionIconLabel(item *buttonDraw, ink, background paletteColor) bool {
+	e := &a.objects
+	if item.handle == 0 { return false }
+	symbol := ""
+	switch item.handle {
+	case e.copy: symbol = "i-copy"
+	case e.paste: symbol = "i-paste"
+	case e.duplicate: symbol = "i-duplicate"
+	case e.remove: symbol = "i-delete"
+	case e.undo: symbol = "i-undo"
+	}
+	if symbol == "" { return false }
+	return a.drawCompactActionIconLabel(item, symbol, ink, background)
 }
 
 func (a *app) updateObjectActions() {

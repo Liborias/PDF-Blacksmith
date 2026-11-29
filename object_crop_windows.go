@@ -91,6 +91,7 @@ func (a *app) buildCropOptions() {
 	e := &a.objects
 	for i, label := range [...]uiMessage{uiCropRectangle, uiCropSquare, uiCropOval, uiCropCircle} {
 		e.cropShapes[i] = a.uiButton(label, idObjectCropRectangle+i, 16+i%2*153, 340+i/2*37, 145, 0)
+		a.bindUIHelp(e.cropShapes[i], label)
 	}
 	names := make([]string, len(imageCropRatios))
 	messages := make([]uiMessage, len(names))

@@ -305,14 +305,20 @@ func (a *app) drawButton(item *buttonDraw) bool {
 		if a.tool == idFileTab {
 			selectedDetail = a.activeFileOption()
 		}
+		cropShapeActive := id >= idObjectCropRectangle && id <= idObjectCropCircle && a.checked(item.handle)
 		active := (a.detailButtons[id] == item.handle && id == selectedDetail) ||
-			(id >= idObjectCropRectangle && id <= idObjectCropCircle && a.checked(item.handle)) ||
+			cropShapeActive ||
 			a.primaryButtons[item.handle] || (id == idReaderDeletePages && a.view.pageDrag.overDelete)
 		body, edge := uiColors["control"], divider
 		if active && !disabled {
 			body,edge,foreground=uiColors["selected"],selectionColor,selectionColor
 		}
-		if hot {
+		if cropShapeActive && !disabled {
+			// A selected crop shape stays visibly selected on pointer hover,
+			// just like the adjacent selection-mode icon buttons.
+			body,edge,foreground=uiColors["toolbarActive"],uiColors["accentStrong"],textColor
+			if hot { body=uiColors["toolbarActiveHover"] }
+		} else if hot {
 			body,edge,foreground=uiColors["hover"],selectionColor,textColor
 		}
 		if focused && !disabled { edge=uiColors["focus"] }
@@ -320,7 +326,7 @@ func (a *app) drawButton(item *buttonDraw) bool {
 			body,edge,foreground=background,divider,disabledColor
 		}
 		rounded(item.dc, bounds, a.scale(5), body, edge)
-		if !a.drawToolIconLabel(item, foreground, body) && !a.drawPageActionIconLabel(item, foreground, body) && !a.drawBookmarkActionIconLabel(item,foreground,body) {
+		if !a.drawToolIconLabel(item, foreground, body) && !a.drawPageActionIconLabel(item, foreground, body) && !a.drawBookmarkActionIconLabel(item,foreground,body) && !a.drawObjectActionIconLabel(item,foreground,body) {
 			align := uintptr(1)
 			if a.panelButtons[item.handle] || id == idCompareTitleLeft || id == idCompareTitleRight {
 				align |= 0x8000 // DT_END_ELLIPSIS
