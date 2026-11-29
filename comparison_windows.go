@@ -249,42 +249,20 @@ func (a *app) layoutComparison() rect {
 		x,w := int(pane.left),int(pane.right-pane.left)
 		// Reclaim the former title band. The bottom strip belongs to the
 		// whole local document column, not just its raster viewport.
-		footerHeight:=d(54)
-		searchVisible:=w>=d(110) && int(pane.bottom-pane.top)>=d(170)
-		if searchVisible {footerHeight=d(84)}
-		pane.bottom=max(pane.top,pane.bottom-int32(footerHeight))
+		pane.bottom=max(pane.top,pane.bottom-int32(d(32)))
 		p.footer=rect{pane.left,pane.bottom,pane.right,a.viewport.bottom}
 		bottom:=int(pane.bottom)+d(3)
-		footer:=comparisonFooterLayout(w,d(4),d(29),d(6),d(162),d(54))
-		inputWidth:=min(d(49),footer.locationWidth/3)
-		if footer.locationWidth<d(105) {inputWidth=0}
-		for _,control:=range []struct{handle uintptr; left,width,height,offset int}{
-			{p.previous,footer.previous,footer.buttonWidth,d(25),0},
-			{p.next,footer.next,footer.buttonWidth,d(25),0},
-			{p.title,footer.nameLeft,footer.nameWidth,d(22),d(3)},
-			{p.pageInput,footer.locationLeft,inputWidth,d(25),0},
-			{p.location,footer.locationLeft+inputWidth,footer.locationWidth-inputWidth,d(22),d(3)},
-			{p.selection,d(4),max(0,w-d(8)),d(20),d(26)},
-		} {
-			visible:=control.width>0 && int(p.footer.bottom-p.footer.top)>=control.offset+control.height+d(3)
-			if visible { place(control.handle,x+control.left,bottom+control.offset,control.width,control.height) }
-			showControl(control.handle,visible)
+		handles:=[10]uintptr{p.title,p.searchInput,p.searchCount,p.searchPrevious,p.searchNext,p.searchClear,p.previous,p.pageInput,p.location,p.next}
+		slots,selection:=comparisonSingleFooter(w,d(4),d(3),d(23),d(54),d(76),d(38),d(84),d(78))
+		for j,h:=range handles {
+			slot:=slots[j]
+			show:=slot.width>0 && int(p.footer.bottom-p.footer.top)>=d(28)
+			if show {place(h,x+slot.left,bottom,slot.width,d(25))}
+			showControl(h,show)
 		}
-		if searchVisible {
-			inputWidth:=max(1,w-d(39))
-			if w>=d(230) {
-				inputWidth=w-d(159)
-				left:=x+d(4)+inputWidth+d(4)
-				place(p.searchCount,left,bottom+d(52),d(60),d(25))
-				place(p.searchPrevious,left+d(62),bottom+d(52),d(25),d(25))
-				place(p.searchNext,left+d(89),bottom+d(52),d(25),d(25))
-				for _,h:=range []uintptr{p.searchCount,p.searchPrevious,p.searchNext}{showControl(h,true)}
-			}
-			place(p.searchInput,x+d(4),bottom+d(52),inputWidth,d(25))
-			place(p.searchClear,x+w-d(31),bottom+d(52),d(27),d(25))
-			showControl(p.searchInput,true)
-			showControl(p.searchClear,true)
-		}
+		showSelection:=selection.width>0 && int(p.footer.bottom-p.footer.top)>=d(28)
+		if showSelection {place(p.selection,x+selection.left,bottom,selection.width,d(25))}
+		showControl(p.selection,showSelection)
 		var thumbs rect
 		if column.railLeft>column.left {
 			thumbs = rect{pane.left, pane.top, int32(column.railLeft), pane.bottom}
@@ -429,7 +407,7 @@ func (a *app) updateComparisonNavigation() {
 		setEnabled(v.pageList, v.ready())
 		location := ""
 		if v.ready() {
-			location = fmt.Sprintf("/ %d · %.0f %%",len(v.order),v.displayedZoomPercent())
+			location = fmt.Sprintf("/ %d · %.0f%%",len(v.order),v.displayedZoomPercent())
 		}
 		a.setComparisonLabel(p.location, location)
 		focus,_,_:=user32.NewProc("GetFocus").Call()

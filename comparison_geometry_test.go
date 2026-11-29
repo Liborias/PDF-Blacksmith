@@ -105,3 +105,20 @@ func TestComparisonLocalMode(t *testing.T) {
 func TestComparisonSearchStep(t *testing.T) {
 	for _,c:=range []struct{current,step,count,want int}{{-1,1,4,0},{-1,-1,4,3},{3,1,4,0},{0,-1,4,3},{0,1,0,-1},{0,1,1,0}} {if got:=comparisonSearchStep(c.current,c.step,c.count);got!=c.want {t.Fatalf("case %+v got %d",c,got)}}
 }
+
+func TestComparisonSingleFooter(t *testing.T) {
+	for _,dpi:=range []int{96,120,144,192} {
+		d:=func(n int)int{return n*dpi/96}
+		for width:=0;width<=1200;width++ {
+			slots,selection:=comparisonSingleFooter(d(width),d(4),d(3),d(23),d(54),d(76),d(38),d(84),d(78))
+			end:=0
+			for _,slot:=range append(slots[:],selection) {
+				if slot.width==0 {continue}
+				if slot.left<end || slot.left+slot.width>d(width) {t.Fatalf("dpi %d width %d slot %+v",dpi,width,slot)}
+				end=slot.left+slot.width
+			}
+			if (slots[1].width>0)!=(slots[5].width>0) {t.Fatal("split search group")}
+			if (slots[3].width>0)!=(slots[4].width>0) {t.Fatal("split arrows")}
+		}
+	}
+}

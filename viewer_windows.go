@@ -1939,8 +1939,8 @@ func (v *documentView) paintCanvas(dc uintptr) {
 		if grid && (hasDetail || bitmap != nil) {
 			v.paintLayoutGrid(dc, bounds, v.pageDimensions(number, v.box()))
 		}
+		v.paintSearchHighlights(dc, number, bounds)
 		if !v.secondary {
-			v.paintSearchHighlights(dc, number, bounds)
 			v.app.paintTextSelection(dc, number, bounds)
 			v.app.paintObjectSelection(dc, number, bounds)
 		}

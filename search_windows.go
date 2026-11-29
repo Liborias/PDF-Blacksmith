@@ -478,6 +478,7 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 	cancelled := p.task.Err() != nil || !v.validParkedSearch(identity)
 	p.task.cancel()
 	p.task = nil
+	if cancelled && p.pending=="" && p.query==identity.query && !v.validParkedSearch(identity) {v.clearSearchResults()}
 	if !cancelled {
 		switch event.Status {
 		case "ok":
@@ -611,7 +612,7 @@ func (p *searchPanel) selected() int {
 
 func (v *documentView) jumpToSearch(row int) {
 	p := &v.search
-	if !v.ready() || row < 0 || row >= len(p.rows) {
+	if !v.ready() || !v.searchIdentityCurrent() || row < 0 || row >= len(p.rows) {
 		return
 	}
 	item := p.rows[row]
@@ -741,7 +742,7 @@ var alphaBlend = syscall.NewLazyDLL("msimg32.dll").NewProc("AlphaBlend")
 func (v *documentView) paintSearchHighlights(dc uintptr, number int, bounds rect) {
 	p := &v.search
 	page := p.pages[number]
-	if page == nil || (v.app.mode != idSearchTab && v.app.visibleRightAuxiliary() != auxiliaryResults) {
+	if page == nil || number<1 || number>len(v.rotations) || !v.searchIdentityCurrent() || (!v.app.comparisonVisible() && v.app.mode != idSearchTab && v.app.visibleRightAuxiliary() != auxiliaryResults) {
 		return
 	}
 	mask, _, _ := createSurfaceDC.Call(dc)
@@ -784,4 +785,10 @@ func (v *documentView) paintSearchHighlights(dc uintptr, number int, bounds rect
 		fillColor(mask, rect{right: 1, bottom: 1}, selectionColor)
 		paint(page.Hits[selected], 133)
 	}
+}
+
+func (v *documentView) searchIdentityCurrent() bool {
+	p:=&v.search
+	if p.completed!=nil {return v.validParkedSearch(p.completed)}
+	return p.task!=nil && p.task.Err()==nil && v.validParkedSearch(p.task.identity) && p.task.identity.query==p.query
 }

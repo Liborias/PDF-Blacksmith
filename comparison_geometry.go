@@ -99,3 +99,27 @@ func comparisonSearchStep(current,step,count int) int {
 	if current<0 || current>=count {if step<0 {return count-1};return 0}
 	return (current+step+count)%count
 }
+
+// One row only. Reserve page information first, then search and name;
+// optional search navigation and selection disappear as space contracts.
+type comparisonFooterSlot struct {left,width int}
+func comparisonSingleFooter(width,pad,gap,button,count,edit,page,location,selectionWidth int) ([10]comparisonFooterSlot,comparisonFooterSlot) {
+	var slots [10]comparisonFooterSlot
+	var selection comparisonFooterSlot
+	budget:=max(0,width-2*pad)
+	// All lengths are in scaled pixels. Charge a trailing gap conservatively.
+	used:=0
+	reserve:=func(i,n int) bool {if n<=0 || used+n+gap>budget {return false};slots[i].width=n;used+=n+gap;return true}
+	reserve(8,location)
+	reserve(7,page)
+	if used+2*(button+gap)<=budget {reserve(6,button);reserve(9,button)}
+	// Keep a compact field plus clear together.
+	if used+edit+button+2*gap<=budget {reserve(1,edit);reserve(5,button)}
+	if slots[1].width>0 && used+count+2*button+3*gap<=budget {reserve(2,count);reserve(3,button);reserve(4,button)}
+	if budget-used>=selectionWidth+gap+edit {selection.width=selectionWidth;used+=selectionWidth+gap}
+	if budget-used>gap {reserve(0,budget-used-gap)}
+	left:=pad
+	for i:=range slots {if slots[i].width>0 {slots[i].left=left;left+=slots[i].width+gap}}
+	if selection.width>0 {selection.left=left}
+	return slots,selection
+}
