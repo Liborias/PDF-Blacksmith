@@ -50,39 +50,33 @@ func (a *app) paintOriginalInline(dc uintptr) {
 		return point{pos.x - e.rect.left, pos.y - e.rect.top}
 	}
 	var caret rect
-	var row inlineGlyphPosition
-	var mark rect
+	// The child DC already contains the original PDF pixels. Blend over
+	// those pixels rather than replacing them or drawing an underline.
+	color := selectionColor
+	var marks []searchRect
+	var run searchRect
 	lastLine := -1
-	color := paletteColor{87, 117, 149}
-	drawRow := func() {
-		if mark.right > mark.left {
-			y := toLocal(0, row.bounds[3]).y + int32(max(1, a.scale(1)))
-			fillColor(dc, rect{mark.left, y, mark.right, y + 1}, color)
+	for _,glyph:=range e.glyphPositions {
+		box:=glyph.bounds
+		top,bottom:=toLocal(box[0],box[1]),toLocal(box[2],box[3])
+		if start==end && start>=glyph.start {
+			x:=bottom.x
+			if start==glyph.start {x=top.x}
+			caret=rect{x,top.y,x+int32(max(1,a.scale(1))),bottom.y}
+		}
+		if start!=end && start<glyph.end && end>glyph.start && box[2]>box[0] && box[3]>box[1] {
+			if run[2]>run[0] && (glyph.line!=lastLine || box[0]>run[2]+.35) {
+				marks=append(marks,run)
+				run=searchRect{}
+			}
+			run=mergeTextBounds(run,box)
+			lastLine=glyph.line
 		}
 	}
-	for _, glyph := range e.glyphPositions {
-		if glyph.line != lastLine {
-			drawRow()
-			lastLine, mark, row = glyph.line, rect{}, glyph
-		}
-		box := glyph.bounds
-		row.bounds[3] = max(row.bounds[3], box[3])
-		top, bottom := toLocal(box[0], box[1]), toLocal(box[2], box[3])
-		if start == end && start >= glyph.start {
-			x := bottom.x
-			if start == glyph.start {
-				x = top.x
-			}
-			caret = rect{x, top.y, x + int32(max(1, a.scale(1))), bottom.y}
-		}
-		if start != end && start < glyph.end && end > glyph.start {
-			if mark.right <= mark.left {
-				mark.left = top.x
-			}
-			mark.right = max(mark.right, bottom.x+1)
-		}
-	}
-	drawRow()
+	if run[2]>run[0] {marks=append(marks,run)}
+	localPage:=rect{e.pageArea.left-e.rect.left,e.pageArea.top-e.rect.top,e.pageArea.right-e.rect.left,e.pageArea.bottom-e.rect.top}
+	paintTextSelectionTint(dc,localPage,marks,p.dim)
+
 	if start == end && caret.bottom > caret.top {
 		fillColor(dc, caret, color)
 	}

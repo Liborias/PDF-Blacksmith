@@ -27,8 +27,8 @@ func paintTextSelectionTint(dc uintptr, area rect, bounds []searchRect, dim [2]f
   box:=rect{area.left+int32(math.Floor(w*left)),area.top+int32(math.Floor(h*top)),area.left+int32(math.Ceil(w*right)),area.top+int32(math.Ceil(h*bottom))}
   box=intersectInlineRect(area,box)
   if box.right>box.left && box.bottom>box.top {
-   // Low opacity preserves original glyphs on both light and dark paper.
-   alphaBlend.Call(dc,uintptr(box.left),uintptr(box.top),uintptr(box.right-box.left),uintptr(box.bottom-box.top),mask,0,0,1,1,75<<16)
+   // Partial opacity preserves original glyphs on both light and dark paper.
+   alphaBlend.Call(dc,uintptr(box.left),uintptr(box.top),uintptr(box.right-box.left),uintptr(box.bottom-box.top),mask,0,0,1,1,112<<16)
   }
  }
 }

@@ -336,14 +336,11 @@ func (v *documentView) continueCanvasSelection(message uint32, x, y int32) bool 
 				g.pick.textDrag=g.dragged
 				// Coalesce the endpoint into a pending probe. Cached text may
 				// already be available; don't start a second backend request.
-				if v.nativeText.next.caretGesture {v.nativeText.next.dragEnd=g.pick.dragEnd;v.nativeText.next.textDrag=g.dragged}
-				if v.nativeText.flight.caretGesture {v.nativeText.flight.dragEnd=g.pick.dragEnd;v.nativeText.flight.textDrag=g.dragged}
+				if v.nativeText.next.caretGesture && g.pick.sameCanvasPage(v.nativeText.next) {v.nativeText.next.dragEnd=g.pick.dragEnd;v.nativeText.next.textDrag=g.dragged}
+				if v.nativeText.flight.caretGesture && g.pick.sameCanvasPage(v.nativeText.flight) {v.nativeText.flight.dragEnd=g.pick.dragEnd;v.nativeText.flight.textDrag=g.dragged}
 			}
 			if message==g.release {
-				pick:=g.pick
 				v.cancelCanvasSelection()
-				if v.nativeText.next.caretGesture || v.nativeText.flight.caretGesture {return true}
-				v.dispatchCanvasSelection(pick)
 			}
 			return true
 		}
