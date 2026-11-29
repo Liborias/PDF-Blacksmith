@@ -65,6 +65,7 @@ type textPanel struct {
 }
 
 const idTextChooseInk = 1791
+const idTextMetricHelpFirst = 1880
 const (
  uiTextChooseInk uiMessage = "win32.text.ChooseInk"
  uiTextChooseInkHelp uiMessage = "win32.text.ChooseInkHelp"
@@ -139,30 +140,32 @@ func (a *app) buildTextPanel() {
 		{p.alignments[2], "", uiIconHelpTextAlignRight},
 		{p.alignments[3], "", uiIconHelpTextJustify},
 	})
-	a.uiLabel(uiTextWidth, 16, 503, 93, false)
-	a.uiLabel(uiLineSpacing, 118, 503, 94, false)
-	a.uiLabel(uiTracking, 220, 503, 94, false)
-	p.width = a.edit(16, 525, 54, false)
-	p.leading = a.edit(118, 525, 54, false)
-	p.tracking = a.edit(220, 525, 54, false)
+	a.uiLabel(uiTextWidth, 42, 503, 70, false)
+	a.uiLabel(uiLineSpacing, 144, 503, 70, false)
+	a.uiLabel(uiTracking, 246, 503, 68, false)
+	p.width = a.edit(16, 531, 70, false)
+	p.leading = a.edit(118, 531, 70, false)
+	p.tracking = a.edit(220, 531, 70, false)
 	descriptions := [...]uiMessage{
 		uiTextWidthHelp,
 		uiLineSpacingHelp,
 		uiTrackingHelp,
 	}
+	var metricHelp []propertyIconHelpItem
 	for i, control := range []uintptr{p.width, p.leading, p.tracking} {
 		a.bindUIHelp(control, descriptions[i])
 		watchNavigationHover(control)
-		p.typography[i+3] = a.uiTextIconButton(descriptions[i], idTextWidths+i, 72+i*102, 525, 38)
+		p.typography[i+3] = a.uiTextIconButton(descriptions[i], idTextWidths+i, 87+i*102, 531, 23)
+		a.bindUIHelp(p.typography[i+3], descriptions[i])
+		symbol := [...]string{"i-font_width","i-line_spacing","i-letter_spacing"}[i]
+		info := a.uiTextIconButton(descriptions[i],idTextMetricHelpFirst+i,16+i*102,498,23)
+		a.bindUIHelp(info,descriptions[i])
+		watchNavigationHover(info)
+		metricHelp=append(metricHelp,propertyIconHelpItem{info,symbol,descriptions[i]},
+			propertyIconHelpItem{control,"",descriptions[i]},
+			propertyIconHelpItem{p.typography[i+3],"",descriptions[i]})
 	}
-	a.addPropertyIconHelpRow(557, uiIconHelpTextMetricsDefault, []propertyIconHelpItem{
-		{p.typography[3], "i-font_width", uiTextWidthHelp},
-		{p.typography[4], "i-line_spacing", uiLineSpacingHelp},
-		{p.typography[5], "i-letter_spacing", uiTrackingHelp},
-		{p.width, "", uiTextWidthHelp},
-		{p.leading, "", uiLineSpacingHelp},
-		{p.tracking, "", uiTrackingHelp},
-	})
+	a.addPropertyIconHelpRow(563, uiIconHelpTextMetricsDefault, metricHelp)
 	a.addingSection = 0
 	p.copy = a.uiTextIconButton(uiCopyText, idTextCopy, 16, 611, 34)
 	p.undo = a.uiTextIconButton(uiUndoTextEdit, idTextUndo, 56, 611, 34)
@@ -284,6 +287,7 @@ func (a *app) textCommand(id, notification int) bool {
 		return false
 	}
 	if id==idTextChooseInk { a.chooseTextInk(); return true }
+	if id>=idTextMetricHelpFirst && id<idTextMetricHelpFirst+3 { a.refreshPropertyIconHelp(); return true }
 	if a.typographyCommand(id) {
 		return true
 	}
