@@ -92,3 +92,12 @@ func TestComparisonLocalFits(t *testing.T) {
 		if !comparisonLocalFits(w,h,d(4),d(26),d(54),d(3),d(32),d(80)) || comparisonLocalFits(w-1,h,d(4),d(26),d(54),d(3),d(32),d(80)) || comparisonLocalFits(w,h-1,d(4),d(26),d(54),d(3),d(32),d(80)) {t.Fatal("local toolbar bounds")}
 	}
 }
+
+func TestComparisonLocalMode(t *testing.T) {
+	for _,dpi:=range []int{96,120,144,192} {
+		d:=func(n int)int{return n*dpi/96}; h:=d(32)+d(80); full:=2*d(4)+7*d(26)+d(54)+7*d(3); compact:=2*d(4)+d(54)
+		for _,c:=range []struct{w,h,want int}{{full,h,2},{full-1,h,1},{compact,h,1},{compact-1,h,0},{full,h-1,0}} {
+			if got:=comparisonLocalMode(c.w,c.h,d(4),d(26),d(54),d(3),d(32),d(80));got!=c.want {t.Fatalf("dpi %d case %+v got %d",dpi,c,got)}
+		}
+	}
+}

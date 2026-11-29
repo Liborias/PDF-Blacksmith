@@ -610,11 +610,11 @@ func (a *app) layout() {
 	for _, handle := range a.windowButtons {
 		showWindow.Call(handle, chrome)
 	}
-	a.layoutCommandBar()
 	a.view.showToolbar(chrome)
 	a.layoutFooterInfo()
 	a.layoutDocumentTabs()
 	active := a.layoutComparison()
+	a.layoutCommandBar()
 	a.layoutSidebars()
 	a.refreshTemporaryDocksButton()
 	a.view.resize(active)

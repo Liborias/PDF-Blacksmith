@@ -186,9 +186,15 @@ func (a *app) layoutCommandBar() {
 	a.commandBar.separators = a.commandBar.separators[:0]
 	x := d(8)
 	menuWidth := 0
+	local := a.comparisonLocalAvailable()
+	hideLocal := func(id int) bool {
+		if !local {return false}
+		for _,action:=range comparisonLocalActions {if id==action {return true}}
+		return isHeaderPageNavigation(id)
+	}
 	var icons []int
 	for _, control := range a.commandBar.controls {
-		if control.id == idHeaderUndo || control.id == idHeaderRedo || control.id == idHeaderZoomPercent || isHeaderPageNavigation(control.id) {
+		if hideLocal(control.id) || control.id == idHeaderUndo || control.id == idHeaderRedo || control.id == idHeaderZoomPercent || isHeaderPageNavigation(control.id) {
 			continue
 		}
 		if control.menu {
@@ -207,13 +213,16 @@ func (a *app) layoutCommandBar() {
 	separatorWidth := d(5)
 	makePlan := func(space int, pages bool) headerToolbarPlan {
 		return reserveHeaderSeparators(space, separatorWidth, 5, func(budget int) headerToolbarPlan {
-			return planHeaderToolbar(budget, icons, optional, emergency,
-				d(30), d(4), d(27), d(2), d(78), d(112), d(145), d(76))
+			zoomSize:=d(76)
+			if local {zoomSize=0}
+			p:=planHeaderToolbar(budget, icons, optional, emergency,
+				d(30), d(4), d(27), d(2), d(78), d(112), d(145), zoomSize)
+			return p
 		}, func(plan headerToolbarPlan) int {
 			var groups []int
 			for _, control := range a.commandBar.controls {
 				group := headerToolbarGroup(control.id)
-				if group == 0 || plan.hidden[control.id] ||
+				if hideLocal(control.id) || group == 0 || plan.hidden[control.id] ||
 					control.id == idHeaderZoomPercent && plan.zoom == 0 ||
 					isHeaderPageNavigation(control.id) && !pages {
 					continue
@@ -228,7 +237,7 @@ func (a *app) layoutCommandBar() {
 	pageArrow, pageCount := d(27), d(90)
 	pageCost := 2*pageArrow + pageCount + 3*d(4)
 	showPages := false
-	if available >= pageCost {
+	if !local && available >= pageCost {
 		candidate := makePlan(available-pageCost, true)
 		if headerPageNavigationFits(plan, candidate, d(78)) {
 			plan, showPages = candidate, true
@@ -248,7 +257,7 @@ func (a *app) layoutCommandBar() {
 			showControl(control.handle, show)
 			continue
 		}
-		if plan.hidden[control.id] || control.id == idHeaderZoomPercent && plan.zoom == 0 || isHeaderPageNavigation(control.id) && !showPages {
+		if hideLocal(control.id) || plan.hidden[control.id] || control.id == idHeaderZoomPercent && plan.zoom == 0 || isHeaderPageNavigation(control.id) && !showPages {
 			showControl(control.handle, false)
 			continue
 		}

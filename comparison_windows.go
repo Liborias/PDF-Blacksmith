@@ -27,6 +27,8 @@ var comparisonLocalActions = [...]int{idHeaderFlow, idHeaderOverview, idReaderZo
 type comparisonPane struct {
 	title, thumbs, previous, next, location, pageInput, selection uintptr
 	local [len(comparisonLocalActions)]uintptr
+	localMenu uintptr
+	localMode int
 	hiddenThumbs                            bool
 	rail, footer                            rect
 	thumbsVisible                           bool
@@ -68,6 +70,8 @@ func (a *app) buildComparison(className *uint16) bool {
 		p.pageInput=a.edit(0,0,48,false)
 		p.selection=a.label("",0,0,120,false)
 		a.setTooltip(p.pageInput,a.uiText(uiGoToPage))
+		p.localMenu = a.button("…", idCompareLocalBase+2*len(comparisonLocalActions)+i, 0, 0, 1, 0)
+		watchNavigationHover(p.localMenu)
 		for j := range p.local {
 			p.local[j] = a.button("", idCompareLocalBase+i*len(p.local)+j, 0, 0, 1, 0)
 			watchNavigationHover(p.local[j])
@@ -196,6 +200,8 @@ func (a *app) layoutComparison() rect {
 		}
 		if !show { showControl(p.thumbs,false) }
 		for _, h := range p.local { showControl(h,false) }
+		showControl(p.localMenu,false)
+		p.localMode=0
 	}
 	c.thumbnailArea = rect{}
 	if !show {
@@ -247,8 +253,9 @@ func (a *app) layoutComparison() rect {
 		p.thumbsVisible=thumbs.right>thumbs.left && thumbs.bottom>thumbs.top
 		p.rail=rect{int32(column.railLeft),pane.top,int32(column.documentLeft),pane.bottom}
 		pane.left=int32(column.documentLeft)
-		// Reserve a local toolbar only when the complete group fits.
-		if comparisonLocalFits(int(pane.right-pane.left),int(pane.bottom-pane.top),d(4),d(26),d(54),d(3),d(32),d(80)) {
+		// Full row, compact menu, or global fallback.
+		p.localMode=comparisonLocalMode(int(pane.right-pane.left),int(pane.bottom-pane.top),d(4),d(26),d(54),d(3),d(32),d(80))
+		if p.localMode==2 {
 			left := int(pane.left)+d(4)
 			for j,h := range p.local {
 				width := d(26)
@@ -257,6 +264,10 @@ func (a *app) layoutComparison() rect {
 				showControl(h,true)
 				left+=width+d(3)
 			}
+			pane.top+=int32(d(32))
+		} else if p.localMode==1 {
+			place(p.localMenu,int(pane.left)+d(4),int(pane.top)+d(3),min(d(100),int(pane.right-pane.left)-2*d(4)),d(26))
+			showControl(p.localMenu,true)
 			pane.top+=int32(d(32))
 		}
 		earHeight:=min(max(d(71),a.captionWidth(a.uiText(uiThumbnails),a.labelFont)+d(28)),max(0,int(p.rail.bottom-p.rail.top)-d(10)))
@@ -386,6 +397,9 @@ func (a *app) updateComparisonNavigation() {
 		if focus!=p.pageInput {a.setComparisonLabel(p.pageInput,pageNumberText(v))}
 		setEnabled(p.pageInput,v.ready()&&!a.busy)
 		a.setComparisonLabel(p.selection,a.pageSelectionCaption(v))
+		a.setComparisonLabel(p.localMenu,a.uiText(uiView)+" …")
+		if a.tooltipCaptions[p.localMenu].label!=a.uiText(uiView) {a.setTooltip(p.localMenu,a.uiText(uiView))}
+		setEnabled(p.localMenu,v.ready()&&!a.busy)
 		for j,h := range p.local {
 			key, _, _ := comparisonLocalVisual(v,comparisonLocalActions[j])
 			caption := a.uiText(key)
@@ -401,6 +415,10 @@ func (a *app) updateComparisonNavigation() {
 func (a *app) comparisonCommand(id, notification int) bool {
 	if notification != 0 {
 		return false
+	}
+	if id>=idCompareLocalBase+2*len(comparisonLocalActions) && id<idCompareLocalBase+2*len(comparisonLocalActions)+2 {
+		a.showComparisonLocalMenu(id-idCompareLocalBase-2*len(comparisonLocalActions))
+		return true
 	}
 	if id >= idCompareLocalBase && id < idCompareLocalBase+2*len(comparisonLocalActions) {
 		a.runComparisonLocal(id-idCompareLocalBase)
@@ -603,11 +621,40 @@ func (a *app) runComparisonLocal(index int) {
 		if a.activeTab!=target || a.busy || !a.view.ready() {return}
 		id:=comparisonLocalActions[j]
 		switch id {
-		case idHeaderZoomPercent: a.showZoomAt(a.comparison.panes[i].local[j])
+		case idHeaderZoomPercent:
+			p:=&a.comparison.panes[i]
+			anchor:=p.local[j]
+			if p.localMode==1 {anchor=p.localMenu}
+			if p.localMode==0 {return}
+			a.showZoomAt(anchor)
 		case idReaderZoomOut,idReaderZoomIn: a.view.command(id,0)
 		default: a.commandBarCommand(id,0)
 		}
 	}
 	if a.saveInlineBefore(run) {return}
 	run()
+}
+
+func (a *app) comparisonLocalAvailable() bool {
+	return a.comparisonVisible() && a.comparison.panes[0].localMode!=0 && a.comparison.panes[1].localMode!=0
+}
+
+func (a *app) showComparisonLocalMenu(i int) {
+	if !a.comparisonVisible() || a.busy || i<0 || i>=2 {return}
+	tab:=a.comparison.tabs[i]
+	v:=a.comparison.view
+	if tab==a.activeTab {v=a.view}
+	if tab==nil || !v.ready() {return}
+	items:=make([]popupItem,0,len(comparisonLocalActions))
+	for _,id:=range comparisonLocalActions {
+		key,_,checked:=comparisonLocalVisual(v,id)
+		label:=a.uiText(key)
+		if id==idHeaderZoomPercent {label+=fmt.Sprintf(" (%.0f %%)",v.displayedZoomPercent())}
+		items=append(items,popupItem{label:label,checked:checked})
+	}
+	source:=a.activeTab
+	j:=a.trackPopup(a.comparison.panes[i].localMenu,240,items)
+	if j>=0 && j<len(comparisonLocalActions) && a.comparisonVisible() && a.activeTab==source && a.comparison.tabs[i]==tab {
+		a.runComparisonLocal(i*len(comparisonLocalActions)+j)
+	}
 }
