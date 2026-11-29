@@ -261,9 +261,12 @@ func (a *app) beginPanel(tab int) {
 }
 
 func (a *app) buildExportPanel() {
-	a.runButton = a.uiButton(uiSaveExport, idRun, 16, 17, 298, 0)
+	a.runButton = a.uiTextIconButton(uiSaveExport, idRun, 16, 17, 34)
 	a.primaryButtons[a.runButton] = true
-	a.beginPropertySection(uiExportPreset, 64, uiExportPresetHelp).detail = func() string {
+	a.addPropertyIconHelpRow(55, uiIconHelpExportDefault, []propertyIconHelpItem{
+		{a.runButton, "i-export", uiIconHelpExportRun},
+	})
+	a.beginPropertySection(uiExportPreset, 112, uiExportPresetHelp).detail = func() string {
 		preset := a.selectedExportPreset()
 		if key := exportPresetMessages[preset.Key].description; key != "" {
 			return a.uiText(key)
@@ -276,13 +279,15 @@ func (a *app) buildExportPanel() {
 		formats = append(formats, preset.Name)
 		formatMessages = append(formatMessages, exportPresetMessages[preset.Key].name)
 	}
-	a.exportFormat = a.comboWithMessages(idExportPreset, 16, 86, 298, formats, formatMessages)
-	a.exportWarning = a.readout(16, 121, 298, 44)
-	a.beginPropertySection(uiExportPages, 169, uiExportPagesHelp)
-	a.exportScope = a.uiCombo(idExportScope, 16, 191, 145, pageScopeNames)
-	a.exportRange = a.edit(169, 191, 145, false)
+	a.exportFormat = a.comboWithMessages(idExportPreset, 16, 134, 298, formats, formatMessages)
+	a.exportWarning = a.readout(16, 169, 298, 44)
+	a.beginPropertySection(uiExportPages, 217, uiExportPagesHelp)
+	a.exportScope = a.uiCombo(idExportScope, 16, 239, 145, pageScopeNames)
+	a.exportRange = a.edit(169, 239, 145, false)
 	a.bindUICue(a.exportRange, uiRangeExample) // EM_SETCUEBANNER
-	color := a.beginPropertySection(uiOutputColor, 229, uiOutputColorHelp)
+	a.bindUIHelp(a.exportScope, uiExportPagesHelp)
+	a.bindUIHelp(a.exportRange, uiRangeExample)
+	color := a.beginPropertySection(uiOutputColor, 277, uiOutputColorHelp)
 	a.exportColorLabel, a.exportColorHelp = color.header, color.help
 	names := make([]string, 0, len(a.profileChoices))
 	for _, p := range a.profileChoices {
@@ -291,9 +296,9 @@ func (a *app) buildExportPanel() {
 	profileMessages := make([]uiMessage, len(names))
 	copy(profileMessages, []uiMessage{uiKeepColors, uiGrayDevice, uiRichBlackK, uiExplicitCMYK})
 	profileMessages[len(profileMessages)-1] = uiCustomOutputICC
-	a.profiles = a.comboWithMessages(idICCProfile, 16, 251, 298, names, profileMessages)
+	a.profiles = a.comboWithMessages(idICCProfile, 16, 299, 298, names, profileMessages)
 	chooseCombo(a.profiles, 1+defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    a.pressProfiles = a.comboWithMessages(idPressICC, 16, 251, 298, names[4:], profileMessages[4:])
+    a.pressProfiles = a.comboWithMessages(idPressICC, 16, 299, 298, names[4:], profileMessages[4:])
 	for _, preset := range a.exportPresets {
 		if preset.Profile != "" {
 			index := slices.IndexFunc(a.profileChoices[4:], func(choice profileChoice) bool { return choice.Key == preset.Profile })
@@ -301,26 +306,32 @@ func (a *app) buildExportPanel() {
 			break
 		}
 	}
-	a.customICC = a.edit(16, 285, 187, false)
-	a.customBrowse = a.uiButton(uiBrowseICC, idICCBrowse, 212, 282, 102, 0)
+	a.customICC = a.edit(16, 333, 258, false)
+	a.customBrowse = a.uiTextIconButton(uiBrowseICC, idICCBrowse, 280, 330, 34)
+	a.addPropertyIconHelpRow(368, uiIconHelpExportICC, []propertyIconHelpItem{
+		{a.customBrowse, "i-open_folder", uiIconHelpExportICC},
+	})
 	a.exportManualStart = len(a.panelItems[idExportTab])
-    a.grayProfileLabel = a.uiLabel(uiGrayConversionICC, 16, 285, 298, false)
-    a.grayProfileCombo = a.uiCombo(idGrayProfile, 16, 307, 298, []uiMessage{
+    a.grayProfileLabel = a.uiLabel(uiGrayConversionICC, 16, 419, 298, false)
+    a.grayProfileCombo = a.uiCombo(idGrayProfile, 16, 441, 298, []uiMessage{
         uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
     })
     chooseCombo(a.grayProfileCombo, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    a.grayCustomICC = a.edit(16, 344, 187, false)
-    a.grayBrowse = a.uiButton(uiBrowseICC, idGrayICC, 212, 341, 102, 0)
-    a.kOutputLabel = a.uiLabel(uiKOutputProfile, 16, 376, 298, false)
-    a.kOutputProfile = a.combo(idKOutputProfile, 16, 398, 298, names[4:len(names)-1])
+    a.grayCustomICC = a.edit(16, 478, 258, false)
+    a.grayBrowse = a.uiTextIconButton(uiBrowseICC, idGrayICC, 280, 475, 34)
+    a.addPropertyIconHelpRow(513, uiIconHelpExportGrayICC, []propertyIconHelpItem{
+        {a.grayBrowse, "i-open_folder", uiIconHelpExportGrayICC},
+    })
+    a.kOutputLabel = a.uiLabel(uiKOutputProfile, 16, 568, 298, false)
+    a.kOutputProfile = a.combo(idKOutputProfile, 16, 590, 298, names[4:len(names)-1])
     kIndex := slices.IndexFunc(a.profileChoices[4:], func(choice profileChoice) bool {return choice.Key == a.export.KProfile})
     chooseCombo(a.kOutputProfile, max(0, kIndex))
-    a.outline = a.uiButton(uiConvertTextOutlines, idOutline, 16, 438, 298, bsAutoCheck)
-	a.decrypt = a.uiButton(uiRemovePasswordRestrictions, idDecrypt, 16, 470, 298, bsAutoCheck)
-    a.raster = a.button("", idRaster, 16, 502, 298, bsAutoCheck)
+    a.outline = a.uiButton(uiConvertTextOutlines, idOutline, 16, 630, 298, bsAutoCheck)
+	a.decrypt = a.uiButton(uiRemovePasswordRestrictions, idDecrypt, 16, 662, 298, bsAutoCheck)
+    a.raster = a.button("", idRaster, 16, 694, 298, bsAutoCheck)
 	a.setUIMessage(a.raster, uiAllowKRaster, a.export.RepairDPI)
-	a.exportReport = a.readout(16, 542, 298, 105)
-	a.beginPropertySection(uiExportParameters, 661, uiExportParametersHelp)
+	a.exportReport = a.readout(16, 734, 298, 105)
+	a.beginPropertySection(uiExportParameters, 853, uiExportParametersHelp)
 	labels := []uiMessage{uiRenderingIntent, uiBlackPoint, uiImages, uiCompression, uiPlateCheck, uiKRepair}
 	choices := [][]uiMessage{
 		{uiFromPDF, uiPerceptual, uiRelative, uiSaturation, uiAbsolute},
@@ -332,29 +343,47 @@ func (a *app) buildExportPanel() {
 	}
 	for index, label := range labels {
 		x := 16 + (index%2)*153
-		y := 696 + (index/2)*63
+		y := 888 + (index/2)*63
 		a.uiLabel(label, x, y, 145, false)
 		a.exportOptionControls[index] = a.uiCombo(idExportOption, x, y+21, 145, choices[index])
 	}
-	a.uiButton(uiResetExport, idResetExportOptions, 16, 892, 298, 0)
+	reset := a.uiTextIconButton(uiResetExport, idResetExportOptions, 16, 1084, 34)
+	a.addPropertyIconHelpRow(1122, uiIconHelpExportReset, []propertyIconHelpItem{
+		{reset, "i-undo", uiIconHelpExportReset},
+	})
 	a.applyExportOptions(a.export)
 }
 
 func (a *app) buildSignPanel() {
 	a.beginPropertySection(uiSignDocument, 18, uiSignDocumentHelp)
 	a.uiLabel(uiPKCSFile, 16, 53, 298, false)
-	a.cert = a.edit(16, 76, 194, false)
-	a.uiButton(uiChoose, idCertBrowse, 219, 74, 95, 0)
-	a.uiLabel(uiCertificatePassword, 16, 122, 298, false)
-	a.certPass = a.edit(16, 144, 298, true)
-	a.visible = a.uiButton(uiVisibleSignature, idVisible, 16, 183, 298, bsAutoCheck)
-	a.signButton = a.uiButton(uiSaveSignedPDF, idSign, 16, 224, 298, 0)
-	a.beginPropertySection(uiVerifySignatures, 284, uiVerifySignatureHelp)
-	a.uiLabel(uiExtraRootCertificate, 16, 318, 298, false)
-	a.trust = a.edit(16, 341, 194, false)
-	a.uiButton(uiChoose, idTrustBrowse, 219, 339, 95, 0)
-	a.verifyButton = a.uiButton(uiVerifySignatures, idVerify, 16, 384, 298, 0)
-	a.signReport = a.readout(16, 431, 298, 179)
+	a.cert = a.edit(16, 76, 258, false)
+	certBrowse := a.uiTextIconButton(uiChoose, idCertBrowse, 280, 74, 34)
+	a.bindUIHelp(certBrowse, uiPKCSFile)
+	a.addPropertyIconHelpRow(112, uiIconHelpSignCertificate, []propertyIconHelpItem{
+		{certBrowse, "i-open_folder", uiIconHelpSignCertificate},
+	})
+	a.uiLabel(uiCertificatePassword, 16, 170, 298, false)
+	a.certPass = a.edit(16, 192, 298, true)
+	a.visible = a.uiButton(uiVisibleSignature, idVisible, 16, 231, 298, bsAutoCheck)
+	a.signButton = a.uiTextIconButton(uiSaveSignedPDF, idSign, 16, 272, 34)
+	a.primaryButtons[a.signButton] = true
+	a.addPropertyIconHelpRow(310, uiSignDocumentHelp, []propertyIconHelpItem{
+		{a.signButton, "i-nav_signature", uiIconHelpSignRun},
+	})
+	a.beginPropertySection(uiVerifySignatures, 370, uiVerifySignatureHelp)
+	a.uiLabel(uiExtraRootCertificate, 16, 404, 298, false)
+	a.trust = a.edit(16, 427, 258, false)
+	trustBrowse := a.uiTextIconButton(uiChoose, idTrustBrowse, 280, 425, 34)
+	a.bindUIHelp(trustBrowse, uiExtraRootCertificate)
+	a.addPropertyIconHelpRow(463, uiIconHelpSignTrust, []propertyIconHelpItem{
+		{trustBrowse, "i-open_folder", uiIconHelpSignTrust},
+	})
+	a.verifyButton = a.uiTextIconButton(uiVerifySignatures, idVerify, 16, 523, 34)
+	a.addPropertyIconHelpRow(561, uiVerifySignatureHelp, []propertyIconHelpItem{
+		{a.verifyButton, "i-search", uiIconHelpSignVerify},
+	})
+	a.signReport = a.readout(16, 615, 298, 179)
 }
 
 func (a *app) applyExportOptions(value exportOptions) {
@@ -602,6 +631,11 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 	manual, press := preset.Key == "", preset.Profile != ""
 	key := a.profileKey()
 	switch item.handle {
+	case a.exportScope:
+		if comboIndex(a.exportScope) != exportPageRanges {
+			item.width = 298
+		}
+		return item, true
 	case a.exportRange:
 		return item, comboIndex(a.exportScope) == exportPageRanges
 	case a.exportColorLabel, a.exportColorHelp:
@@ -610,11 +644,11 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 		return item, manual
 	case a.pressProfiles:
 		return item, press
-	case a.customICC, a.customBrowse:
+	case a.customICC, a.customBrowse, a.propertyIconHelpLabel(a.customBrowse):
 		return item, key == "custom"
 	case a.grayProfileLabel, a.grayProfileCombo:
         return item, manual && (key == "k" || key == "k_cmyk")
-    case a.grayCustomICC, a.grayBrowse:
+    case a.grayCustomICC, a.grayBrowse, a.propertyIconHelpLabel(a.grayBrowse):
         return item, manual && (key == "k" || key == "k_cmyk") && a.export.GrayProfile == "custom"
     case a.kOutputLabel, a.kOutputProfile:
         return item, manual && key == "k_cmyk"
@@ -623,11 +657,11 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 	case a.exportReport:
 		switch {
 		case press && key == "custom":
-			item.y = 332
+			item.y = 424
 		case press:
-			item.y = 296
+			item.y = 344
 		case !manual:
-			item.y = 239
+			item.y = 287
 		}
 		return item, true
 	}

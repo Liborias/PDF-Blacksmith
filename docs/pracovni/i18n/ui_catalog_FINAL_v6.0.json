@@ -5501,6 +5501,60 @@
       "en": "Choose a folder. Each selected page is saved as a separate PDF.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportDefault": {
+      "cs": "Vyberte nastavení exportu a uložte výsledek do nového PDF.",
+      "en": "Choose export settings and save the result to a new PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportRun": {
+      "cs": "Otevře dialog uložení PDF podle zvoleného nastavení exportu.",
+      "en": "Open the save dialog using the selected PDF export settings.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportICC": {
+      "cs": "Vyberte soubor vlastního výstupního CMYK profilu ICC nebo ICM.",
+      "en": "Choose a custom output CMYK ICC or ICM profile file.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportGrayICC": {
+      "cs": "Vyberte soubor vlastního šedého profilu ICC nebo ICM.",
+      "en": "Choose a custom grayscale ICC or ICM profile file.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportReset": {
+      "cs": "Obnoví výchozí parametry exportu a uloží předvolby.",
+      "en": "Restore default export parameters and save preferences.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSignCertificate": {
+      "cs": "Vyberte osobní certifikát PKCS#12 (.p12 nebo .pfx).",
+      "en": "Choose a personal PKCS#12 certificate (.p12 or .pfx).",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSignRun": {
+      "cs": "Uloží novou podepsanou kopii PDF pomocí zvoleného certifikátu.",
+      "en": "Save a new signed PDF copy using the selected certificate.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSignTrust": {
+      "cs": "Volitelně vyberte důvěryhodný kořenový certifikát k ověření.",
+      "en": "Optionally choose a trusted root certificate for verification.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSignVerify": {
+      "cs": "Zkontroluje podpisy v otevřeném PDF a zobrazí výsledky ověření.",
+      "en": "Check signatures in the open PDF and display verification results.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

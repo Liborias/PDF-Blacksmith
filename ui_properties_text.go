@@ -418,7 +418,28 @@ const (
 	uiIconHelpSplitRun uiMessage = "win32.properties.iconHelpSplitRun"
 )
 
+const (
+	uiIconHelpExportDefault uiMessage = "win32.properties.iconHelpExportDefault"
+	uiIconHelpExportRun uiMessage = "win32.properties.iconHelpExportRun"
+	uiIconHelpExportICC uiMessage = "win32.properties.iconHelpExportICC"
+	uiIconHelpExportGrayICC uiMessage = "win32.properties.iconHelpExportGrayICC"
+	uiIconHelpExportReset uiMessage = "win32.properties.iconHelpExportReset"
+	uiIconHelpSignCertificate uiMessage = "win32.properties.iconHelpSignCertificate"
+	uiIconHelpSignRun uiMessage = "win32.properties.iconHelpSignRun"
+	uiIconHelpSignTrust uiMessage = "win32.properties.iconHelpSignTrust"
+	uiIconHelpSignVerify uiMessage = "win32.properties.iconHelpSignVerify"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpExportDefault: {Czech: "Vyberte nastavení exportu a uložte výsledek do nového PDF.", English: "Choose export settings and save the result to a new PDF."},
+	uiIconHelpExportRun: {Czech: "Otevře dialog uložení PDF podle zvoleného nastavení exportu.", English: "Open the save dialog using the selected PDF export settings."},
+	uiIconHelpExportICC: {Czech: "Vyberte soubor vlastního výstupního CMYK profilu ICC nebo ICM.", English: "Choose a custom output CMYK ICC or ICM profile file."},
+	uiIconHelpExportGrayICC: {Czech: "Vyberte soubor vlastního šedého profilu ICC nebo ICM.", English: "Choose a custom grayscale ICC or ICM profile file."},
+	uiIconHelpExportReset: {Czech: "Obnoví výchozí parametry exportu a uloží předvolby.", English: "Restore default export parameters and save preferences."},
+	uiIconHelpSignCertificate: {Czech: "Vyberte osobní certifikát PKCS#12 (.p12 nebo .pfx).", English: "Choose a personal PKCS#12 certificate (.p12 or .pfx)."},
+	uiIconHelpSignRun: {Czech: "Uloží novou podepsanou kopii PDF pomocí zvoleného certifikátu.", English: "Save a new signed PDF copy using the selected certificate."},
+	uiIconHelpSignTrust: {Czech: "Volitelně vyberte důvěryhodný kořenový certifikát k ověření.", English: "Optionally choose a trusted root certificate for verification."},
+	uiIconHelpSignVerify: {Czech: "Zkontroluje podpisy v otevřeném PDF a zobrazí výsledky ověření.", English: "Check signatures in the open PDF and display verification results."},
 	uiIconHelpMergeAdd: {Czech: "Přidá jeden nebo více PDF souborů z disku.", English: "Add one or more PDF files from disk."},
 	uiIconHelpMergeOpen: {Czech: "Přidá aktuálně otevřený dokument v jeho pracovní verzi.", English: "Add the currently open document in its working version."},
 	uiIconHelpMergeSelected: {Czech: "Přidá pouze stránky označené v miniaturách.", English: "Add only the pages selected in thumbnails."},

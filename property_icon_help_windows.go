@@ -88,3 +88,15 @@ func (a *app) syncPropertyIconCaption(handle uintptr, key uiMessage) {
 	}
 	a.bindUIHelp(handle,key)
 }
+
+// Allows a conditional icon's explanation to follow the same visibility
+// rule as its input and action, without leaving an empty help band.
+func (a *app) propertyIconHelpLabel(handle uintptr) uintptr {
+	if handle == 0 { return 0 }
+	for _, row := range a.iconHelpRows {
+		for _, item := range row.items {
+			if item.handle == handle { return row.label }
+		}
+	}
+	return 0
+}
