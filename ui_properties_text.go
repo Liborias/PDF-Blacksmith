@@ -446,7 +446,32 @@ const (
 	uiIconHelpGridShown uiMessage = "win32.properties.iconHelpGridShown"
 )
 
+const (
+	uiIconHelpObjectCrossing uiMessage = "win32.properties.iconHelpObjectCrossing"
+	uiIconHelpCropShapes uiMessage = "win32.properties.iconHelpCropShapes"
+	uiIconHelpCropRectangle uiMessage = "win32.properties.iconHelpCropRectangle"
+	uiIconHelpCropSquare uiMessage = "win32.properties.iconHelpCropSquare"
+	uiIconHelpCropOval uiMessage = "win32.properties.iconHelpCropOval"
+	uiIconHelpCropCircle uiMessage = "win32.properties.iconHelpCropCircle"
+	uiIconHelpCropActions uiMessage = "win32.properties.iconHelpCropActions"
+	uiIconHelpCropApply uiMessage = "win32.properties.iconHelpCropApply"
+	uiIconHelpCropCancel uiMessage = "win32.properties.iconHelpCropCancel"
+	uiIconHelpCropReset uiMessage = "win32.properties.iconHelpCropReset"
+	uiIconHelpCropZoom uiMessage = "win32.properties.iconHelpCropZoom"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpObjectCrossing: {Czech: "Vyberte objekty protnuté otevřenou čárou.", English: "Select objects intersected by an open line."},
+	uiIconHelpCropShapes: {Czech: "Zvolte tvar výřezu. Čtverec a kruh mají poměr stran 1 : 1.", English: "Choose the crop shape. Square and circle lock the aspect ratio to 1:1."},
+	uiIconHelpCropRectangle: {Czech: "Vyznačte obdélníkový výřez obrázku.", English: "Mark a rectangular image crop."},
+	uiIconHelpCropSquare: {Czech: "Vyznačte čtvercový výřez s poměrem stran 1 : 1.", English: "Mark a square crop with a 1:1 aspect ratio."},
+	uiIconHelpCropOval: {Czech: "Vyznačte oválný výřez obrázku.", English: "Mark an oval image crop."},
+	uiIconHelpCropCircle: {Czech: "Vyznačte kruhový výřez s poměrem stran 1 : 1.", English: "Mark a circular crop with a 1:1 aspect ratio."},
+	uiIconHelpCropActions: {Czech: "Potvrďte nebo zrušte rozpracovaný výřez; existující masku lze obnovit.", English: "Confirm or cancel the pending crop; an existing mask can be reset."},
+	uiIconHelpCropApply: {Czech: "Použije rozpracovaný výřez na vybraný obrázek.", English: "Apply the pending crop to the selected image."},
+	uiIconHelpCropCancel: {Czech: "Zruší rozpracovaný ořez bez použití změn.", English: "Cancel the pending crop without applying changes."},
+	uiIconHelpCropReset: {Czech: "Obnoví obrázek odstraněním existující ořezové masky.", English: "Restore the image by removing the existing crop mask."},
+	uiIconHelpCropZoom: {Czech: "Změňte měřítko obsahu uvnitř ořezové masky.", English: "Change the scale of the image inside the crop mask."},
 	uiIconGridHide: {Czech: "Skrýt mřížku", English: "Hide grid"},
 	uiIconHelpGridDefault: {Czech: "Mřížka pomáhá s orientací v náhledu; není součástí PDF.", English: "The grid helps with layout in the preview; it is not part of the PDF."},
 	uiIconHelpGridToggle: {Czech: "Zobrazí mřížku s hlavními čarami po 5 mm a jemnými po 1 mm.", English: "Show a grid with major lines every 5 mm and minor lines every 1 mm."},

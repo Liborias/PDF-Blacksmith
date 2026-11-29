@@ -569,13 +569,15 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 		switch item.handle {
 		case a.objects.cropApply, a.objects.cropCancel:
 			return item, a.objects.crop.active
-		case a.objects.cropScaleLabel, a.objects.cropZoomOut, a.objects.cropZoomIn:
+		case a.propertyIconHelpLabel(a.objects.cropApply):
+			return item, a.hasImageCropTarget() && (a.objects.crop.active || a.objects.selected.ImageMask != nil)
+		case a.objects.cropScaleLabel, a.objects.cropZoomOut, a.objects.cropZoomIn, a.propertyIconHelpLabel(a.objects.cropZoomOut):
 			return item, a.canZoomCropImage()
 		case a.objects.cropMoveMode:
 			return item, a.objects.crop.active && a.objects.selected.ImageMask != nil
 		case a.objects.cropReset:
 			return item, a.hasImageCropTarget() && a.objects.selected.ImageMask != nil
-		case a.objects.cropTool, a.objects.cropHint, a.objects.cropRatioLabel, a.objects.cropRatio:
+		case a.objects.cropTool, a.objects.cropHint, a.objects.cropRatioLabel, a.objects.cropRatio, a.propertyIconHelpLabel(a.objects.cropShapes[0]):
 			return item, a.hasImageCropTarget()
 		}
 		for _, handle := range a.objects.cropShapes {

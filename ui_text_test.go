@@ -9,8 +9,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 930 {
-		t.Fatalf("got %d canonical entries, want 930", len(uiTranslations))
+	if len(uiTranslations) != 941 {
+		t.Fatalf("got %d canonical entries, want 941", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -169,5 +169,5 @@ func TestPropertyIconHelpTranslations(t *testing.T) {
 			t.Errorf("missing or divergent property icon translation %s", key)
 		}
 	}
-	if count != 101 { t.Fatalf("got %d property icon entries, want 101", count) }
+	if count != 112 { t.Fatalf("got %d property icon entries, want 112", count) }
 }

@@ -90,25 +90,32 @@ func (a *app) cropRatioValue() float64 {
 func (a *app) buildCropOptions() {
 	e := &a.objects
 	for i, label := range [...]uiMessage{uiCropRectangle, uiCropSquare, uiCropOval, uiCropCircle} {
-		e.cropShapes[i] = a.uiButton(label, idObjectCropRectangle+i, 16+i%2*153, 340+i/2*37, 145, 0)
-		a.bindUIHelp(e.cropShapes[i], label)
+		e.cropShapes[i] = a.uiTextIconButton(label, idObjectCropRectangle+i, 16+i%2*153, 380+i/2*37, 145)
 	}
+	a.addPropertyIconHelpRow(455, uiIconHelpCropShapes, []propertyIconHelpItem{
+		{e.cropShapes[0], "", uiIconHelpCropRectangle},
+		{e.cropShapes[1], "", uiIconHelpCropSquare},
+		{e.cropShapes[2], "", uiIconHelpCropOval},
+		{e.cropShapes[3], "", uiIconHelpCropCircle},
+	})
 	names := make([]string, len(imageCropRatios))
 	messages := make([]uiMessage, len(names))
 	messages[0], messages[1] = uiCropFreeRatio, uiCropSquareRatio
 	for i, ratio := range imageCropRatios[2:] {
 		names[i+2] = fmt.Sprintf("%d : %d", ratio.width, ratio.height)
 	}
-	e.cropMoveMode = a.uiCombo(idObjectCropMoveMode, 16, 536, 298, []uiMessage{uiCropMovePair, uiCropMoveMask, uiCropMoveImage})
-	a.bindUIHelp(e.cropMoveMode, uiCropMoveHelp)
-	e.cropScaleLabel = a.label("", 16, 583, 210, false)
-	e.cropZoomOut = a.button("−", idObjectCropZoomOut, 234, 578, 36, 0)
-	e.cropZoomIn = a.button("+", idObjectCropZoomIn, 278, 578, 36, 0)
-	a.bindUIHelp(e.cropZoomOut, uiCropZoomOut)
-	a.bindUIHelp(e.cropZoomIn, uiCropZoomIn)
-	e.cropRatioLabel = a.uiLabel(uiCropAspectRatio, 16, 418, 145, false)
-	e.cropRatio = a.comboWithMessages(idObjectCropRatio, 169, 414, 145, names, messages)
+	e.cropRatioLabel = a.uiLabel(uiCropAspectRatio, 16, 514, 145, false)
+	e.cropRatio = a.comboWithMessages(idObjectCropRatio, 169, 510, 145, names, messages)
 	a.bindUIHelp(e.cropRatio, uiCropAspectRatio)
+	e.cropMoveMode = a.uiCombo(idObjectCropMoveMode, 16, 684, 298, []uiMessage{uiCropMovePair, uiCropMoveMask, uiCropMoveImage})
+	a.bindUIHelp(e.cropMoveMode, uiCropMoveHelp)
+	e.cropScaleLabel = a.label("", 16, 733, 210, false)
+	e.cropZoomOut = a.uiTextIconButton(uiCropZoomOut, idObjectCropZoomOut, 234, 728, 34)
+	e.cropZoomIn = a.uiTextIconButton(uiCropZoomIn, idObjectCropZoomIn, 278, 728, 34)
+	a.addPropertyIconHelpRow(766, uiIconHelpCropZoom, []propertyIconHelpItem{
+		{e.cropZoomOut, "i-zoom_out", uiCropZoomOut},
+		{e.cropZoomIn, "i-zoom_in", uiCropZoomIn},
+	})
 }
 
 func (a *app) chooseImageCropShape(shape imageCropShape) {

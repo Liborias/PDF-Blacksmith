@@ -135,19 +135,21 @@ func (a *app) buildObjectPanel() {
 		{e.undo, "i-undo", uiIconHelpObjectUndo},
 	})
 	e.cropTool = a.uiTextIconButton(uiCropImage, idObjectCrop, 16, 288, 34)
-	e.cropHint = a.readout(58, 288, 256, 48)
+	a.addPropertyIconHelpRow(326, uiChooseImageCrop, []propertyIconHelpItem{
+		{e.cropTool, "i-image_crop", uiChooseImageCrop},
+	})
+	e.cropHint = a.propertyIconHelpLabel(e.cropTool)
 	a.buildCropOptions()
-	e.cropApply = a.uiButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 454, 145, 0)
-	e.cropCancel = a.uiButton(uiCancelImageCrop, idObjectCancelCrop, 169, 454, 145, 0)
-	e.cropReset = a.uiButton(uiResetImageCrop, idObjectResetCrop, 16, 495, 298, 0)
-	for _, control := range []struct {
-		handle uintptr
-		key uiMessage
-	}{
-		{e.cropApply, uiConfirmImageCrop}, {e.cropCancel, uiCancelImageCrop}, {e.cropReset, uiResetImageCrop},
-	} {
-		a.bindUIHelp(control.handle, control.key)
-	}
+	// No approved confirm/cancel/reset-crop symbols exist yet. Keep the
+	// unambiguous text controls and register their shared explanation.
+	e.cropApply = a.uiTextIconButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 552, 145)
+	e.cropCancel = a.uiTextIconButton(uiCancelImageCrop, idObjectCancelCrop, 169, 552, 145)
+	e.cropReset = a.uiTextIconButton(uiResetImageCrop, idObjectResetCrop, 16, 592, 298)
+	a.addPropertyIconHelpRow(630, uiIconHelpCropActions, []propertyIconHelpItem{
+		{e.cropApply, "", uiIconHelpCropApply},
+		{e.cropCancel, "", uiIconHelpCropCancel},
+		{e.cropReset, "", uiIconHelpCropReset},
+	})
 }
 
 func (a *app) updateObjectActions() {
@@ -162,6 +164,9 @@ func (a *app) updateObjectActions() {
 		a.setChecked(handle, e.mode == i || i == 2 && e.mode == 3)
 	}
 	a.updatePolygonButton(e.modes[2], e.mode == 3, uiPolygonLassoKey)
+	lassoDetail := uiIconHelpObjectLasso
+	if e.mode == 3 { lassoDetail = uiIconHelpObjectCrossing }
+	a.updatePropertyIconHelpItem(e.modes[2], "", lassoDetail)
 	artwork := selected && !e.hasWidgets()
 	setEnabled(e.copy, artwork)
 	setEnabled(e.paste, ready && e.owner == a.activeTab && len(e.clipboard) != 0)
@@ -184,7 +189,7 @@ func (a *app) updateObjectActions() {
 				}
 			}
 		}
-		a.setUIMessage(e.cropHint, hint)
+		a.updatePropertyIconHelpItem(e.cropTool, "i-image_crop", hint)
 	}
 	for i, handle := range e.cropShapes {
 		setEnabled(handle, cropOptions)
@@ -198,6 +203,7 @@ func (a *app) updateObjectActions() {
 	setEnabled(e.cropZoomOut, cropOptions && a.canZoomCropImage())
 	setEnabled(e.cropZoomIn, cropOptions && a.canZoomCropImage())
 	setText(e.cropScaleLabel, a.uiLocale.formatMessage(localizedMessage{key: uiCropImageScale, args: []any{math.Round(100*e.crop.motion.shifts.imageScale())}}))
+	a.refreshPropertyIconHelp()
 }
 
 func (a *app) clearObjectSelection() {

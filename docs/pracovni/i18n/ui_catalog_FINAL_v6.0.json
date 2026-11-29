@@ -5615,6 +5615,72 @@
       "en": "The grid is visible only in the preview. Click to hide it.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconHelpObjectCrossing": {
+      "cs": "Vyberte objekty protnuté otevřenou čárou.",
+      "en": "Select objects intersected by an open line.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropShapes": {
+      "cs": "Zvolte tvar výřezu. Čtverec a kruh mají poměr stran 1 : 1.",
+      "en": "Choose the crop shape. Square and circle lock the aspect ratio to 1:1.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropRectangle": {
+      "cs": "Vyznačte obdélníkový výřez obrázku.",
+      "en": "Mark a rectangular image crop.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropSquare": {
+      "cs": "Vyznačte čtvercový výřez s poměrem stran 1 : 1.",
+      "en": "Mark a square crop with a 1:1 aspect ratio.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropOval": {
+      "cs": "Vyznačte oválný výřez obrázku.",
+      "en": "Mark an oval image crop.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropCircle": {
+      "cs": "Vyznačte kruhový výřez s poměrem stran 1 : 1.",
+      "en": "Mark a circular crop with a 1:1 aspect ratio.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropActions": {
+      "cs": "Potvrďte nebo zrušte rozpracovaný výřez; existující masku lze obnovit.",
+      "en": "Confirm or cancel the pending crop; an existing mask can be reset.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropApply": {
+      "cs": "Použije rozpracovaný výřez na vybraný obrázek.",
+      "en": "Apply the pending crop to the selected image.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropCancel": {
+      "cs": "Zruší rozpracovaný ořez bez použití změn.",
+      "en": "Cancel the pending crop without applying changes.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropReset": {
+      "cs": "Obnoví obrázek odstraněním existující ořezové masky.",
+      "en": "Restore the image by removing the existing crop mask.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropZoom": {
+      "cs": "Změňte měřítko obsahu uvnitř ořezové masky.",
+      "en": "Change the scale of the image inside the crop mask.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {
