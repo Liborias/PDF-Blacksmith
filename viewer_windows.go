@@ -1364,6 +1364,11 @@ func (v *documentView) finished(job readerJob) {
 		v.schedule()
 		return
 	}
+	// Never publish a full raster into a different rendering mode.
+	if (job.action=="preview" && !v.proofMode()) || (job.action=="screen" && v.proofMode()) {
+		v.schedule()
+		return
+	}
 	if job.patch != nil {
 		v.finishRasterPatch(job)
 		return
@@ -1382,7 +1387,7 @@ func (v *documentView) finished(job readerJob) {
 			v.endPageDrag()
 		}
 		if job.page != 0 {
-			v.activeCache().failed[job.page] = true
+			v.cacheForRenderAction(job.action).failed[job.page] = true
 		}
 		if job.page == 0 && !v.secondary {
 			setText(v.documentInfo, multiline(job.result.Message))
@@ -1417,7 +1422,7 @@ func (v *documentView) finished(job readerJob) {
 			v.app.report("")
 		}
 	} else if job.frame.image != nil {
-		v.activeCache().store(job.page, job.frame)
+		v.cacheForRenderAction(job.action).store(job.page, job.frame)
 		v.trimCaches()
 		if job.action == "screen" {
 			v.completePendingOpenView(job.page)
@@ -1792,6 +1797,7 @@ func (v *documentView) command(id, notification int) bool {
 				v.platesChanged()
 			}
 		case idReaderProofBox, idReaderProof:
+			v.proofPage=-1
 			v.printPreview.clear()
 			v.reframe()
 		case idReaderPageList:

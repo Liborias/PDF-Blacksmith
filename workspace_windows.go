@@ -539,7 +539,6 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 		}
 		a.cancelCanvasSelections()
 		a.view.clearCanvasContent()
-		a.comparison.view.clearCanvasContent()
 	}
 	a.layoutAids.temporary = false
 	if id == idSearchTab || id == idExportTab || id == idFileSign || id == idLayoutAids {
@@ -551,7 +550,7 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 	} else if id == idExportTab || id == idFileSign || id == idLayoutAids {
 		a.rightDock.revealPrimary()
 	}
-	if (old == idProofTab) != (id == idProofTab) {
+	if (old == idProofTab) != (a.mode == idProofTab) {
 		a.view.reframe()
 	}
 	if old == idTextTab && a.mode != idTextTab {

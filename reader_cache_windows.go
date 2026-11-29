@@ -79,6 +79,12 @@ func (c *pageCache) store(number int, frame readerFrame) {
 	c.bytes += int64(len(frame.image.pixels))
 }
 
+// The request action, not the current tool, determines raster ownership.
+func (v *documentView) cacheForRenderAction(action string) *pageCache {
+	if action=="preview" {return &v.printPreview}
+	return &v.reading
+}
+
 func (v *documentView) activeCache() *pageCache {
 	if v.proofMode() {
 		return &v.printPreview
