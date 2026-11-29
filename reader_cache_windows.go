@@ -23,6 +23,7 @@ func (v *documentView) updateCacheLimit() {
 	status := memoryStatus{length: uint32(unsafe.Sizeof(memoryStatus{}))}
 	v.cacheLimit = 0
 	if ok, _, _ := globalMemoryStatus.Call(uintptr(unsafe.Pointer(&status))); ok != 0 {
+		available:=int64(min(status.availablePhysical,status.availableCommit))
 		cached := v.cachedBytes()
 		comparing := v.app.comparison.tabs[0] != nil
 		if comparing {
@@ -32,10 +33,18 @@ func (v *documentView) updateCacheLimit() {
 			}
 			cached += other.cachedBytes()
 		}
-		v.cacheLimit = readerCacheLimit(int64(min(status.availablePhysical, status.availableCommit)), cached)
+		// Inactive bitmaps share the existing reader memory budget rather
+		// than introducing an unaccounted second cache.
+		parked:=v.app.parkedThumbnailBytes()
+		total:=readerCacheLimit(available,cached+parked)
+		parked=v.app.trimParkedThumbnails(parkedThumbnailBudget(total))
+		v.cacheLimit=max(0,total-parked)
 		if comparing {
 			v.cacheLimit /= 2
 		}
+	} else {
+		// Unknown memory availability is not permission to retain caches.
+		v.app.trimParkedThumbnails(0)
 	}
 }
 

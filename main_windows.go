@@ -155,6 +155,7 @@ type app struct {
 	tooltipCaptions                                                map[uintptr]tooltipCaption
 	tabs                                                           []*documentTab
 	activeTab                                                      *documentTab
+	parkedThumbnailClock                                          uint64
 	tabList                                                        uintptr
 	closing                                                        *documentClose
 	workDir                                                        string

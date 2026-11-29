@@ -123,6 +123,7 @@ func (a *app) setComparisonTab(tab *documentTab) {
 	a.cancelPageDrag()
 	if c.tab != nil {
 		v.storeReadingPosition(c.tab)
+		v.parkThumbnails(c.tab)
 		c.tab.content = v.documentContent
 		if v.readerError != "" {
 			c.tab.status, c.tab.documentInfo = v.readerError, v.readerError
@@ -139,6 +140,7 @@ func (a *app) setComparisonTab(tab *documentTab) {
 		if !v.sourceUnchanged() {
 			v.invalidSource = true
 		}
+		v.restoreParkedThumbnails(tab)
 		v.resumeReader()
 	}
 	v.updatePageList()

@@ -23,6 +23,7 @@ type documentTab struct {
 	selection, thumbnailTop                  int
 	query, status, documentInfo              string
 	openViewPending                          bool
+	parkedThumbnails                         parkedThumbnailCache
 }
 
 type documentClose struct {
@@ -59,6 +60,7 @@ func (a *app) storeActiveTab() {
 		tab.tool, tab.mode = a.tool, a.mode
 		tab.screenBox, tab.proofBox, tab.profile = comboIndex(v.screenBox), comboIndex(v.proofBox), comboIndex(v.proof)
 		v.storeReadingPosition(tab)
+		v.parkThumbnails(tab)
 		tab.branches, tab.selection = v.bookmarkPanel.collapsed, v.bookmarkPanel.selected
 		tab.query, tab.status, tab.documentInfo = getText(v.search.input), getText(a.status), getText(v.documentInfo)
 	}
@@ -104,6 +106,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 			v.invalidSource = true
 			a.reportStatus("Vstupní PDF se změnilo. Otevřete je znovu.")
 		}
+		v.restoreParkedThumbnails(tab)
 		v.bookmarkPanel.collapsed = tab.branches
 		v.resumeReader()
 		v.refreshBookmarks(tab.selection)
@@ -299,6 +302,7 @@ func (a *app) removeDocumentTab(tab *documentTab) {
 	}
 	a.dropRedo(tab)
 	a.retireDocumentDrafts(*a.contentOf(tab))
+	tab.parkedThumbnails=parkedThumbnailCache{}
 	a.tabs = slices.Delete(a.tabs, index, index+1)
 	destroyWindow.Call(tab.button)
 	destroyWindow.Call(tab.close)
