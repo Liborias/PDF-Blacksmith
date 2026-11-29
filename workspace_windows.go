@@ -267,7 +267,7 @@ func (a *app) beginPanel(tab int) {
 }
 
 func (a *app) buildExportPanel() {
-	a.runButton = a.uiTextIconButton(uiSaveExport, idRun, 16, 17, 34)
+	a.runButton = a.uiTextIconButton(uiSaveExport, idRun, 16, 17, 298)
 	a.primaryButtons[a.runButton] = true
 	a.addPropertyIconHelpRow(55, uiIconHelpExportDefault, []propertyIconHelpItem{
 		{a.runButton, "i-export", uiIconHelpExportRun},
@@ -372,7 +372,7 @@ func (a *app) buildSignPanel() {
 	a.uiLabel(uiCertificatePassword, 16, 170, 298, false)
 	a.certPass = a.edit(16, 192, 298, true)
 	a.visible = a.uiButton(uiVisibleSignature, idVisible, 16, 231, 298, bsAutoCheck)
-	a.signButton = a.uiTextIconButton(uiSaveSignedPDF, idSign, 16, 272, 34)
+	a.signButton = a.uiTextIconButton(uiSaveSignedPDF, idSign, 16, 272, 298)
 	a.primaryButtons[a.signButton] = true
 	a.addPropertyIconHelpRow(310, uiSignDocumentHelp, []propertyIconHelpItem{
 		{a.signButton, "i-nav_signature", uiIconHelpSignRun},

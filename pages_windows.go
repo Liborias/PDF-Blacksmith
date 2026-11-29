@@ -45,7 +45,7 @@ func (v *documentView) buildPagePanel() {
 		{v.undoButton, "i-undo", uiIconHelpPagesUndo},
 	})
 	a.addingSection = 0
-	v.save = a.uiTextIconButton(uiSaveEditedCopy, idReaderSave, 16, 288, 34)
+	v.save = a.uiTextIconButton(uiSaveEditedCopy, idReaderSave, 16, 288, 298)
 	a.primaryButtons[v.save] = true
 	a.addPropertyIconHelpRow(326, uiIconHelpPagesSaveDefault, []propertyIconHelpItem{
 		{v.save, "i-save_copy", uiIconHelpPagesSave},

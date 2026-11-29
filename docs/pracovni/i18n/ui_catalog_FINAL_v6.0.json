@@ -5449,8 +5449,8 @@
       "status": "native-ui"
     },
     "win32.properties.iconHelpProofConvert": {
-      "cs": "Provede zvolený barevný převod a otevře novou kopii PDF.",
-      "en": "Apply the selected color conversion and open a new PDF copy.",
+      "cs": "Převede celý aktuální dokument a otevře novou kopii PDF.",
+      "en": "Convert the entire current document and open a new PDF copy.",
       "context": "property icon explanation",
       "status": "native-ui"
     },

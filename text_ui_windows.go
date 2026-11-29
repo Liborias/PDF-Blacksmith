@@ -110,12 +110,15 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 		if pressed || hovered {
 			background = uiColors["toolbarActiveHover"]
 		}
+	case a.primaryButtons[item.handle]:
+		background, edge = uiColors["toolbarActive"], uiColors["accentStrong"]
+		if pressed || hovered {
+			background = uiColors["toolbarActiveHover"]
+		}
 	case pressed:
 		background = divider
 	case hovered:
 		background = uiColors["hover"]
-	case a.primaryButtons[item.handle]:
-		background, edge = uiColors["toolbarActive"], uiColors["accentStrong"]
 	}
 	if focused && !disabled {
 		edge = uiColors["focus"]
@@ -147,7 +150,17 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 	x := bounds.left + (bounds.right-bounds.left-size)/2
 	y := bounds.top + (bounds.bottom-bounds.top-size)/2
 
-	if symbol != "" {
+	if symbol != "" && a.primaryButtons[item.handle] && width >= a.scale(90) {
+		// Full-width confirmation actions retain their accessible caption.
+		// Keep the icon and text inside the button at narrow widths/DPI.
+		padding, gap := int32(a.scale(10)), int32(a.scale(8))
+		x = bounds.left + padding
+		drawUIIcon(item.dc, symbol, int(x), int(y), int(size), color, background)
+		label := rect{x + size + gap, bounds.top, bounds.right - padding, bounds.bottom}
+		if label.right > label.left {
+			drawText(item.dc, getText(item.handle), label, a.labelFont, color, 0x8000)
+		}
+	} else if symbol != "" {
 		drawUIIcon(item.dc, symbol, int(x), int(y), int(size), color, background)
 	} else {
 		pen, _, _ := gdiPen.Call(0, uintptr(max(1, a.scale(2))), color.win())

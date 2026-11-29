@@ -888,7 +888,7 @@
 "win32.properties.iconHelpProofScanDefault","Změřte pokrytí celého PDF nebo stránek vybraných v miniaturách.","Measure coverage in the whole PDF or pages selected in thumbnails.","property icon explanation","native-ui"
 "win32.properties.iconHelpProofScanAll","Zkontroluje pokrytí tiskovými barvami v celém dokumentu.","Check ink coverage throughout the document.","property icon explanation","native-ui"
 "win32.properties.iconHelpProofScanSelected","Zkontroluje pokrytí pouze na stránkách vybraných v miniaturách.","Check ink coverage only on pages selected in thumbnails.","property icon explanation","native-ui"
-"win32.properties.iconHelpProofConvert","Provede zvolený barevný převod a otevře novou kopii PDF.","Apply the selected color conversion and open a new PDF copy.","property icon explanation","native-ui"
+"win32.properties.iconHelpProofConvert","Převede celý aktuální dokument a otevře novou kopii PDF.","Convert the entire current document and open a new PDF copy.","property icon explanation","native-ui"
 "win32.properties.iconHelpProofBrowse","Vyberte soubor vlastního šedého profilu ICC nebo ICM.","Choose a custom grayscale ICC or ICM profile file.","property icon explanation","native-ui"
 "win32.properties.iconHelpPagesMove","Přesune vybrané stránky na zadanou pozici v dokumentu.","Move selected pages to the specified position in the document.","property icon explanation","native-ui"
 "win32.properties.iconHelpPagesBack","Posune vybrané stránky o jednu pozici dopředu v pořadí.","Move selected pages one position earlier in the order.","property icon explanation","native-ui"

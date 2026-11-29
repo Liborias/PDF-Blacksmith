@@ -509,7 +509,8 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
     v.convertKProfile = a.combo(idProofKProfile, 16, 1183, 298, cmykNames)
     index := slices.IndexFunc(catalog, func(p profileChoice) bool { return p.Key == a.export.KProfile })
     chooseCombo(v.convertKProfile, max(index, 0))
-    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1235, 34)
+    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1235, 298)
+    a.primaryButtons[a.proofApply] = true
     a.addPropertyIconHelpRow(1273, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
         {a.proofApply, "i-export", uiIconHelpProofConvert},
         {v.convertGrayBrowse, "i-open_folder", uiIconHelpProofBrowse},

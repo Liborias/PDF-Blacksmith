@@ -97,7 +97,7 @@ func (a *app) buildMergePanel() {
 		{m.inspect, "i-search", uiIconHelpMergeInspect},
 	})
 	a.beginPropertySection(uiMergeOutput, 522, uiMergeOutputHelp)
-	m.run = a.uiTextIconButton(uiSaveMerged, idMergeRun, 16, 548, 34)
+	m.run = a.uiTextIconButton(uiSaveMerged, idMergeRun, 16, 548, 298)
 	a.primaryButtons[m.run] = true
 	a.addPropertyIconHelpRow(586, uiMergeOutputHelp, []propertyIconHelpItem{
 		{m.run, "i-save_copy", uiIconHelpMergeSave},

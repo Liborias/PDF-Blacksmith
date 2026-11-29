@@ -14,7 +14,7 @@ func (a *app) buildSplitPanel() {
 	a.bindUICue(a.splitRange, uiRangeExample)
 	a.bindUIHelp(a.splitScope, uiSplitPagesHelp)
 	a.bindUIHelp(a.splitRange, uiRangeExample)
-	a.splitButton = a.uiTextIconButton(uiSplitToFolder, idSplitRun, 16, 134, 34)
+	a.splitButton = a.uiTextIconButton(uiSplitToFolder, idSplitRun, 16, 134, 298)
 	a.primaryButtons[a.splitButton] = true
 	a.addPropertyIconHelpRow(172, uiSplitPagesHelp, []propertyIconHelpItem{
 		{a.splitButton, "i-nav_split_pdf", uiIconHelpSplitRun},
