@@ -175,6 +175,10 @@ type comparisonSurfaceTransfer struct {
 	tab *documentTab
 	surface viewportSurface
 	path string
+	box string
+	page int
+	zoom,scrollX,scrollY float64
+	continuous bool
 }
 
 func (a *app) detachComparisonSurfaces(first,second *documentTab) {
@@ -184,10 +188,10 @@ func (a *app) detachComparisonSurfaces(first,second *documentTab) {
 		if i==1 {tab=second}
 		// Avoid stale proof/overview/selection overlays: only ordinary
 		// reading surfaces with a complete clean frame can be transferred.
-		if !v.ready() || !v.sourceUnchanged() || v.proofMode() || v.overview || !v.canvas.complete || v.canvasDirty || v.mixed.pick.source!=0 || v.selection.active() || len(v.rasterDamage)>0 {continue}
+		if !v.ready() || !v.sourceUnchanged() || v.proofMode() || v.overview || !v.canvas.complete || v.canvasDirty || v.mixed.pick.source!=0 || v.selection.active() || len(v.rasterDamage)>0 || v.search.query!="" {continue}
 		if !v.secondary && (a.mode==idTextTab || a.mode==idObjectsTab || a.mode==idOCRTab) {continue}
 		path,_:=v.readSource()
-		a.comparison.surfaces[i]=comparisonSurfaceTransfer{tab:tab,surface:v.canvas,path:path}
+		a.comparison.surfaces[i]=comparisonSurfaceTransfer{tab:tab,surface:v.canvas,path:path,box:v.box(),page:v.page,zoom:v.zoom,scrollX:v.scrollX,scrollY:v.scrollY,continuous:v.continuous}
 		v.canvas=viewportSurface{}
 	}
 }
@@ -209,7 +213,7 @@ func (a *app) restoreComparisonSurfaces() {
 		path,_:=v.readSource()
 		for i:=range a.comparison.surfaces {
 			saved:=&a.comparison.surfaces[i]
-			if saved.tab!=tab || saved.path!=path || !saved.surface.complete || saved.surface.width!=v.viewport.right-v.viewport.left || saved.surface.height!=v.viewport.bottom-v.viewport.top {continue}
+			if saved.tab!=tab || saved.path!=path || !saved.surface.complete || saved.surface.width!=v.viewport.right-v.viewport.left || saved.surface.height!=v.viewport.bottom-v.viewport.top || saved.box!=v.box() || saved.continuous!=v.continuous || !comparisonSurfaceCameraMatches(saved.page,v.page,saved.zoom,v.zoom,saved.scrollX,v.scrollX,saved.scrollY,v.scrollY) {continue}
 			v.canvas.close()
 			v.canvas=saved.surface
 			saved.surface=viewportSurface{}

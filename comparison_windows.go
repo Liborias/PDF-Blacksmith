@@ -734,7 +734,8 @@ func (a *app) comparisonSearchChanged(handle uintptr) bool {
 			if !v.ready() {return}
 			tab.query=query
 			v.setSearchInputs(query)
-			if strings.Join(strings.Fields(query)," ")!=v.search.query {v.queueSearch(query)}
+			normalized:=strings.Join(strings.Fields(query)," ")
+			if normalized!=v.search.query || (normalized!="" && v.search.completed==nil && v.search.task==nil && v.search.pending=="") {v.queueSearch(query)}
 		}
 		if tab==a.activeTab && a.saveInlineBefore(run) {return true}
 		run()

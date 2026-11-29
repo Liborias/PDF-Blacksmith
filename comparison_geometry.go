@@ -123,3 +123,8 @@ func comparisonSingleFooter(width,pad,gap,button,count,edit,page,location,select
 	if selection.width>0 {selection.left=left}
 	return slots,selection
 }
+
+// A surface contains a particular camera, not just a document raster.
+func comparisonSurfaceCameraMatches(oldPage,page int,oldZoom,zoom,oldX,x,oldY,y float64) bool {
+ return oldPage==page && oldZoom==zoom && oldX==x && oldY==y
+}

@@ -122,3 +122,8 @@ func TestComparisonSingleFooter(t *testing.T) {
 		}
 	}
 }
+
+func TestComparisonSurfaceCameraMatches(t *testing.T) {
+ if !comparisonSurfaceCameraMatches(2,2,1.5,1.5,12,12,40,40) {t.Fatal("identical camera rejected")}
+ for _,c:=range []struct{page int;zoom,x,y float64}{{3,1.5,12,40},{2,2,12,40},{2,1.5,13,40},{2,1.5,12,41}} {if comparisonSurfaceCameraMatches(2,c.page,1.5,c.zoom,12,c.x,40,c.y) {t.Fatalf("different camera accepted: %+v",c)}}
+}
