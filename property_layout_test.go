@@ -86,3 +86,12 @@ func TestPropertyIconSizeForNarrowTypographyControls(t *testing.T) {
 		if got := propertyIconSize(d(32),d(30),d(18),d(3)); got != d(18) { t.Fatalf("normal icon %d",got) }
 	}
 }
+
+func TestProofPlateListHeight(t *testing.T) {
+	for n := -1; n <= 100; n++ {
+		got := proofPlateListHeight(n)
+		if got < 24 || got > 168 || got%24 != 0 { t.Fatalf("count %d: height %d", n, got) }
+		if n >= 1 && n <= 7 && got != n*24 { t.Fatalf("count %d: wasted row", n) }
+	}
+	if proofPlateListHeight(4) != 96 { t.Fatal("CMYK must occupy four rows") }
+}

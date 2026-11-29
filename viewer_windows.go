@@ -408,11 +408,11 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
 	}
 	v.proof = a.comboWithMessages(idReaderProof, 16, 43, 298, names, []uiMessage{uiDefaultCMYK})
 	a.uiLabel(uiPrintArea, 16, 83, 298, false)
-	v.proofBox = a.uiCombo(idReaderProofBox, 16, 104, 298, []uiMessage{uiMediaBox, uiCropBox, uiTrimBox, uiBleedBox})
+	v.proofBox = a.uiCombo(idReaderProofBox, 16, 106, 298, []uiMessage{uiMediaBox, uiCropBox, uiTrimBox, uiBleedBox})
 	v.outputInfo = a.readout(16, 142, 298, 78)
 	a.beginPropertySection(uiPagePlates, 240, uiPagePlatesHelp)
 	const listStyle = 0x0001 | 0x0008 | 0x0010 | 0x0040 | 0x0100
-	v.list = a.add("LISTBOX", "", idReaderPlateList, 16, 265, 298, 167,
+	v.list = a.add("LISTBOX", "", idReaderPlateList, 16, 265, 298, 168,
 		wsTabstop|listStyle, 0, a.normalFont)
 	rowHeight := a.scale(24)
 	sendMessage.Call(v.list, 0x01a0, 0, uintptr(rowHeight))
@@ -437,7 +437,7 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
     })
     chooseCombo(v.convertMode, defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
     v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 884, 298, false)
-    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 905, 298, []uiMessage{
+    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 907, 298, []uiMessage{
         uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
     })
     chooseCombo(v.convertGrayProfile, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
@@ -448,7 +448,7 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
     v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 980, 298, false)
     cmykNames := make([]string, 0, len(catalog))
     for _, profile := range catalog { cmykNames = append(cmykNames, profile.Name) }
-    v.convertKProfile = a.combo(idProofKProfile, 16, 1001, 298, cmykNames)
+    v.convertKProfile = a.combo(idProofKProfile, 16, 1003, 298, cmykNames)
     index := slices.IndexFunc(catalog, func(p profileChoice) bool { return p.Key == a.export.KProfile })
     chooseCombo(v.convertKProfile, max(index, 0))
     a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1055, 34)
@@ -655,8 +655,10 @@ func (v *documentView) request(action string) request {
 }
 
 func (v *documentView) clearPlateView() {
+	oldCount := len(v.plates)
 	v.proofPage = -1
 	v.plates = nil
+	v.queueProofPlateLayout(oldCount)
 	sendMessage.Call(v.list, 0x0184, 0, 0)
 	v.app.scrollPanes[v.list].reflow()
 	setText(v.sample, "")
@@ -1459,6 +1461,16 @@ func (v *documentView) updateDocumentInfo() {
 	v.app.setUIMessage(v.documentInfo, uiDocumentInfo, len(v.order), intent, len(v.reading.frames), len(v.order))
 }
 
+// Coalesce list-height changes with readout layout updates. The plate
+// list retains a scrollbar for documents with many actual spot colors.
+func (v *documentView) queueProofPlateLayout(oldCount int) {
+	if !v.proofMode() || proofPlateListHeight(oldCount) == proofPlateListHeight(len(v.plates)) || v.app.propertyLayoutQueued {
+		return
+	}
+	result, _, _ := postMessage.Call(v.app.window, wmPropertyReadoutLayout, 0, 0)
+	v.app.propertyLayoutQueued = result != 0
+}
+
 func (v *documentView) syncProofPanel() {
 	if !v.proofMode() || !v.ready() {
 		return
@@ -1468,6 +1480,8 @@ func (v *documentView) syncProofPanel() {
 		return
 	}
 	frame, exists := v.printPreview.frames[number]
+	oldCount := len(v.plates)
+	defer v.queueProofPlateLayout(oldCount)
 	v.plates = nil
 	sendMessage.Call(v.list, 0x0184, 0, 0)
 	setText(v.sample, "")

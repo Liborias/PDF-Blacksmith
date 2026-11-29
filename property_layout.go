@@ -49,3 +49,9 @@ func compactReadoutHeight(authored, pixels, dpi int) int {
 func propertyIconSize(width, height, preferred, padding int) int {
 	return max(0, min(preferred, min(width, height)-2*max(0, padding)))
 }
+
+// Reserve a single row while loading, and cap long spot-color lists at
+// seven rows. The list's internal scrollbar handles additional colors.
+func proofPlateListHeight(count int) int {
+	return 24 * max(1, min(7, count))
+}

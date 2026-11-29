@@ -673,6 +673,9 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 	if tab == idProofTab {
         mode := max(0, comboIndex(a.view.convertMode))
         switch item.handle {
+        case a.view.list:
+            item.height = proofPlateListHeight(len(a.view.plates))
+            return item, true
         case a.view.convertGrayLabel, a.view.convertGrayProfile:
             return item, mode != 1
         case a.view.convertGrayICC, a.view.convertGrayBrowse:
@@ -764,7 +767,9 @@ func (a *app) layoutPanel() {
 		}
 	}
 	a.refreshPropertyIconHelp()
-	invalidate(a.sidebar)
+	// Moving native child controls and changing their visibility exposes old
+	// pixels. Invalidate the whole subtree, not just the clipped parent.
+	user32.NewProc("RedrawWindow").Call(a.sidebar, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
 	a.updatePropertyHelp()
 }
 
