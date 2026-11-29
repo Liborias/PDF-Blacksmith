@@ -82,3 +82,7 @@ func comparisonClickActivates(leftPress,inOther,ready,busy,gesture bool) bool {
 func comparisonWheelReplayAllowed(deferred, samePointer bool) bool {
 	return !deferred || samePointer
 }
+
+func comparisonLocalFits(width,height,pad,button,zoom,gap,row,minCanvas int) bool {
+	return width>=2*pad+7*button+zoom+7*gap && height>=row+minCanvas
+}

@@ -20,8 +20,13 @@ const (
 	idCompareNextRight
 )
 
+const idCompareLocalBase = 2400
+
+var comparisonLocalActions = [...]int{idHeaderFlow, idHeaderOverview, idReaderZoomOut, idHeaderZoomPercent, idReaderZoomIn, idHeaderActualSize, idHeaderFitPage, idHeaderFitWidth}
+
 type comparisonPane struct {
 	title, thumbs, previous, next, location, pageInput, selection uintptr
+	local [len(comparisonLocalActions)]uintptr
 	hiddenThumbs                            bool
 	rail, footer                            rect
 	thumbsVisible                           bool
@@ -63,6 +68,10 @@ func (a *app) buildComparison(className *uint16) bool {
 		p.pageInput=a.edit(0,0,48,false)
 		p.selection=a.label("",0,0,120,false)
 		a.setTooltip(p.pageInput,a.uiText(uiGoToPage))
+		for j := range p.local {
+			p.local[j] = a.button("", idCompareLocalBase+i*len(p.local)+j, 0, 0, 1, 0)
+			watchNavigationHover(p.local[j])
+		}
 	}
 	return true
 }
@@ -186,6 +195,7 @@ func (a *app) layoutComparison() rect {
 			showControl(handle, show)
 		}
 		if !show { showControl(p.thumbs,false) }
+		for _, h := range p.local { showControl(h,false) }
 	}
 	c.thumbnailArea = rect{}
 	if !show {
@@ -237,6 +247,18 @@ func (a *app) layoutComparison() rect {
 		p.thumbsVisible=thumbs.right>thumbs.left && thumbs.bottom>thumbs.top
 		p.rail=rect{int32(column.railLeft),pane.top,int32(column.documentLeft),pane.bottom}
 		pane.left=int32(column.documentLeft)
+		// Reserve a local toolbar only when the complete group fits.
+		if comparisonLocalFits(int(pane.right-pane.left),int(pane.bottom-pane.top),d(4),d(26),d(54),d(3),d(32),d(80)) {
+			left := int(pane.left)+d(4)
+			for j,h := range p.local {
+				width := d(26)
+				if comparisonLocalActions[j]==idHeaderZoomPercent { width=d(54) }
+				place(h,left,int(pane.top)+d(3),width,d(26))
+				showControl(h,true)
+				left+=width+d(3)
+			}
+			pane.top+=int32(d(32))
+		}
 		earHeight:=min(max(d(71),a.captionWidth(a.uiText(uiThumbnails),a.labelFont)+d(28)),max(0,int(p.rail.bottom-p.rail.top)-d(10)))
 		earWidth:=int(p.rail.right-p.rail.left)
 		earShown:=earWidth>=d(12) && earHeight>=d(40)
@@ -364,12 +386,25 @@ func (a *app) updateComparisonNavigation() {
 		if focus!=p.pageInput {a.setComparisonLabel(p.pageInput,pageNumberText(v))}
 		setEnabled(p.pageInput,v.ready()&&!a.busy)
 		a.setComparisonLabel(p.selection,a.pageSelectionCaption(v))
+		for j,h := range p.local {
+			key, _, _ := comparisonLocalVisual(v,comparisonLocalActions[j])
+			caption := a.uiText(key)
+			if comparisonLocalActions[j]==idHeaderZoomPercent { caption=fmt.Sprintf("%.0f %%",v.displayedZoomPercent()) }
+			a.setComparisonLabel(h,caption)
+			if a.tooltipCaptions[h].label!=a.uiText(key) { a.setTooltip(h,a.uiText(key)) }
+			setEnabled(h,v.ready()&&!a.busy)
+			invalidate(h)
+		}
 	}
 }
 
 func (a *app) comparisonCommand(id, notification int) bool {
 	if notification != 0 {
 		return false
+	}
+	if id >= idCompareLocalBase && id < idCompareLocalBase+2*len(comparisonLocalActions) {
+		a.runComparisonLocal(id-idCompareLocalBase)
+		return true
 	}
 	if id == idCompareOpen {
 		a.chooseComparison()
@@ -513,4 +548,66 @@ func (v *documentView) showComparisonReaderError(message string) {
 	v.app.layoutComparisonThumbnails(v.app.comparison.thumbnailArea)
 	v.app.updateComparisonNavigation()
 	v.invalidateCanvas()
+}
+
+func comparisonLocalVisual(v *documentView, id int) (uiMessage,string,bool) {
+	switch id {
+	case idHeaderFlow:
+		if v.continuous { return uiSwitchToPages,"i-view_continuous",!v.overview }
+		return uiSwitchToContinuous,"i-view_pages",!v.overview
+	case idHeaderOverview: return uiPageOverview,"i-nav_thumbnails",v.overview
+	case idReaderZoomOut: return uiZoomOut,"i-zoom_out",false
+	case idReaderZoomIn: return uiZoomIn,"i-zoom_in",false
+	case idHeaderActualSize: return uiActualSize,"i-zoom_1_1",!v.overview && v.fitMode==readingZoomActual
+	case idHeaderFitPage:
+		if v.overview { return uiOverviewFit,"i-fit_page",false }
+		return uiFitPage,"i-fit_page",v.fitMode==readingZoomFitPage
+	case idHeaderFitWidth: return uiFitWidth,"i-fit_width",!v.overview && v.fitMode==readingZoomFitWidth
+	}
+	return uiMessage("ui.priblizeni.e4a6a87be9"),"",false
+}
+
+func (a *app) drawComparisonLocal(item *buttonDraw) bool {
+	id:=int(item.controlID)-idCompareLocalBase
+	if id<0 || id>=2*len(comparisonLocalActions) || !a.comparisonVisible() { return false }
+	i,j:=id/len(comparisonLocalActions),id%len(comparisonLocalActions)
+	p:=&a.comparison.panes[i]
+	if item.handle!=p.local[j] { return false }
+	v:=a.comparison.view
+	if a.comparison.tabs[i]==a.activeTab { v=a.view }
+	_,symbol,active:=comparisonLocalVisual(v,comparisonLocalActions[j])
+	disabled:=item.state&4!=0
+	body,ink,edge:=titleColor,textColor,divider
+	hot:=!disabled && a.navigationHot(item)
+	if disabled { ink=disabledColor } else if active { body,edge=uiColors["toolbarActive"],uiColors["accentStrong"]; if hot {body=uiColors["toolbarActiveHover"]} } else if hot { body=uiColors["hover"] }
+	fillColor(item.dc,item.bounds,titleColor)
+	rounded(item.dc,item.bounds,a.scale(5),body,edge)
+	b:=item.bounds
+	if symbol=="" { drawText(item.dc,getText(item.handle),b,a.normalFont,ink,1|0x8000) } else {
+		size:=min(a.scale(18),min(int(b.right-b.left),int(b.bottom-b.top))-a.scale(6))
+		if size>0 {drawUIIcon(item.dc,symbol,int(b.left)+(int(b.right-b.left)-size)/2,int(b.top)+(int(b.bottom-b.top)-size)/2,size,ink,body)}
+	}
+	if item.state&16!=0 && !disabled {a.drawFocus(item.dc,b)}
+	return true
+}
+
+func (a *app) runComparisonLocal(index int) {
+	if !a.comparisonVisible() || a.busy || a.comparisonWheelBlocked() {return}
+	i,j:=index/len(comparisonLocalActions),index%len(comparisonLocalActions)
+	target:=a.comparison.tabs[i]
+	source:=a.activeTab
+	if target==nil {return}
+	run:=func() {
+		if a.busy || !a.comparisonVisible() || a.activeTab!=source || a.comparison.tabs[i]!=target || a.comparisonWheelBlocked() {return}
+		if target!=a.activeTab {a.selectDocumentTab(target)}
+		if a.activeTab!=target || a.busy || !a.view.ready() {return}
+		id:=comparisonLocalActions[j]
+		switch id {
+		case idHeaderZoomPercent: a.showZoomAt(a.comparison.panes[i].local[j])
+		case idReaderZoomOut,idReaderZoomIn: a.view.command(id,0)
+		default: a.commandBarCommand(id,0)
+		}
+	}
+	if a.saveInlineBefore(run) {return}
+	run()
 }

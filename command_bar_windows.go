@@ -849,7 +849,9 @@ func (a *app) syncHeaderZoomLabel() {
 	}
 }
 
-func (a *app) showHeaderZoom() {
+func (a *app) showHeaderZoom() { a.showZoomAt(a.headerControl(idHeaderZoomPercent)) }
+
+func (a *app) showZoomAt(anchor uintptr) {
 	if a.busy || !a.view.ready() {
 		return
 	}
@@ -860,7 +862,7 @@ func (a *app) showHeaderZoom() {
 			checked: !a.view.overview && fmt.Sprintf("%.0f", a.view.zoomPercent()) == fmt.Sprint(percent)}
 	}
 	tab := a.activeTab
-	index := a.trackPopup(a.headerControl(idHeaderZoomPercent), 100, items)
+	index := a.trackPopup(anchor, 100, items)
 	if index >= 0 && index < len(presets) && a.activeTab == tab {
 		a.view.setZoomPercent(presets[index])
 	}

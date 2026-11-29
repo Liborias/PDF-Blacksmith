@@ -268,7 +268,7 @@ func (a *app) drawButton(item *buttonDraw) bool {
 	if item.controlType != 4 { // ODT_BUTTON
 		return false
 	}
-	if a.drawCommandBarButton(item) || a.drawDocumentTab(item) || a.drawWindowButton(item) || a.drawPanelToggle(item) || a.drawPropertySectionButton(item) || a.drawChoice(item) || a.drawTextIcon(item) || a.drawLayoutGridOption(item) {
+	if a.drawComparisonLocal(item) || a.drawCommandBarButton(item) || a.drawDocumentTab(item) || a.drawWindowButton(item) || a.drawPanelToggle(item) || a.drawPropertySectionButton(item) || a.drawChoice(item) || a.drawTextIcon(item) || a.drawLayoutGridOption(item) {
 		return true
 	}
 	bounds := item.bounds

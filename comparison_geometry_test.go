@@ -85,3 +85,10 @@ func TestComparisonWheelReplay(t *testing.T) {
 		}
 	}
 }
+
+func TestComparisonLocalFits(t *testing.T) {
+	for _,dpi:=range []int{96,120,144,192} {
+		d:=func(n int)int{return n*dpi/96}; w:=2*d(4)+7*d(26)+d(54)+7*d(3); h:=d(32)+d(80)
+		if !comparisonLocalFits(w,h,d(4),d(26),d(54),d(3),d(32),d(80)) || comparisonLocalFits(w-1,h,d(4),d(26),d(54),d(3),d(32),d(80)) || comparisonLocalFits(w,h-1,d(4),d(26),d(54),d(3),d(32),d(80)) {t.Fatal("local toolbar bounds")}
+	}
+}
