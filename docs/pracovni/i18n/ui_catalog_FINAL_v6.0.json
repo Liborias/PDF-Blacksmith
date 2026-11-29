@@ -5333,6 +5333,54 @@
       "en": "Undo the last OCR if it is still the most recent edit.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofPlatesDefault": {
+      "cs": "Přepínejte viditelnost tiskových desek v náhledu.",
+      "en": "Toggle visibility of printing plates in the preview.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofAll": {
+      "cs": "Zobrazí všechny tiskové desky v náhledu.",
+      "en": "Show all printing plates in the preview.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofNone": {
+      "cs": "Skryje všechny tiskové desky pouze v náhledu.",
+      "en": "Hide all printing plates in the preview only.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofScanDefault": {
+      "cs": "Změřte pokrytí celého PDF nebo stránek vybraných v miniaturách.",
+      "en": "Measure coverage in the whole PDF or pages selected in thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofScanAll": {
+      "cs": "Zkontroluje pokrytí tiskovými barvami v celém dokumentu.",
+      "en": "Check ink coverage throughout the document.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofScanSelected": {
+      "cs": "Zkontroluje pokrytí pouze na stránkách vybraných v miniaturách.",
+      "en": "Check ink coverage only on pages selected in thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofConvert": {
+      "cs": "Provede zvolený barevný převod a otevře novou kopii PDF.",
+      "en": "Apply the selected color conversion and open a new PDF copy.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofBrowse": {
+      "cs": "Vyberte soubor vlastního šedého profilu ICC nebo ICM.",
+      "en": "Choose a custom grayscale ICC or ICM profile file.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

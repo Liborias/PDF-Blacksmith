@@ -150,11 +150,21 @@ func (v *documentView) drawListRow(item *buttonDraw) bool {
 		left, size := int32(v.app.scale(7)), int32(v.app.scale(16))
 		top := bounds.top + (bounds.bottom-bounds.top-size)/2
 		check := rect{bounds.left + left, top, bounds.left + left + size, top + size}
-		rounded(item.dc, check, v.app.scale(5), panelColor, disabledColor)
+		// Visibility is independent of whether the current page uses ink
+		// on this plate. Keep labels readable in either visibility state.
+		foreground = textColor
 		if selected {
-			drawCheck(item.dc, check, selectionColor)
+			fillColor(item.dc, item.bounds, uiColors["toolbarActive"])
 		}
-		if !plate.Active {
+		edge, background := divider, panelColor
+		if selected {
+			edge, background = uiColors["accentStrong"], uiColors["toolbarActive"]
+		}
+		rounded(item.dc, check, v.app.scale(5), background, edge)
+		if selected {
+			drawCheck(item.dc, check, foreground)
+		}
+		if !plate.Active && !selected {
 			foreground = mutedColor
 		}
 		bounds.left += int32(v.app.scale(30))
@@ -407,33 +417,46 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
 	rowHeight := a.scale(24)
 	sendMessage.Call(v.list, 0x01a0, 0, uintptr(rowHeight))
 	a.addScrollPane(v.list, rowHeight, true)
-	v.all = a.uiButton(uiAllPlates, idReaderAll, 16, 441, 145, 0)
-	v.none = a.uiButton(uiDisablePlates, idReaderNone, 169, 441, 145, 0)
-	v.sample = a.label("", 16, 486, 298, false)
-	a.scanButton = a.uiButton(uiCheckDocument, idReaderScan, 16, 519, 298, 0)
-	v.scanSelection = a.uiButton(uiCheckSelected, idReaderScanSelection, 16, 559, 298, 0)
-	v.scanReport = a.readout(16, 602, 298, 133)
-    a.beginPropertySection(uiConvertDocumentColors, 763, uiConvertDocumentColorsHelp)
-    v.convertMode = a.uiCombo(idProofColorMode, 16, 789, 298, []uiMessage{
+	v.all = a.uiTextIconButton(uiAllPlates, idReaderAll, 16, 441, 34)
+	v.none = a.uiTextIconButton(uiDisablePlates, idReaderNone, 56, 441, 34)
+	a.addPropertyIconHelpRow(479, uiIconHelpProofPlatesDefault, []propertyIconHelpItem{
+		{v.all, "i-guide_eye", uiIconHelpProofAll},
+		{v.none, "i-guide_eye_off", uiIconHelpProofNone},
+	})
+	v.sample = a.label("", 16, 535, 298, false)
+	a.scanButton = a.uiTextIconButton(uiCheckDocument, idReaderScan, 16, 565, 34)
+	v.scanSelection = a.uiTextIconButton(uiCheckSelected, idReaderScanSelection, 56, 565, 34)
+	a.addPropertyIconHelpRow(603, uiIconHelpProofScanDefault, []propertyIconHelpItem{
+		{a.scanButton, "i-search", uiIconHelpProofScanAll},
+		{v.scanSelection, "i-nav_thumbnails", uiIconHelpProofScanSelected},
+	})
+	v.scanReport = a.readout(16, 657, 298, 133)
+    a.beginPropertySection(uiConvertDocumentColors, 818, uiConvertDocumentColorsHelp)
+    v.convertMode = a.uiCombo(idProofColorMode, 16, 844, 298, []uiMessage{
         uiGrayDevice, uiRichBlackK, uiBlackOnlyCMYK,
     })
     chooseCombo(v.convertMode, defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 829, 298, false)
-    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 850, 298, []uiMessage{
+    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 884, 298, false)
+    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 905, 298, []uiMessage{
         uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
     })
     chooseCombo(v.convertGrayProfile, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    v.convertGrayICC = a.edit(16, 886, 187, false)
-    v.convertGrayBrowse = a.uiButton(uiBrowseICC, idProofGrayICC, 212, 883, 102, 0)
-    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 925, 298, false)
+    v.convertGrayICC = a.edit(16, 941, 258, false)
+    v.convertGrayBrowse = a.uiTextIconButton(uiBrowseICC, idProofGrayICC, 280, 938, 34)
+    // The path input remains visible and editable; only its browse action changes.
+    a.bindUIHelp(v.convertGrayICC, uiBrowseICC)
+    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 980, 298, false)
     cmykNames := make([]string, 0, len(catalog))
     for _, profile := range catalog { cmykNames = append(cmykNames, profile.Name) }
-    v.convertKProfile = a.combo(idProofKProfile, 16, 946, 298, cmykNames)
+    v.convertKProfile = a.combo(idProofKProfile, 16, 1001, 298, cmykNames)
     index := slices.IndexFunc(catalog, func(p profileChoice) bool { return p.Key == a.export.KProfile })
     chooseCombo(v.convertKProfile, max(index, 0))
-    a.proofApply = a.uiButton(uiConvertAndOpen, idProofApply, 16, 1000, 298, 0)
-    a.primaryButtons[a.proofApply] = true
-    v.convertReport = a.readout(16, 1047, 298, 112)
+    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1055, 34)
+    a.addPropertyIconHelpRow(1093, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
+        {a.proofApply, "i-export", uiIconHelpProofConvert},
+        {v.convertGrayBrowse, "i-open_folder", uiIconHelpProofBrowse},
+    })
+    v.convertReport = a.readout(16, 1147, 298, 112)
 }
 
 func (v *documentView) ready() bool { return len(v.order) > 0 && !v.invalidSource }

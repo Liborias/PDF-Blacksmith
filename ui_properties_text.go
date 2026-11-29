@@ -381,7 +381,26 @@ const (
 	uiIconHelpOCRUndo uiMessage = "win32.properties.iconHelpOCRUndo"
 )
 
+const (
+	uiIconHelpProofPlatesDefault uiMessage = "win32.properties.iconHelpProofPlatesDefault"
+	uiIconHelpProofAll uiMessage = "win32.properties.iconHelpProofAll"
+	uiIconHelpProofNone uiMessage = "win32.properties.iconHelpProofNone"
+	uiIconHelpProofScanDefault uiMessage = "win32.properties.iconHelpProofScanDefault"
+	uiIconHelpProofScanAll uiMessage = "win32.properties.iconHelpProofScanAll"
+	uiIconHelpProofScanSelected uiMessage = "win32.properties.iconHelpProofScanSelected"
+	uiIconHelpProofConvert uiMessage = "win32.properties.iconHelpProofConvert"
+	uiIconHelpProofBrowse uiMessage = "win32.properties.iconHelpProofBrowse"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpProofPlatesDefault: {Czech: "Přepínejte viditelnost tiskových desek v náhledu.", English: "Toggle visibility of printing plates in the preview."},
+	uiIconHelpProofAll: {Czech: "Zobrazí všechny tiskové desky v náhledu.", English: "Show all printing plates in the preview."},
+	uiIconHelpProofNone: {Czech: "Skryje všechny tiskové desky pouze v náhledu.", English: "Hide all printing plates in the preview only."},
+	uiIconHelpProofScanDefault: {Czech: "Změřte pokrytí celého PDF nebo stránek vybraných v miniaturách.", English: "Measure coverage in the whole PDF or pages selected in thumbnails."},
+	uiIconHelpProofScanAll: {Czech: "Zkontroluje pokrytí tiskovými barvami v celém dokumentu.", English: "Check ink coverage throughout the document."},
+	uiIconHelpProofScanSelected: {Czech: "Zkontroluje pokrytí pouze na stránkách vybraných v miniaturách.", English: "Check ink coverage only on pages selected in thumbnails."},
+	uiIconHelpProofConvert: {Czech: "Provede zvolený barevný převod a otevře novou kopii PDF.", English: "Apply the selected color conversion and open a new PDF copy."},
+	uiIconHelpProofBrowse: {Czech: "Vyberte soubor vlastního šedého profilu ICC nebo ICM.", English: "Choose a custom grayscale ICC or ICM profile file."},
 	uiIconHelpTextSelectDefault: {Czech: "Vyberte způsob výběru nebo vytvoření textu.", English: "Choose how to select or create text."},
 	uiIconHelpTextCursor: {Czech: "Kliknutím upravíte text nebo vložíte bodový text na volné místo.", English: "Click text to edit it or click an empty area to insert point text."},
 	uiIconHelpTextRectangle: {Czech: "Tažením vyberete text a prvky v obdélníku.", English: "Drag to select text and items in a rectangle."},
