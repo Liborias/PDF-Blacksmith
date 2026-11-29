@@ -22,11 +22,12 @@ func TestComparisonColumnsIndependent(t *testing.T) {
 					if c.right>c.left && c.documentLeft>=c.right { t.Fatal("reader has no width") }
 					if !hidden[i] && c.right-c.left>1 && c.documentLeft==c.left { t.Fatal("visible thumbnails reserve no space") }
 				}
-				// Changing the active reader only changes which column is
-				// assigned to the primary view, never the outer coordinates.
+				// Toggling either reader cannot alter the other column.
 				for active:=0;active<2;active++ {
-					primary,secondary:=got[active],got[1-active]
-					if primary!=got[active] || secondary!=got[1-active] { t.Fatal("reader assignment changed geometry") }
+					changed:=hidden
+					changed[1-active]=!changed[1-active]
+					other:=comparisonColumns(left,right,d(51),d(115),changed)
+					if other[active]!=got[active] { t.Fatal("other reader changed geometry") }
 				}
 			}
 		}
