@@ -9,8 +9,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 988 {
-		t.Fatalf("got %d canonical entries, want 988", len(uiTranslations))
+	if len(uiTranslations) != 997 {
+		t.Fatalf("got %d canonical entries, want 997", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -170,4 +170,19 @@ func TestPropertyIconHelpTranslations(t *testing.T) {
 		}
 	}
 	if count != 132 { t.Fatalf("got %d property icon entries, want 132", count) }
+}
+
+func TestProofSeparationLocalization(t *testing.T) {
+	for _, key := range []uiMessage{
+		"win32.properties.ProofDisplayGray", "win32.properties.ProofDisplayColor",
+		"win32.properties.ProofCompositeHelp", "win32.properties.ProofGrayHelp",
+		"win32.properties.ProofColorHelp", "win32.properties.ProofCoverageHelp",
+		"win32.properties.ProofAllPlates", "win32.properties.ProofRestorePlates",
+		"win32.properties.ProofRowHelp",
+	} {
+		entry, ok := uiTranslations[key]
+		if !ok || entry.Czech == "" || entry.English == "" {
+			t.Errorf("missing separation translation: %s", key)
+		}
+	}
 }
