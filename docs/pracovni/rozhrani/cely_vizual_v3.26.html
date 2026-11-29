@@ -190,6 +190,7 @@ body.show-history #historyPane{display:flex}
 .history-entry:hover{background:#302c35}.history-entry.selected{background:#30252e;border-color:#5d4052}
 .history-entry .ico{width:15px;height:15px;color:#b9aeb8}
 .history-entry span{min-width:0}.history-entry strong{font-size:10px;display:block;font-weight:600}.history-entry small{display:block;font-size:9px;color:#aaa3ad}.history-entry em{font-style:normal;font-size:9px;color:#87838d}
+.history-entry.current,.history-entry.selected{background:var(--ui-selected)!important}.history-entry.current{box-shadow:inset 2px 0 var(--ui-accent-strong)}.history-entry.future:not(.current){color:var(--ui-muted)!important}.history-entry:focus-visible{outline:2px solid var(--ui-accent-strong);outline-offset:-2px}
 .history-help{font-size:10px;color:#aaa3ad;padding:9px 1px;line-height:1.45}
 .fit-width-mode .editor{padding-left:9px;padding-right:9px}
 @media(max-width:1350px){.right-dock>.aux-pane{width:188px;min-width:188px;max-width:188px}}
@@ -1554,11 +1555,11 @@ body.show-layers #layersPane{display:flex}
 </aside>
 <aside class="aux-pane aux-history" id="historyPane" aria-label="Doplňkový panel Historie úprav">
  <div class="aux-head"><svg class="ico" aria-hidden="true"><use href="#i-history"/></svg><strong>Historie úprav</strong><button class="aux-close" type="button" data-aux-close="history" title="Sbalit Historii">×</button></div>
- <div class="aux-body"><p class="pb-aux-notice"><strong>PLÁN – nativní panel zatím neimplementován.</strong> HTML ukázka – skutečné PDF se nemění.</p><div class="aux-caption">Aktuální dokument · ukázka</div><div id="historyEntries" class="history-entries" role="list" aria-label="Časová osa úprav"></div>
- <div class="history-help">Volba kroku ukazuje náhled historie. Skutečné změny ani návrat PDF do staršího stavu HTML neprovádí.</div>
- <div class="history-help" style="border-top:1px solid #37343d;margin-top:8px"><strong style="color:#d7c4d0">Automatická obnova:</strong> <span id="historyRecoveryStatus">zapnutá · 60 s nečinnosti / nejpozději 2 min</span><div style="margin-top:7px"><button class="btn" type="button" data-open-settings="files" title="Otevřít Nastavení → Soubory"><svg class="ico" aria-hidden="true"><use href="#i-nav_settings"/></svg> Nastavení obnovy…</button></div><small>Ukázka stavu. HTML ve skutečnosti obnovovací kopie nevytváří.</small></div>
- <div class="compact-row"><button class="btn" type="button" data-history-nav="back" title="Předchozí krok historie"><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg> Zpět</button><button class="btn" type="button" data-history-nav="forward" title="Následující krok historie"><svg class="ico" aria-hidden="true"><use href="#i-redo"/></svg> Znovu</button></div>
- <div class="history-help">Historie je součástí nabídky Úpravy a sdílí jedno místo s Výsledky, Záložkami a Poznámkami.</div></div>
+ <div class="aux-body"><p class="pb-aux-notice">HTML ukázka nativního panelu – skutečné PDF se nemění.</p>
+ <div class="pb-aux-row"><button class="btn pb-aux-icon" type="button" data-history-nav="back" title="Zpět" aria-label="Zpět"><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg></button><button class="btn pb-aux-icon" type="button" data-history-nav="forward" title="Znovu" aria-label="Znovu"><svg class="ico" aria-hidden="true"><use href="#i-redo"/></svg></button></div>
+ <div class="pb-aux-help" id="pbHistoryHelp">Výběr řádku pouze označuje stav. Zpět a Znovu mění jeden ukázkový krok.</div>
+ <div class="aux-caption">Aktuální dokument · ukázka</div><div id="historyEntries" class="history-entries" role="list" aria-label="Historie úprav"></div>
+ <p class="pb-aux-notice">Nativní panel chrání rozpracované úpravy a respektuje prioritu historie výběru a textu.</p></div>
 </aside>
 <aside class="props" aria-label="Vlastnosti aktivního nástroje"><div class="props-head" id="propsTitle"><svg class="ico" aria-hidden="true"><use href="#i-nav_forms"/></svg><span>Formuláře</span></div><div class="props-body"><div id="formsProps">
 <div class="segmented form-mode-tabs"><button id="formFillTab" type="button" class="active" aria-pressed="true">Vyplnit</button><button id="formDesignTab" type="button" aria-pressed="false">Návrh polí · F2</button><button id="formDataTab" type="button" aria-pressed="false">Z dat</button></div><div class="form-fill-view" id="formFillView">
@@ -2896,7 +2897,7 @@ function renderSettings(){
  const cat=SETTINGS_TABS.find(x=>x.id===settingsTab);
  $('settingsContent').innerHTML=`<h3>${cat.title}</h3>${settingsBody()}`;
 }
-function updateRecoveryStatus(){const el=$('historyRecoveryStatus');if(!el)return;el.textContent=settingsApplied.autoRecover?`zapnutá · ${settingsApplied.idleSec} s nečinnosti / nejpozději ${settingsApplied.maxActiveSec} s`:'vypnutá';}
+
 function openSettings(tab='general'){
  shortcutCaptureId=null;shortcutFeedback='';shortcutFeedbackKind='';
  settingsDraft={...settingsApplied,customShortcuts:{...(settingsApplied.customShortcuts||{})}};applyAppTheme(settingsDraft);settingsTab=SETTINGS_TABS.some(x=>x.id===tab)?tab:'general';renderSettings();
@@ -2905,7 +2906,7 @@ function openSettings(tab='general'){
 }
 function closeSettings(){shortcutCaptureId=null;settingsDraft=null;applyAppTheme(settingsApplied);$('settingsOverlay').classList.remove('on');$('settingsOverlay').setAttribute('aria-hidden','true');$('settingsToolbar').focus();}
 function applySettings(close=false){
- if(settingsDraft){settingsApplied={...settingsDraft};updateRecoveryStatus();applyAppTheme(settingsApplied);}
+ if(settingsDraft){settingsApplied={...settingsDraft};applyAppTheme(settingsApplied);}
  showToast('Ukázková nastavení byla potvrzena pouze v tomto HTML.');
  if(close)closeSettings();
 }
@@ -4264,19 +4265,25 @@ $('recentContextMenu').addEventListener('click',async e=>{
  }
 });
 const HISTORY_PREVIEW=[
-  {name:'Otevření dokumentu',detail:'Výchozí stav · strana 1',time:'19:54',icon:'open_document'},
-  {name:'Vyplnění formulářového pole',detail:'Jméno a příjmení · ilustrační',time:'19:56',icon:'nav_forms'},
-  {name:'Úprava kontaktních údajů',detail:'E-mail · ilustrační změna',time:'19:58',icon:'nav_text'},
-  {name:'Příprava vložení stránek',detail:'Vybraný rozsah · návrh',time:'20:01',icon:'page_insert'}
+ {name:'Nejstarší dostupný stav',icon:'nav_file'},
+ {name:'Otočení stránek',icon:'rotate_right'},
+ {name:'Úprava záložek',icon:'nav_bookmarks'},
+ {name:'Úprava textu',icon:'nav_text'}
 ];
-let selectedHistory=HISTORY_PREVIEW.length-1;
+let currentHistory=2,selectedHistory=2;
 function renderHistory(){
  const root=$('historyEntries');if(!root)return;
- root.innerHTML=HISTORY_PREVIEW.map((item,i)=>`<button type="button" class="history-entry ${i===selectedHistory?'selected':''}" data-history-index="${i}" aria-current="${i===selectedHistory?'step':'false'}" title="${escapeHTML(item.detail)}">${miniIcon(item.icon)}<span><strong>${escapeHTML(item.name)}</strong><small>${escapeHTML(item.detail)}</small></span><em>${item.time}</em></button>`).join('');
+ root.innerHTML=HISTORY_PREVIEW.map((item,i)=>`<button type="button" class="history-entry ${i===selectedHistory?'selected':''} ${i===currentHistory?'current':''} ${i>currentHistory?'future':''}" data-history-index="${i}" aria-current="${i===currentHistory?'step':'false'}" aria-pressed="${i===selectedHistory}">${miniIcon(item.icon)}<span><strong>${escapeHTML(uiTranslate(item.name))}</strong><small>${i===currentHistory?uiTranslate('Aktuální stav'):i>currentHistory?uiTranslate('Lze zopakovat'):''}</small></span></button>`).join('');
+ document.querySelector('[data-history-nav="back"]').disabled=currentHistory===0;
+ document.querySelector('[data-history-nav="forward"]').disabled=currentHistory===HISTORY_PREVIEW.length-1;
 }
 document.addEventListener('click',e=>{
- const b=e.target.closest('[data-history-index]');if(b){selectedHistory=Number(b.dataset.historyIndex);renderHistory();showToast('Náhled historie: '+HISTORY_PREVIEW[selectedHistory].name+' – PDF se nemění.');return;}
- const nav=e.target.closest('[data-history-nav]');if(nav){selectedHistory=Math.max(0,Math.min(HISTORY_PREVIEW.length-1,selectedHistory+(nav.dataset.historyNav==='back'?-1:1)));renderHistory();showToast('Ukázka historie: '+HISTORY_PREVIEW[selectedHistory].name);}
+ const b=e.target.closest('[data-history-index]');if(b){selectedHistory=Number(b.dataset.historyIndex);renderHistory();$('historyEntries').querySelector('[data-history-index="'+selectedHistory+'"]')?.focus({preventScroll:true});return;}
+ const nav=e.target.closest('[data-history-nav]');if(nav&&!nav.disabled){currentHistory=Math.max(0,Math.min(HISTORY_PREVIEW.length-1,currentHistory+(nav.dataset.historyNav==='back'?-1:1)));selectedHistory=currentHistory;renderHistory();}
+});
+for(const [event,active] of [['pointerover',true],['pointerout',false],['focusin',true],['focusout',false]])document.addEventListener(event,e=>{
+ const nav=e.target.closest('[data-history-nav]');if(!nav||nav.contains(e.relatedTarget))return;
+ $('pbHistoryHelp').textContent=uiTranslate(active?(nav.dataset.historyNav==='back'?'Vrátit jeden ukázkový krok.':'Zopakovat jeden ukázkový krok.'):'Výběr řádku pouze označuje stav. Zpět a Znovu mění jeden ukázkový krok.');
 });
 
 // HTML prototype hit testing. The production app must use PDF page geometry, not DOM tags.
@@ -4340,6 +4347,10 @@ const UI_TRANSLATIONS_EN={
 'Po stránkách':'Page by page','Souvislé zobrazení':'Continuous view','Souvislý dokument':'Continuous document',
 'Přizpůsobení':'Fit options','Rozestup stránek':'Page spacing','Malý':'Small','Střední':'Medium','Velký':'Large',
 'Vlastnosti':'Properties','Nástroj':'Tool','Náhledy':'Thumbnails','Náhledy stránek':'Page thumbnails',
+'HTML ukázka nativního panelu – skutečné PDF se nemění.':'HTML preview of the native panel – no PDF is modified.',
+'Výběr řádku pouze označuje stav. Zpět a Znovu mění jeden ukázkový krok.':'Selecting a row only highlights a state. Undo and Redo move one demo step.',
+'Nativní panel chrání rozpracované úpravy a respektuje prioritu historie výběru a textu.':'The native panel protects unfinished edits and respects selection and text history priority.',
+'Nejstarší dostupný stav':'Oldest reachable state','Otočení stránek':'Rotate pages','Úprava záložek':'Edit bookmarks','Úprava textu':'Edit text','Aktuální stav':'Current state','Lze zopakovat':'Redoable','Vrátit jeden ukázkový krok.':'Undo one demo step.','Zopakovat jeden ukázkový krok.':'Redo one demo step.',
 'Historie':'History','Historie úprav':'Edit history','Poznámky':'Notes','Záložky':'Bookmarks',
 'Pořadí stránek':'Page order','Digitální podpis':'Digital signature','Rozdělit PDF':'Split PDF',
 'Sloučit PDF':'Merge PDF','Najít v PDF':'Find in PDF','Objekty':'Objects','Text':'Text','Separace':'Separations',
@@ -5461,5 +5472,5 @@ $('pbLayerTree').addEventListener('keydown',e=>{
 });
 pbRenderBookmarks();pbRenderLayers();pbSyncSearchButtons();
 
-selectTool('form_text');switchPage(1);setZoom(100,false);updateFields();updateCommandBarLayout();scheduleFitReflow();updateRecoveryStatus();renderHistory();updateDockToggles();updateViewAids();syncSelectionControls();applyViewMode(state.viewMode);
+selectTool('form_text');switchPage(1);setZoom(100,false);updateFields();updateCommandBarLayout();scheduleFitReflow();renderHistory();updateDockToggles();updateViewAids();syncSelectionControls();applyViewMode(state.viewMode);
 </script></body></html>
