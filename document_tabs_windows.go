@@ -25,6 +25,7 @@ type documentTab struct {
 	openViewPending                          bool
 	parkedThumbnails                         parkedThumbnailCache
 	parkedReading parkedReadingCache
+	parkedProof parkedProofCache
 	parkedSearch *parkedSearch
 	restartSearch bool
 }
@@ -65,6 +66,7 @@ func (a *app) storeActiveTab() {
 		v.storeReadingPosition(tab)
 		v.parkThumbnails(tab)
 		v.parkReading(tab)
+		v.parkProof(tab)
 		v.parkSearch(tab)
 		tab.branches, tab.selection = v.bookmarkPanel.collapsed, v.bookmarkPanel.selected
 		tab.query, tab.status, tab.documentInfo = getText(v.search.input), getText(a.status), getText(v.documentInfo)
@@ -116,6 +118,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 		}
 		v.restoreParkedThumbnails(tab)
 		v.restoreParkedReading(tab)
+		v.restoreParkedProof(tab)
 		v.restoreParkedSearch(tab)
 		v.bookmarkPanel.collapsed = tab.branches
 		v.resumeReader()
@@ -314,6 +317,7 @@ func (a *app) removeDocumentTab(tab *documentTab) {
 	a.retireDocumentDrafts(*a.contentOf(tab))
 	tab.parkedThumbnails=parkedThumbnailCache{}
 	tab.parkedReading=parkedReadingCache{}
+	tab.parkedProof=parkedProofCache{}
 	a.tabs = slices.Delete(a.tabs, index, index+1)
 	destroyWindow.Call(tab.button)
 	destroyWindow.Call(tab.close)

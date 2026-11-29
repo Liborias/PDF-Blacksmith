@@ -149,3 +149,72 @@ func (a *app) trimParkedReading(budget int64) int64 {
 	}
 	return total
 }
+
+
+// Proof cache stays parked while the tab is in the secondary reader,
+// which deliberately displays only normal reading rasters.
+type parkedProofCache struct {
+	cache pageCache
+	path,box,profile,display string
+	info os.FileInfo
+	order,rotations []int
+	hidden []string
+	touched uint64
+}
+
+func (v *documentView) proofCacheIdentity() (box,profile,display string,hidden []string) {
+	box=v.box()
+	if i:=comboIndex(v.proof);i>=0 && i<len(v.profiles) {profile=v.profiles[i]}
+	if v.proofDisplay>=0 && v.proofDisplay<len(proofDisplayModes) {display=proofDisplayModes[v.proofDisplay]}
+	for name,off:=range v.hidden {if off {hidden=append(hidden,name)}}
+	slices.Sort(hidden)
+	return
+}
+
+func (v *documentView) parkProof(tab *documentTab) {
+	if v.secondary {return}
+	tab.parkedProof=parkedProofCache{}
+	// A non-proof reader's retained preview may predate current settings;
+	// conservatively only retain frames while proof mode is active.
+	if !v.ready() || !v.proofMode() || v.printPreview.bytes<=0 || !v.sourceUnchanged() {return}
+	box,profile,display,hidden:=v.proofCacheIdentity()
+	if display=="" {return}
+	path,info:=v.readSource()
+	v.app.parkedThumbnailClock++
+	tab.parkedProof=parkedProofCache{cache:v.printPreview,path:path,box:box,profile:profile,display:display,info:info,order:slices.Clone(v.order),rotations:slices.Clone(v.rotations),hidden:hidden,touched:v.app.parkedThumbnailClock}
+	v.printPreview=pageCache{}
+	v.printPreview.clear()
+}
+
+func (v *documentView) restoreParkedProof(tab *documentTab) {
+	if v.secondary {return}
+	saved:=tab.parkedProof
+	tab.parkedProof=parkedProofCache{}
+	if !v.ready() || !v.proofMode() || saved.cache.bytes<=0 {return}
+	box,profile,display,hidden:=v.proofCacheIdentity()
+	if saved.box!=box || saved.profile!=profile || saved.display!=display || !slices.Equal(saved.hidden,hidden) {return}
+	path,info:=v.readSource()
+	same:=saved.info!=nil && info!=nil && os.SameFile(saved.info,info) && saved.info.Size()==info.Size() && saved.info.ModTime().Equal(info.ModTime()) && v.sourceUnchanged()
+	if !thumbnailSnapshotMatches(saved.path,path,same,saved.order,v.order,saved.rotations,v.rotations) {return}
+	v.printPreview=saved.cache
+	v.printPreview.failed=make(map[int]bool)
+	v.proofPage=-1
+}
+
+func (a *app) parkedProofBytes() (total int64) {
+	for _,tab:=range a.tabs {total+=tab.parkedProof.cache.bytes}
+	return
+}
+
+func (a *app) trimParkedProof(budget int64) int64 {
+	total:=a.parkedProofBytes()
+	if total<=budget {return total}
+	entries:=make([]parkedThumbnailEntry,len(a.tabs))
+	for i,tab:=range a.tabs {saved:=tab.parkedProof;entries[i]=parkedThumbnailEntry{saved.cache.bytes,saved.touched}}
+	for _,i:=range parkedThumbnailEvictions(entries,budget) {
+		tab:=a.tabs[i]
+		total-=tab.parkedProof.cache.bytes
+		tab.parkedProof=parkedProofCache{}
+	}
+	return total
+}

@@ -38,9 +38,9 @@ func (v *documentView) updateCacheLimit() {
 		}
 		// Inactive bitmaps share the existing reader memory budget rather
 		// than introducing an unaccounted second cache.
-		parked:=v.app.parkedThumbnailBytes()+v.app.parkedReadingBytes()
+		parked:=v.app.parkedThumbnailBytes()+v.app.parkedReadingBytes()+v.app.parkedProofBytes()
 		total:=readerCacheLimit(available,cached+parked)
-		parked=v.app.trimParkedThumbnails(parkedThumbnailBudget(total))+v.app.trimParkedReading(min(int64(128<<20),total/4))
+		parked=v.app.trimParkedThumbnails(parkedThumbnailBudget(total))+v.app.trimParkedReading(min(int64(128<<20),total/4))+v.app.trimParkedProof(min(int64(64<<20),total/8))
 		v.cacheLimit=max(0,total-parked)
 		if comparing {
 			v.cacheLimit /= 2
@@ -49,6 +49,7 @@ func (v *documentView) updateCacheLimit() {
 		// Unknown memory availability is not permission to retain caches.
 		v.app.trimParkedThumbnails(0)
 		v.app.trimParkedReading(0)
+		v.app.trimParkedProof(0)
 	}
 }
 
