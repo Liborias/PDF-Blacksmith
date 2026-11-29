@@ -87,6 +87,9 @@ type searchPanel struct {
 	query, pending                              string
 	widest                                      int
 	completed *parkedSearch
+	selectedRow int
+	selectedValid bool
+	total int
 	pages                                       map[int]*searchPage
 	rows                                        []searchRow
 }
@@ -326,6 +329,8 @@ func (v *documentView) clearSearchResults() {
 	p := &v.search
 	p.rows, p.pages = nil, nil
 	p.completed = nil
+	p.selectedValid=false
+	p.total=0
 	p.widest = 0
 	if p.list!=0 {
 		sendMessage.Call(p.list, 0x0184, 0, 0) // LB_RESETCONTENT
@@ -334,6 +339,7 @@ func (v *documentView) clearSearchResults() {
 	}
 	v.invalidateCanvas()
 	v.updateSearchActions()
+	v.app.updateComparisonNavigation()
 }
 
 func (v *documentView) cancelSearch() {
@@ -462,7 +468,9 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 			if event.Page != nil {
 				v.addSearchPage(event.Page)
 			}
+			p.total=event.Total
 			v.setSearchStatus(uiSearchProgress, event.Scanned, len(v.order), event.Total)
+			v.app.updateComparisonNavigation()
 		}
 		return
 	}
@@ -473,6 +481,7 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 	if !cancelled {
 		switch event.Status {
 		case "ok":
+			p.total=event.Total
 			identity.total=event.Total
 			p.completed=identity
 			switch {
@@ -496,6 +505,7 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 		}
 	}
 	v.launchSearch()
+	v.app.updateComparisonNavigation()
 	v.app.startOverwrite()
 }
 
@@ -522,6 +532,8 @@ func (v *documentView) restoreParkedSearch(tab *documentTab) {
 	if !v.validParkedSearch(cache) || strings.Join(strings.Fields(tab.query)," ")!=cache.query {return}
 	p:=&v.search
 	p.query,p.pages,p.rows,p.completed=cache.query,cache.pages,cache.rows,cache
+	p.total=cache.total
+	p.selectedRow,p.selectedValid=cache.selected,cache.selected>=0 && cache.selected<len(p.rows)
 	if v.secondary {return}
 	setText(p.term,cache.query)
 	v.app.scrollPanes[p.term].reflow()
@@ -589,7 +601,7 @@ func (v *documentView) addSearchPage(page *searchPage) {
 }
 
 func (p *searchPanel) selected() int {
-	if p.list==0 {return -1}
+	if p.list==0 {if p.selectedValid && p.selectedRow>=0 && p.selectedRow<len(p.rows) {return p.selectedRow};return -1}
 	index, _, _ := sendMessage.Call(p.list, 0x0188, 0, 0) // LB_GETCURSEL
 	if index >= uintptr(len(p.rows)) {
 		return -1
@@ -607,14 +619,15 @@ func (v *documentView) jumpToSearch(row int) {
 	if position < 0 || position >= len(v.order) || v.order[position] != item.page.Number {
 		return
 	}
-	if v.app.saveInlineBefore(func() {
-		if position < len(v.order) && v.order[position] == item.page.Number {
-			v.gotoPage(position, false)
-		}
-	}) {
-		return
+	if v.app.busy {return}
+	if !v.secondary {
+		tab:=v.app.activeTab
+		if v.app.saveInlineBefore(func(){
+			if v.app.activeTab==tab && row<len(p.rows) && p.rows[row]==item {v.jumpToSearch(row)}
+		}) {return}
 	}
-	sendMessage.Call(p.list, 0x0186, uintptr(row), 0) // LB_SETCURSEL
+	p.selectedRow,p.selectedValid=row,true
+	if p.list!=0 {sendMessage.Call(p.list, 0x0186, uintptr(row), 0)} // LB_SETCURSEL
 	box := item.page.Boxes[v.box()]
 	angle := item.page.Rotation + v.rotations[item.page.Number-1]
 	for _, bounds := range item.page.Hits[item.index].Rects {
@@ -633,10 +646,7 @@ func (v *documentView) stepSearch(step int) {
 		return
 	}
 	current := p.selected()
-	if current < 0 && step < 0 {
-		current = 0
-	}
-	v.jumpToSearch((current + step + len(p.rows)) % len(p.rows))
+	v.jumpToSearch(comparisonSearchStep(current,step,len(p.rows)))
 }
 
 func (v *documentView) searchCommand(id, notification int) bool {

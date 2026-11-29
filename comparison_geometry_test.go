@@ -101,3 +101,7 @@ func TestComparisonLocalMode(t *testing.T) {
 		}
 	}
 }
+
+func TestComparisonSearchStep(t *testing.T) {
+	for _,c:=range []struct{current,step,count,want int}{{-1,1,4,0},{-1,-1,4,3},{3,1,4,0},{0,-1,4,3},{0,1,0,-1},{0,1,1,0}} {if got:=comparisonSearchStep(c.current,c.step,c.count);got!=c.want {t.Fatalf("case %+v got %d",c,got)}}
+}

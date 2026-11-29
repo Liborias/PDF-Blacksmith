@@ -93,3 +93,9 @@ func comparisonLocalMode(width,height,pad,button,zoom,gap,row,minCanvas int) int
 	if width>=2*pad+zoom && height>=row+minCanvas {return 1}
 	return 0
 }
+
+func comparisonSearchStep(current,step,count int) int {
+	if count<=0 {return -1}
+	if current<0 || current>=count {if step<0 {return count-1};return 0}
+	return (current+step+count)%count
+}

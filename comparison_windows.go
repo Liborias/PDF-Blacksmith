@@ -28,7 +28,7 @@ type comparisonPane struct {
 	title, thumbs, previous, next, location, pageInput, selection uintptr
 	local [len(comparisonLocalActions)]uintptr
 	localMenu uintptr
-	searchInput, searchClear uintptr
+	searchInput, searchClear, searchCount, searchPrevious, searchNext uintptr
 	localMode int
 	hiddenThumbs                            bool
 	rail, footer                            rect
@@ -77,6 +77,11 @@ func (a *app) buildComparison(className *uint16) bool {
 		p.searchClear=a.button("×",idCompareLocalBase+2*len(comparisonLocalActions)+2+i,0,0,1,0)
 		watchNavigationHover(p.searchClear)
 		a.bindUIHelp(p.searchClear,uiClear)
+		p.searchCount=a.label("",0,0,1,false)
+		p.searchPrevious=a.button("↑",idCompareLocalBase+2*len(comparisonLocalActions)+4+i*2,0,0,1,0)
+		p.searchNext=a.button("↓",idCompareLocalBase+2*len(comparisonLocalActions)+5+i*2,0,0,1,0)
+		watchNavigationHover(p.searchPrevious);watchNavigationHover(p.searchNext)
+		a.bindUIHelp(p.searchPrevious,uiPreviousMatch);a.bindUIHelp(p.searchNext,uiNextMatch)
 		a.setTooltip(p.pageInput,a.uiText(uiGoToPage))
 		p.localMenu = a.button("…", idCompareLocalBase+2*len(comparisonLocalActions)+i, 0, 0, 1, 0)
 		watchNavigationHover(p.localMenu)
@@ -216,6 +221,7 @@ func (a *app) layoutComparison() rect {
 		showControl(p.localMenu,false)
 		showControl(p.searchInput,false)
 		showControl(p.searchClear,false)
+		for _,h:=range []uintptr{p.searchCount,p.searchPrevious,p.searchNext}{showControl(h,false)}
 		p.localMode=0
 	}
 	c.thumbnailArea = rect{}
@@ -265,7 +271,16 @@ func (a *app) layoutComparison() rect {
 			showControl(control.handle,visible)
 		}
 		if searchVisible {
-			place(p.searchInput,x+d(4),bottom+d(52),max(1,w-d(39)),d(25))
+			inputWidth:=max(1,w-d(39))
+			if w>=d(230) {
+				inputWidth=w-d(159)
+				left:=x+d(4)+inputWidth+d(4)
+				place(p.searchCount,left,bottom+d(52),d(60),d(25))
+				place(p.searchPrevious,left+d(62),bottom+d(52),d(25),d(25))
+				place(p.searchNext,left+d(89),bottom+d(52),d(25),d(25))
+				for _,h:=range []uintptr{p.searchCount,p.searchPrevious,p.searchNext}{showControl(h,true)}
+			}
+			place(p.searchInput,x+d(4),bottom+d(52),inputWidth,d(25))
 			place(p.searchClear,x+w-d(31),bottom+d(52),d(27),d(25))
 			showControl(p.searchInput,true)
 			showControl(p.searchClear,true)
@@ -422,6 +437,11 @@ func (a *app) updateComparisonNavigation() {
 		setEnabled(p.pageInput,v.ready()&&!a.busy)
 		setEnabled(p.searchInput,v.ready()&&!a.busy)
 		setEnabled(p.searchClear,v.ready()&&!a.busy)
+		search:=&v.search
+		count:=""
+		if search.query!="" {count=fmt.Sprintf("%d / %d",search.selected()+1,max(search.total,len(search.rows)));if search.task!=nil || search.pending!="" {count+="…"}}
+		a.setComparisonLabel(p.searchCount,count)
+		for _,h:=range []uintptr{p.searchPrevious,p.searchNext}{setEnabled(h,v.ready()&&!a.busy&&len(search.rows)>0)}
 		a.syncComparisonSearchInput(i,tab.query)
 		a.setComparisonLabel(p.selection,a.pageSelectionCaption(v))
 		a.setComparisonLabel(p.localMenu,a.uiText(uiView)+" …")
@@ -442,6 +462,15 @@ func (a *app) updateComparisonNavigation() {
 func (a *app) comparisonCommand(id, notification int) bool {
 	if notification != 0 {
 		return false
+	}
+	if id>=idCompareLocalBase+2*len(comparisonLocalActions)+4 && id<idCompareLocalBase+2*len(comparisonLocalActions)+8 {
+		index:=id-idCompareLocalBase-2*len(comparisonLocalActions)-4
+		if a.comparisonVisible() && !a.busy {
+			tab:=a.comparison.tabs[index/2];v:=a.comparison.view
+			if tab==a.activeTab {v=a.view} else if tab!=a.comparison.tab {return true}
+			step:=-1;if index%2!=0 {step=1};v.stepSearch(step)
+		}
+		return true
 	}
 	if id>=idCompareLocalBase+2*len(comparisonLocalActions)+2 && id<idCompareLocalBase+2*len(comparisonLocalActions)+4 {
 		i:=id-idCompareLocalBase-2*len(comparisonLocalActions)-2
