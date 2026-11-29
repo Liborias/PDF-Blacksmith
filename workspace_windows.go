@@ -1431,6 +1431,8 @@ func (a *app) updateActions() {
 	}
 	a.updateMergeActions()
 	a.view.updateActions()
+	a.view.restartSearchIfPending()
+	if a.comparison.view!=nil {a.comparison.view.restartSearchIfPending()}
 	a.updateComparisonNavigation()
 }
 

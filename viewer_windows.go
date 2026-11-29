@@ -1116,6 +1116,7 @@ func (v *documentView) pointer(msg uint32, param uintptr) bool {
 }
 
 func (v *documentView) changedViewport() {
+	v.invalidateStaleSearch()
 	if v.secondary {
 		v.syncPageListSelection()
 	} else {

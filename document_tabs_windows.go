@@ -25,6 +25,7 @@ type documentTab struct {
 	openViewPending                          bool
 	parkedThumbnails                         parkedThumbnailCache
 	parkedSearch *parkedSearch
+	restartSearch bool
 }
 
 type documentClose struct {

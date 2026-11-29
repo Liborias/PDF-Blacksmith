@@ -267,7 +267,7 @@ func (a *app) searchInputChanged(handle uintptr) bool {
 		for i,t:=range a.comparison.tabs {if t==tab {a.syncComparisonSearchInput(i,query)}}
 		a.view.setSearchInputs(query)
 		// Avoid relaunching the worker for whitespace-only formatting changes.
-		if strings.Join(strings.Fields(query), " ") != a.view.search.query {
+		if strings.Join(strings.Fields(query), " ") != a.view.search.query || (a.view.search.completed==nil && a.view.search.task==nil && a.view.search.pending=="") {
 			a.view.queueSearch(query)
 		}
 	}
@@ -464,7 +464,7 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 	p := &v.search
 	if p.task==nil {return}
 	if event.Status == "progress" {
-		if p.task.Err() == nil && v.validParkedSearch(p.task.identity) {
+		if p.task.Err() == nil && p.task.identity.query==p.query && v.validParkedSearch(p.task.identity) {
 			if event.Page != nil {
 				v.addSearchPage(event.Page)
 			}
@@ -475,7 +475,7 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 		return
 	}
 	identity := p.task.identity
-	cancelled := p.task.Err() != nil || !v.validParkedSearch(identity)
+	cancelled := p.task.Err() != nil || identity.query!=p.query || !v.validParkedSearch(identity)
 	p.task.cancel()
 	p.task = nil
 	if cancelled && p.pending=="" && p.query==identity.query && !v.validParkedSearch(identity) {v.clearSearchResults()}
@@ -513,6 +513,7 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 func (v *documentView) parkSearch(tab *documentTab) {
 	p:=&v.search
 	tab.parkedSearch=nil
+	tab.restartSearch=p.query!="" && (p.pending!="" || p.task!=nil && p.task.Err()==nil)
 	if p.completed==nil || p.task!=nil || p.pending!="" || !v.validParkedSearch(p.completed) {return}
 	cache:=*p.completed
 	cache.pages,cache.rows,cache.selected=p.pages,p.rows,p.selected()
@@ -530,7 +531,12 @@ func (v *documentView) validParkedSearch(cache *parkedSearch) bool {
 func (v *documentView) restoreParkedSearch(tab *documentTab) {
 	cache:=tab.parkedSearch
 	tab.parkedSearch=nil
-	if !v.validParkedSearch(cache) || strings.Join(strings.Fields(tab.query)," ")!=cache.query {return}
+	restart:=tab.restartSearch
+	tab.restartSearch=false
+	if !v.validParkedSearch(cache) || strings.Join(strings.Fields(tab.query)," ")!=cache.query {
+		if restart && v.ready() && strings.TrimSpace(tab.query)!="" {v.queueSearch(tab.query)}
+		return
+	}
 	p:=&v.search
 	p.query,p.pages,p.rows,p.completed=cache.query,cache.pages,cache.rows,cache
 	p.total=cache.total
@@ -789,6 +795,20 @@ func (v *documentView) paintSearchHighlights(dc uintptr, number int, bounds rect
 
 func (v *documentView) searchIdentityCurrent() bool {
 	p:=&v.search
-	if p.completed!=nil {return v.validParkedSearch(p.completed)}
+	if p.completed!=nil {return p.completed.query==p.query && v.validParkedSearch(p.completed)}
 	return p.task!=nil && p.task.Err()==nil && v.validParkedSearch(p.task.identity) && p.task.identity.query==p.query
+}
+
+ // Check once per viewport refresh, before displaying or navigating cached hits.
+ // Do not restart automatically on every edit; the user can re-run the query.
+func (v *documentView) invalidateStaleSearch() {
+	p:=&v.search
+	if p.completed!=nil && !v.validParkedSearch(p.completed) || p.task!=nil && p.task.Err()==nil && !v.validParkedSearch(p.task.identity) {
+		v.cancelSearch()
+		v.clearSearchResults()
+		v.setSearchStatus(uiSearchStopped)
+	}
+}
+func (v *documentView) restartSearchIfPending() {
+	if v.ready() && !v.app.busy && v.search.pending!="" {v.launchSearch()}
 }
