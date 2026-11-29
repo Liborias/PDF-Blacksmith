@@ -72,7 +72,8 @@ type searchTask struct {
 type parkedSearch struct {
 	path, query string
 	info os.FileInfo
-	order, rotations []int
+	order []int
+	rotations []pageRotation
 	pages map[int]*searchPage
 	rows []searchRow
 	selected, total int

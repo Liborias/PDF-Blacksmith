@@ -1,3 +1,5 @@
 Milestone 116 — Windows x64 review build after 109–116: footer navigation, separations, primary confirmation actions, dual wheel activation and local toolbars. Includes full Go test suite and Windows build. Download handoff 117; next milestone 124.
 
 Retry 116: synchronize canonical localization count with nine approved separation entries; retain all tests and add explicit bilingual coverage.
+
+Milestone 124 — Windows x64 review build after 117–124: independent search, compact comparison footer, local reader view controls, active indicator. Full Go tests and Windows build; download handoff 125.
