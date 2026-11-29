@@ -1,1 +1,3 @@
 Milestone 108 — Windows x64 review build after 105–108: successive click selection, contextual object/text/OCR/page actions, recent document icons. Source through 042528d804e47b44ebb5412683546f6a545e6945. Download handoff 109; next milestone 112.
+
+Retry 108: correct test expectation, retain full test suite. 54240e5d836b1ae619a131dda53e3a0cf3f1d04a
