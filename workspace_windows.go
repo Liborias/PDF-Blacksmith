@@ -1695,6 +1695,7 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
+	if a.view!=nil && a.view.proofPlateInput(msg) {return true}
 	// Some keyboard/wheel messages are consumed before the child subclass.
 	if msg.message==0x0100 || msg.message==0x0104 || msg.message==0x020a || msg.message==0x020e ||
 		msg.message==0x0201 || msg.message==0x0204 || msg.message==0x0207 {

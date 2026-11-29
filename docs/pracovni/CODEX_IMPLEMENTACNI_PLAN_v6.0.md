@@ -241,3 +241,6 @@ Uživatel požaduje nahradit pouhé podtržení vybraného textu standardním zv
 
 ### Doplnění separací — schváleno 29. 11. 2026
 Dynamická CZ/EN vysvětlivka přímo pod volbou režimu: Kompozitní – výsledný barevný náhled všech desek dohromady; Stupně šedi / černobílé separace – pokrytí konkrétní desky od bílé 0 % po černou 100 %, nikoliv převod PDF; Barevné separace – pouze vybrané desky v odpovídajících barvách. U více černobílých desek rozhodnout explicitní reprezentaci, nezaměňovat za TAC. Do inventury zahrnout libovolné pojmenované spot desky včetně Pantone, bílé, laku, metalických barev; zachovat původní názvy, detekci, masku, izolaci, alternativní barvu a pokrytí, přímé barvy neodvozovat z předem daného seznamu. Metalický/lakový efekt jen orientační náhled. Ověřit shodu s HTML, kde při aktuálním textovém hledání Pantone nenalezeno; neprohlašovat jeho přítomnost bez ověření. Kroky 110–113 dle poslední korektury, build 116.
+
+### Zjednodušení separací – schváleno 29. 11. 2026
+Pouze dva uživatelské režimy: Barevné separace (výchozí), Stupně šedi – separace. Všechny desky zapnuté v barevném režimu = kompozitní náhled; zachovat původní backend full raster. Výběr všech desek nezávislý na režimu. Odstranit globální očička, akce Jen tato v řádku, opakování obnoví předchozí výběr. Zachovat přímé barvy, pokrytí, dynamické vysvětlivky a neměnit PDF.

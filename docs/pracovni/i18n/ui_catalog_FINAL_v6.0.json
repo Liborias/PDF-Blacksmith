@@ -5370,6 +5370,24 @@
       "context": "property control",
       "status": "native-ui"
     },
+    "win32.properties.ProofAllPlates": {
+      "cs": "Všechny desky",
+      "en": "All plates",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofRestorePlates": {
+      "cs": "Obnovit",
+      "en": "Restore",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofRowHelp": {
+      "cs": "Zaškrtnutím přepnete desku. Jen tato nebo Enter izoluje desku; opakování obnoví výběr.",
+      "en": "Toggle a plate by checking it. Only this or Enter isolates it; repeat to restore the selection.",
+      "context": "property control",
+      "status": "native-ui"
+    },
     "win32.properties.ProofDisplayComposite": {
       "cs": "Kompozitní zobrazení",
       "en": "Composite view",

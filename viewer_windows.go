@@ -165,6 +165,7 @@ func (v *documentView) drawListRow(item *buttonDraw) bool {
 		}
 		plate := v.plates[index]
 		label = plateRow(plate)
+		action:=v.proofSoloRect(bounds)
 		left, size := int32(v.app.scale(7)), int32(v.app.scale(16))
 		top := bounds.top + (bounds.bottom-bounds.top-size)/2
 		check := rect{bounds.left + left, top, bounds.left + left + size, top + size}
@@ -193,6 +194,14 @@ func (v *documentView) drawListRow(item *buttonDraw) bool {
 			bounds.left += int32(v.app.scale(50))
 		} else {
 			bounds.left += int32(v.app.scale(30))
+		}
+		if action.right>action.left {
+			bg:=panelColor
+			caption:=v.app.uiText(uiProofIsolate)
+			if v.proofSolo==plate.Name {bg=uiColors["toolbarActive"];caption=v.app.uiText(uiMessage("win32.properties.ProofRestorePlates"))}
+			rounded(item.dc,action,v.app.scale(3),bg,divider)
+			drawText(item.dc,caption,action,v.app.normalFont,textColor,1)
+			bounds.right=action.left-int32(v.app.scale(3))
 		}
 	}
 	drawText(item.dc, label, bounds, v.app.normalFont, foreground, 0x8000)
@@ -302,6 +311,9 @@ type documentContent struct {
 	zoom                                         float64
 	hidden                                       map[string]bool
 	proofDisplay int
+	proofSolo string
+	proofBeforeSolo map[string]bool
+	proofSoloPage int
 }
 
 func emptyDocument() documentContent {
@@ -371,6 +383,7 @@ type documentView struct {
 	outputInfo, sample, scanReport, all, none                                  uintptr
 	proofDisplayCombo, isolatePlate uintptr
 	proofDisplayHelp, proofCoverageHelp uintptr
+	proofRowMouse bool
     convertMode, convertGrayProfile, convertGrayICC, convertGrayBrowse        uintptr
     convertKProfile, convertGrayLabel, convertKLabel, convertReport            uintptr
 	thumbnailHeading, thumbnailHint, scanSelection                             uintptr
@@ -436,7 +449,7 @@ const (
  uiProofDisplayLabel uiMessage = "ui.zobrazovany.rezim.7374e14340"
  uiProofIsolate uiMessage = "ui.jen.tato.f14935fefe"
 )
-var proofDisplayModes = [...]string{"composite","gray","color"}
+var proofDisplayModes = [...]string{"color","gray"}
 
 func (v *documentView) buildProofPanel(catalog []profileChoice) {
 	a := v.app
@@ -453,31 +466,25 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
 	v.outputInfo = a.readout(16, 142, 298, 78)
 	a.beginPropertySection(uiPagePlates, 240, uiPagePlatesHelp)
 	a.uiLabel(uiProofDisplayLabel,16,265,298,false)
-	v.proofDisplayCombo=a.uiCombo(idReaderProofDisplay,16,289,298,[]uiMessage{uiProofDisplayComposite,uiProofDisplayGray,uiProofDisplayColor})
+	v.proofDisplayCombo=a.uiCombo(idReaderProofDisplay,16,289,298,[]uiMessage{uiProofDisplayColor,uiProofDisplayGray})
 	a.bindUIHelp(v.proofDisplayCombo,uiProofDisplayLabel)
 	v.proofDisplayHelp=a.readout(16,325,298,72)
 	v.proofCoverageHelp=a.readout(16,401,298,44)
 	a.setUIMessage(v.proofCoverageHelp,uiMessage("win32.properties.ProofCoverageHelp"))
 	v.refreshProofDisplayHelp()
+	v.all=a.button(a.uiText(uiMessage("win32.properties.ProofAllPlates")),idReaderAll,16,449,298,bsAutoCheck)
+	a.setTooltip(v.all,a.uiText(uiMessage("win32.properties.ProofAllPlates")))
 	const listStyle = 0x0001 | 0x0008 | 0x0010 | 0x0040 | 0x0100
-	v.list = a.add("LISTBOX", "", idReaderPlateList, 16, 445, 298, 168,
+	v.list = a.add("LISTBOX", "", idReaderPlateList, 16, 483, 298, 168,
 		wsTabstop|listStyle, 0, a.normalFont)
 	rowHeight := a.scale(24)
 	sendMessage.Call(v.list, 0x01a0, 0, uintptr(rowHeight))
 	a.addScrollPane(v.list, rowHeight, true)
-	v.all = a.uiTextIconButton(uiAllPlates, idReaderAll, 16, 621, 34)
-	v.none = a.uiTextIconButton(uiDisablePlates, idReaderNone, 56, 621, 34)
-	v.isolatePlate=a.uiButton(uiProofIsolate,idReaderIsolatePlate,96,621,112,0)
-	a.bindUIHelp(v.isolatePlate,uiProofIsolate)
-	a.addPropertyIconHelpRow(539, uiIconHelpProofPlatesDefault, []propertyIconHelpItem{
-		{v.all, "i-guide_eye", uiIconHelpProofAll},
-		{v.none, "i-guide_eye_off", uiIconHelpProofNone},
-		{v.isolatePlate, "", uiProofIsolate},
-	})
-	v.sample = a.label("", 16, 715, 298, false)
+	a.setTooltip(v.list,a.uiText(uiMessage("win32.properties.ProofRowHelp")))
+	v.sample = a.label("", 16, 665, 298, false)
 	a.scanButton = a.uiTextIconButton(uiCheckDocument, idReaderScan, 16, 745, 34)
 	v.scanSelection = a.uiTextIconButton(uiCheckSelected, idReaderScanSelection, 56, 745, 34)
-	a.addPropertyIconHelpRow(663, uiIconHelpProofScanDefault, []propertyIconHelpItem{
+	a.addPropertyIconHelpRow(783, uiIconHelpProofScanDefault, []propertyIconHelpItem{
 		{a.scanButton, "i-search", uiIconHelpProofScanAll},
 		{v.scanSelection, "i-nav_thumbnails", uiIconHelpProofScanSelected},
 	})
@@ -503,7 +510,7 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
     index := slices.IndexFunc(catalog, func(p profileChoice) bool { return p.Key == a.export.KProfile })
     chooseCombo(v.convertKProfile, max(index, 0))
     a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1235, 34)
-    a.addPropertyIconHelpRow(1153, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
+    a.addPropertyIconHelpRow(1273, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
         {a.proofApply, "i-export", uiIconHelpProofConvert},
         {v.convertGrayBrowse, "i-open_folder", uiIconHelpProofBrowse},
     })
@@ -1527,7 +1534,7 @@ func (v *documentView) queueProofPlateLayout(oldCount int) {
 
 func (v *documentView) refreshProofDisplayHelp() {
 	if v.proofDisplayHelp==0 {return}
-	keys:=[...]uiMessage{"win32.properties.ProofCompositeHelp","win32.properties.ProofGrayHelp","win32.properties.ProofColorHelp"}
+	keys:=[...]uiMessage{"win32.properties.ProofColorHelp","win32.properties.ProofGrayHelp"}
 	v.app.setUIMessage(v.proofDisplayHelp,keys[max(0,min(v.proofDisplay,len(keys)-1))])
 }
 
@@ -1568,6 +1575,9 @@ func (v *documentView) syncProofPanel() {
 }
 
 func (v *documentView) syncPlateSelection() {
+	all:=len(v.plates)>0
+	for _,p:=range v.plates {if v.hidden[p.Name] {all=false}}
+	v.app.setChecked(v.all,all)
 	for index, plate := range v.plates {
 		selected := uintptr(1)
 		if v.hidden[plate.Name] {
@@ -1754,15 +1764,9 @@ func (v *documentView) command(id, notification int) bool {
 	if v.bookmarkCommand(id, notification) || v.searchCommand(id, notification) {
 		return true
 	}
-	if id==idReaderPlateList && notification==2 || id==idReaderIsolatePlate && notification==0 { // isolate focused plate
-		if !v.ready() || v.app.busy { return true }
-		index,_,_:=sendMessage.Call(v.list,0x019f,0,0) // LB_GETCARETINDEX
-		if index<uintptr(len(v.plates)) {
-			if v.proofDisplay==0 { v.proofDisplay=1; chooseCombo(v.proofDisplayCombo,1) }
-			for i,plate:=range v.plates { v.hidden[plate.Name]=uintptr(i)!=index }
-			v.syncPlateSelection()
-			v.platesChanged()
-		}
+	if id==idReaderPlateList && notification==2 || id==idReaderIsolatePlate && notification==0 {
+		index,_,_:=sendMessage.Call(v.list,0x019f,0,0)
+		v.isolateProofPlate(int(index))
 		return true
 	}
 	if notification == 1 {
@@ -1795,7 +1799,6 @@ func (v *documentView) command(id, notification int) bool {
 			index:=comboIndex(v.proofDisplayCombo)
 			if index>=0 && index<len(proofDisplayModes) {
 				v.proofDisplay=index
-				if index==0 { clear(v.hidden); v.syncPlateSelection() }
 				v.platesChanged()
 			}
 		case idReaderProofBox, idReaderProof:
@@ -1804,7 +1807,7 @@ func (v *documentView) command(id, notification int) bool {
 		case idReaderPageList:
 			v.readPageSelection()
 		case idReaderPlateList:
-			if v.proofDisplay==0 { v.proofDisplay=1; chooseCombo(v.proofDisplayCombo,1) }
+			v.proofSolo="";v.proofBeforeSolo=nil
 			for index, plate := range v.plates {
 				on, _, _ := sendMessage.Call(v.list, 0x0187, uintptr(index), 0)
 				v.hidden[plate.Name] = on == 0
@@ -1838,10 +1841,10 @@ func (v *documentView) command(id, notification int) bool {
 		}
 		v.zoomAt(dir, w/2, h/2)
 	case idReaderAll, idReaderNone:
-		if v.proofDisplay==0 { v.proofDisplay=1; chooseCombo(v.proofDisplayCombo,1) }
-		for _, plate := range v.plates {
-			v.hidden[plate.Name] = id == idReaderNone
-		}
+		if v.app.busy || len(v.plates)==0 {return true}
+		hide:=id==idReaderNone || v.app.checked(v.all)
+		v.proofSolo="";v.proofBeforeSolo=nil
+		if !hide {clear(v.hidden)} else {for _,plate:=range v.plates {v.hidden[plate.Name]=true}}
 		v.syncPlateSelection()
 		v.platesChanged()
 	case idReaderScan, idReaderScanSelection:
@@ -1950,4 +1953,44 @@ func (v *documentView) paintCanvas(dc uintptr) {
 		fillColor(dc, badge, panelColor)
 		drawText(dc, fmt.Sprintf("%d / %d   ·   Esc zpět", v.page+1, len(v.order)), badge, v.app.normalFont, textColor, 1)
 	}
+}
+
+// The owner-drawn row and hit test share the same local rectangle.
+func (v *documentView) proofSoloRect(row rect) rect {
+ d:=v.app.scale
+ if row.right-row.left<int32(d(175)) {return rect{}}
+ width:=max(d(66),v.app.captionWidth(v.app.uiText(uiMessage("win32.properties.ProofRestorePlates")),v.app.normalFont)+d(10))
+ width=min(width,int(row.right-row.left)/3)
+ return rect{row.right-int32(width+d(3)),row.top+int32(d(2)),row.right-int32(d(3)),row.bottom-int32(d(2))}
+}
+func (v *documentView) isolateProofPlate(index int) {
+ if !v.ready() || !v.proofMode() || v.app.busy || index<0 || index>=len(v.plates) {return}
+ page:=v.order[v.page];name:=v.plates[index].Name
+ if v.proofSolo==name && v.proofSoloPage==page && v.proofBeforeSolo!=nil {
+  v.hidden=v.proofBeforeSolo;v.proofBeforeSolo=nil;v.proofSolo=""
+ } else {
+  if v.proofSolo=="" || v.proofSoloPage!=page || v.proofBeforeSolo==nil {
+   v.proofBeforeSolo=make(map[string]bool,len(v.hidden));for k,b:=range v.hidden {v.proofBeforeSolo[k]=b}
+  }
+  v.proofSolo=name;v.proofSoloPage=page
+  for _,p:=range v.plates {v.hidden[p.Name]=p.Name!=name}
+ }
+ v.syncPlateSelection();v.platesChanged()
+}
+func (v *documentView) proofPlateInput(msg *winMessage) bool {
+ if msg.window!=v.list || v.list==0 {return false}
+ if msg.message==0x0202 && v.proofRowMouse {v.proofRowMouse=false;return true}
+ if !v.proofMode() || !v.ready() || v.app.busy {return false}
+ if msg.message==0x0100 && msg.wParam==0x0d {index,_,_:=sendMessage.Call(v.list,0x019f,0,0);v.isolateProofPlate(int(index));return true}
+ if msg.message!=0x0201 && msg.message!=0x0203 {return false}
+ pos:=point{int32(int16(msg.lParam)),int32(int16(msg.lParam>>16))}
+ raw,_,_:=sendMessage.Call(v.list,0x01a9,0,msg.lParam) // LB_ITEMFROMPOINT
+ index:=int(raw&0xffff)
+ if raw>>16!=0 || index>=len(v.plates) {return false}
+ var row rect
+ result,_,_:=sendMessage.Call(v.list,0x0198,uintptr(index),uintptr(unsafe.Pointer(&row)))
+ if int32(result)<0 || !contains(v.proofSoloRect(row),pos.x,pos.y) {return false}
+ v.proofRowMouse=true
+ if msg.message==0x0201 {v.isolateProofPlate(index)}
+ return true
 }
