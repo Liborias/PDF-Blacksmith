@@ -1772,6 +1772,7 @@ func (v *documentView) command(id, notification int) bool {
 			index:=comboIndex(v.proofDisplayCombo)
 			if index>=0 && index<len(proofDisplayModes) {
 				v.proofDisplay=index
+				if index==0 { clear(v.hidden); v.syncPlateSelection() }
 				v.platesChanged()
 			}
 		case idReaderProofBox, idReaderProof:
