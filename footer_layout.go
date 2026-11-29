@@ -34,35 +34,3 @@ func fitFooterSlots(available, gap, mode, dirty, tool, helpMin, statusMin, statu
 	}
 	return p
 }
-
-// A compact document strip lives before the status/help slots. Reserve the
-// minimum status space first and the existing help slot when there is room.
-// Closing and selecting documents remain available through keyboard shortcuts
-// even when the window is too narrow to show the corresponding controls.
-type footerDocumentStrip struct {
-	name,close,list,location,used int
-}
-
-func fitFooterDocumentStrip(available,gap,button,namePreferred,nameMin,locationPreferred,statusMin,helpMin int,hasDocument,multiple,comparison bool) footerDocumentStrip {
-	var p footerDocumentStrip
-	if !hasDocument { return p }
-	room:=max(0,available-statusMin)
-	take:=func(w int) int {
-		if w<=0 || room<w+gap { return 0 }
-		room-=w+gap
-		p.used+=w+gap
-		return w
-	}
-	p.close=take(button)
-	if multiple { p.list=take(button) }
-	if comparison { return p }
-	// Preserve the help band when it can coexist with a minimum filename.
-	if room>=helpMin+gap+nameMin+gap { room-=helpMin+gap }
-	if locationPreferred>0 && room>=nameMin+gap+locationPreferred+gap {
-		p.location=take(locationPreferred)
-	}
-	if room>=nameMin+gap {
-		p.name=take(min(namePreferred,room-gap))
-	}
-	return p
-}

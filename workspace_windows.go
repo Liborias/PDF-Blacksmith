@@ -598,8 +598,8 @@ func (a *app) layout() {
 		showWindow.Call(handle, chrome)
 	}
 	a.layoutCommandBar()
-	a.layoutDocumentTabs()
 	a.layoutFooterInfo()
+	a.layoutDocumentTabs()
 	a.view.showToolbar(chrome)
 	active := a.layoutComparison()
 	a.layoutSidebars()
