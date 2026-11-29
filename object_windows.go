@@ -80,6 +80,8 @@ type objectPage struct {
 
 type objectEditor struct {
 	info, copy, paste, duplicate, remove, undo uintptr
+	actionHeader, actionHelp uintptr
+	actionMask uint8
 	page                                       *objectPage
 	source                                     int
 	pick                                       textSelection
@@ -121,7 +123,8 @@ func (a *app) buildObjectPanel() {
 	a.addingSection = 0
 	e.info = a.label("", 16, 136, 298, false)
 	a.setUIMessage(e.info, uiSelectPageObject)
-	a.beginPropertySection(uiObjectActions, 172, uiObjectActionsHelp)
+	section:=a.beginPropertySection(uiObjectActions, 172, uiObjectActionsHelp)
+	e.actionHeader,e.actionHelp=section.header,section.help
 	e.copy = a.uiTextIconButton(uiObjectCopyKey, idObjectCopy, 16, 198, 34)
 	e.paste = a.uiTextIconButton(uiObjectPasteKey, idObjectPaste, 56, 198, 34)
 	e.duplicate = a.uiTextIconButton(uiObjectDuplicateKey, idObjectDuplicate, 96, 198, 34)
@@ -134,6 +137,7 @@ func (a *app) buildObjectPanel() {
 		{e.remove, "i-delete", uiIconHelpObjectRemove},
 		{e.undo, "i-undo", uiIconHelpObjectUndo},
 	})
+	for _,h:=range e.actionButtons() {watchNavigationHover(h)}
 	e.cropTool = a.uiTextIconButton(uiCropImage, idObjectCrop, 16, 288, 34)
 	a.addPropertyIconHelpRow(326, uiChooseImageCrop, []propertyIconHelpItem{
 		{e.cropTool, "i-image_crop", uiChooseImageCrop},
@@ -203,7 +207,23 @@ func (a *app) updateObjectActions() {
 	setEnabled(e.cropZoomOut, cropOptions && a.canZoomCropImage())
 	setEnabled(e.cropZoomIn, cropOptions && a.canZoomCropImage())
 	setText(e.cropScaleLabel, a.uiLocale.formatMessage(localizedMessage{key: uiCropImageScale, args: []any{math.Round(100*e.crop.motion.shifts.imageScale())}}))
+	// Keep layout stable during a short backend busy state. Enabled state
+	// still follows the existing safety predicates above.
+	if !a.busy {
+		mask:=uint8(0)
+		for i,h:=range e.actionButtons() {
+			if enabled,_,_:=user32.NewProc("IsWindowEnabled").Call(h);enabled!=0 {mask|=1<<i}
+		}
+		if mask!=e.actionMask {
+			e.actionMask=mask
+			if a.detailsTab()==idObjectsTab {a.layoutPanel()}
+		}
+	}
 	a.refreshPropertyIconHelp()
+}
+
+func (e *objectEditor) actionButtons() [5]uintptr {
+ return [5]uintptr{e.copy,e.paste,e.duplicate,e.remove,e.undo}
 }
 
 func (a *app) clearObjectSelection() {

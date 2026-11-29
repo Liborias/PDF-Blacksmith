@@ -162,6 +162,14 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 		gdiSelect.Call(item.dc, old)
 		gdiDelete.Call(pen)
 	}
+	if id==idObjectDuplicate && size>=int32(a.scale(12)) {
+		// Differentiate duplicate from clipboard copy with a small plus.
+		cx,cy:=bounds.right-int32(a.scale(8)),bounds.bottom-int32(a.scale(8))
+		r:=int32(max(2,a.scale(3)))
+		fillColor(item.dc,rect{cx-r-1,cy-r-1,cx+r+2,cy+r+2},background)
+		fillColor(item.dc,rect{cx-r,cy,cx+r+1,cy+1},color)
+		fillColor(item.dc,rect{cx,cy-r,cx+1,cy+r+1},color)
+	}
 	if focused && !disabled && width > 2*a.scale(5) && height > 2*a.scale(5) {
 		a.drawFocus(item.dc, item.bounds)
 	}

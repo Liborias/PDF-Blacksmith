@@ -624,6 +624,19 @@ func (a *app) layout() {
 
 func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) {
 	if tab == idObjectsTab {
+		e:=&a.objects
+		if item.handle==e.actionHeader || item.handle==e.actionHelp || item.handle==a.propertyIconHelpLabel(e.copy) {
+			return item,e.actionMask!=0
+		}
+		slot:=0
+		for i,h:=range e.actionButtons() {
+			visible:=e.actionMask&(1<<i)!=0
+			if h==item.handle {
+				item.x=16+40*slot
+				return item,visible
+			}
+			if visible {slot++}
+		}
 		switch item.handle {
 		case a.objects.cropApply, a.objects.cropCancel:
 			return item, a.objects.crop.active
