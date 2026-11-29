@@ -33,27 +33,13 @@ func (a *app) buildOCRPanel() {
 	p.language = a.uiCombo(idOCRLanguage, 16, 112, 298, []uiMessage{uiCzechEnglish, uiCzechLanguage, uiEnglishLanguage})
 	a.bindUIHelp(p.language, uiRecognitionLanguageHelp)
 	a.addingSection = 0
-	p.start = a.uiButton(uiRecognizeText, idOCRRun, 16, 154, 145, 0)
-	p.undo = a.uiButton(uiUndoOCR, idOCRUndo, 169, 154, 145, 0)
-	a.primaryButtons[p.start] = true
-	a.bindUIHelp(p.start, uiRecognizeText)
-	a.bindUIHelp(p.undo, uiUndoOCR)
-	// Short results still compact automatically; long reports have more
-	// room before the existing native scrollbar is needed.
-	p.report = a.readout(16, 205, 298, 144)
-}
-
-// Keep the existing primary and undo button semantics. The shared label
-// renderer omits the icon when the full localized caption would not fit.
-func (a *app) drawOCRActionIconLabel(item *buttonDraw, ink, background paletteColor) bool {
-	if item.handle == 0 { return false }
-	symbol := ""
-	switch item.handle {
-	case a.ocr.start: symbol = "i-nav_ocr"
-	case a.ocr.undo: symbol = "i-undo"
-	}
-	if symbol == "" { return false }
-	return a.drawCompactActionIconLabel(item, symbol, ink, background)
+	p.start = a.uiTextIconButton(uiRecognizeText, idOCRRun, 16, 154, 34)
+	p.undo = a.uiTextIconButton(uiUndoOCR, idOCRUndo, 56, 154, 34)
+	a.addPropertyIconHelpRow(192, uiIconHelpOCRDefault, []propertyIconHelpItem{
+		{p.start, "i-nav_ocr", uiIconHelpOCRRun},
+		{p.undo, "i-undo", uiIconHelpOCRUndo},
+	})
+	p.report = a.readout(16, 244, 298, 144)
 }
 
 func (a *app) startOCR() {

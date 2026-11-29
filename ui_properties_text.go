@@ -353,7 +353,60 @@ const (
 	uiIconHelpViewOverviewFit uiMessage = "win32.properties.iconHelpViewOverviewFit"
 )
 
+const (
+	uiIconHelpTextSelectDefault uiMessage = "win32.properties.iconHelpTextSelectDefault"
+	uiIconHelpTextCursor uiMessage = "win32.properties.iconHelpTextCursor"
+	uiIconHelpTextRectangle uiMessage = "win32.properties.iconHelpTextRectangle"
+	uiIconHelpTextLasso uiMessage = "win32.properties.iconHelpTextLasso"
+	uiIconHelpTextCrossing uiMessage = "win32.properties.iconHelpTextCrossing"
+	uiIconHelpTextFrame uiMessage = "win32.properties.iconHelpTextFrame"
+	uiIconHelpTextSizeDefault uiMessage = "win32.properties.iconHelpTextSizeDefault"
+	uiIconHelpTextStyleDefault uiMessage = "win32.properties.iconHelpTextStyleDefault"
+	uiIconHelpTextRegular uiMessage = "win32.properties.iconHelpTextRegular"
+	uiIconHelpTextBold uiMessage = "win32.properties.iconHelpTextBold"
+	uiIconHelpTextItalic uiMessage = "win32.properties.iconHelpTextItalic"
+	uiIconHelpTextUnderline uiMessage = "win32.properties.iconHelpTextUnderline"
+	uiIconHelpTextAlignmentDefault uiMessage = "win32.properties.iconHelpTextAlignmentDefault"
+	uiIconHelpTextAlignLeft uiMessage = "win32.properties.iconHelpTextAlignLeft"
+	uiIconHelpTextAlignCenter uiMessage = "win32.properties.iconHelpTextAlignCenter"
+	uiIconHelpTextAlignRight uiMessage = "win32.properties.iconHelpTextAlignRight"
+	uiIconHelpTextJustify uiMessage = "win32.properties.iconHelpTextJustify"
+	uiIconHelpTextMetricsDefault uiMessage = "win32.properties.iconHelpTextMetricsDefault"
+	uiIconHelpTextActionsDefault uiMessage = "win32.properties.iconHelpTextActionsDefault"
+	uiIconHelpTextCopy uiMessage = "win32.properties.iconHelpTextCopy"
+	uiIconHelpTextUndo uiMessage = "win32.properties.iconHelpTextUndo"
+	uiIconHelpTextOCR uiMessage = "win32.properties.iconHelpTextOCR"
+	uiIconHelpOCRDefault uiMessage = "win32.properties.iconHelpOCRDefault"
+	uiIconHelpOCRRun uiMessage = "win32.properties.iconHelpOCRRun"
+	uiIconHelpOCRUndo uiMessage = "win32.properties.iconHelpOCRUndo"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpTextSelectDefault: {Czech: "Vyberte způsob výběru nebo vytvoření textu.", English: "Choose how to select or create text."},
+	uiIconHelpTextCursor: {Czech: "Kliknutím upravíte text nebo vložíte bodový text na volné místo.", English: "Click text to edit it or click an empty area to insert point text."},
+	uiIconHelpTextRectangle: {Czech: "Tažením vyberete text a prvky v obdélníku.", English: "Drag to select text and items in a rectangle."},
+	uiIconHelpTextLasso: {Czech: "Vyberte prvky uvnitř lasa. Dalším stiskem L přepnete na křížový výběr.", English: "Select items enclosed by the lasso. Press L again for crossing selection."},
+	uiIconHelpTextCrossing: {Czech: "Otevřenou čárou vyberete protnuté prvky.", English: "Select intersected items with an open line."},
+	uiIconHelpTextFrame: {Czech: "Tažením vymezíte nový odstavcový textový rámec.", English: "Drag to create a paragraph text frame."},
+	uiIconHelpTextSizeDefault: {Czech: "Zvolte písmo a velikost v bodech; šipka nabídne předvolby.", English: "Choose font and size in points; the arrow opens presets."},
+	uiIconHelpTextStyleDefault: {Czech: "Zvolte řez písma a případné podtržení.", English: "Choose a font style and optional underlining."},
+	uiIconHelpTextRegular: {Czech: "Běžný řez písma.", English: "Regular font style."},
+	uiIconHelpTextBold: {Czech: "Tučné písmo.", English: "Bold type."},
+	uiIconHelpTextItalic: {Czech: "Kurzíva.", English: "Italic type."},
+	uiIconHelpTextUnderline: {Czech: "Podtržený text.", English: "Underlined text."},
+	uiIconHelpTextAlignmentDefault: {Czech: "Zvolte zarovnání odstavce.", English: "Choose paragraph alignment."},
+	uiIconHelpTextAlignLeft: {Czech: "Zarovná text k levému okraji.", English: "Align text to the left."},
+	uiIconHelpTextAlignCenter: {Czech: "Vystředí text v odstavci.", English: "Center text in the paragraph."},
+	uiIconHelpTextAlignRight: {Czech: "Zarovná text k pravému okraji.", English: "Align text to the right."},
+	uiIconHelpTextJustify: {Czech: "Zarovná text k oběma okrajům.", English: "Justify text to both edges."},
+	uiIconHelpTextMetricsDefault: {Czech: "Upravte šířku, řádkování a mezery mezi znaky.", English: "Adjust width, line spacing and character spacing."},
+	uiIconHelpTextActionsDefault: {Czech: "Pracujte s vybraným textem nebo rozpoznejte text ve výběru.", English: "Work with selected text or recognize text in a selection."},
+	uiIconHelpTextCopy: {Czech: "Zkopíruje vybraný text do schránky.", English: "Copy selected text to the clipboard."},
+	uiIconHelpTextUndo: {Czech: "Vrátí poslední dostupnou úpravu.", English: "Undo the last available edit."},
+	uiIconHelpTextOCR: {Czech: "Rozpozná text ve vybrané oblasti bez editovatelného textu.", English: "Recognize text in a selected area without editable text."},
+	uiIconHelpOCRDefault: {Czech: "Rozpoznejte text na zvolených stránkách nebo vraťte poslední OCR.", English: "Recognize text on selected pages or undo the last OCR."},
+	uiIconHelpOCRRun: {Czech: "Spustí OCR pro zvolený rozsah a jazyk.", English: "Run OCR for the selected page scope and language."},
+	uiIconHelpOCRUndo: {Czech: "Vrátí poslední OCR, pokud je stále poslední úpravou.", English: "Undo the last OCR if it is still the most recent edit."},
 	uiIconFileOpenKey: {Czech: "Otevřít soubor · Ctrl+O", English: "Open file · Ctrl+O"},
 	uiIconFileSaveKey: {Czech: "Uložit · Ctrl+S", English: "Save · Ctrl+S"},
 	uiIconFileSaveAsKey: {Czech: "Uložit jako · Ctrl+Shift+S", English: "Save as · Ctrl+Shift+S"},

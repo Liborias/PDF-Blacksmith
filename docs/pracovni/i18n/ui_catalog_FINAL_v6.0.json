@@ -5183,6 +5183,156 @@
       "en": "Open the selected page from the overview fitted to the workspace height.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextSelectDefault": {
+      "cs": "Vyberte způsob výběru nebo vytvoření textu.",
+      "en": "Choose how to select or create text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextCursor": {
+      "cs": "Kliknutím upravíte text nebo vložíte bodový text na volné místo.",
+      "en": "Click text to edit it or click an empty area to insert point text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextRectangle": {
+      "cs": "Tažením vyberete text a prvky v obdélníku.",
+      "en": "Drag to select text and items in a rectangle.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextLasso": {
+      "cs": "Vyberte prvky uvnitř lasa. Dalším stiskem L přepnete na křížový výběr.",
+      "en": "Select items enclosed by the lasso. Press L again for crossing selection.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextCrossing": {
+      "cs": "Otevřenou čárou vyberete protnuté prvky.",
+      "en": "Select intersected items with an open line.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextFrame": {
+      "cs": "Tažením vymezíte nový odstavcový textový rámec.",
+      "en": "Drag to create a paragraph text frame.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextSizeDefault": {
+      "cs": "Zvolte písmo a velikost v bodech; šipka nabídne předvolby.",
+      "en": "Choose font and size in points; the arrow opens presets.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextStyleDefault": {
+      "cs": "Zvolte řez písma a případné podtržení.",
+      "en": "Choose a font style and optional underlining.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextRegular": {
+      "cs": "Běžný řez písma.",
+      "en": "Regular font style.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextBold": {
+      "cs": "Tučné písmo.",
+      "en": "Bold type.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextItalic": {
+      "cs": "Kurzíva.",
+      "en": "Italic type.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextUnderline": {
+      "cs": "Podtržený text.",
+      "en": "Underlined text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextAlignmentDefault": {
+      "cs": "Zvolte zarovnání odstavce.",
+      "en": "Choose paragraph alignment.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextAlignLeft": {
+      "cs": "Zarovná text k levému okraji.",
+      "en": "Align text to the left.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextAlignCenter": {
+      "cs": "Vystředí text v odstavci.",
+      "en": "Center text in the paragraph.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextAlignRight": {
+      "cs": "Zarovná text k pravému okraji.",
+      "en": "Align text to the right.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextJustify": {
+      "cs": "Zarovná text k oběma okrajům.",
+      "en": "Justify text to both edges.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextMetricsDefault": {
+      "cs": "Upravte šířku, řádkování a mezery mezi znaky.",
+      "en": "Adjust width, line spacing and character spacing.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextActionsDefault": {
+      "cs": "Pracujte s vybraným textem nebo rozpoznejte text ve výběru.",
+      "en": "Work with selected text or recognize text in a selection.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextCopy": {
+      "cs": "Zkopíruje vybraný text do schránky.",
+      "en": "Copy selected text to the clipboard.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextUndo": {
+      "cs": "Vrátí poslední dostupnou úpravu.",
+      "en": "Undo the last available edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextOCR": {
+      "cs": "Rozpozná text ve vybrané oblasti bez editovatelného textu.",
+      "en": "Recognize text in a selected area without editable text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpOCRDefault": {
+      "cs": "Rozpoznejte text na zvolených stránkách nebo vraťte poslední OCR.",
+      "en": "Recognize text on selected pages or undo the last OCR.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpOCRRun": {
+      "cs": "Spustí OCR pro zvolený rozsah a jazyk.",
+      "en": "Run OCR for the selected page scope and language.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpOCRUndo": {
+      "cs": "Vrátí poslední OCR, pokud je stále poslední úpravou.",
+      "en": "Undo the last OCR if it is still the most recent edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

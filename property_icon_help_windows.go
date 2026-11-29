@@ -1,5 +1,7 @@
 package main
 
+import "strings"
+
 type propertyIconHelpItem struct {
 	handle uintptr
 	symbol string // empty retains the existing dynamic icon renderer
@@ -10,13 +12,14 @@ type propertyIconHelpRow struct {
 	label uintptr
 	fallback uiMessage
 	items []propertyIconHelpItem
+	multipleActive bool
 }
 
 // Fixed explanatory space: hover never changes the row's layout or the
 // document selection. This also allows wrapping in narrow property panels.
 func (a *app) addPropertyIconHelpRow(y int, fallback uiMessage, items []propertyIconHelpItem) {
 	label:=a.add("STATIC", "", 0, 16,y,298,48,0,0,a.normalFont)
-	a.iconHelpRows=append(a.iconHelpRows,propertyIconHelpRow{label,fallback,items})
+	a.iconHelpRows=append(a.iconHelpRows,propertyIconHelpRow{label:label,fallback:fallback,items:items})
 	a.refreshPropertyIconHelp()
 }
 
@@ -46,6 +49,17 @@ func (a *app) refreshPropertyIconHelp() {
 		key:=row.fallback
 		if i:=propertyIconHelpChoice(states);i>=0 { key=row.items[i].detail }
 		caption:=a.uiText(key)
+		// Bold, italic and underline are independent toggles. When the
+		// pointer leaves, describe every checked style, not just the first.
+		if row.multipleActive {
+			var active []string
+			hover := false
+			for i,s := range states {
+				hover = hover || s.hovered && s.enabled
+				if s.active && s.enabled { active=append(active,a.uiText(row.items[i].detail)) }
+			}
+			if !hover && len(active)>0 { caption=strings.Join(active," ") }
+		}
 		if getText(row.label)!=caption { setText(row.label,caption) }
 	}
 }
