@@ -5435,6 +5435,72 @@
       "en": "Open the save dialog for the edited PDF copy.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeAdd": {
+      "cs": "Přidá jeden nebo více PDF souborů z disku.",
+      "en": "Add one or more PDF files from disk.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeOpen": {
+      "cs": "Přidá aktuálně otevřený dokument v jeho pracovní verzi.",
+      "en": "Add the currently open document in its working version.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeSelected": {
+      "cs": "Přidá pouze stránky označené v miniaturách.",
+      "en": "Add only the pages selected in thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeOrder": {
+      "cs": "Upravte pořadí zdrojů nebo je odeberte ze seznamu.",
+      "en": "Reorder sources or remove them from the list.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeUp": {
+      "cs": "Posune vybraný zdroj před předchozí položku.",
+      "en": "Move the selected source before the previous entry.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeDown": {
+      "cs": "Posune vybraný zdroj za následující položku.",
+      "en": "Move the selected source after the next entry.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeRemove": {
+      "cs": "Odebere zdroj ze seznamu. Původní PDF zůstane beze změny.",
+      "en": "Remove the source from the list without changing the original PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeInspectDefault": {
+      "cs": "U chráněného zdroje zadejte heslo pro načtení stran.",
+      "en": "Enter the password to read pages from a protected source.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeInspect": {
+      "cs": "Načte počet stran vybraného souboru s případným heslem.",
+      "en": "Read the selected file's page count using its password if needed.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeSave": {
+      "cs": "Otevře uložení sloučeného PDF do nového souboru.",
+      "en": "Open the save dialog for the merged PDF as a new file.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSplitRun": {
+      "cs": "Vyberte složku. Každá zvolená stránka se uloží jako samostatné PDF.",
+      "en": "Choose a folder. Each selected page is saved as a separate PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

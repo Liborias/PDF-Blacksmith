@@ -404,7 +404,32 @@ const (
 	uiIconHelpPagesSave uiMessage = "win32.properties.iconHelpPagesSave"
 )
 
+const (
+	uiIconHelpMergeAdd uiMessage = "win32.properties.iconHelpMergeAdd"
+	uiIconHelpMergeOpen uiMessage = "win32.properties.iconHelpMergeOpen"
+	uiIconHelpMergeSelected uiMessage = "win32.properties.iconHelpMergeSelected"
+	uiIconHelpMergeOrder uiMessage = "win32.properties.iconHelpMergeOrder"
+	uiIconHelpMergeUp uiMessage = "win32.properties.iconHelpMergeUp"
+	uiIconHelpMergeDown uiMessage = "win32.properties.iconHelpMergeDown"
+	uiIconHelpMergeRemove uiMessage = "win32.properties.iconHelpMergeRemove"
+	uiIconHelpMergeInspectDefault uiMessage = "win32.properties.iconHelpMergeInspectDefault"
+	uiIconHelpMergeInspect uiMessage = "win32.properties.iconHelpMergeInspect"
+	uiIconHelpMergeSave uiMessage = "win32.properties.iconHelpMergeSave"
+	uiIconHelpSplitRun uiMessage = "win32.properties.iconHelpSplitRun"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpMergeAdd: {Czech: "Přidá jeden nebo více PDF souborů z disku.", English: "Add one or more PDF files from disk."},
+	uiIconHelpMergeOpen: {Czech: "Přidá aktuálně otevřený dokument v jeho pracovní verzi.", English: "Add the currently open document in its working version."},
+	uiIconHelpMergeSelected: {Czech: "Přidá pouze stránky označené v miniaturách.", English: "Add only the pages selected in thumbnails."},
+	uiIconHelpMergeOrder: {Czech: "Upravte pořadí zdrojů nebo je odeberte ze seznamu.", English: "Reorder sources or remove them from the list."},
+	uiIconHelpMergeUp: {Czech: "Posune vybraný zdroj před předchozí položku.", English: "Move the selected source before the previous entry."},
+	uiIconHelpMergeDown: {Czech: "Posune vybraný zdroj za následující položku.", English: "Move the selected source after the next entry."},
+	uiIconHelpMergeRemove: {Czech: "Odebere zdroj ze seznamu. Původní PDF zůstane beze změny.", English: "Remove the source from the list without changing the original PDF."},
+	uiIconHelpMergeInspectDefault: {Czech: "U chráněného zdroje zadejte heslo pro načtení stran.", English: "Enter the password to read pages from a protected source."},
+	uiIconHelpMergeInspect: {Czech: "Načte počet stran vybraného souboru s případným heslem.", English: "Read the selected file's page count using its password if needed."},
+	uiIconHelpMergeSave: {Czech: "Otevře uložení sloučeného PDF do nového souboru.", English: "Open the save dialog for the merged PDF as a new file."},
+	uiIconHelpSplitRun: {Czech: "Vyberte složku. Každá zvolená stránka se uloží jako samostatné PDF.", English: "Choose a folder. Each selected page is saved as a separate PDF."},
 	uiIconHelpPagesMove: {Czech: "Přesune vybrané stránky na zadanou pozici v dokumentu.", English: "Move selected pages to the specified position in the document."},
 	uiIconHelpPagesBack: {Czech: "Posune vybrané stránky o jednu pozici dopředu v pořadí.", English: "Move selected pages one position earlier in the order."},
 	uiIconHelpPagesAhead: {Czech: "Posune vybrané stránky o jednu pozici dozadu v pořadí.", English: "Move selected pages one position later in the order."},

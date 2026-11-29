@@ -563,8 +563,14 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 	if tab == idFileDetails {
 		return a.recentItemLayout(item)
 	}
-	if item.handle == a.splitRange {
-		return item, comboIndex(a.splitScope) == exportPageRanges
+	if tab == idSplitTab {
+		custom := comboIndex(a.splitScope) == exportPageRanges
+		if item.handle == a.splitScope && !custom {
+			item.width = 298
+		}
+		if item.handle == a.splitRange {
+			return item, custom
+		}
 	}
 	if tab == idOCRTab {
 		custom := comboIndex(a.ocr.scope) == exportPageRanges
