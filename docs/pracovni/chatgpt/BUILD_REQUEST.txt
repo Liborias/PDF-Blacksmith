@@ -5,3 +5,5 @@ Retry 116: synchronize canonical localization count with nine approved separatio
 Milestone 124 — Windows x64 review build after 117–124: independent search, compact comparison footer, local reader view controls, active indicator. Full Go tests and Windows build; download handoff 125.
 
 Retry 124: restore actual reader rotation slice type []int; Go unit tests passed on run 46298546587, Windows compilation caught wrong cache field type.
+
+EXE 132 – review build after steps 125–131; source base a3f820b9f3396b235e2e73a99a45d5e8d095aefe.
