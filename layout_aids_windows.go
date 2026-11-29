@@ -13,9 +13,24 @@ type layoutAidsPanel struct {
 
 func (a *app) buildLayoutAidsPanel() {
 	a.beginPropertySection(uiLayoutGrid, 15, uiLayoutGridHelp)
-	a.layoutAids.grid = a.uiButton(uiShowLayoutGrid, idToggleLayoutGrid, 16, 43, 298, bsAutoCheck)
-	a.bindUIHelp(a.layoutAids.grid,uiLayoutGridHelp)
-	watchNavigationHover(a.layoutAids.grid)
+	a.layoutAids.grid = a.uiButton(uiShowLayoutGrid, idToggleLayoutGrid, 16, 43, 34, bsAutoCheck)
+	a.bindUIHelp(a.layoutAids.grid, uiShowLayoutGrid)
+	a.addPropertyIconHelpRow(81, uiIconHelpGridDefault, []propertyIconHelpItem{
+		{a.layoutAids.grid, "i-toggle_grid", uiIconHelpGridToggle},
+	})
+	a.syncLayoutGridIcon()
+}
+
+func (a *app) syncLayoutGridIcon() {
+	handle := a.layoutAids.grid
+	if handle == 0 { return }
+	caption, detail := uiShowLayoutGrid, uiIconHelpGridToggle
+	if a.checked(handle) {
+		caption, detail = uiIconGridHide, uiIconHelpGridShown
+	}
+	a.updatePropertyIconHelpItem(handle, "i-toggle_grid", detail)
+	a.syncPropertyIconCaption(handle, caption)
+	a.refreshPropertyIconHelp()
 }
 
 func (a *app) toggleLayoutGrid() {
@@ -24,6 +39,7 @@ func (a *app) toggleLayoutGrid() {
 	}
 	p := &a.layoutAids
 	a.setChecked(p.grid, !a.checked(p.grid))
+	a.syncLayoutGridIcon()
 	invalidate(a.headerControl(idToggleLayoutGrid))
 	if a.mode != idLayoutAids {
 		p.temporary = true
@@ -108,8 +124,8 @@ func (v *documentView) paintLayoutGrid(dc uintptr, page rect, size pageSize) {
 	})
 }
 
-// Only the existing grid checkbox is restyled. Keep its command, checked
-// state and keyboard focus; do not imply that ruler or snap commands exist.
+// Fallback for the existing grid control if no shared icon row is registered.
+// Its normal paint path now uses drawTextIcon and the approved grid symbol.
 func (a *app) drawLayoutGridOption(item *buttonDraw) bool {
 	if item.handle==0 || item.handle!=a.layoutAids.grid || int(item.controlID)!=idToggleLayoutGrid { return false }
 	bounds,d:=item.bounds,a.scale

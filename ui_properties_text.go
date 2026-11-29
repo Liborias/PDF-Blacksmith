@@ -439,7 +439,18 @@ const (
 	uiIconHelpSearchNext uiMessage = "win32.properties.iconHelpSearchNext"
 )
 
+const (
+	uiIconGridHide uiMessage = "win32.properties.iconGridHide"
+	uiIconHelpGridDefault uiMessage = "win32.properties.iconHelpGridDefault"
+	uiIconHelpGridToggle uiMessage = "win32.properties.iconHelpGridToggle"
+	uiIconHelpGridShown uiMessage = "win32.properties.iconHelpGridShown"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconGridHide: {Czech: "Skrýt mřížku", English: "Hide grid"},
+	uiIconHelpGridDefault: {Czech: "Mřížka pomáhá s orientací v náhledu; není součástí PDF.", English: "The grid helps with layout in the preview; it is not part of the PDF."},
+	uiIconHelpGridToggle: {Czech: "Zobrazí mřížku s hlavními čarami po 5 mm a jemnými po 1 mm.", English: "Show a grid with major lines every 5 mm and minor lines every 1 mm."},
+	uiIconHelpGridShown: {Czech: "Mřížka je zobrazena pouze v náhledu. Kliknutím ji skryjete.", English: "The grid is visible only in the preview. Click to hide it."},
 	uiIconSearchClear: {Czech: "Vymazat hledání", English: "Clear search"},
 	uiIconHelpSearchDefault: {Czech: "Hledání probíhá při psaní. Mezi nalezenými výskyty přecházejte šipkami.", English: "Search runs as you type. Use the arrows to navigate between matches."},
 	uiIconHelpSearchRun: {Czech: "Znovu spustí hledání zadaného textu v dokumentu.", English: "Run the search again for the entered text."},

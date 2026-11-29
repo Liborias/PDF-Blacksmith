@@ -5591,6 +5591,30 @@
       "en": "Go to the next text match.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconGridHide": {
+      "cs": "Skrýt mřížku",
+      "en": "Hide grid",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpGridDefault": {
+      "cs": "Mřížka pomáhá s orientací v náhledu; není součástí PDF.",
+      "en": "The grid helps with layout in the preview; it is not part of the PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpGridToggle": {
+      "cs": "Zobrazí mřížku s hlavními čarami po 5 mm a jemnými po 1 mm.",
+      "en": "Show a grid with major lines every 5 mm and minor lines every 1 mm.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpGridShown": {
+      "cs": "Mřížka je zobrazena pouze v náhledu. Kliknutím ji skryjete.",
+      "en": "The grid is visible only in the preview. Click to hide it.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

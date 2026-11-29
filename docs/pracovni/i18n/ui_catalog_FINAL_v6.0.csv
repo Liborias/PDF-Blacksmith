@@ -925,3 +925,7 @@
 "win32.properties.iconHelpSearchClear","Vymaže dotaz a dočasné výsledky, nikoli obsah PDF.","Clear the query and temporary results, not the PDF content.","property icon explanation","native-ui"
 "win32.properties.iconHelpSearchPrevious","Přejde na předchozí nalezený výskyt textu.","Go to the previous text match.","property icon explanation","native-ui"
 "win32.properties.iconHelpSearchNext","Přejde na další nalezený výskyt textu.","Go to the next text match.","property icon explanation","native-ui"
+"win32.properties.iconGridHide","Skrýt mřížku","Hide grid","property icon explanation","native-ui"
+"win32.properties.iconHelpGridDefault","Mřížka pomáhá s orientací v náhledu; není součástí PDF.","The grid helps with layout in the preview; it is not part of the PDF.","property icon explanation","native-ui"
+"win32.properties.iconHelpGridToggle","Zobrazí mřížku s hlavními čarami po 5 mm a jemnými po 1 mm.","Show a grid with major lines every 5 mm and minor lines every 1 mm.","property icon explanation","native-ui"
+"win32.properties.iconHelpGridShown","Mřížka je zobrazena pouze v náhledu. Kliknutím ji skryjete.","The grid is visible only in the preview. Click to hide it.","property icon explanation","native-ui"
