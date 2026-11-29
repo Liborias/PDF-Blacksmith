@@ -21,15 +21,24 @@ func (a *app) buildLayoutAidsPanel() {
 	a.syncLayoutGridIcon()
 }
 
+func layoutGridCaptionKey(checked bool) uiMessage {
+	if checked { return uiIconGridHide }
+	return uiShowLayoutGrid
+}
+
 func (a *app) syncLayoutGridIcon() {
 	handle := a.layoutAids.grid
 	if handle == 0 { return }
-	caption, detail := uiShowLayoutGrid, uiIconHelpGridToggle
-	if a.checked(handle) {
-		caption, detail = uiIconGridHide, uiIconHelpGridShown
-	}
+	caption, detail := layoutGridCaptionKey(a.checked(handle)), uiIconHelpGridToggle
+	if a.checked(handle) { detail = uiIconHelpGridShown }
 	a.updatePropertyIconHelpItem(handle, "i-toggle_grid", detail)
 	a.syncPropertyIconCaption(handle, caption)
+	if header:=a.headerControl(idToggleLayoutGrid); header!=0 {
+		label:=a.uiText(caption)
+		if getText(header)!=label { setText(header,label) }
+		if a.tooltipCaptions[header].label!=label { a.setTooltip(header,label) }
+		invalidate(header)
+	}
 	a.refreshPropertyIconHelp()
 }
 

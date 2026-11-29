@@ -111,6 +111,9 @@ func (a *app) commandBarCaption(button commandBarButton) string {
 	if button.id == idHeaderCollapseDocks && a.docksShouldExpand() {
 		key = uiRestoreBothDocks
 	}
+	if button.id == idToggleLayoutGrid {
+		key=layoutGridCaptionKey(a.checked(a.layoutAids.grid))
+	}
 	caption := a.uiText(key)
 	if button.shortcut != "" {
 		caption += " (" + button.shortcut + ")"
@@ -556,7 +559,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idToggleDetails, a.uiText(uiProperties), !a.busy, a.effectiveRightDock().showsPrimary()), "")
 		sep()
 		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.detailsTab() == idLayoutAids && a.effectiveRightDock().showsPrimary()), "i-toggle_guides")
-		add(run(idToggleLayoutGrid, a.uiText(uiShowLayoutGrid), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
+		add(run(idToggleLayoutGrid, a.uiText(layoutGridCaptionKey(a.checked(a.layoutAids.grid))), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
 	case idHeaderTools:
 		// Keep the existing native tool list and its enabled-state rules.
 		// File and View already have their own header menus.

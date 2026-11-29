@@ -5783,6 +5783,24 @@
       "en": "The eye indicates invisible text. This item cannot be selected.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconHelpThumbnailBrowse": {
+      "cs": "Dvojklik otevře stránku. Ctrl + kolečko mění velikost náhledů.",
+      "en": "Double-click to open a page. Ctrl + mouse wheel changes thumbnail size.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpThumbnailEdit": {
+      "cs": "Ctrl/Shift vybírá stránky, tažením změníte pořadí. Pravé tlačítko otevře nabídku, Ctrl + kolečko mění velikost náhledů.",
+      "en": "Ctrl/Shift selects pages; drag to reorder. Right-click for the menu; Ctrl + mouse wheel resizes thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpThumbnailCompare": {
+      "cs": "Dvojklik otevře stránku, tažením lze přemístit či vložit stránky mezi dokumenty. Ctrl + kolečko mění velikost náhledů.",
+      "en": "Double-click to open a page; drag to reorder or insert pages between documents. Ctrl + mouse wheel resizes thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

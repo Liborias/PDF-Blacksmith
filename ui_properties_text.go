@@ -483,7 +483,16 @@ const (
 	uiIconHelpLayerHiddenTextUnavailable uiMessage = "win32.properties.iconHelpLayerHiddenTextUnavailable"
 )
 
+const (
+	uiIconHelpThumbnailBrowse uiMessage = "win32.properties.iconHelpThumbnailBrowse"
+	uiIconHelpThumbnailEdit uiMessage = "win32.properties.iconHelpThumbnailEdit"
+	uiIconHelpThumbnailCompare uiMessage = "win32.properties.iconHelpThumbnailCompare"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpThumbnailBrowse: {Czech: "Dvojklik otevře stránku. Ctrl + kolečko mění velikost náhledů.", English: "Double-click to open a page. Ctrl + mouse wheel changes thumbnail size."},
+	uiIconHelpThumbnailEdit: {Czech: "Ctrl/Shift vybírá stránky, tažením změníte pořadí. Pravé tlačítko otevře nabídku, Ctrl + kolečko mění velikost náhledů.", English: "Ctrl/Shift selects pages; drag to reorder. Right-click for the menu; Ctrl + mouse wheel resizes thumbnails."},
+	uiIconHelpThumbnailCompare: {Czech: "Dvojklik otevře stránku, tažením lze přemístit či vložit stránky mezi dokumenty. Ctrl + kolečko mění velikost náhledů.", English: "Double-click to open a page; drag to reorder or insert pages between documents. Ctrl + mouse wheel resizes thumbnails."},
 	uiIconHelpLayerDefault: {Czech: "Vyberte dostupný objekt nebo rozbalte větev. Oči a zámky pouze ukazují stav.", English: "Select an available object or expand a branch. Eyes and locks only indicate status."},
 	uiIconHelpLayerBranch: {Czech: "Kliknutím nebo šipkami vlevo/vpravo sbalíte či rozbalíte větev.", English: "Click or use Left/Right to collapse or expand the branch."},
 	uiIconHelpLayerSelectableBranch: {Czech: "Klikněte na objekt pro výběr, na šipku pro sbalení či rozbalení větve.", English: "Click the object to select it, or the arrow to collapse or expand its branch."},

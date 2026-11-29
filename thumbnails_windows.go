@@ -55,13 +55,15 @@ func (v *documentView) layoutThumbnails(width, height int) {
 	contentWidth := max(1, width-2*margin)
 	v.updateThumbnailHeading()
 	place(v.thumbnailHeading, margin, d(5), contentWidth, d(22))
-	showHint := width >= d(130) && a.captionWidth(a.uiText(uiThumbnailWheelHint),a.normalFont) <= contentWidth
+	showHint := thumbnailHintFits(width,height,contentWidth,a.captionWidth(a.uiText(uiThumbnailWheelHint),a.normalFont),d(130),d(50),d(32))
 	if showHint {
 		place(v.thumbnailHint, margin, d(27), width-2*margin, d(19))
 		top = d(50)
 	}
 	showControl(v.thumbnailHint, showHint)
-	frame := rect{int32(margin), int32(top), int32(width - margin), int32(height)}
+	// The heading's contextual tooltip remains available when the
+	// narrow column cannot fit the short wheel hint.
+	frame := rect{int32(margin), int32(min(top,height)), int32(width - margin), int32(height)}
 	pane := v.app.scrollPanes[v.pageList]
 	rowHeight := max(1, min(int(frame.bottom-frame.top), v.thumbnailWidth()*3/2+d(32)))
 	changed := rowHeight != pane.lineHeight
@@ -69,7 +71,7 @@ func (v *documentView) layoutThumbnails(width, height int) {
 		pane.lineHeight = rowHeight
 		sendMessage.Call(v.pageList, 0x01a0, 0, uintptr(rowHeight)) // LB_SETITEMHEIGHT
 	}
-	pane.arrange(frame, true)
+	pane.arrange(frame, frame.bottom>frame.top && frame.right>frame.left)
 	if changed {
 		pane.reflow()
 		invalidate(v.pageList)
@@ -96,6 +98,22 @@ func (v *documentView) updateThumbnailHeading() {
 		}
 	}
 	if getText(v.thumbnailHeading)!=heading { setText(v.thumbnailHeading,heading) }
+	v.refreshThumbnailHelp()
+}
+
+func (v *documentView) refreshThumbnailHelp() {
+	a:=v.app
+	key:=uiIconHelpThumbnailBrowse
+	switch thumbnailHelpMode(v.secondary || a.comparisonVisible(),v==a.view && a.mode==idPagesTab) {
+	case thumbnailHelpEdit: key=uiIconHelpThumbnailEdit
+	case thumbnailHelpCompare: key=uiIconHelpThumbnailCompare
+	}
+	caption:=a.uiText(key)
+	// Help on the heading/hint, not on the list: never cover a dragged
+	// page or intercept the native page-list input.
+	for _,handle:=range []uintptr{v.thumbnailHeading,v.thumbnailHint} {
+		if handle!=0 && a.tooltipCaptions[handle].label!=caption { a.setTooltip(handle,caption) }
+	}
 }
 
 func thumbnailWheelSteps(delta int) int {
