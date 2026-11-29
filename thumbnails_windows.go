@@ -1,14 +1,12 @@
 package main
 
 import (
-	"math"
 	"slices"
 	"strconv"
 	"unsafe"
 )
 
 const (
-	thumbnailCacheSize = 8 << 20
 	thumbnailDragTimer = 7
 	wmThumbnailUpdate  = 0x8003
 )
@@ -147,84 +145,78 @@ func (v *documentView) thumbnailRange() (int, int) {
 }
 
 func (v *documentView) thumbnailBudget() int64 {
-	return min(thumbnailCacheSize, v.cacheLimit/16)
+	return thumbnailBudgetFor(v.cacheLimit, len(v.thumbnailCandidates()))
 }
 
 func (v *documentView) thumbnailCandidates() []int {
 	first, last := v.thumbnailRange()
-	if !v.overview {
-		return v.order[first:last]
-	}
-	start, end := v.overviewVisiblePages()
-	start, end = min(start, len(v.order)), min(end, len(v.order))
-	numbers := slices.Clone(v.order[start:end])
-	for index := first; index < last; index++ {
-		if index < start || index >= end {
-			numbers = append(numbers, v.order[index])
+	numbers := slices.Clone(v.order[first:last])
+	if v.overview {
+		start, end := v.overviewVisiblePages()
+		start, end = min(start, len(v.order)), min(end, len(v.order))
+		numbers = slices.Clone(v.order[start:end])
+		for index := first; index < last; index++ {
+			if index < start || index >= end {
+				numbers = append(numbers, v.order[index])
+			}
 		}
+	}
+	// Prioritize an active drag without counting the same source twice.
+	if number := v.draggedPage(); number != 0 {
+		numbers = slices.DeleteFunc(numbers, func(n int) bool { return n == number })
+		numbers = append([]int{number}, numbers...)
 	}
 	return numbers
 }
 
+func (v *documentView) thumbnailEntries() map[int]thumbnailCacheEntry {
+	entries := make(map[int]thumbnailCacheEntry, len(v.thumbnails.frames))
+	for number, frame := range v.thumbnails.frames {
+		if frame.image != nil {
+			entries[number] = thumbnailCacheEntry{frame.pixels, int64(len(frame.image.pixels))}
+		}
+	}
+	return entries
+}
+
+func (v *documentView) evictThumbnailFrames(numbers []int) {
+	if len(numbers) == 0 { return }
+	for _, number := range numbers {
+		// Memory eviction is not a new render attempt for a failed page.
+		failed := v.thumbnails.failed[number]
+		v.thumbnails.remove(number)
+		if failed { v.thumbnails.failed[number] = true }
+	}
+	invalidate(v.pageList)
+	if v.overview { v.invalidateCanvas() }
+}
+
 func (v *documentView) trimThumbnails(budget int64) {
-	if v.thumbnails.bytes <= budget {
-		return
-	}
-	visible := v.thumbnailCandidates()
-	for number := range v.thumbnails.frames {
-		if v.thumbnails.bytes <= budget {
-			return
-		}
-		if budget == 0 || !slices.Contains(visible, number) {
-			v.thumbnails.remove(number)
-		}
-	}
+	if v.thumbnails.bytes <= budget { return }
+	v.evictThumbnailFrames(thumbnailTrimPlan(v.thumbnailCandidates(), v.thumbnailEntries(), v.thumbnails.bytes, budget))
 }
 
 func (v *documentView) scheduleThumbnails() bool {
 	numbers := v.thumbnailCandidates()
-	if len(numbers) == 0 {
-		return false
-	}
+	if len(numbers) == 0 { return false }
 	v.updateCacheLimit()
-	pixels := 640
-	rowHeight := max(v.app.scrollPanes[v.pageList].lineHeight, v.overviewGrid.cardHeight)
+	rowHeight := v.app.scrollPanes[v.pageList].lineHeight
+	if v.overview { rowHeight = max(rowHeight, v.overviewGrid.cardHeight) }
+	desired := thumbnailMaxPixels
 	for _, size := range []int{128, 256, 400} {
 		if rowHeight <= size {
-			pixels = size
+			desired = size
 			break
 		}
 	}
-	budget := v.thumbnailBudget()
-	if v.overview {
-		// Leave room to cache the visible cards concurrently at small overview zooms.
-		pixels = min(pixels, max(24, int(math.Sqrt(float64(budget)/4/float64(len(numbers))))-2))
-	}
-	estimate := int64((pixels + 2) * (pixels + 2) * 4)
-	if budget < estimate {
-		return false
-	}
-	if number := v.draggedPage(); number != 0 && number != numbers[0] {
-		numbers = append([]int{number}, numbers...)
-	}
-	for _, number := range numbers {
-		if v.thumbnails.frames[number].pixels >= pixels || v.thumbnails.failed[number] {
-			continue
-		}
-		var used int64
-		if old := v.thumbnails.frames[number].image; old != nil {
-			used = int64(len(old.pixels))
-		}
-		v.trimThumbnails(budget - estimate + used)
-		if v.thumbnails.bytes+estimate-used > budget {
-			break
-		}
-		req := v.request("thumbnail")
-		req.View.Page, req.View.Rotation, req.View.Pixels, req.View.Box = number, v.rotations[number-1], pixels, "crop"
-		v.launch(req, number, pixels, true, nil)
-		return true
-	}
-	return false
+	budget := thumbnailBudgetFor(v.cacheLimit, len(numbers))
+	job := planThumbnailJob(numbers, v.thumbnailEntries(), v.thumbnails.failed, v.thumbnails.bytes, budget, desired)
+	if job.page == 0 { return false }
+	v.evictThumbnailFrames(job.evict)
+	req := v.request("thumbnail")
+	req.View.Page, req.View.Rotation, req.View.Pixels, req.View.Box = job.page, v.rotations[job.page-1], job.pixels, "crop"
+	v.launch(req, job.page, job.pixels, true, nil)
+	return true
 }
 
 func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color paletteColor) {
