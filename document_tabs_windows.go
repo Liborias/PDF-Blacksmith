@@ -24,6 +24,7 @@ type documentTab struct {
 	query, status, documentInfo              string
 	openViewPending                          bool
 	parkedThumbnails                         parkedThumbnailCache
+	parkedSearch *parkedSearch
 }
 
 type documentClose struct {
@@ -61,6 +62,7 @@ func (a *app) storeActiveTab() {
 		tab.screenBox, tab.proofBox, tab.profile = comboIndex(v.screenBox), comboIndex(v.proofBox), comboIndex(v.proof)
 		v.storeReadingPosition(tab)
 		v.parkThumbnails(tab)
+		v.parkSearch(tab)
 		tab.branches, tab.selection = v.bookmarkPanel.collapsed, v.bookmarkPanel.selected
 		tab.query, tab.status, tab.documentInfo = getText(v.search.input), getText(a.status), getText(v.documentInfo)
 	}
@@ -110,6 +112,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 			a.reportStatus("Vstupní PDF se změnilo. Otevřete je znovu.")
 		}
 		v.restoreParkedThumbnails(tab)
+		v.restoreParkedSearch(tab)
 		v.bookmarkPanel.collapsed = tab.branches
 		v.resumeReader()
 		v.refreshBookmarks(tab.selection)

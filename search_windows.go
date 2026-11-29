@@ -65,6 +65,17 @@ type searchTask struct {
 	context.Context
 	cancel context.CancelFunc
 	done   chan struct{}
+	identity *parkedSearch
+}
+
+// Completed search results belong to a document tab, not a native reader.
+type parkedSearch struct {
+	path, query string
+	info os.FileInfo
+	order, rotations []int
+	pages map[int]*searchPage
+	rows []searchRow
+	selected, total int
 }
 
 type searchPanel struct {
@@ -75,6 +86,7 @@ type searchPanel struct {
 	task                                        *searchTask
 	query, pending                              string
 	widest                                      int
+	completed *parkedSearch
 	pages                                       map[int]*searchPage
 	rows                                        []searchRow
 }
@@ -305,6 +317,7 @@ func (v *documentView) updateSearchActions() {
 func (v *documentView) clearSearchResults() {
 	p := &v.search
 	p.rows, p.pages = nil, nil
+	p.completed = nil
 	p.widest = 0
 	sendMessage.Call(p.list, 0x0184, 0, 0) // LB_RESETCONTENT
 	v.app.scrollPanes[p.list].reflow()
@@ -360,9 +373,9 @@ func (v *documentView) launchSearch() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	task := &searchTask{ctx, cancel, make(chan struct{})}
-	p.task, p.pending = task, ""
 	path, original := v.readSource()
+	task := &searchTask{Context:ctx, cancel:cancel, done:make(chan struct{}), identity:&parkedSearch{path:path,info:original,query:p.query,order:slices.Clone(v.order),rotations:slices.Clone(v.rotations)}}
+	p.task, p.pending = task, ""
 	req := searchRequest{path, v.password, p.query, slices.Clone(v.order)}
 	owner, events := v.app.window, p.events
 	go func() {
@@ -438,12 +451,15 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 		}
 		return
 	}
-	cancelled := p.task.Err() != nil
+	identity := p.task.identity
+	cancelled := p.task.Err() != nil || !v.validParkedSearch(identity)
 	p.task.cancel()
 	p.task = nil
 	if !cancelled {
 		switch event.Status {
 		case "ok":
+			identity.total=event.Total
+			p.completed=identity
 			switch {
 			case event.Total == 0:
 				v.setSearchStatus(uiNoSearchMatch)
@@ -465,6 +481,49 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 	}
 	v.launchSearch()
 	v.app.startOverwrite()
+}
+
+func (v *documentView) parkSearch(tab *documentTab) {
+	p:=&v.search
+	tab.parkedSearch=nil
+	if p.completed==nil || p.task!=nil || p.pending!="" || !v.validParkedSearch(p.completed) {return}
+	cache:=*p.completed
+	cache.pages,cache.rows,cache.selected=p.pages,p.rows,p.selected()
+	tab.parkedSearch=&cache
+}
+
+func (v *documentView) validParkedSearch(cache *parkedSearch) bool {
+	if cache==nil || !v.ready() {return false}
+	path,info:=v.readSource()
+	return path==cache.path && info!=nil && cache.info!=nil && os.SameFile(info,cache.info) &&
+		info.Size()==cache.info.Size() && info.ModTime().Equal(cache.info.ModTime()) &&
+		v.sourceUnchanged() && slices.Equal(v.order,cache.order) && slices.Equal(v.rotations,cache.rotations)
+}
+
+func (v *documentView) restoreParkedSearch(tab *documentTab) {
+	cache:=tab.parkedSearch
+	tab.parkedSearch=nil
+	if !v.validParkedSearch(cache) || strings.Join(strings.Fields(tab.query)," ")!=cache.query {return}
+	p:=&v.search
+	p.query,p.pages,p.rows,p.completed=cache.query,cache.pages,cache.rows,cache
+	setText(p.term,cache.query)
+	v.app.scrollPanes[p.term].reflow()
+	sendMessage.Call(p.list,0x000b,0,0)
+	for _,row:=range p.rows {
+		label:=fmt.Sprintf("%d · %s",row.page.Position,row.page.Hits[row.index].Text)
+		sendMessage.Call(p.list,0x0180,0,uintptr(unsafe.Pointer(wideString(label))))
+		p.widest=max(p.widest,min(v.app.scale(294),v.app.captionWidth(label,v.app.normalFont)))
+	}
+	if cache.selected>=0 && cache.selected<len(p.rows) {sendMessage.Call(p.list,0x0186,uintptr(cache.selected),0)}
+	sendMessage.Call(p.list,0x000b,1,0)
+	v.app.scrollPanes[p.list].reflow()
+	invalidate(p.list)
+	switch {
+	case cache.total==0: v.setSearchStatus(uiNoSearchMatch)
+	case cache.total>len(p.rows): v.setSearchStatus(uiSearchLimit,cache.total,len(p.rows))
+	default: v.setSearchStatus(uiSearchCount,cache.total)
+	}
+	v.updateSearchActions()
 }
 
 func (v *documentView) addSearchPage(page *searchPage) {
