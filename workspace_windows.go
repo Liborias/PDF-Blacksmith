@@ -622,7 +622,41 @@ func (a *app) layout() {
 	invalidate(a.window)
 }
 
+func contextActionMask(handles []uintptr) uint8 {
+	var mask uint8
+	for i,h:=range handles {
+		if h!=0 {if enabled,_,_:=user32.NewProc("IsWindowEnabled").Call(h);enabled!=0 {mask|=1<<i}}
+	}
+	return mask
+}
+
+// Preserve logical order and compact only the context action row.
+func contextActionItem(item panelItem, handles []uintptr, mask uint8, start, step int) (panelItem,bool,bool) {
+	slot:=0
+	for i,h:=range handles {
+		visible:=mask&(1<<i)!=0
+		if h!=0 && item.handle==h {item.x=start+slot*step;return item,visible,true}
+		if visible {slot++}
+	}
+	return item,true,false
+}
+
 func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) {
+	if tab==idTextTab {
+		p:=&a.textTool
+		if item.handle==a.propertyIconHelpLabel(p.copy) {return item,p.actionMask!=0}
+		if placed,visible,matched:=contextActionItem(item,[]uintptr{p.copy,p.undo,p.ocr},p.actionMask,16,40);matched {return placed,visible}
+	}
+	if tab==idOCRTab {
+		if item.handle==a.ocr.undo {return item,a.ocr.undoVisible}
+	}
+	if tab==idPagesTab {
+		v:=a.view
+		if item.handle==v.save || item.handle==a.propertyIconHelpLabel(v.save) {return item,v.pageContextMask&2!=0}
+		if item.handle==v.undoButton {return item,v.pageContextMask&1!=0}
+		// Move/rotate/delete controls retain authored positions: those are
+		// primary tools, not history-dependent commands.
+	}
 	if tab == idObjectsTab {
 		e:=&a.objects
 		if item.handle==e.actionHeader || item.handle==e.actionHelp || item.handle==a.propertyIconHelpLabel(e.copy) {
@@ -1382,6 +1416,13 @@ func (a *app) updateActions() {
 	}
 	setEnabled(a.tabList, !a.busy)
 	setEnabled(a.ocr.undo, ready && a.view.lastDraftIs("ocr"))
+	if !a.busy {
+		visible:=ready && a.view.lastDraftIs("ocr")
+		if visible!=a.ocr.undoVisible {
+			a.ocr.undoVisible=visible
+			if a.detailsTab()==idOCRTab {a.layoutPanel()}
+		}
+	}
 	a.updateTextActions()
 	a.updateObjectActions()
 	a.updateHistoryButtons()

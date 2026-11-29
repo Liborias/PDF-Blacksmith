@@ -309,6 +309,7 @@ func emptyDocument() documentContent {
 }
 
 type documentView struct {
+	pageContextMask uint8
 	documentContent
 	app                                                                        *app
 	secondary                                                                  bool
@@ -1605,6 +1606,13 @@ func (v *documentView) updateActions() {
 	setEnabled(v.scanSelection, editing && len(selected) > 0)
 	setEnabled(v.undoButton, editing && len(v.history) > 0)
 	setEnabled(v.save, editing && v.changed())
+	if !v.secondary && !v.app.busy {
+		mask:=contextActionMask([]uintptr{v.undoButton,v.save})
+		if mask!=v.pageContextMask {
+			v.pageContextMask=mask
+			if v.app.detailsTab()==idPagesTab {v.app.layoutPanel()}
+		}
+	}
 	v.updatePageEditActions(editing)
 	setEnabled(v.proofDisplayCombo,loaded)
 	for _, control := range []uintptr{v.list, v.all, v.none, v.isolatePlate} {

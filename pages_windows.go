@@ -50,6 +50,7 @@ func (v *documentView) buildPagePanel() {
 	a.addPropertyIconHelpRow(326, uiIconHelpPagesSaveDefault, []propertyIconHelpItem{
 		{v.save, "i-save_copy", uiIconHelpPagesSave},
 	})
+	for _,h:=range []uintptr{v.moveButton,v.back,v.ahead,v.left,v.right,v.deleteButton,v.undoButton,v.save} {watchNavigationHover(h)}
 }
 
 func (v *documentView) updatePageEditActions(editing bool) {

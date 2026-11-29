@@ -49,6 +49,7 @@ type textPanel struct {
 	font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
 	inkButton uintptr
+	actionMask uint8
 	regular, bold, italic, underline, copy, undo, ocr uintptr
 	modes                                             [5]uintptr
 	alignments                                        [4]uintptr
@@ -272,6 +273,13 @@ func (a *app) updateTextActions() {
 	setEnabled(p.copy, hasText)
 	setEnabled(p.ocr, valid && p.model != nil && p.pick.mode != textFrame && !hasText && p.pick.region())
 	setEnabled(p.undo, ready && a.canDocumentCommand(a.view, docUndo, false))
+	if !a.busy {
+		mask:=contextActionMask([]uintptr{p.copy,p.undo,p.ocr})
+		if mask!=p.actionMask {
+			p.actionMask=mask
+			if a.detailsTab()==idTextTab {a.layoutPanel()}
+		}
+	}
 	a.refreshPropertyIconHelp()
 }
 

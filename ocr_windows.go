@@ -17,6 +17,7 @@ const (
 )
 
 type ocrPanel struct {
+	undoVisible bool
 	scope, pageRange, language, start, undo, report uintptr
 	areaMode                                        int
 }
@@ -39,6 +40,8 @@ func (a *app) buildOCRPanel() {
 		{p.start, "i-nav_ocr", uiIconHelpOCRRun},
 		{p.undo, "i-undo", uiIconHelpOCRUndo},
 	})
+	watchNavigationHover(p.start)
+	watchNavigationHover(p.undo)
 	p.report = a.readout(16, 244, 298, 144)
 }
 
