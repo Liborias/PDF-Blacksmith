@@ -81,6 +81,12 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 		return
 	}
 	defer a.beginThumbnailSwitch()()
+	// Only a genuine A/B role exchange can reuse the two old surfaces.
+	// They remain bound to their document identities, never to a reader role.
+	if a.comparisonKeeps(tab) && a.comparison.tab==tab && a.activeTab!=nil {
+		a.detachComparisonSurfaces(a.activeTab,tab)
+		defer a.restoreComparisonSurfaces()
+	}
 	a.storeActiveTab()
 	a.layoutAids.temporary = false
 	a.rightAux.syncSearch(false, &a.rightDock)

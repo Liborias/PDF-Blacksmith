@@ -167,3 +167,56 @@ func (v *documentView) paintLoading(dc uintptr) {
 	}
 	drawText(dc, message, v.viewport, v.app.titleFont, mutedColor, 1)
 }
+
+
+// A role exchange is synchronous on the UI thread. Keep at most the two
+// existing GDI surfaces in transit, never an additional inactive-tab cache.
+type comparisonSurfaceTransfer struct {
+	tab *documentTab
+	surface viewportSurface
+	path string
+}
+
+func (a *app) detachComparisonSurfaces(first,second *documentTab) {
+	a.discardComparisonSurfaces()
+	for i,v:=range []*documentView{a.view,a.comparison.view} {
+		tab:=first
+		if i==1 {tab=second}
+		// Avoid stale proof/overview/selection overlays: only ordinary
+		// reading surfaces with a complete clean frame can be transferred.
+		if !v.ready() || !v.sourceUnchanged() || v.proofMode() || v.overview || !v.canvas.complete || v.canvasDirty || v.mixed.pick.source!=0 || v.selection.active() || len(v.rasterDamage)>0 {continue}
+		if !v.secondary && (a.mode==idTextTab || a.mode==idObjectsTab || a.mode==idOCRTab) {continue}
+		path,_:=v.readSource()
+		a.comparison.surfaces[i]=comparisonSurfaceTransfer{tab:tab,surface:v.canvas,path:path}
+		v.canvas=viewportSurface{}
+	}
+}
+
+func (a *app) discardComparisonSurfaces() {
+	for i:=range a.comparison.surfaces {
+		a.comparison.surfaces[i].surface.close()
+		a.comparison.surfaces[i]=comparisonSurfaceTransfer{}
+	}
+}
+
+func (a *app) restoreComparisonSurfaces() {
+	defer a.discardComparisonSurfaces()
+	if !a.comparisonVisible() {return}
+	for _,v:=range []*documentView{a.view,a.comparison.view} {
+		tab:=a.activeTab
+		if v.secondary {tab=a.comparison.tab}
+		if !v.ready() || !v.sourceUnchanged() || v.proofMode() || v.overview || v.canvas.complete {continue}
+		path,_:=v.readSource()
+		for i:=range a.comparison.surfaces {
+			saved:=&a.comparison.surfaces[i]
+			if saved.tab!=tab || saved.path!=path || !saved.surface.complete || saved.surface.width!=v.viewport.right-v.viewport.left || saved.surface.height!=v.viewport.bottom-v.viewport.top {continue}
+			v.canvas.close()
+			v.canvas=saved.surface
+			saved.surface=viewportSurface{}
+			// Recompose from valid restored rasters when available. The old
+			// complete frame is only a same-document loading fallback.
+			v.invalidateCanvas()
+			break
+		}
+	}
+}

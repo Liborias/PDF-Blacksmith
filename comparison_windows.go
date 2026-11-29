@@ -36,6 +36,7 @@ type comparisonPane struct {
 }
 
 type documentComparison struct {
+	surfaces [2]comparisonSurfaceTransfer
 	tabs          [2]*documentTab
 	panes         [2]comparisonPane
 	view          *documentView
