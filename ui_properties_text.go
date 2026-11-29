@@ -430,7 +430,22 @@ const (
 	uiIconHelpSignVerify uiMessage = "win32.properties.iconHelpSignVerify"
 )
 
+const (
+	uiIconSearchClear uiMessage = "win32.properties.iconSearchClear"
+	uiIconHelpSearchDefault uiMessage = "win32.properties.iconHelpSearchDefault"
+	uiIconHelpSearchRun uiMessage = "win32.properties.iconHelpSearchRun"
+	uiIconHelpSearchClear uiMessage = "win32.properties.iconHelpSearchClear"
+	uiIconHelpSearchPrevious uiMessage = "win32.properties.iconHelpSearchPrevious"
+	uiIconHelpSearchNext uiMessage = "win32.properties.iconHelpSearchNext"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconSearchClear: {Czech: "Vymazat hledání", English: "Clear search"},
+	uiIconHelpSearchDefault: {Czech: "Hledání probíhá při psaní. Mezi nalezenými výskyty přecházejte šipkami.", English: "Search runs as you type. Use the arrows to navigate between matches."},
+	uiIconHelpSearchRun: {Czech: "Znovu spustí hledání zadaného textu v dokumentu.", English: "Run the search again for the entered text."},
+	uiIconHelpSearchClear: {Czech: "Vymaže dotaz a dočasné výsledky, nikoli obsah PDF.", English: "Clear the query and temporary results, not the PDF content."},
+	uiIconHelpSearchPrevious: {Czech: "Přejde na předchozí nalezený výskyt textu.", English: "Go to the previous text match."},
+	uiIconHelpSearchNext: {Czech: "Přejde na další nalezený výskyt textu.", English: "Go to the next text match."},
 	uiIconHelpExportDefault: {Czech: "Vyberte nastavení exportu a uložte výsledek do nového PDF.", English: "Choose export settings and save the result to a new PDF."},
 	uiIconHelpExportRun: {Czech: "Otevře dialog uložení PDF podle zvoleného nastavení exportu.", English: "Open the save dialog using the selected PDF export settings."},
 	uiIconHelpExportICC: {Czech: "Vyberte soubor vlastního výstupního CMYK profilu ICC nebo ICM.", English: "Choose a custom output CMYK ICC or ICM profile file."},

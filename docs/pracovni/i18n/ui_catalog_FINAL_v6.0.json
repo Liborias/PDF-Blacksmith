@@ -5555,6 +5555,42 @@
       "en": "Check signatures in the open PDF and display verification results.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconSearchClear": {
+      "cs": "Vymazat hledání",
+      "en": "Clear search",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchDefault": {
+      "cs": "Hledání probíhá při psaní. Mezi nalezenými výskyty přecházejte šipkami.",
+      "en": "Search runs as you type. Use the arrows to navigate between matches.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchRun": {
+      "cs": "Znovu spustí hledání zadaného textu v dokumentu.",
+      "en": "Run the search again for the entered text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchClear": {
+      "cs": "Vymaže dotaz a dočasné výsledky, nikoli obsah PDF.",
+      "en": "Clear the query and temporary results, not the PDF content.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchPrevious": {
+      "cs": "Přejde na předchozí nalezený výskyt textu.",
+      "en": "Go to the previous text match.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchNext": {
+      "cs": "Přejde na další nalezený výskyt textu.",
+      "en": "Go to the next text match.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

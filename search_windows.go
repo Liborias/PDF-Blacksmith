@@ -84,12 +84,22 @@ func (v *documentView) buildSearchPanel() {
 	a.beginPropertySection(uiDocumentText, 15, uiDocumentTextHelp)
 	p.input = a.edit(16, 41, 298, false)
 	sendMessage.Call(p.input, 0x00c5, 256, 0) // EM_LIMITTEXT
-	p.start = a.uiButton(uiSearch, idSearchRun, 16, 79, 145, 0)
+	a.bindUICue(p.input, uiSearchPrompt)
+	a.bindUIHelp(p.input, uiDocumentTextHelp)
+	p.start = a.uiTextIconButton(uiSearch, idSearchRun, 16, 79, 34)
 	a.primaryButtons[p.start] = true
-	p.clear = a.uiButton(uiClear, idSearchClear, 169, 79, 145, 0)
-	p.previous = a.uiButton(uiPreviousMatch, idSearchPrevious, 16, 119, 145, 0)
-	p.next = a.uiButton(uiNextMatch, idSearchNext, 169, 119, 145, 0)
-	p.status = a.readout(16, 161, 298, 52)
+	p.clear = a.uiTextIconButton(uiClear, idSearchClear, 56, 79, 34)
+	p.previous = a.uiTextIconButton(uiPreviousMatch, idSearchPrevious, 104, 79, 34)
+	p.next = a.uiTextIconButton(uiNextMatch, idSearchNext, 144, 79, 34)
+	a.bindUILabel(p.clear, uiIconSearchClear)
+	a.bindUIHelp(p.clear, uiIconSearchClear)
+	a.addPropertyIconHelpRow(117, uiIconHelpSearchDefault, []propertyIconHelpItem{
+		{p.start, "i-search", uiIconHelpSearchRun},
+		{p.clear, "i-delete", uiIconHelpSearchClear},
+		{p.previous, "i-page_previous", uiIconHelpSearchPrevious},
+		{p.next, "i-page_next", uiIconHelpSearchNext},
+	})
+	p.status = a.readout(16, 171, 298, 52)
 }
 
 func (v *documentView) buildSearchResults() {
