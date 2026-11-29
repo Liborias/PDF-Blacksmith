@@ -98,3 +98,11 @@ func planThumbnailJob(visible []int, frames map[int]thumbnailCacheEntry, failed 
 	}
 	return thumbnailJobPlan{}
 }
+
+// Both raw PDFium and decoded PNG previews use tightly packed 32-bit pixels.
+// Validate the full raster shape before giving it to Win32 drawing routines.
+func validThumbnailRaster(target, width, height, size int) bool {
+	return target >= thumbnailMinPixels && target <= thumbnailMaxPixels &&
+		width > 0 && height > 0 && width <= target+2 && height <= target+2 &&
+		int64(size) == int64(width)*int64(height)*4
+}

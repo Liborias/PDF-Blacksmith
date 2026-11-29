@@ -1367,8 +1367,8 @@ func (v *documentView) finishedPrefetch(job readerJob) {
 		case job.action == "page_inventory":
 			v.app.finishLayers(job)
 		case job.action == "thumbnail":
-			if job.frame.image == nil || len(job.frame.image.pixels) == 0 ||
-				int64(len(job.frame.image.pixels)) > thumbnailFrameEstimate(job.pixels) {
+			if image := job.frame.image; image == nil ||
+				!validThumbnailRaster(job.pixels, image.width, image.height, len(image.pixels)) {
 				// Reject an invalid renderer result once; never spin on a
 				// single page or discard a previously available preview.
 				v.thumbnails.failed[job.page] = true

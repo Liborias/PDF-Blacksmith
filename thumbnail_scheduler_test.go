@@ -61,3 +61,20 @@ func TestThumbnailSchedulerConvergesAfterZoomAndScroll(t *testing.T) {
 	for _,n:=range trim { used-=frames[n].bytes;delete(frames,n) }
 	if used>2*thumbnailFrameEstimate(128) || frames[150].bytes==0 || frames[149].bytes==0 { t.Fatal("trim lost priority pages") }
 }
+
+func TestThumbnailSchedulerRasterShape(t *testing.T) {
+	for _, tc := range []struct{ target,w,h,bytes int; valid bool }{
+		{128,128,90,128*90*4,true},
+		{640,400,642,400*642*4,true},
+		{128,1,1,4,true},
+		{127,100,100,40000,false},
+		{641,100,100,40000,false},
+		{128,131,1,524,false},
+		{128,0,50,0,false},
+		{128,50,-1,0,false},
+		{128,128,90,128*90*4-1,false},
+		{128,128,90,128*90*4+4,false},
+	} {
+		if got := validThumbnailRaster(tc.target,tc.w,tc.h,tc.bytes); got != tc.valid { t.Fatalf("shape %+v: %t",tc,got) }
+	}
+}
