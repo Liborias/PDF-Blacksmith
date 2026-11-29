@@ -46,6 +46,7 @@ type textSelection struct {
 type textPanel struct {
 	font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
+	inkButton uintptr
 	regular, bold, italic, underline, copy, undo, ocr uintptr
 	modes                                             [5]uintptr
 	alignments                                        [4]uintptr
@@ -62,6 +63,13 @@ type textPanel struct {
 	inline                                            inlineTextEditor
 	afterEdit                                         func()
 }
+
+const idTextChooseInk = 1791
+const (
+ uiTextChooseInk uiMessage = "win32.text.ChooseInk"
+ uiTextChooseInkHelp uiMessage = "win32.text.ChooseInkHelp"
+ uiTextAdvancedPending uiMessage = "win32.text.AdvancedPending"
+)
 
 func (a *app) buildTextPanel() {
 	p := &a.textTool
@@ -111,11 +119,15 @@ func (a *app) buildTextPanel() {
 	p.bold = a.uiTextIconButton(uiBold, idTextBold, 52, 317, 32)
 	p.italic = a.uiTextIconButton(uiItalic, idTextItalic, 88, 317, 32)
 	p.underline = a.uiTextIconButton(uiUnderline, idTextUnderline, 124, 317, 32)
+	p.inkButton = a.uiButton(uiTextChooseInk,idTextChooseInk,164,317,150,0)
+	a.bindUIHelp(p.inkButton,uiTextChooseInkHelp)
+	watchNavigationHover(p.inkButton)
 	a.addPropertyIconHelpRow(355, uiIconHelpTextStyleDefault, []propertyIconHelpItem{
 		{p.regular, "", uiIconHelpTextRegular},
 		{p.bold, "", uiIconHelpTextBold},
 		{p.italic, "", uiIconHelpTextItalic},
 		{p.underline, "", uiIconHelpTextUnderline},
+		{p.inkButton, "", uiTextChooseInkHelp},
 	})
 	a.iconHelpRows[len(a.iconHelpRows)-1].multipleActive = true
 	for i, name := range []uiMessage{uiAlignLeft, uiAlignCenter, uiAlignRight, uiJustify} {
@@ -161,6 +173,8 @@ func (a *app) buildTextPanel() {
 		{p.ocr, "", uiIconHelpTextOCR},
 	})
 	p.report = a.readout(16, 701, 298, 82)
+	a.beginPropertySection(uiTextAdvancedPending,800,uiTextAdvancedPending)
+	a.add("STATIC",a.uiText(uiTextAdvancedPending),0,16,828,298,80,0,0,a.normalFont)
 	// All typography controls share the existing owner-draw hover state.
 	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.copy, p.undo, p.ocr} {
 		watchNavigationHover(handle)
@@ -233,7 +247,7 @@ func (a *app) updateTextActions() {
 	if p.inline.handle != 0 {
 		sendMessage.Call(p.inline.handle, 0x00cf, uintptr(boolFlag(!edit)), 0)
 	}
-	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.regular, p.bold, p.italic, p.underline} {
+	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.regular, p.bold, p.italic, p.underline, p.inkButton} {
 		setEnabled(h, edit)
 	}
 	for _, h := range p.typography {
@@ -269,6 +283,7 @@ func (a *app) textCommand(id, notification int) bool {
 	if notification != 0 {
 		return false
 	}
+	if id==idTextChooseInk { a.chooseTextInk(); return true }
 	if a.typographyCommand(id) {
 		return true
 	}

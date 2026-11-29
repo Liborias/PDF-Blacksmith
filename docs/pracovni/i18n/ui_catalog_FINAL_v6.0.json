@@ -5340,6 +5340,24 @@
       "context": "property control",
       "status": "native-ui"
     },
+    "win32.text.ChooseInk": {
+      "cs": "Barva textu",
+      "en": "Text color",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ChooseInkHelp": {
+      "cs": "Zvolte barvu vybraných znaků. Bez výběru se mění celý textový rámeček.",
+      "en": "Choose the color of selected characters. With no selection, change the entire text frame.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.AdvancedPending": {
+      "cs": "Připravujeme: přeškrtnutí, kapitálky, indexy, mezery mezi slovy, posun účaří a odsazení odstavců.",
+      "en": "Planned: strikethrough, small caps, scripts, word spacing, baseline shift and paragraph indents.",
+      "context": "property control",
+      "status": "native-ui"
+    },
     "win32.properties.iconHelpProofPlatesDefault": {
       "cs": "Přepínejte viditelnost tiskových desek v náhledu.",
       "en": "Toggle visibility of printing plates in the preview.",

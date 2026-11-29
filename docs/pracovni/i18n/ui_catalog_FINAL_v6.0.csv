@@ -984,3 +984,6 @@
 "win32.HistoryPanelPageCount","Strany: %d","Pages: %d","document history panel","native-ui"
 "win32.HistoryPanelSourceChanged","Zdroj nebo pracovní verze PDF se změnila. Krok historie nebyl proveden.","The PDF source or working version changed. No history step was performed.","document history panel","native-ui"
 "win32.properties.ProofDisplayComposite","Kompozitní zobrazení","Composite view","property control","native-ui"
+"win32.text.ChooseInk","Barva textu","Text color","property control","native-ui"
+"win32.text.ChooseInkHelp","Zvolte barvu vybraných znaků. Bez výběru se mění celý textový rámeček.","Choose the color of selected characters. With no selection, change the entire text frame.","property icon explanation","native-ui"
+"win32.text.AdvancedPending","Připravujeme: přeškrtnutí, kapitálky, indexy, mezery mezi slovy, posun účaří a odsazení odstavců.","Planned: strikethrough, small caps, scripts, word spacing, baseline shift and paragraph indents.","property control","native-ui"
