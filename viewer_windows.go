@@ -372,6 +372,7 @@ type documentView struct {
 	zoomDeadline                                                               time.Time
 	cacheLimit                                                                 int64
 	prefetch                                                                   readerTask
+	prefetchAction string
 	prefetchFailed                                                             map[int]bool
 	jobs                                                                       chan readerJob
 	profiles                                                                   []string
@@ -1167,8 +1168,10 @@ func (v *documentView) schedule() {
 		return
 	}
 	if v.overview {
-		if !v.app.busy && v.prefetch.page == 0 && !v.scheduleThumbnails() && !v.scheduleLayers() {
-			v.stopPrefetchEngine()
+		if !v.app.busy && v.prefetch.page == 0 {
+			// Keep an idle overview worker available while the user scrolls.
+			// resetRendering/overwrite/shutdown still explicitly close it.
+			if !v.scheduleThumbnails() {v.scheduleLayers()}
 		}
 		return
 	}
@@ -1191,7 +1194,7 @@ func (v *documentView) schedule() {
 		if pixels == 0 || cache.failed[number] || frame.pixels >= pixels {
 			continue
 		}
-		if !proof && v.prefetch.generation == v.generation && v.prefetch.page == number && v.prefetch.pixels >= pixels {
+		if !proof && v.prefetchAction=="screen" && v.prefetch.generation == v.generation && v.prefetch.page == number && v.prefetch.pixels >= pixels {
 			continue
 		}
 		v.renderPage(number, pixels, false)
@@ -1281,6 +1284,7 @@ func (v *documentView) launchReader(req request, number, pixels int, background 
 	engine := v.engine
 	if background {
 		v.prefetch = task
+		v.prefetchAction=req.Action
 		if v.prefetchEngine == nil {
 			v.prefetchEngine = &readerEngine{background: true}
 		}
@@ -1457,6 +1461,7 @@ func (v *documentView) applyDescription(data *viewResponse) {
 
 func (v *documentView) finishedPrefetch(job readerJob) {
 	v.prefetch = readerTask{}
+	v.prefetchAction=""
 	if job.generation == v.generation && v.ready() {
 		v.updateCacheLimit()
 		switch {
@@ -1491,7 +1496,7 @@ func (v *documentView) finishedPrefetch(job readerJob) {
 			}
 		case job.frame.image == nil:
 			v.prefetchFailed[job.page] = true
-		case v.reading.frames[job.page].image == nil &&
+		case job.action=="screen" && !v.proofMode() && v.reading.frames[job.page].image == nil &&
 			v.reading.bytes+v.printPreview.bytes+v.detailBytes+v.canvas.bytes()+v.thumbnails.bytes+int64(len(job.frame.image.pixels)) <= v.cacheLimit:
 			v.reading.store(job.page, job.frame)
 			if job.page == v.draggedPage() && v.thumbnails.frames[job.page].image == nil {
