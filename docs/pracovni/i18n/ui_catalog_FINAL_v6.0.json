@@ -5381,6 +5381,60 @@
       "en": "Choose a custom grayscale ICC or ICM profile file.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesMove": {
+      "cs": "Přesune vybrané stránky na zadanou pozici v dokumentu.",
+      "en": "Move selected pages to the specified position in the document.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesBack": {
+      "cs": "Posune vybrané stránky o jednu pozici dopředu v pořadí.",
+      "en": "Move selected pages one position earlier in the order.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesAhead": {
+      "cs": "Posune vybrané stránky o jednu pozici dozadu v pořadí.",
+      "en": "Move selected pages one position later in the order.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesRotateLeft": {
+      "cs": "Otočí vybrané stránky o 90° doleva.",
+      "en": "Rotate selected pages 90° counterclockwise.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesRotateRight": {
+      "cs": "Otočí vybrané stránky o 90° doprava.",
+      "en": "Rotate selected pages 90° clockwise.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesDelete": {
+      "cs": "Odstraní vybrané stránky z pracovní verze. Nejméně jedna musí zůstat.",
+      "en": "Remove selected pages from the working version. At least one must remain.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesUndo": {
+      "cs": "Vrátí poslední dostupnou změnu dokumentu.",
+      "en": "Undo the last available document change.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesSaveDefault": {
+      "cs": "Uložte upravené pořadí a další změny do nové kopie PDF.",
+      "en": "Save the revised order and other changes to a new PDF copy.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesSave": {
+      "cs": "Otevře uložení upravené kopie PDF pod novým názvem.",
+      "en": "Open the save dialog for the edited PDF copy.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

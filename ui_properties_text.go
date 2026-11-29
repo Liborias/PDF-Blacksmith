@@ -392,7 +392,28 @@ const (
 	uiIconHelpProofBrowse uiMessage = "win32.properties.iconHelpProofBrowse"
 )
 
+const (
+	uiIconHelpPagesMove uiMessage = "win32.properties.iconHelpPagesMove"
+	uiIconHelpPagesBack uiMessage = "win32.properties.iconHelpPagesBack"
+	uiIconHelpPagesAhead uiMessage = "win32.properties.iconHelpPagesAhead"
+	uiIconHelpPagesRotateLeft uiMessage = "win32.properties.iconHelpPagesRotateLeft"
+	uiIconHelpPagesRotateRight uiMessage = "win32.properties.iconHelpPagesRotateRight"
+	uiIconHelpPagesDelete uiMessage = "win32.properties.iconHelpPagesDelete"
+	uiIconHelpPagesUndo uiMessage = "win32.properties.iconHelpPagesUndo"
+	uiIconHelpPagesSaveDefault uiMessage = "win32.properties.iconHelpPagesSaveDefault"
+	uiIconHelpPagesSave uiMessage = "win32.properties.iconHelpPagesSave"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpPagesMove: {Czech: "Přesune vybrané stránky na zadanou pozici v dokumentu.", English: "Move selected pages to the specified position in the document."},
+	uiIconHelpPagesBack: {Czech: "Posune vybrané stránky o jednu pozici dopředu v pořadí.", English: "Move selected pages one position earlier in the order."},
+	uiIconHelpPagesAhead: {Czech: "Posune vybrané stránky o jednu pozici dozadu v pořadí.", English: "Move selected pages one position later in the order."},
+	uiIconHelpPagesRotateLeft: {Czech: "Otočí vybrané stránky o 90° doleva.", English: "Rotate selected pages 90° counterclockwise."},
+	uiIconHelpPagesRotateRight: {Czech: "Otočí vybrané stránky o 90° doprava.", English: "Rotate selected pages 90° clockwise."},
+	uiIconHelpPagesDelete: {Czech: "Odstraní vybrané stránky z pracovní verze. Nejméně jedna musí zůstat.", English: "Remove selected pages from the working version. At least one must remain."},
+	uiIconHelpPagesUndo: {Czech: "Vrátí poslední dostupnou změnu dokumentu.", English: "Undo the last available document change."},
+	uiIconHelpPagesSaveDefault: {Czech: "Uložte upravené pořadí a další změny do nové kopie PDF.", English: "Save the revised order and other changes to a new PDF copy."},
+	uiIconHelpPagesSave: {Czech: "Otevře uložení upravené kopie PDF pod novým názvem.", English: "Open the save dialog for the edited PDF copy."},
 	uiIconHelpProofPlatesDefault: {Czech: "Přepínejte viditelnost tiskových desek v náhledu.", English: "Toggle visibility of printing plates in the preview."},
 	uiIconHelpProofAll: {Czech: "Zobrazí všechny tiskové desky v náhledu.", English: "Show all printing plates in the preview."},
 	uiIconHelpProofNone: {Czech: "Skryje všechny tiskové desky pouze v náhledu.", English: "Hide all printing plates in the preview only."},

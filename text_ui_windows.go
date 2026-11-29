@@ -97,6 +97,10 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 	switch {
 	case disabled:
 		color, background = disabledColor, panelColor
+	case a.view != nil && item.handle == a.view.deleteButton && a.view.pageDrag.overDelete:
+		// Preserve the existing visual confirmation of a thumbnail drop
+		// onto the delete target even in the icon-only renderer.
+		background, edge = uiColors["toolbarActiveHover"], uiColors["accentStrong"]
 	case a.checked(item.handle):
 		background, edge = uiColors["toolbarActive"], uiColors["accentStrong"]
 		if pressed || hovered {
@@ -106,6 +110,8 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 		background = divider
 	case hovered:
 		background = uiColors["hover"]
+	case a.primaryButtons[item.handle]:
+		background, edge = uiColors["toolbarActive"], uiColors["accentStrong"]
 	}
 	if focused && !disabled {
 		edge = uiColors["focus"]

@@ -24,17 +24,32 @@ func (v *documentView) buildPagePanel() {
 	v.moveLabel = a.label("", 16, 42, 298, false)
 	a.setUIMessage(v.moveLabel, uiTargetPosition)
 	v.moveTarget = a.edit(16, 68, 76, false)
-	v.moveButton = a.uiButton(uiMove, idReaderMoveTo, 100, 66, 214, 0)
-	v.back = a.uiButton(uiMoveBefore, idReaderMoveBack, 16, 106, 145, 0)
-	v.ahead = a.uiButton(uiMoveAfter, idReaderMoveAhead, 169, 106, 145, 0)
-	a.beginPropertySection(uiRotateAndDelete, 151, uiRotateAndDeleteHelp)
-	v.left = a.uiButton(uiRotateLeft, idReaderRotateLeft, 16, 180, 145, 0)
-	v.right = a.uiButton(uiRotateRight, idReaderRotateRight, 169, 180, 145, 0)
-	v.deleteButton = a.uiButton(uiDeleteSelection, idReaderDeletePages, 16, 220, 145, 0)
-	v.undoButton = a.uiButton(uiUndoChange, idReaderUndo, 169, 220, 145, 0)
+	a.bindUIHelp(v.moveTarget, uiTargetPosition)
+	v.moveButton = a.uiTextIconButton(uiMove, idReaderMoveTo, 100, 66, 34)
+	v.back = a.uiTextIconButton(uiMoveBefore, idReaderMoveBack, 140, 66, 34)
+	v.ahead = a.uiTextIconButton(uiMoveAfter, idReaderMoveAhead, 180, 66, 34)
+	a.addPropertyIconHelpRow(104, uiMovePagesHelp, []propertyIconHelpItem{
+		{v.moveButton, "i-nav_page_order", uiIconHelpPagesMove},
+		{v.back, "i-move_up", uiIconHelpPagesBack},
+		{v.ahead, "i-move_down", uiIconHelpPagesAhead},
+	})
+	a.beginPropertySection(uiRotateAndDelete, 164, uiRotateAndDeleteHelp)
+	v.left = a.uiTextIconButton(uiRotateLeft, idReaderRotateLeft, 16, 190, 34)
+	v.right = a.uiTextIconButton(uiRotateRight, idReaderRotateRight, 56, 190, 34)
+	v.deleteButton = a.uiTextIconButton(uiDeleteSelection, idReaderDeletePages, 96, 190, 44)
+	v.undoButton = a.uiTextIconButton(uiUndoChange, idReaderUndo, 146, 190, 34)
+	a.addPropertyIconHelpRow(228, uiRotateAndDeleteHelp, []propertyIconHelpItem{
+		{v.left, "i-rotate_left", uiIconHelpPagesRotateLeft},
+		{v.right, "i-rotate_right", uiIconHelpPagesRotateRight},
+		{v.deleteButton, "i-delete", uiIconHelpPagesDelete},
+		{v.undoButton, "i-undo", uiIconHelpPagesUndo},
+	})
 	a.addingSection = 0
-	v.save = a.uiButton(uiSaveEditedCopy, idReaderSave, 16, 260, 298, 0)
+	v.save = a.uiTextIconButton(uiSaveEditedCopy, idReaderSave, 16, 288, 34)
 	a.primaryButtons[v.save] = true
+	a.addPropertyIconHelpRow(326, uiIconHelpPagesSaveDefault, []propertyIconHelpItem{
+		{v.save, "i-save_copy", uiIconHelpPagesSave},
+	})
 }
 
 func (v *documentView) updatePageEditActions(editing bool) {
