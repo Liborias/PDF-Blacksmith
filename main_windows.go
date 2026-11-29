@@ -123,6 +123,7 @@ type app struct {
 	propertySections                                               []propertySection
 	propertyHelp                                                   propertyHelpPopup
 	iconHelpRows                                                   []propertyIconHelpRow
+	filePropertyIcons, viewPropertyIcons                            map[int]uintptr
 	propertyLayoutQueued                                           bool
 	toolButtons, detailButtons                                     map[int]uintptr
 	documentTools                                                  bool

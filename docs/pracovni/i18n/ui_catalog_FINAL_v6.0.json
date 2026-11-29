@@ -5057,6 +5057,132 @@
       "en": "Undo the last available document change.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconFileOpenKey": {
+      "cs": "Otevřít soubor · Ctrl+O",
+      "en": "Open file · Ctrl+O",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconFileSaveKey": {
+      "cs": "Uložit · Ctrl+S",
+      "en": "Save · Ctrl+S",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconFileSaveAsKey": {
+      "cs": "Uložit jako · Ctrl+Shift+S",
+      "en": "Save as · Ctrl+Shift+S",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconFilePrintKey": {
+      "cs": "Tisk · Ctrl+P",
+      "en": "Print · Ctrl+P",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileDefault": {
+      "cs": "Otevřete, uložte, exportujte nebo vytiskněte PDF.",
+      "en": "Open, save, export or print a PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileOpen": {
+      "cs": "Otevře PDF z počítače v aplikaci.",
+      "en": "Open a PDF from your computer.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileSave": {
+      "cs": "Uloží změny do aktuálního PDF.",
+      "en": "Save changes to the current PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileSaveAs": {
+      "cs": "Uloží dokument pod novým názvem nebo do jiného umístění.",
+      "en": "Save the document under a new name or to another location.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileExport": {
+      "cs": "Otevře nastavení formátu a výstupu pro export PDF.",
+      "en": "Open PDF export format and output settings.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFilePrint": {
+      "cs": "Otevře nastavení tisku aktuálního dokumentu.",
+      "en": "Open print settings for the current document.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewDefault": {
+      "cs": "Změňte uspořádání pracovní plochy nebo porovnejte dokumenty.",
+      "en": "Change the workspace layout or compare documents.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewFullscreen": {
+      "cs": "Skryje okolní rozhraní. Návrat klávesou Esc nebo F11.",
+      "en": "Hide the surrounding interface. Return with Esc or F11.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewCompare": {
+      "cs": "Zobrazí dva otevřené dokumenty vedle sebe.",
+      "en": "Display two open documents side by side.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewCompareClose": {
+      "cs": "Ukončí porovnání a obnoví zobrazení jednoho dokumentu.",
+      "en": "End comparison and restore a single-document view.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewPages": {
+      "cs": "Zobrazení po stránkách. Kliknutím přepnete na souvislé.",
+      "en": "Page-by-page view. Click to switch to continuous view.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewContinuous": {
+      "cs": "Souvislé zobrazení. Kliknutím přepnete na zobrazení po stránkách.",
+      "en": "Continuous view. Click to switch to page-by-page view.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewOverview": {
+      "cs": "Zobrazí přehled miniatur stránek dokumentu.",
+      "en": "Show an overview of the document's page thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewFitPage": {
+      "cs": "Přizpůsobí celou stránku pracovní ploše.",
+      "en": "Fit the entire page to the workspace.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewFitWidth": {
+      "cs": "Přizpůsobí šířku stránky pracovní ploše.",
+      "en": "Fit the page width to the workspace.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewActual": {
+      "cs": "Zobrazí stránku ve skutečné velikosti 100 %.",
+      "en": "Display the page at actual size, 100%.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewOverviewFit": {
+      "cs": "Otevře vybranou stránku z přehledu na výšku pracovní plochy.",
+      "en": "Open the selected page from the overview fitted to the workspace height.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

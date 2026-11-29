@@ -95,12 +95,13 @@ func (a *app) buildRecentPanel() {
 	if history, err := localAppFile("recent-files.json"); err == nil {
 		p.files = readRecentFiles(history)
 	}
-	p.heading = a.uiLabel(uiRecentFiles, 16, 16, 145, true)
-	p.more = a.button("", idRecentMore, 169, 12, 145, 0)
+	a.buildFilePropertyIcons()
+	p.heading = a.uiLabel(uiRecentFiles, 16, 108, 145, true)
+	p.more = a.button("", idRecentMore, 169, 104, 145, 0)
 	a.panelButtons[p.more] = true
-	p.empty = a.uiLabel(uiNoRecentPDFs, 16, 49, 298, false)
+	p.empty = a.uiLabel(uiNoRecentPDFs, 16, 141, 298, false)
 	const listStyle = 0x0001 | 0x0010 | 0x0040 | 0x0100 // Notify, owner-drawn rows with strings.
-	p.list = a.add("LISTBOX", "", idRecentList, 16, 49, 298, 120, wsTabstop|listStyle, 0, a.normalFont)
+	p.list = a.add("LISTBOX", "", idRecentList, 16, 141, 298, 120, wsTabstop|listStyle, 0, a.normalFont)
 	a.bindUILabel(p.list, uiRecentPDFList)
 	sendMessage.Call(p.list, 0x01a0, 0, uintptr(a.scale(recentRowHeight))) // LB_SETITEMHEIGHT
 	a.addScrollPane(p.list, a.scale(recentRowHeight), true)
@@ -192,6 +193,7 @@ func (a *app) updateRecentActions() {
 		label = uiShowFewer
 	}
 	a.setUIMessage(p.more, label)
+	a.syncFilePropertyIcons()
 }
 
 func (a *app) openRecentFile() {

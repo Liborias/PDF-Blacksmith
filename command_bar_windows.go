@@ -313,6 +313,8 @@ func (a *app) updateCommandBar() {
 	canSelect := a.canUseHeaderSelection()
 	a.syncHeaderPageNavigation()
 	a.refreshFooterInfo()
+	a.syncFilePropertyIcons()
+	a.syncViewPropertyIcons()
 	for _, control := range a.commandBar.controls {
 		switch control.id {
 		case idHeaderCollapseDocks:

@@ -329,7 +329,52 @@ const (
 	uiIconHelpObjectUndo uiMessage = "win32.properties.iconHelp.ObjectUndo"
 )
 
+const (
+	uiIconFileOpenKey uiMessage = "win32.properties.iconFileOpenKey"
+	uiIconFileSaveKey uiMessage = "win32.properties.iconFileSaveKey"
+	uiIconFileSaveAsKey uiMessage = "win32.properties.iconFileSaveAsKey"
+	uiIconFilePrintKey uiMessage = "win32.properties.iconFilePrintKey"
+	uiIconHelpFileDefault uiMessage = "win32.properties.iconHelpFileDefault"
+	uiIconHelpFileOpen uiMessage = "win32.properties.iconHelpFileOpen"
+	uiIconHelpFileSave uiMessage = "win32.properties.iconHelpFileSave"
+	uiIconHelpFileSaveAs uiMessage = "win32.properties.iconHelpFileSaveAs"
+	uiIconHelpFileExport uiMessage = "win32.properties.iconHelpFileExport"
+	uiIconHelpFilePrint uiMessage = "win32.properties.iconHelpFilePrint"
+	uiIconHelpViewDefault uiMessage = "win32.properties.iconHelpViewDefault"
+	uiIconHelpViewFullscreen uiMessage = "win32.properties.iconHelpViewFullscreen"
+	uiIconHelpViewCompare uiMessage = "win32.properties.iconHelpViewCompare"
+	uiIconHelpViewCompareClose uiMessage = "win32.properties.iconHelpViewCompareClose"
+	uiIconHelpViewPages uiMessage = "win32.properties.iconHelpViewPages"
+	uiIconHelpViewContinuous uiMessage = "win32.properties.iconHelpViewContinuous"
+	uiIconHelpViewOverview uiMessage = "win32.properties.iconHelpViewOverview"
+	uiIconHelpViewFitPage uiMessage = "win32.properties.iconHelpViewFitPage"
+	uiIconHelpViewFitWidth uiMessage = "win32.properties.iconHelpViewFitWidth"
+	uiIconHelpViewActual uiMessage = "win32.properties.iconHelpViewActual"
+	uiIconHelpViewOverviewFit uiMessage = "win32.properties.iconHelpViewOverviewFit"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconFileOpenKey: {Czech: "Otevřít soubor · Ctrl+O", English: "Open file · Ctrl+O"},
+	uiIconFileSaveKey: {Czech: "Uložit · Ctrl+S", English: "Save · Ctrl+S"},
+	uiIconFileSaveAsKey: {Czech: "Uložit jako · Ctrl+Shift+S", English: "Save as · Ctrl+Shift+S"},
+	uiIconFilePrintKey: {Czech: "Tisk · Ctrl+P", English: "Print · Ctrl+P"},
+	uiIconHelpFileDefault: {Czech: "Otevřete, uložte, exportujte nebo vytiskněte PDF.", English: "Open, save, export or print a PDF."},
+	uiIconHelpFileOpen: {Czech: "Otevře PDF z počítače v aplikaci.", English: "Open a PDF from your computer."},
+	uiIconHelpFileSave: {Czech: "Uloží změny do aktuálního PDF.", English: "Save changes to the current PDF."},
+	uiIconHelpFileSaveAs: {Czech: "Uloží dokument pod novým názvem nebo do jiného umístění.", English: "Save the document under a new name or to another location."},
+	uiIconHelpFileExport: {Czech: "Otevře nastavení formátu a výstupu pro export PDF.", English: "Open PDF export format and output settings."},
+	uiIconHelpFilePrint: {Czech: "Otevře nastavení tisku aktuálního dokumentu.", English: "Open print settings for the current document."},
+	uiIconHelpViewDefault: {Czech: "Změňte uspořádání pracovní plochy nebo porovnejte dokumenty.", English: "Change the workspace layout or compare documents."},
+	uiIconHelpViewFullscreen: {Czech: "Skryje okolní rozhraní. Návrat klávesou Esc nebo F11.", English: "Hide the surrounding interface. Return with Esc or F11."},
+	uiIconHelpViewCompare: {Czech: "Zobrazí dva otevřené dokumenty vedle sebe.", English: "Display two open documents side by side."},
+	uiIconHelpViewCompareClose: {Czech: "Ukončí porovnání a obnoví zobrazení jednoho dokumentu.", English: "End comparison and restore a single-document view."},
+	uiIconHelpViewPages: {Czech: "Zobrazení po stránkách. Kliknutím přepnete na souvislé.", English: "Page-by-page view. Click to switch to continuous view."},
+	uiIconHelpViewContinuous: {Czech: "Souvislé zobrazení. Kliknutím přepnete na zobrazení po stránkách.", English: "Continuous view. Click to switch to page-by-page view."},
+	uiIconHelpViewOverview: {Czech: "Zobrazí přehled miniatur stránek dokumentu.", English: "Show an overview of the document's page thumbnails."},
+	uiIconHelpViewFitPage: {Czech: "Přizpůsobí celou stránku pracovní ploše.", English: "Fit the entire page to the workspace."},
+	uiIconHelpViewFitWidth: {Czech: "Přizpůsobí šířku stránky pracovní ploše.", English: "Fit the page width to the workspace."},
+	uiIconHelpViewActual: {Czech: "Zobrazí stránku ve skutečné velikosti 100 %.", English: "Display the page at actual size, 100%."},
+	uiIconHelpViewOverviewFit: {Czech: "Otevře vybranou stránku z přehledu na výšku pracovní plochy.", English: "Open the selected page from the overview fitted to the workspace height."},
 	uiIconHelpObjectPoint: {Czech: "Kliknutím vyberete objekt, tažením ho přesunete.", English: "Click to select an object; drag to move it."},
 	uiIconHelpObjectRect: {Czech: "Tažením vyberete objekty v obdélníku.", English: "Drag a rectangle to select objects."},
 	uiIconHelpObjectLasso: {Czech: "Laso uzavřete Enterem. Dalším stiskem přepnete křížový výběr.", English: "Close the lasso with Enter. Press again for crossing selection."},

@@ -204,17 +204,13 @@ func (a *app) setupWorkspace() bool {
 	a.view.thumbnailSidebar = a.thumbnailSidebar
 	a.view.buildToolbar()
 	a.beginPanel(idBrowseTab)
-	a.uiButton(uiViewFullscreen, idFullscreen, 16, 16, 298, 0)
-	a.comparison.button = a.button(a.uiText(uiStartSideBySide), idCompareOpen, 16, 56, 298, 0)
-	a.beginPropertySection(uiViewMode, 106, uiViewModeHelp)
-	a.view.flow = a.uiCombo(idReaderFlow, 16, 128, 298, []uiMessage{uiFlowContinuous, uiPageByPage})
-	chooseCombo(a.view.flow, 1)
-	a.uiLabel(uiScreenBox, 16, 171, 298, false)
-	a.view.screenBox = a.uiCombo(idReaderScreenBox, 16, 193, 298, []uiMessage{uiCropBox, uiMediaBox, uiTrimBox, uiBleedBox})
-	a.view.documentInfo = a.readout(16, 238, 298, 82)
-	a.beginPropertySection(uiDocumentPassword, 342, uiDocumentPasswordHelp)
-	a.password = a.edit(16, 365, 298, true)
-	a.uiButton(uiReloadPassword, idReload, 16, 403, 298, 0)
+	a.buildViewPropertyIcons()
+	a.uiLabel(uiScreenBox, 16, 236, 298, false)
+	a.view.screenBox = a.uiCombo(idReaderScreenBox, 16, 258, 298, []uiMessage{uiCropBox, uiMediaBox, uiTrimBox, uiBleedBox})
+	a.view.documentInfo = a.readout(16, 303, 298, 82)
+	a.beginPropertySection(uiDocumentPassword, 407, uiDocumentPasswordHelp)
+	a.password = a.edit(16, 430, 298, true)
+	a.uiButton(uiReloadPassword, idReload, 16, 468, 298, 0)
 
 	a.beginPanel(idLayoutAids)
 	a.buildLayoutAidsPanel()
@@ -558,6 +554,11 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 				return item, a.hasImageCropTarget()
 			}
 		}
+	}
+	if tab == idBrowseTab && item.handle == a.view.flow {
+		// The legacy choice remains the single backing state for idReaderFlow.
+		// Its visible replacement is the shared two-state icon.
+		return item, false
 	}
 	if tab == idFileDetails {
 		return a.recentItemLayout(item)

@@ -47,3 +47,19 @@ func (a *app) refreshPropertyIconHelp() {
 		if getText(row.label)!=caption { setText(row.label,caption) }
 	}
 }
+
+// Update the presentation of a two-state icon using its existing handle.
+func (a *app) updatePropertyIconHelpItem(handle uintptr, symbol string, detail uiMessage) {
+	for i := range a.iconHelpRows {
+		for j := range a.iconHelpRows[i].items {
+			item := &a.iconHelpRows[i].items[j]
+			if item.handle == handle {
+				if item.symbol != symbol || item.detail != detail {
+					item.symbol, item.detail = symbol, detail
+					invalidate(handle)
+				}
+				return
+			}
+		}
+	}
+}
