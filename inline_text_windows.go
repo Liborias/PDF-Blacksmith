@@ -216,6 +216,9 @@ func (a *app) setInlineFrames(flow textFlow, stored *storedTextBlock, pick textS
 	for i, frame := range e.frames {
 		if frame.editable {
 			a.focusInlineFrame(i, pick.point, pick.inventory.text == 0 && !pick.region() && pick.mode != textBlock && pick.change == replaceSelection)
+			if pick.caretGesture && e.visible {
+				a.resumeCaretGesture(pick)
+			}
 			return
 		}
 	}
@@ -570,4 +573,27 @@ func (a *app) resumeTextPick(pick textSelection) func() {
 		pick.source, pick.generation, pick.mode = a.view.order[position], a.view.generation, textBlock
 		a.selectText(pick)
 	}
+}
+
+// Transfer an already-started canvas gesture to the existing native editor.
+// A released gesture simply restores the range; a held one continues using
+// originalInlineMouse's established capture and UTF-16 position mapping.
+func (a *app) resumeCaretGesture(pick textSelection) {
+ e:=&a.textTool.inline
+ start:=screenTextPoint(e.pageArea,pick.point)
+ anchor:=a.originalInlinePosition(start.x,start.y)
+ end:=anchor
+ if pick.textDrag {p:=screenTextPoint(e.pageArea,pick.dragEnd);end=a.originalInlinePosition(p.x,p.y)}
+ selectInline(e.handle,min(anchor,end),max(anchor,end))
+ if keyDown(0x01) && e.pristine {
+  // Transfer capture only after clearing the old gesture, otherwise the
+  // parent would cancel it on WM_CAPTURECHANGED.
+  a.view.cancelCanvasSelection()
+  a.comparison.view.cancelCanvasSelection()
+  e.mouseSelecting=true
+  e.mouseAnchor=anchor
+  user32.NewProc("SetCapture").Call(e.handle)
+ }
+ invalidate(e.handle)
+ a.syncInlineControls(0)
 }

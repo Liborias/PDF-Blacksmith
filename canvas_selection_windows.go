@@ -143,6 +143,7 @@ func (a *app) activateSelection(v *documentView, pick textSelection, tool int, b
 			return pdfPointToText(textPointToPDF(point, old, rotation), current, rotation)
 		}
 		pick.point = convert(pick.point)
+		if pick.textDrag {pick.dragEnd=convert(pick.dragEnd)}
 		for index, point := range pick.polygon {
 			pick.polygon[index] = convert(point)
 		}
@@ -273,16 +274,20 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 		return true
 	}
 	if a.mode == idTextTab {
-		if !v.secondary && pick.change == replaceSelection && a.editFrameAt(pick) {
-			return true
-		}
 		if a.canvasTextCursor && a.textTool.mode == textObject && pick.change == replaceSelection {
-			v.beginCanvasSelection(pick, pos, textObject, 0x0202)
+			return v.beginTextCaretGesture(pick,pos)
+		}
+		if !v.secondary && pick.change == replaceSelection && a.editFrameAt(pick) {
 			return true
 		}
 		setFocus.Call(a.window)
 		v.selectCanvasPoint(pick, a.textTool.explicitParagraph)
 		return true
+	}
+	// In the ordinary reading tool, a plain click can discover real text.
+	// Preserve explicit object, OCR, polygon and space-pan modes.
+	if a.mode==idBrowseTab && pick.change==replaceSelection {
+		return v.beginTextCaretGesture(pick,pos)
 	}
 	return false
 }
@@ -325,6 +330,23 @@ func (v *documentView) continueCanvasSelection(message uint32, x, y int32) bool 
 	if g.pick.mode == textObject {
 		start := g.vertices[0]
 		g.dragged = g.dragged || max(absTextDrag(x-start.x), absTextDrag(y-start.y)) >= int32(v.app.scale(3))
+		if g.pick.caretGesture {
+			if area,source:=v.textSheetAt(0,0,g.pick.source);source!=0 {
+				g.pick.dragEnd=normalizedTextPoint(area,x,y)
+				g.pick.textDrag=g.dragged
+				// Coalesce the endpoint into a pending probe. Cached text may
+				// already be available; don't start a second backend request.
+				if v.nativeText.next.caretGesture {v.nativeText.next.dragEnd=g.pick.dragEnd;v.nativeText.next.textDrag=g.dragged}
+				if v.nativeText.flight.caretGesture {v.nativeText.flight.dragEnd=g.pick.dragEnd;v.nativeText.flight.textDrag=g.dragged}
+			}
+			if message==g.release {
+				pick:=g.pick
+				v.cancelCanvasSelection()
+				if v.nativeText.next.caretGesture || v.nativeText.flight.caretGesture {return true}
+				v.dispatchCanvasSelection(pick)
+			}
+			return true
+		}
 		if message == g.release {
 			pick := g.pick
 			release := v.textAt(x, y)
@@ -586,4 +608,27 @@ func (a *app) drawSelectionRegion(dc uintptr, area rect, pick textSelection) {
 	gdi32.NewProc("SetBkMode").Call(dc, background)
 	gdiSelect.Call(dc, old)
 	gdiDelete.Call(pen)
+}
+
+// Start the text probe at button-down, retaining the release endpoint if
+// the reader has not yet finished extracting glyphs.
+func (v *documentView) beginTextCaretGesture(pick textSelection,pos point) bool {
+ a:=v.app
+ if !v.secondary && a.inlineFrameAt(pick)>=0 && a.editFrameAt(pick) {
+  if a.textTool.inline.visible {
+   a.resumeCaretGesture(pick)
+  }
+  return true
+ }
+ if a.inlineDirty() { // preserve the existing guarded commit path
+  v.beginCanvasSelection(pick,pos,textObject,0x0202)
+  return true
+ }
+ pick.caretGesture=true
+ pick.automatic=true
+ pick.mode=textObject
+ pick.insertPoint=a.mode==idTextTab && a.canvasTextCursor
+ v.beginCanvasSelection(pick,pos,textObject,0x0202)
+ v.dispatchCanvasSelection(pick)
+ return true
 }

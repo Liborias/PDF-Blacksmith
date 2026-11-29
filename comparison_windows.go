@@ -420,7 +420,12 @@ func (a *app) pointer(msg uint32, param uintptr) bool {
 			// existing selectDocumentTab transaction guards unsaved inline
 			// work and may defer the switch until that edit has completed.
 			if comparisonClickActivates(msg==0x0201,inOther,v.ready() && a.comparison.tab!=nil,a.busy,v.dragging || v.selection.active()) {
-				a.selectDocumentTab(a.comparison.tab)
+				target:=a.comparison.tab
+				textGesture:=!v.overview && !a.inlineDirty() && (a.mode==idBrowseTab || a.mode==idTextTab && a.canvasTextCursor && a.textTool.mode==textObject)
+				a.selectDocumentTab(target)
+				if textGesture && a.activeTab==target && !a.busy && contains(a.view.viewport,x,y) {
+					return a.view.pointer(msg,param)
+				}
 				return true
 			}
 			a.comparison.canvasFocused = inOther

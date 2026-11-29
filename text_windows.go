@@ -36,6 +36,8 @@ type textSelection struct {
 	inventory                      inventoryTarget
 	source, generation, mode, tool int
 	point, tolerance               textPoint
+	dragEnd textPoint
+	textDrag, caretGesture bool
 	polygon                        []textPoint
 	box                            string
 	automatic, paragraphRequested  bool
