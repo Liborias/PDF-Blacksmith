@@ -48,6 +48,9 @@ type inlineTextEditor struct {
 	pristine, caretHidden bool
 	mouseSelecting        bool
 	mouseAnchor           int
+	clickSeries inlineClickSeries
+	mouseRangeStart, mouseRangeEnd int
+	mousePhase int
 }
 
 type inlineTextStyle struct {
@@ -272,6 +275,8 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.mixedFormat = 0
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
+	e.clickSeries=inlineClickSeries{}
+	e.mousePhase=0
 	if frame.newBounds != nil {
 		a.configureNewTextFrame(frame)
 	} else {
@@ -592,6 +597,8 @@ func (a *app) resumeCaretGesture(pick textSelection) {
   a.comparison.view.cancelCanvasSelection()
   e.mouseSelecting=true
   e.mouseAnchor=anchor
+  e.mousePhase=0
+  e.clickSeries=inlineClickSeries{}
   user32.NewProc("SetCapture").Call(e.handle)
  }
  invalidate(e.handle)
