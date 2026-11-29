@@ -565,8 +565,16 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 	if item.handle == a.splitRange {
 		return item, comboIndex(a.splitScope) == exportPageRanges
 	}
-	if item.handle == a.ocr.pageRange {
-		return item, comboIndex(a.ocr.scope) == exportPageRanges
+	if tab == idOCRTab {
+		custom := comboIndex(a.ocr.scope) == exportPageRanges
+		if item.handle == a.ocr.scope && !custom {
+			// Give longer localized scope captions the space otherwise
+			// reserved for the hidden custom range input.
+			item.width = 298
+		}
+		if item.handle == a.ocr.pageRange {
+			return item, custom
+		}
 	}
 	if tab == idProofTab {
         mode := max(0, comboIndex(a.view.convertMode))

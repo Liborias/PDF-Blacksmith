@@ -25,15 +25,35 @@ func (a *app) buildOCRPanel() {
 	p := &a.ocr
 	a.beginPropertySection(uiOCRPages, 16, uiOCRPagesHelp)
 	p.scope = a.uiCombo(idOCRScope, 16, 42, 145, pageScopeNames)
+	a.bindUIHelp(p.scope, uiOCRPagesHelp)
 	p.pageRange = a.edit(169, 42, 145, false)
 	a.bindUICue(p.pageRange, uiRangeExample)
+	a.bindUIHelp(p.pageRange, uiRangeExample)
 	a.beginPropertySection(uiRecognitionLanguage, 86, uiRecognitionLanguageHelp)
 	p.language = a.uiCombo(idOCRLanguage, 16, 112, 298, []uiMessage{uiCzechEnglish, uiCzechLanguage, uiEnglishLanguage})
+	a.bindUIHelp(p.language, uiRecognitionLanguageHelp)
 	a.addingSection = 0
 	p.start = a.uiButton(uiRecognizeText, idOCRRun, 16, 154, 145, 0)
 	p.undo = a.uiButton(uiUndoOCR, idOCRUndo, 169, 154, 145, 0)
 	a.primaryButtons[p.start] = true
-	p.report = a.readout(16, 205, 298, 104)
+	a.bindUIHelp(p.start, uiRecognizeText)
+	a.bindUIHelp(p.undo, uiUndoOCR)
+	// Short results still compact automatically; long reports have more
+	// room before the existing native scrollbar is needed.
+	p.report = a.readout(16, 205, 298, 144)
+}
+
+// Keep the existing primary and undo button semantics. The shared label
+// renderer omits the icon when the full localized caption would not fit.
+func (a *app) drawOCRActionIconLabel(item *buttonDraw, ink, background paletteColor) bool {
+	if item.handle == 0 { return false }
+	symbol := ""
+	switch item.handle {
+	case a.ocr.start: symbol = "i-nav_ocr"
+	case a.ocr.undo: symbol = "i-undo"
+	}
+	if symbol == "" { return false }
+	return a.drawCompactActionIconLabel(item, symbol, ink, background)
 }
 
 func (a *app) startOCR() {
