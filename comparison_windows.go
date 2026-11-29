@@ -153,6 +153,7 @@ func (a *app) setComparisonTab(tab *documentTab) {
 	if c.tab != nil {
 		v.storeReadingPosition(c.tab)
 		v.parkThumbnails(c.tab)
+		v.parkReading(c.tab)
 		v.parkSearch(c.tab)
 		// The secondary reader has no shared edit control.
 		// Local input changes keep the document's raw query on its tab.
@@ -174,6 +175,7 @@ func (a *app) setComparisonTab(tab *documentTab) {
 			v.invalidSource = true
 		}
 		v.restoreParkedThumbnails(tab)
+		v.restoreParkedReading(tab)
 		v.restoreParkedSearch(tab)
 		v.resumeReader()
 	}
