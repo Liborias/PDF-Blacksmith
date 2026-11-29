@@ -1,5 +1,7 @@
 package main
 
+import ("strconv";"strings")
+
 type footerInfoControls struct {
 	mode, dirty, tool uintptr
 	unsaved bool
@@ -84,6 +86,15 @@ func (a *app) layoutFooterInfo() {
 	d := a.scale
 	x, y := d(12), a.height-d(33)
 	available := max(0,a.width-x-d(13))
+	if !a.comparisonVisible() && a.view.ready() && available>=d(415) {
+		v:=a.view
+		start:=a.width-d(13)-d(287)
+		for _,entry:=range []struct{h uintptr; width int}{{v.previous,d(28)},{v.pageInput,d(51)},{v.location,d(62)},{v.next,d(28)},{v.footerSelection,d(102)}} {
+			place(entry.h,start,y,entry.width,d(25));showControl(entry.h,true);start+=entry.width+d(3)
+		}
+		available=max(0,available-d(295))
+		a.setComparisonLabel(v.footerSelection,a.pageSelectionCaption(v))
+	}
 	measure := func(keys ...uiMessage) int {
 		width := 0
 		for _, key := range keys {
@@ -108,4 +119,35 @@ func (a *app) layoutFooterInfo() {
 		}
 		showControl(entry.handle,show)
 	}
+}
+
+func pageNumberText(v *documentView) string {
+ if v==nil || !v.ready() {return ""};return strconv.Itoa(v.page+1)
+}
+func (a *app) pageSelectionCaption(v *documentView) string {
+ if v==nil || !v.ready() {return ""}
+ return a.uiLocale.formatMessage(localizedMessage{uiThumbnailSelection,[]any{len(v.selectedPagePositions()),len(v.order)}})
+}
+func (a *app) footerPageInput(msg *winMessage) bool {
+ if msg.message!=0x0100 || (msg.wParam!=0x0d && msg.wParam!=0x1b) {return false}
+ v:=a.view
+ tab:=a.activeTab
+ if a.comparisonVisible() {
+  found:=false
+  for i,p:=range a.comparison.panes {if msg.window==p.pageInput {found=true;tab=a.comparison.tabs[i];if tab!=a.activeTab {v=a.comparison.view};break}}
+  if !found {return false}
+ } else if msg.window!=v.pageInput {return false}
+ if v==nil || !v.ready() {return true}
+ handle:=msg.window
+ if msg.wParam==0x1b {setText(handle,pageNumberText(v));sendMessage.Call(handle,0x00b1,0,^uintptr(0));return true}
+ index,err:=strconv.Atoi(strings.TrimSpace(getText(handle)))
+ if err!=nil || index<1 || index>len(v.order) || a.busy {user32.NewProc("MessageBeep").Call(0);sendMessage.Call(handle,0x00b1,0,^uintptr(0));return true}
+ navigate:=func(){
+  target:=a.view
+  if tab!=a.activeTab {if !a.comparisonVisible() || a.comparison.tab!=tab {return};target=a.comparison.view}
+  if target==nil || !target.ready() || a.busy || index>len(target.order) {return}
+  target.gotoPage(index-1,false)
+  setText(handle,pageNumberText(target));sendMessage.Call(handle,0x00b1,0,^uintptr(0))
+ }
+ if v==a.view && a.saveInlineBefore(navigate) {return true};navigate();return true
 }

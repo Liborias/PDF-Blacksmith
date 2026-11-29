@@ -611,9 +611,9 @@ func (a *app) layout() {
 		showWindow.Call(handle, chrome)
 	}
 	a.layoutCommandBar()
+	a.view.showToolbar(chrome)
 	a.layoutFooterInfo()
 	a.layoutDocumentTabs()
-	a.view.showToolbar(chrome)
 	active := a.layoutComparison()
 	a.layoutSidebars()
 	a.refreshTemporaryDocksButton()
@@ -1737,6 +1737,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if msg.message != 0x0100 {
 		return false
 	}
+	if a.footerPageInput(msg) { return true }
 	if a.layerKey(msg) {
 		return true
 	}

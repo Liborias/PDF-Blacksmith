@@ -366,6 +366,7 @@ type documentView struct {
 	plates                                                                     []plateInfo
 	proofPage                                                                  int
 	previous, next, jump, pageInput, location, zoomOut, zoomIn, zoomLabel, fit uintptr
+	footerSelection uintptr
 	flow, screenBox, proofBox, proof, list, pageList, documentInfo             uintptr
 	outputInfo, sample, scanReport, all, none                                  uintptr
 	proofDisplayCombo, isolatePlate uintptr
@@ -388,6 +389,7 @@ func (v *documentView) buildToolbar() {
 	v.pageInput = a.edit(0, 0, 48, false)
 	v.next = a.button("›", idReaderNext, 0, 0, 35, 0)
 	v.location = a.label("", 0, 0, 57, false)
+	v.footerSelection = a.label("",0,0,120,false)
 	v.jump = a.shellButton(uiGoToPage, idReaderGo, 65, 0)
 	v.zoomOut = a.button("−", idReaderZoomOut, 0, 0, 36, 0)
 	v.zoomLabel = a.label("", 0, 0, 56, false)
@@ -416,7 +418,7 @@ func (a *app) localizeReaderHelp() {
 func (v *documentView) layoutToolbar() {}
 
 func (v *documentView) showToolbar(_ uintptr) {
-	for _, h := range []uintptr{v.previous,v.next,v.jump,v.pageInput,v.location,v.zoomOut,v.zoomIn,v.zoomLabel,v.fit,v.overviewFit} {
+	for _, h := range []uintptr{v.previous,v.next,v.jump,v.pageInput,v.location,v.footerSelection,v.zoomOut,v.zoomIn,v.zoomLabel,v.fit,v.overviewFit} {
 		showControl(h,false)
 	}
 }
@@ -1625,7 +1627,7 @@ func (v *documentView) updateActions() {
 				setText(v.pageInput, strconv.Itoa(v.page+1))
 			}
 		}
-		v.app.setUIMessage(v.location, uiPageTotal, len(v.order))
+		if !v.secondary { v.app.setComparisonLabel(v.location, fmt.Sprintf("/ %d",len(v.order))) }
 		v.updateZoomLabel()
 		v.syncPageListSelection()
 	} else {

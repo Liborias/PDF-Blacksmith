@@ -32,6 +32,7 @@ func (v *documentView) refreshPageSelectionFeedback() {
 		if v.pageList!=0 { invalidate(v.pageList) }
 	}
 	v.updateThumbnailHeading()
+	if !v.secondary && v.footerSelection!=0 {v.app.setComparisonLabel(v.footerSelection,v.app.pageSelectionCaption(v))}
 }
 
 func (v *documentView) paintPageSelectionCard(dc uintptr,card rect,base paletteColor,marks pageSelectionMarks) {

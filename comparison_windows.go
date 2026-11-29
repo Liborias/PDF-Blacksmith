@@ -21,7 +21,7 @@ const (
 )
 
 type comparisonPane struct {
-	title, thumbs, previous, next, location uintptr
+	title, thumbs, previous, next, location, pageInput, selection uintptr
 	hiddenThumbs                            bool
 	rail, footer                            rect
 	thumbsVisible                           bool
@@ -60,6 +60,9 @@ func (a *app) buildComparison(className *uint16) bool {
 		p.previous = a.button("‹", idComparePrevLeft+i, 0, 0, 1, 0)
 		p.next = a.button("›", idCompareNextLeft+i, 0, 0, 1, 0)
 		p.location = a.add("STATIC","",0,0,0,1,22,0x4000|0x100,0,a.normalFont)
+		p.pageInput=a.edit(0,0,48,false)
+		p.selection=a.label("",0,0,120,false)
+		a.setTooltip(p.pageInput,a.uiText(uiGoToPage))
 	}
 	return true
 }
@@ -179,7 +182,7 @@ func (a *app) layoutComparison() rect {
 	for i := range c.panes {
 		p:=&c.panes[i]
 		p.rail,p.footer,p.thumbsVisible=rect{},rect{},false
-		for _, handle := range []uintptr{p.title, p.previous, p.next, p.location} {
+		for _, handle := range []uintptr{p.title, p.previous, p.next, p.location,p.pageInput,p.selection} {
 			showControl(handle, show)
 		}
 		if !show { showControl(p.thumbs,false) }
@@ -209,17 +212,21 @@ func (a *app) layoutComparison() rect {
 		x,w := int(pane.left),int(pane.right-pane.left)
 		// Reclaim the former title band. The bottom strip belongs to the
 		// whole local document column, not just its raster viewport.
-		pane.bottom=max(pane.top,pane.bottom-int32(d(32)))
+		pane.bottom=max(pane.top,pane.bottom-int32(d(54)))
 		p.footer=rect{pane.left,pane.bottom,pane.right,a.viewport.bottom}
 		bottom:=int(pane.bottom)+d(3)
 		footer:=comparisonFooterLayout(w,d(4),d(29),d(6),d(162),d(54))
+		inputWidth:=min(d(49),footer.locationWidth/3)
+		if footer.locationWidth<d(105) {inputWidth=0}
 		for _,control:=range []struct{handle uintptr; left,width,height,offset int}{
 			{p.previous,footer.previous,footer.buttonWidth,d(25),0},
 			{p.next,footer.next,footer.buttonWidth,d(25),0},
 			{p.title,footer.nameLeft,footer.nameWidth,d(22),d(3)},
-			{p.location,footer.locationLeft,footer.locationWidth,d(22),d(3)},
+			{p.pageInput,footer.locationLeft,inputWidth,d(25),0},
+			{p.location,footer.locationLeft+inputWidth,footer.locationWidth-inputWidth,d(22),d(3)},
+			{p.selection,d(4),max(0,w-d(8)),d(20),d(26)},
 		} {
-			visible:=control.width>0 && int(p.footer.bottom-p.footer.top)>=d(30)
+			visible:=control.width>0 && int(p.footer.bottom-p.footer.top)>=control.offset+control.height+d(3)
 			if visible { place(control.handle,x+control.left,bottom+control.offset,control.width,control.height) }
 			showControl(control.handle,visible)
 		}
@@ -350,9 +357,13 @@ func (a *app) updateComparisonNavigation() {
 		setEnabled(v.pageList, v.ready())
 		location := ""
 		if v.ready() {
-			location = fmt.Sprintf("%d / %d   ·   %.0f %%", v.page+1, len(v.order), v.zoomPercent())
+			location = fmt.Sprintf("/ %d · %.0f %%",len(v.order),v.displayedZoomPercent())
 		}
 		a.setComparisonLabel(p.location, location)
+		focus,_,_:=user32.NewProc("GetFocus").Call()
+		if focus!=p.pageInput {a.setComparisonLabel(p.pageInput,pageNumberText(v))}
+		setEnabled(p.pageInput,v.ready()&&!a.busy)
+		a.setComparisonLabel(p.selection,a.pageSelectionCaption(v))
 	}
 }
 
