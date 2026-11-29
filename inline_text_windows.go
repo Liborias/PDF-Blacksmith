@@ -556,10 +556,7 @@ func (a *app) paintInlineFrames(dc uintptr, area rect) {
 			}
 			invalidate(e.handle)
 		} else {
-			for _, bounds := range frame.flow.highlightBounds() {
-				box := toPixel(bounds)
-				fillColor(dc, rect{box.left, box.bottom - 1, box.right, box.bottom + 1}, mutedColor)
-			}
+			paintTextSelectionTint(dc, area, frame.flow.selectionHighlightBounds(), p.dim)
 		}
 	}
 }
