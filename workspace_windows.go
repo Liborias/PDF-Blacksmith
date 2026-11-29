@@ -715,10 +715,17 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		} else {
 			fillColor(dc, bounds, panelColor)
 		}
-		// Main dock seams are painted in the owner rail so attached ears
-		// interrupt them. Keep the independent comparison thumbnail edge.
+		// Child panels paint their own internal seam: their surfaces can
+		// cover the parent's paint. No new gutter or change of dock width.
 		if a.comparison.view != nil && hwnd == a.comparison.view.thumbnailSidebar {
 			fillColor(dc, rect{right: 1, bottom: bounds.bottom}, divider)
+		}
+		if hwnd == a.thumbnailSidebar && a.toolsWidth > 0 && a.thumbnailArea.right > a.thumbnailArea.left {
+			fillColor(dc, rect{right: 1, bottom: bounds.bottom}, divider)
+		}
+		if a.settingsWidth > 0 && a.rightAuxArea.right > a.rightAuxArea.left &&
+			(hwnd == a.bookmarkSidebar || hwnd == a.searchSidebar || hwnd == a.layers.sidebar) && bounds.right > 0 {
+			fillColor(dc, rect{left: bounds.right-1, right: bounds.right, bottom: bounds.bottom}, divider)
 		}
 		user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&paint)))
 		return 0

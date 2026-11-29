@@ -318,7 +318,26 @@ const (
 )
 
 // Native property labels and reports that the shared interface catalog does not cover.
+const (
+	uiIconHelpObjectPoint uiMessage = "win32.properties.iconHelp.ObjectPoint"
+	uiIconHelpObjectRect uiMessage = "win32.properties.iconHelp.ObjectRect"
+	uiIconHelpObjectLasso uiMessage = "win32.properties.iconHelp.ObjectLasso"
+	uiIconHelpObjectCopy uiMessage = "win32.properties.iconHelp.ObjectCopy"
+	uiIconHelpObjectPaste uiMessage = "win32.properties.iconHelp.ObjectPaste"
+	uiIconHelpObjectDuplicate uiMessage = "win32.properties.iconHelp.ObjectDuplicate"
+	uiIconHelpObjectRemove uiMessage = "win32.properties.iconHelp.ObjectRemove"
+	uiIconHelpObjectUndo uiMessage = "win32.properties.iconHelp.ObjectUndo"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpObjectPoint: {Czech: "Kliknutím vyberete objekt, tažením ho přesunete.", English: "Click to select an object; drag to move it."},
+	uiIconHelpObjectRect: {Czech: "Tažením vyberete objekty v obdélníku.", English: "Drag a rectangle to select objects."},
+	uiIconHelpObjectLasso: {Czech: "Laso uzavřete Enterem. Dalším stiskem přepnete křížový výběr.", English: "Close the lasso with Enter. Press again for crossing selection."},
+	uiIconHelpObjectCopy: {Czech: "Zkopíruje vybrané objekty do schránky aplikace.", English: "Copy selected objects to the application clipboard."},
+	uiIconHelpObjectPaste: {Czech: "Vloží objekty ze schránky aplikace do dokumentu.", English: "Paste objects from the application clipboard into the document."},
+	uiIconHelpObjectDuplicate: {Czech: "Vytvoří kopii vybraných objektů.", English: "Duplicate the selected objects."},
+	uiIconHelpObjectRemove: {Czech: "Odstraní vybrané objekty. Změnu lze vrátit.", English: "Delete selected objects. The change can be undone."},
+	uiIconHelpObjectUndo: {Czech: "Vrátí poslední dostupnou změnu dokumentu.", English: "Undo the last available document change."},
 	uiMergeSourcePageCount:          {Czech: "Strany k přidání · ve zdroji %d", English: "Pages to add · source has %d"},
 	uiReadPageCountFirst:            {Czech: "Nejprve načtěte počet stran.", English: "Read the page count first."},
 	uiTargetPositionError:           {Czech: "Zadejte cílovou pozici od 1 do %d.", English: "Enter a target position from 1 to %d."},

@@ -113,50 +113,41 @@ func (a *app) buildObjectPanel() {
 	for i, name := range []uiMessage{uiSelectByClick, uiRectangleSelection, uiPolygonLassoKey} {
 		e.modes[i] = a.uiTextIconButton(name, idObjectPoint+i, 16+i*40, 42, 34)
 	}
+	a.addPropertyIconHelpRow(80, uiObjectSelectionHelp, []propertyIconHelpItem{
+		{e.modes[0], "", uiIconHelpObjectPoint},
+		{e.modes[1], "", uiIconHelpObjectRect},
+		{e.modes[2], "", uiIconHelpObjectLasso},
+	})
 	a.addingSection = 0
-	e.info = a.label("", 16, 85, 298, false)
+	e.info = a.label("", 16, 136, 298, false)
 	a.setUIMessage(e.info, uiSelectPageObject)
-	a.beginPropertySection(uiObjectActions, 124, uiObjectActionsHelp)
-	e.copy = a.uiButton(uiObjectCopyKey, idObjectCopy, 16, 165, 145, 0)
-	e.paste = a.uiButton(uiObjectPasteKey, idObjectPaste, 169, 165, 145, 0)
-	e.duplicate = a.uiButton(uiObjectDuplicateKey, idObjectDuplicate, 16, 206, 145, 0)
-	e.remove = a.uiButton(uiObjectRemoveKey, idObjectDelete, 169, 206, 145, 0)
-	e.undo = a.uiButton(uiObjectUndoKey, idObjectUndo, 16, 247, 298, 0)
+	a.beginPropertySection(uiObjectActions, 172, uiObjectActionsHelp)
+	e.copy = a.uiTextIconButton(uiObjectCopyKey, idObjectCopy, 16, 198, 34)
+	e.paste = a.uiTextIconButton(uiObjectPasteKey, idObjectPaste, 56, 198, 34)
+	e.duplicate = a.uiTextIconButton(uiObjectDuplicateKey, idObjectDuplicate, 96, 198, 34)
+	e.remove = a.uiTextIconButton(uiObjectRemoveKey, idObjectDelete, 136, 198, 34)
+	e.undo = a.uiTextIconButton(uiObjectUndoKey, idObjectUndo, 176, 198, 34)
+	a.addPropertyIconHelpRow(236, uiObjectActionsHelp, []propertyIconHelpItem{
+		{e.copy, "i-copy", uiIconHelpObjectCopy},
+		{e.paste, "i-paste", uiIconHelpObjectPaste},
+		{e.duplicate, "i-duplicate", uiIconHelpObjectDuplicate},
+		{e.remove, "i-delete", uiIconHelpObjectRemove},
+		{e.undo, "i-undo", uiIconHelpObjectUndo},
+	})
 	e.cropTool = a.uiTextIconButton(uiCropImage, idObjectCrop, 16, 288, 34)
 	e.cropHint = a.readout(58, 288, 256, 48)
 	a.buildCropOptions()
 	e.cropApply = a.uiButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 454, 145, 0)
 	e.cropCancel = a.uiButton(uiCancelImageCrop, idObjectCancelCrop, 169, 454, 145, 0)
 	e.cropReset = a.uiButton(uiResetImageCrop, idObjectResetCrop, 16, 495, 298, 0)
-	// Localized full captions remain available when a narrow panel elides text.
 	for _, control := range []struct {
 		handle uintptr
 		key uiMessage
 	}{
-		{e.copy, uiObjectCopyKey}, {e.paste, uiObjectPasteKey},
-		{e.duplicate, uiObjectDuplicateKey}, {e.remove, uiObjectRemoveKey},
-		{e.undo, uiObjectUndoKey}, {e.cropApply, uiConfirmImageCrop},
-		{e.cropCancel, uiCancelImageCrop}, {e.cropReset, uiResetImageCrop},
+		{e.cropApply, uiConfirmImageCrop}, {e.cropCancel, uiCancelImageCrop}, {e.cropReset, uiResetImageCrop},
 	} {
 		a.bindUIHelp(control.handle, control.key)
 	}
-}
-
-// Use the same approved icon-plus-label rendering as Pages and Bookmarks.
-// In a narrow panel the shared helper falls back to the full-width caption.
-func (a *app) drawObjectActionIconLabel(item *buttonDraw, ink, background paletteColor) bool {
-	e := &a.objects
-	if item.handle == 0 { return false }
-	symbol := ""
-	switch item.handle {
-	case e.copy: symbol = "i-copy"
-	case e.paste: symbol = "i-paste"
-	case e.duplicate: symbol = "i-duplicate"
-	case e.remove: symbol = "i-delete"
-	case e.undo: symbol = "i-undo"
-	}
-	if symbol == "" { return false }
-	return a.drawCompactActionIconLabel(item, symbol, ink, background)
 }
 
 func (a *app) updateObjectActions() {

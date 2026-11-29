@@ -227,6 +227,7 @@ func (a *app) localizeProperties() {
 	for handle, message := range a.uiMessages {
 		writeControlText(handle, multiline(a.uiLocale.formatMessage(message)))
 	}
+	a.refreshPropertyIconHelp()
 }
 
 func (a *app) visiblePropertyItems(tab int) []panelItem {

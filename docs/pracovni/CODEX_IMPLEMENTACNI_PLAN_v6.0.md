@@ -171,3 +171,7 @@ Za každý dokončený krok Codex předá:
 4. Ověření funkce v přímém porovnání s v3.26 a s finálními mapami.
 5. Potřebný další dílčí krok a otázky, které vyžadují rozhodnutí.
 **Neoznačovat jako implementované** něco, co bylo pouze nakresleno v HTML nebo přidáno do specifikace.
+
+
+### Korektura 29. 11. 2026 — ikonové řádky a historie
+Zavést společný nativní princip (viz MASTER): ikony z mapy místo dlouhých akčních tlačítek, tooltip vzhůru, pevný kompaktní detail pod řádkem, hover → aktivní režim → výchozí text, klávesnicová dostupnost. Nejprve opravit předěly a pilot Objekt, poté systematicky Soubor/Zobrazení, Text/OCR, Separace, ostatní nástroje a pomocné panely; audit všech mapovaných akcí včetně Uložit/Uložit jako/Smazat. Zachovat datová pole a nejednoznačné volby s textem. Panel Historie podle HTML (nabídka Úpravy, sdílený pravý slot); nejprve audit skutečných Undo/Redo stavů a rozsahu evidence, poté implementace napojená na skutečná data, žádná simulace. Kontrola Windows všech 12 palet, DPI, malé šířky, pohybu myši a přechodu aktivní/disabled, ovládání klávesnicí, bez změny PDF dat. Změny rozdělit na malé schválené etapy, F1 stále pozastaveno.

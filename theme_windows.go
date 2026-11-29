@@ -326,7 +326,7 @@ func (a *app) drawButton(item *buttonDraw) bool {
 			body,edge,foreground=background,divider,disabledColor
 		}
 		rounded(item.dc, bounds, a.scale(5), body, edge)
-		if !a.drawToolIconLabel(item, foreground, body) && !a.drawPageActionIconLabel(item, foreground, body) && !a.drawBookmarkActionIconLabel(item,foreground,body) && !a.drawObjectActionIconLabel(item,foreground,body) && !a.drawOCRActionIconLabel(item,foreground,body) {
+		if !a.drawToolIconLabel(item, foreground, body) && !a.drawPageActionIconLabel(item, foreground, body) && !a.drawBookmarkActionIconLabel(item,foreground,body) && !a.drawOCRActionIconLabel(item,foreground,body) {
 			align := uintptr(1)
 			if a.panelButtons[item.handle] || id == idCompareTitleLeft || id == idCompareTitleRight {
 				align |= 0x8000 // DT_END_ELLIPSIS

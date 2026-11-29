@@ -122,6 +122,7 @@ type app struct {
 	addingTab, addingSection                                       int
 	propertySections                                               []propertySection
 	propertyHelp                                                   propertyHelpPopup
+	iconHelpRows                                                   []propertyIconHelpRow
 	propertyLayoutQueued                                           bool
 	toolButtons, detailButtons                                     map[int]uintptr
 	documentTools                                                  bool
@@ -638,6 +639,7 @@ func (a *app) checked(handle uintptr) bool {
 func (a *app) setChecked(handle uintptr, checked bool) {
 	a.checkedOptions[handle] = checked
 	invalidate(handle)
+	a.refreshPropertyIconHelp()
 }
 
 func notice(owner uintptr, text string, flags uintptr) uintptr {

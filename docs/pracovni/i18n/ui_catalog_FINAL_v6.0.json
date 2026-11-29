@@ -5009,6 +5009,54 @@
       "en": "This item cannot be selected in the current view.",
       "context": "layers.tree",
       "status": "implemented-win32"
+    },
+    "win32.properties.iconHelp.ObjectPoint": {
+      "cs": "Kliknutím vyberete objekt, tažením ho přesunete.",
+      "en": "Click to select an object; drag to move it.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectRect": {
+      "cs": "Tažením vyberete objekty v obdélníku.",
+      "en": "Drag a rectangle to select objects.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectLasso": {
+      "cs": "Laso uzavřete Enterem. Dalším stiskem přepnete křížový výběr.",
+      "en": "Close the lasso with Enter. Press again for crossing selection.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectCopy": {
+      "cs": "Zkopíruje vybrané objekty do schránky aplikace.",
+      "en": "Copy selected objects to the application clipboard.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectPaste": {
+      "cs": "Vloží objekty ze schránky aplikace do dokumentu.",
+      "en": "Paste objects from the application clipboard into the document.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectDuplicate": {
+      "cs": "Vytvoří kopii vybraných objektů.",
+      "en": "Duplicate the selected objects.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectRemove": {
+      "cs": "Odstraní vybrané objekty. Změnu lze vrátit.",
+      "en": "Delete selected objects. The change can be undone.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectUndo": {
+      "cs": "Vrátí poslední dostupnou změnu dokumentu.",
+      "en": "Undo the last available document change.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

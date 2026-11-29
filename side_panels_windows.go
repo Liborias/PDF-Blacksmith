@@ -277,7 +277,8 @@ func (a *app) paintSidebars(dc uintptr) {
 	for _, gutter := range [...]rect{leftRail, rightRail} {
 		fillColor(dc, gutter, editorColor)
 	}
-	// Draw only the outer panel boundary; there is no internal ear gutter.
+	// Keep the outer boundaries and the direct seams between open panels.
+	// The seam takes no layout space and does not create another ear rail.
 	drawSeam:=func(rail rect,onLeft bool) {
 		if rail.right<=rail.left || rail.bottom<=rail.top { return }
 		x:=rail.left
@@ -288,6 +289,14 @@ func (a *app) paintSidebars(dc uintptr) {
 	rightAux:=a.rightAuxArea.right>a.rightAuxArea.left
 	if a.toolsWidth>0 || leftAux { drawSeam(leftRail,true) }
 	if a.settingsWidth>0 || rightAux { drawSeam(rightRail,false) }
+	if a.toolsWidth>0 && leftAux {
+		x:=a.thumbnailArea.left-1
+		fillColor(dc,rect{x,leftRail.top,x+1,leftRail.bottom},divider)
+	}
+	if a.settingsWidth>0 && rightAux {
+		x:=a.rightAuxArea.right-1
+		fillColor(dc,rect{x,rightRail.top,x+1,rightRail.bottom},divider)
+	}
 }
 
 func (a *app) drawPanelToggle(item *buttonDraw) bool {
