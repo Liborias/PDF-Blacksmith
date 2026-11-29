@@ -4,7 +4,7 @@ func TestInlineClickRange(t *testing.T) {
  for _,c:=range []struct{s string; offset,phase,left,right int}{
  {"Ahoj světe. Další věta.",6,2,5,10},
  {"Ahoj světe. Další věta.",6,3,0,11},
- {"Ahoj světe. Další věta.",6,4,0,22},
+ {"Ahoj světe. Další věta.",6,4,0,23},
  {"😀 slovo",4,2,3,8},
  {"První. Druhá.",9,3,7,13},
  {"Jedna\nDva",7,4,6,9},
