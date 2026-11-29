@@ -1,1 +1,1 @@
-Milestone 96 — Windows x64 review build after steps 93–96: isolated print geometry, property layout, plate swatches, composite/gray/color preview and isolation. Source through 5f261f05171f7bed393f28b1487e75087717d0bc. Download handoff 97; next milestone 100.
+Milestone 100 — Windows x64 review build after 97–100: typography metric icons, selection tint, text ink, inline File submenu. Source through 90416fa9aade6a0d134592aaa540c8409d603ded. Download handoff 101; next milestone 104.
