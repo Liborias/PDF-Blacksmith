@@ -237,7 +237,11 @@ func (a *app) searchInputChanged(handle uintptr) bool {
 }
 
 func (a *app) showSearch() {
-	if a.saveInlineBefore(a.showSearch) {
+	a.showSearchFrom(toolInternal)
+}
+
+func (a *app) showSearchFrom(source toolActivationSource) {
+	if a.saveInlineBefore(func(){a.showSearchFrom(source)}) {
 		return
 	}
 	if !a.view.ready() {
@@ -250,7 +254,7 @@ func (a *app) showSearch() {
 	if a.mode == idSearchTab && !a.rightDock.showsPrimary() {
 		a.rightDock.revealPrimary()
 	}
-	a.activate(idSearchTab)
+	a.activateFrom(idSearchTab,source)
 	input := a.view.search.input
 	if visible, _, _ := user32.NewProc("IsWindowVisible").Call(a.commandBar.searchEdit); visible != 0 && !a.busy {
 		input = a.commandBar.searchEdit

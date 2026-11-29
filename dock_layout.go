@@ -28,6 +28,7 @@ const (
 
 type rightAuxiliary struct {
 	panel        auxiliaryPanel
+	lastPanel    auxiliaryPanel
 	beforeSearch *rightDockSnapshot
 }
 
@@ -49,6 +50,7 @@ func (aux *rightAuxiliary) syncSearch(active bool, dock *dockVisibility) {
 }
 
 func (aux *rightAuxiliary) togglePanel(panel auxiliaryPanel) {
+	if panel != auxiliaryNone { aux.lastPanel = panel }
 	if aux.panel == panel {
 		aux.panel = auxiliaryNone
 	} else {
@@ -57,6 +59,44 @@ func (aux *rightAuxiliary) togglePanel(panel auxiliaryPanel) {
 	if aux.beforeSearch != nil {
 		aux.beforeSearch.panel = aux.panel
 	}
+}
+
+// Remember only explicit auxiliary choices, not automatic search previews.
+func (aux *rightAuxiliary) revealPanel(search bool) {
+	if aux.panel == auxiliaryNone {
+		aux.panel = aux.lastPanel
+		if aux.panel == auxiliaryNone {
+			aux.panel = auxiliaryBookmarks
+			if search { aux.panel = auxiliaryResults }
+		}
+	}
+	// The global open action is a manual choice. Do not lose it when
+	// search restores its previous dock. Automatic Results remain temporary.
+	if aux.beforeSearch != nil && aux.beforeSearch.panel == auxiliaryNone {
+		panel := aux.lastPanel
+		if panel == auxiliaryNone { panel = auxiliaryBookmarks }
+		aux.beforeSearch.panel = panel
+	}
+}
+
+func (aux *rightAuxiliary) revealPrimary(dock *dockVisibility) {
+	aux.setGroupCollapsed(dock,false)
+	aux.setPropertiesCollapsed(dock,false)
+}
+
+// Logical availability, not actual allocated pixel width, determines the
+// next action. A narrow window must not get stuck trying to expand.
+func docksNeedExpansion(left,right dockVisibility, panel auxiliaryPanel, thumbsAvailable,rightAvailable,temporary bool) bool {
+	return temporary || !left.showsPrimary() || !right.showsPrimary() ||
+		(thumbsAvailable && !left.showsAuxiliary(true)) ||
+		(rightAvailable && panel == auxiliaryNone)
+}
+
+func expandAvailableDocks(left,right *dockVisibility,aux *rightAuxiliary,thumbsAvailable,rightAvailable,search bool) {
+	left.revealPrimary()
+	aux.revealPrimary(right)
+	if thumbsAvailable { left.auxiliaryCollapsed = false }
+	if rightAvailable { aux.revealPanel(search) }
 }
 
 func (aux *rightAuxiliary) setGroupCollapsed(dock *dockVisibility, collapsed bool) {

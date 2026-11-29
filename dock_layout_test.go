@@ -285,3 +285,44 @@ func TestFixedRightAuxiliarySlot(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobalDockExpansion(t *testing.T) {
+	for mask:=0;mask<64;mask++ {
+		left:=dockVisibility{collapsed:mask&1!=0,primaryCollapsed:mask&2!=0,auxiliaryCollapsed:mask&4!=0}
+		right:=dockVisibility{collapsed:mask&8!=0,primaryCollapsed:mask&16!=0}
+		for availability:=0;availability<4;availability++ {
+			thumbs,slot:=availability&1!=0,availability&2!=0
+			for _, panel:=range []auxiliaryPanel{auxiliaryNone,auxiliaryBookmarks,auxiliaryResults,auxiliaryLayers} {
+				l,r:=left,right
+				aux:=rightAuxiliary{panel:panel,lastPanel:auxiliaryLayers}
+				want:=mask&27!=0 || (thumbs && mask&4!=0) || (slot && panel==auxiliaryNone)
+				if got:=docksNeedExpansion(l,r,panel,thumbs,slot,false);got!=want { t.Fatalf("mask=%d availability=%d panel=%d got %v want %v",mask,availability,panel,got,want) }
+				if !docksNeedExpansion(l,r,panel,thumbs,slot,true) { t.Fatal("temporary overlay must expand") }
+				expandAvailableDocks(&l,&r,&aux,thumbs,slot,false)
+				if docksNeedExpansion(l,r,aux.panel,thumbs,slot,false) { t.Fatal("expansion did not open available docks") }
+				if !thumbs && l.auxiliaryCollapsed!=left.auxiliaryCollapsed { t.Fatal("unavailable thumbnails changed") }
+				if panel!=auxiliaryNone || !slot { if aux.panel!=panel { t.Fatal("current or unavailable auxiliary changed") } } else if aux.panel!=auxiliaryLayers { t.Fatal("last auxiliary not restored") }
+				if !docksNeedExpansion(l,r,aux.panel,thumbs,slot,true) { t.Fatal("collapsed overlay must restore") }
+			}
+		}
+	}
+}
+
+func TestExplicitDockExpansionKeepsSearchSnapshot(t *testing.T) {
+	left,right:=dockVisibility{collapsed:true,auxiliaryCollapsed:true},dockVisibility{collapsed:true,primaryCollapsed:true}
+	aux:=rightAuxiliary{}
+	aux.syncSearch(true,&right)
+	expandAvailableDocks(&left,&right,&aux,true,true,true)
+	if aux.panel!=auxiliaryResults { t.Fatal("search lost its results") }
+	aux.syncSearch(false,&right)
+	if !right.showsPrimary() || aux.panel!=auxiliaryBookmarks { t.Fatal("manual expansion lost after search") }
+	aux.togglePanel(auxiliaryBookmarks)
+	aux.revealPanel(false)
+	if aux.panel!=auxiliaryBookmarks { t.Fatal("closed auxiliary not remembered") }
+	aux=rightAuxiliary{}
+	aux.revealPanel(true)
+	if aux.panel!=auxiliaryResults { t.Fatal("search fallback") }
+	aux=rightAuxiliary{}
+	aux.revealPanel(false)
+	if aux.panel!=auxiliaryBookmarks { t.Fatal("normal fallback") }
+}

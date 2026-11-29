@@ -400,8 +400,13 @@ func (a *app) effectiveLeftDock() dockVisibility {
 	return temporaryDockVisibility(a.leftDock, a.docksTemporarilyCollapsed)
 }
 
+func (a *app) docksShouldExpand() bool {
+	ready:=a.view!=nil && a.view.ready()
+	return docksNeedExpansion(a.leftDock,a.rightDock,a.rightAux.panel,ready && !a.comparisonVisible(),ready,a.docksTemporarilyCollapsed)
+}
+
 func (a *app) dockCollapseCaption() string {
-	if a.docksTemporarilyCollapsed {
+	if a.docksShouldExpand() {
 		return a.uiText(uiRestoreBothDocks)
 	}
 	return a.uiText(uiCollapseBothDocks)
@@ -410,8 +415,10 @@ func (a *app) dockCollapseCaption() string {
 func (a *app) refreshTemporaryDocksButton() {
 	if handle := a.headerControl(idHeaderCollapseDocks); handle != 0 {
 		caption := a.dockCollapseCaption()
-		setText(handle, caption)
-		a.setTooltip(handle, caption)
+		if getText(handle)!=caption {
+			setText(handle, caption)
+			a.setTooltip(handle, caption)
+		}
 		invalidate(handle)
 	}
 }
@@ -435,10 +442,13 @@ func (a *app) toggleTemporaryDocks() {
 	}
 	// Explicit group-wide visibility always wins over a temporary panel.
 	a.layoutAids.temporary = false
-	if !a.endTemporaryDocks() {
+	if a.docksShouldExpand() {
+		a.endTemporaryDocks()
+		ready:=a.view.ready()
+		expandAvailableDocks(&a.leftDock,&a.rightDock,&a.rightAux,ready && !a.comparisonVisible(),ready,a.mode==idSearchTab)
+	} else {
 		a.docksTemporarilyCollapsed = true
 		a.view.endPageDrag()
-		a.refreshTemporaryDocksButton()
 	}
 	a.layout()
 	a.view.schedule()

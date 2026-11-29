@@ -93,7 +93,9 @@ func (a *app) showFileMenuAt(anchor uintptr) {
 			return
 		}
 	}
-	a.activate(idFileTab)
+	source:=toolInternal
+	if anchor==a.toolButtons[idFileTab] { source=toolExplicit }
+	a.activateFrom(idFileTab,source)
 	a.openFileMenuAt(anchor,false)
 }
 
@@ -261,6 +263,10 @@ func (a *app) drawFileMenuButton(item *buttonDraw) bool {
 }
 
 func (a *app) runFileOption(option int) {
+	a.runFileOptionFrom(option,toolInternal)
+}
+
+func (a *app) runFileOptionFrom(option int,source toolActivationSource) {
 	if a.tool != idFileTab || !a.fileOptionEnabled(option) {
 		return
 	}
@@ -277,13 +283,14 @@ func (a *app) runFileOption(option int) {
 		a.cancelPendingOpenView()
 		a.mode = idFileDetails
 		a.rightDock.revealPrimary()
+		a.revealToolDocks(option,source)
 		a.layout()
 		if a.recent.visibleCount() > 0 {
 			setFocus.Call(a.recent.list)
 			a.revealFocusedControl()
 		}
 	case idExportTab, idFileSign:
-		a.activate(option)
+		a.activateFrom(option,source)
 	}
 }
 
@@ -369,10 +376,14 @@ func (a *app) tickFileMenuHover() {
 }
 
 func (a *app) chooseFileMenuOption(option int) {
+	a.chooseFileMenuOptionFrom(option,toolInternal)
+}
+
+func (a *app) chooseFileMenuOptionFrom(option int,source toolActivationSource) {
 	if !a.fileOptionEnabled(option) { return }
-	if a.saveInlineBefore(func(){ a.chooseFileMenuOption(option) }) { return }
+	if a.saveInlineBefore(func(){ a.chooseFileMenuOptionFrom(option,source) }) { return }
 	if a.tool!=idFileTab { a.activate(idFileTab) }
-	a.runFileOption(option)
+	a.runFileOptionFrom(option,source)
 }
 
 

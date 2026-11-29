@@ -108,7 +108,7 @@ func (a *app) commandBarCaption(button commandBarButton) string {
 	if button.id == idHeaderFitPage && a.view.overview {
 		key = uiOverviewFit
 	}
-	if button.id == idHeaderCollapseDocks && a.docksTemporarilyCollapsed {
+	if button.id == idHeaderCollapseDocks && a.docksShouldExpand() {
 		key = uiRestoreBothDocks
 	}
 	caption := a.uiText(key)
@@ -413,7 +413,7 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 		case idCompareOpen:
 			active = a.comparisonVisible()
 		case idHeaderCollapseDocks:
-			active = a.docksTemporarilyCollapsed
+			active = a.docksShouldExpand()
 			symbol = dockToggleIcon(active)
 		case idHeaderFitPage:
 			active = !a.view.overview && a.view.fitMode == readingZoomFitPage
@@ -480,7 +480,15 @@ type headerMenuItem struct {
 }
 
 func (a *app) headerMenuCommand(id int, label string, enabled, checked bool) headerMenuItem {
-	return headerMenuItem{popupItem{label: label, disabled: !enabled, checked: checked}, func() { a.command(id, 0) }}
+	return headerMenuItem{popupItem{label: label, disabled: !enabled, checked: checked}, func() {
+		if !enabled { return }
+		switch id {
+		case idSearchTab,idBrowseTab,idPagesTab,idLayoutAids,idPageOrderTool,idProofTab,idSignTab,idSplitTab,idMergeTab,idOCRTab,idTextTab,idObjectsTab:
+			a.selectTool(id,toolHeaderMenu)
+		default:
+			a.command(id,0)
+		}
+	}}
 }
 
 // Build the same command snapshot for explicit native menus and mouse previews.
@@ -543,7 +551,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		sep()
 		add(run(idCompareOpen, getText(a.comparison.button), !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1), a.comparisonVisible()), "i-side_by_side")
 		add(run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false), "i-fullscreen")
-		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksTemporarilyCollapsed), dockToggleIcon(a.docksTemporarilyCollapsed))
+		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksShouldExpand()), dockToggleIcon(a.docksShouldExpand()))
 		add(run(idToggleTools, a.uiText(uiTools), !a.busy, a.effectiveLeftDock().showsPrimary()), "")
 		add(run(idToggleDetails, a.uiText(uiProperties), !a.busy, a.effectiveRightDock().showsPrimary()), "")
 		sep()

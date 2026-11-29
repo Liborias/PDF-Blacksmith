@@ -447,8 +447,47 @@ func (a *app) profileKey() string {
 	return choices[index].Key
 }
 
+type toolActivationSource uint8
+
+const (
+	toolInternal toolActivationSource = iota
+	toolExplicit
+	toolHeaderMenu
+)
+
 func (a *app) activate(id int) {
-	if a.mode == idTextTab && id != idTextTab && a.saveInlineBefore(func() { a.activate(id) }) {
+	a.activateFrom(id,toolInternal)
+}
+
+// Only explicit tool selection calls this path; canvas modes, document
+// loading, hover previews and other internal activations keep their behavior.
+func (a *app) selectTool(id int,source toolActivationSource) {
+	if a.busy { return }
+	if id==idSearchTab {
+		a.showSearchFrom(source)
+		return
+	}
+	a.activateFrom(id,source)
+}
+
+func (a *app) revealToolDocks(id int,source toolActivationSource) {
+	if source==toolInternal { return }
+	a.endTemporaryDocks()
+	a.rightAux.revealPrimary(&a.rightDock)
+	if source!=toolHeaderMenu { return }
+	a.leftDock.revealPrimary()
+	if a.view.ready() && !a.comparisonVisible() && (id==idPageOrderTool || id==idPagesTab) {
+		a.leftDock.auxiliaryCollapsed=false
+	}
+	if a.view.ready() && id==idSearchTab {
+		// Results are contextual, not a permanent replacement of the
+		// user's previous auxiliary panel when leaving search.
+		a.rightAux.panel=auxiliaryResults
+	}
+}
+
+func (a *app) activateFrom(id int,source toolActivationSource) {
+	if a.mode == idTextTab && id != idTextTab && a.saveInlineBefore(func() { a.activateFrom(id,source) }) {
 		return
 	}
 	a.cancelPendingOpenView()
@@ -485,6 +524,9 @@ func (a *app) activate(id int) {
 		}
 		a.tool, a.mode = id, id
 	}
+	if source!=toolInternal && (id==idTextTab || id==idObjectsTab) {
+		a.canvasTextCursor=id==idTextTab
+	}
 	if old != a.mode {
 		if a.mode == idObjectsTab {
 			a.canvasTextCursor = false
@@ -498,7 +540,9 @@ func (a *app) activate(id int) {
 		a.endTemporaryDocks()
 	}
 	a.syncSearchAuxiliary()
-	if id == idExportTab || id == idFileSign || id == idLayoutAids {
+	if source!=toolInternal {
+		a.revealToolDocks(id,source)
+	} else if id == idExportTab || id == idFileSign || id == idLayoutAids {
 		a.rightDock.revealPrimary()
 	}
 	if (old == idProofTab) != (id == idProofTab) {
@@ -559,6 +603,7 @@ func (a *app) layout() {
 	a.view.showToolbar(chrome)
 	active := a.layoutComparison()
 	a.layoutSidebars()
+	a.refreshTemporaryDocksButton()
 	a.view.resize(active)
 	a.raiseHeaderMenuSurface()
 	invalidate(a.window)
@@ -929,8 +974,10 @@ func (a *app) loadDocument(path, password string, info os.FileInfo) {
 func (a *app) command(id, notification int) {
 	if index := id - idFileMenuFirst; index >= 0 && index < len(fileOptions) && notification == 0 {
 		preview := a.fileMenu.hoverOnly
+		source:=toolExplicit
+		if a.fileMenu.anchor==a.headerControl(idHeaderFile) { source=toolHeaderMenu }
 		a.hideFileMenu(!preview)
-		a.chooseFileMenuOption(fileOptions[index].id)
+		a.chooseFileMenuOptionFrom(fileOptions[index].id,source)
 		return
 	}
 	if choice := a.choiceCommands[id]; choice != nil && notification == 0 {
@@ -1047,13 +1094,8 @@ func (a *app) command(id, notification int) {
 	switch id {
 	case idFileTab:
 		a.showFileMenu()
-	case idSearchTab:
-		a.showSearch()
-	case idBrowseTab, idPagesTab, idLayoutAids, idPageOrderTool, idProofTab, idSignTab, idSplitTab, idMergeTab, idOCRTab, idTextTab, idObjectsTab:
-		if id == idTextTab || id == idObjectsTab {
-			a.canvasTextCursor = id == idTextTab
-		}
-		a.activate(id)
+	case idSearchTab,idBrowseTab, idPagesTab, idLayoutAids, idPageOrderTool, idProofTab, idSignTab, idSplitTab, idMergeTab, idOCRTab, idTextTab, idObjectsTab:
+		a.selectTool(id,toolExplicit)
 	case idToggleLayoutGrid:
 		a.toggleLayoutGrid()
 	case idFitOverviewPage:
