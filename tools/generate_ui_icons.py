@@ -52,6 +52,7 @@ EXTRA_ICONS = {
 }
 # Keep existing slots unchanged; these five masks form a separate strip.
 STEP82_SYMBOLS = ("i-font_size_down", "i-font_size_up", "i-regular", "i-ocr_region", "i-signature_verify")
+STEP97_SYMBOLS = ("i-font_width", "i-line_spacing", "i-letter_spacing")
 TILE_SIZE = 96
 SYMBOLS = (
     "cursor", "fit_page", "fit_width", "language", "lasso", "nav_file", "nav_merge_pdf", "nav_objects",
@@ -84,7 +85,7 @@ def main():
     ids.extend("i-" + name for name in (
         "crop_mask", "background_mask", "mask_move_content", "mask_aspect_lock", "mask_invert", "crossing_selection",
     ))
-    for name in [*ids, *EXTRA_ICONS, *STEP82_SYMBOLS]:
+    for name in [*ids, *EXTRA_ICONS, *STEP82_SYMBOLS, *STEP97_SYMBOLS]:
         if name == mode_id:
             continue
         if name not in original_tags or name not in approved:
@@ -127,6 +128,17 @@ def main():
         subprocess.run(["inkscape", str(source), "--export-type=png",
                         f"--export-filename={ROOT / 'assets' / 'ui_step82.png'}",
                         f"--export-width={TILE_SIZE * len(STEP82_SYMBOLS)}"], check=True)
+        metric_width = 24 * len(STEP97_SYMBOLS)
+        metric_defs = "".join(original_tags[name] for name in STEP97_SYMBOLS)
+        metric_tiles = "".join(
+            f'<use x="{24 * index}" width="24" height="24" xlink:href="#{name}"/>'
+            for index, name in enumerate(STEP97_SYMBOLS))
+        source.write_text(
+            f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{metric_width}" height="24" viewBox="0 0 {metric_width} 24">'
+            f'<defs>{metric_defs}</defs>{metric_tiles}</svg>', encoding="utf-8")
+        subprocess.run(["inkscape", str(source), "--export-type=png",
+                        f"--export-filename={ROOT / 'assets' / 'ui_step97.png'}",
+                        f"--export-width={TILE_SIZE * len(STEP97_SYMBOLS)}"], check=True)
     ATLAS.with_suffix(".json").write_text(
         json.dumps({"tile_size": TILE_SIZE, "symbols": ids}, indent=2) + "\n", encoding="utf-8")
 

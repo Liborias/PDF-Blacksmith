@@ -176,3 +176,16 @@ func TestStep82ApprovedIconMasks(t *testing.T) {
 		}
 	}
 }
+
+func TestStep97MetricIcons(t *testing.T) {
+ for _,size:=range []int{14,18,27,36} {
+  seen:=map[string]bool{}
+  for _,name:=range uiStep97IconNames {
+   mask:=uiIcons.mask(name,size)
+   visible,transparent:=false,false
+   for _,alpha:=range mask {visible=visible||alpha>=128;transparent=transparent||alpha==0}
+   if len(mask)!=size*size || !visible || !transparent || seen[string(mask)] {t.Fatalf("invalid metric icon %s at %d",name,size)}
+   seen[string(mask)]=true
+  }
+ }
+}

@@ -130,9 +130,9 @@ func (a *app) buildTextPanel() {
 	a.uiLabel(uiTextWidth, 16, 503, 93, false)
 	a.uiLabel(uiLineSpacing, 118, 503, 94, false)
 	a.uiLabel(uiTracking, 220, 503, 94, false)
-	p.width = a.edit(16, 525, 70, false)
-	p.leading = a.edit(118, 525, 70, false)
-	p.tracking = a.edit(220, 525, 70, false)
+	p.width = a.edit(16, 525, 54, false)
+	p.leading = a.edit(118, 525, 54, false)
+	p.tracking = a.edit(220, 525, 54, false)
 	descriptions := [...]uiMessage{
 		uiTextWidthHelp,
 		uiLineSpacingHelp,
@@ -141,12 +141,12 @@ func (a *app) buildTextPanel() {
 	for i, control := range []uintptr{p.width, p.leading, p.tracking} {
 		a.bindUIHelp(control, descriptions[i])
 		watchNavigationHover(control)
-		p.typography[i+3] = a.uiTextIconButton(descriptions[i], idTextWidths+i, 87+i*102, 525, 23)
+		p.typography[i+3] = a.uiTextIconButton(descriptions[i], idTextWidths+i, 72+i*102, 525, 38)
 	}
 	a.addPropertyIconHelpRow(557, uiIconHelpTextMetricsDefault, []propertyIconHelpItem{
-		{p.typography[3], "", uiTextWidthHelp},
-		{p.typography[4], "", uiLineSpacingHelp},
-		{p.typography[5], "", uiTrackingHelp},
+		{p.typography[3], "i-font_width", uiTextWidthHelp},
+		{p.typography[4], "i-line_spacing", uiLineSpacingHelp},
+		{p.typography[5], "i-letter_spacing", uiTrackingHelp},
 		{p.width, "", uiTextWidthHelp},
 		{p.leading, "", uiLineSpacingHelp},
 		{p.tracking, "", uiTrackingHelp},

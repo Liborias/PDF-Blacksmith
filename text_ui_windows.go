@@ -146,6 +146,20 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 	}
 	x := bounds.left + (bounds.right-bounds.left-size)/2
 	y := bounds.top + (bounds.bottom-bounds.top-size)/2
+	metricPreset := id==idTextWidths || id==idTextLeadings || id==idTextTracking
+	if metricPreset && symbol!="" && width>=a.scale(32) {
+		x=bounds.left+int32(a.scale(4))
+		cx,cy:=bounds.right-int32(a.scale(7)),(bounds.top+bounds.bottom)/2
+		half:=int32(max(2,a.scale(3)))
+		vertices:=[]point{{cx-half,cy-half/2},{cx,cy+half/2},{cx+half,cy-half/2}}
+		pen,_,_:=gdiPen.Call(0,uintptr(max(1,a.scale(1))),color.win())
+		if pen!=0 {
+			old,_,_:=gdiSelect.Call(item.dc,pen)
+			gdi32.NewProc("Polyline").Call(item.dc,uintptr(unsafe.Pointer(&vertices[0])),uintptr(len(vertices)))
+			gdiSelect.Call(item.dc,old)
+			gdiDelete.Call(pen)
+		}
+	}
 	if symbol != "" {
 		drawUIIcon(item.dc, symbol, int(x), int(y), int(size), color, background)
 	} else {

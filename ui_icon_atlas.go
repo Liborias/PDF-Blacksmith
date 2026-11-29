@@ -154,6 +154,12 @@ var uiStep82IconStrip []byte
 
 var uiStep82IconNames = []string{"i-font_size_down", "i-font_size_up", "i-regular", "i-ocr_region", "i-signature_verify"}
 
+// Original SVG metric symbols, appended without changing existing slots.
+//go:embed assets/ui_step97.png
+var uiStep97IconStrip []byte
+
+var uiStep97IconNames = []string{"i-font_width", "i-line_spacing", "i-letter_spacing"}
+
 func dockToggleIcon(collapsed bool) string {
 	if collapsed { return "i-restore_both_docks" }
 	return "i-collapse_both_docks"
@@ -250,6 +256,7 @@ func loadUIIconAtlas() uiIconAtlas {
 		atlas.pixels = combined
 	}
 	atlas.appendStrip(uiStep82IconStrip,uiStep82IconNames)
+	atlas.appendStrip(uiStep97IconStrip,uiStep97IconNames)
 	return atlas
 }
 
