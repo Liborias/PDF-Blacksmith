@@ -180,7 +180,7 @@ var toolIconSymbols = map[int]string{
 	idPageOrderTool:  "i-nav_page_order",
 	idProofTab:       "i-nav_separations",
 	idSignTab:        "i-nav_signature",
-	idFullscreen:     "i-panel_right",
+	idFullscreen:     "i-fullscreen",
 	idSplitTab:       "i-nav_split_pdf",
 	idMergeTab:       "i-nav_merge_pdf",
 }

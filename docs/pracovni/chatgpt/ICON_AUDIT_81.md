@@ -76,3 +76,7 @@ Cíleně přečteno 29 produkčních souborů s hlavními mapováními ikon, ná
 `text_ui_windows.go`, `file_view_icons_windows.go`, `command_bar_windows.go`, `navigation_windows.go`, `tools_windows.go`, `workspace_windows.go`, `object_windows.go`, `object_crop_windows.go`, `typography_windows.go`, `viewer_windows.go`, `pages_windows.go`, `text_windows.go`, `document_commands_windows.go`, `file_menu_windows.go`, `interface_settings_windows.go`, `theme_windows.go`, `ocr_windows.go`, `merge_windows.go`, `split_windows.go`, `print_windows.go`, `bookmarks_windows.go`, `search_windows.go`, `layers_windows.go`, `layer_state_visual.go`, `layout_aids_windows.go`, `side_panels_windows.go`, `thumbnail_context_windows.go`, `history_windows.go`, `chrome_windows.go`
 
 Úplný průchod všemi 111 kořenovými produkčními Go soubory v jednom volání překročil limit konektoru. Cílená kontrola neprokazuje úplné pokrytí všech dynamických přiřazení. Při dalším kroku doplnit automatickou kontrolu odkazů a nativních masek, pokud dostupné nástroje umožní. Nové ikony nevymýšlet; použít originální schválené SVG. Zachovat příkazy a jejich význam.
+
+## Aktualizace po kroku 82
+
+Pět prioritních masek doplněno do `assets/ui_step82.png`, registrace v `ui_icon_atlas.go`, generátor `tools/generate_ui_icons.py`. Přiřazení existujícím akcím, korektura fullscreen. Aktuálně 85 masek celkem, 84 symbolů z mapy; 71 bez masky. Bez nových funkcí. Původní inventura výše je historický stav na konci 81.

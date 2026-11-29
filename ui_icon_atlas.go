@@ -148,6 +148,12 @@ var uiCollapseDocksIcon []byte
 //go:embed assets/ui_restore_both_docks.png
 var uiRestoreDocksIcon []byte
 
+// Original approved SVG shapes, appended as a strip after the existing masks.
+//go:embed assets/ui_step82.png
+var uiStep82IconStrip []byte
+
+var uiStep82IconNames = []string{"i-font_size_down", "i-font_size_up", "i-regular", "i-ocr_region", "i-signature_verify"}
+
 func dockToggleIcon(collapsed bool) string {
 	if collapsed { return "i-restore_both_docks" }
 	return "i-collapse_both_docks"
@@ -243,7 +249,26 @@ func loadUIIconAtlas() uiIconAtlas {
 		atlas.slots[extra.name] = len(atlas.slots)
 		atlas.pixels = combined
 	}
+	atlas.appendStrip(uiStep82IconStrip,uiStep82IconNames)
 	return atlas
+}
+
+// Append a generated multi-icon strip without renumbering existing slots.
+func (atlas *uiIconAtlas) appendStrip(data []byte,names []string) {
+	icon,err:=png.Decode(bytes.NewReader(data))
+	if err!=nil { panic(err) }
+	if len(names)==0 || icon.Bounds().Dx()!=atlas.tile*len(names) || icon.Bounds().Dy()!=atlas.tile {
+		panic("invalid UI icon strip dimensions")
+	}
+	for _,name:=range names {
+		if _,ok:=atlas.slots[name];ok { panic("duplicate UI icon: "+name) }
+		atlas.slots[name]=len(atlas.slots)
+	}
+	width:=atlas.pixels.Bounds().Dx()
+	combined:=image.NewRGBA(image.Rect(0,0,width+icon.Bounds().Dx(),atlas.tile))
+	draw.Draw(combined,image.Rect(0,0,width,atlas.tile),atlas.pixels,atlas.pixels.Bounds().Min,draw.Src)
+	draw.Draw(combined,image.Rect(width,0,combined.Bounds().Dx(),atlas.tile),icon,icon.Bounds().Min,draw.Src)
+	atlas.pixels=combined
 }
 
 func (atlas uiIconAtlas) mask(name string, size int) []byte {

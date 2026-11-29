@@ -50,6 +50,8 @@ EXTRA_ICONS = {
     "i-group_objects": ROOT / "assets" / "ui_group_objects.png",
     "i-nav_forms": ROOT / "assets" / "ui_nav_forms.png",
 }
+# Keep existing slots unchanged; these five masks form a separate strip.
+STEP82_SYMBOLS = ("i-font_size_down", "i-font_size_up", "i-regular", "i-ocr_region", "i-signature_verify")
 TILE_SIZE = 96
 SYMBOLS = (
     "cursor", "fit_page", "fit_width", "language", "lasso", "nav_file", "nav_merge_pdf", "nav_objects",
@@ -82,7 +84,7 @@ def main():
     ids.extend("i-" + name for name in (
         "crop_mask", "background_mask", "mask_move_content", "mask_aspect_lock", "mask_invert", "crossing_selection",
     ))
-    for name in [*ids, *EXTRA_ICONS]:
+    for name in [*ids, *EXTRA_ICONS, *STEP82_SYMBOLS]:
         if name == mode_id:
             continue
         if name not in original_tags or name not in approved:
@@ -112,6 +114,19 @@ def main():
             subprocess.run(["inkscape", str(source), "--export-type=png",
                             f"--export-filename={output}",
                             f"--export-width={TILE_SIZE}"], check=True)
+        step82_width = 24 * len(STEP82_SYMBOLS)
+        step82_defs = "".join(original_tags[name] for name in STEP82_SYMBOLS)
+        step82_tiles = "".join(
+            f'<use x="{24 * index}" width="24" height="24" xlink:href="#{name}"/>'
+            for index, name in enumerate(STEP82_SYMBOLS))
+        step82_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            f'width="{step82_width}" height="24" viewBox="0 0 {step82_width} 24">'
+            f'<defs>{step82_defs}</defs>{step82_tiles}</svg>')
+        source.write_text(step82_svg, encoding="utf-8")
+        subprocess.run(["inkscape", str(source), "--export-type=png",
+                        f"--export-filename={ROOT / 'assets' / 'ui_step82.png'}",
+                        f"--export-width={TILE_SIZE * len(STEP82_SYMBOLS)}"], check=True)
     ATLAS.with_suffix(".json").write_text(
         json.dumps({"tile_size": TILE_SIZE, "symbols": ids}, indent=2) + "\n", encoding="utf-8")
 

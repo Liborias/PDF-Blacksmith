@@ -381,7 +381,7 @@ func (a *app) buildSignPanel() {
 	})
 	a.verifyButton = a.uiTextIconButton(uiVerifySignatures, idVerify, 16, 523, 34)
 	a.addPropertyIconHelpRow(561, uiVerifySignatureHelp, []propertyIconHelpItem{
-		{a.verifyButton, "i-search", uiIconHelpSignVerify},
+		{a.verifyButton, "i-signature_verify", uiIconHelpSignVerify},
 	})
 	a.signReport = a.readout(16, 615, 298, 179)
 }

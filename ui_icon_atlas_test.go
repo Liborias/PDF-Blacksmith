@@ -161,3 +161,18 @@ func TestDockToggleIcons(t *testing.T) {
 		}
 	}
 }
+
+func TestStep82ApprovedIconMasks(t *testing.T) {
+	for _,size:=range []int{14,18,27,36} {
+		seen:=map[string]string{}
+		for _,name:=range uiStep82IconNames {
+			mask:=uiIcons.mask(name,size)
+			if len(mask)!=size*size { t.Fatalf("missing %s at %d px",name,size) }
+			visible,transparent:=false,false
+			for _,alpha:=range mask { visible=visible||alpha>=128; transparent=transparent||alpha==0 }
+			if !visible||!transparent { t.Fatalf("invalid coverage %s at %d px",name,size) }
+			if previous,ok:=seen[string(mask)];ok { t.Fatalf("duplicated masks: %s and %s",previous,name) }
+			seen[string(mask)]=name
+		}
+	}
+}

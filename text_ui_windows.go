@@ -56,9 +56,13 @@ var selectionIcons = map[int]string{
 	idObjectCrop:          "i-image_crop",
 }
 
-// Reuse the already embedded approved SVG-derived masks from the
-// document context menu. Keep the existing vector fallback for other actions.
+// Reuse approved SVG-derived masks. The small preset-menu chevrons
+// intentionally remain chevrons, not direct formatting action icons.
 var typographyAtlasIcons = map[int]string{
+	idTextSmaller:      "i-font_size_down",
+	idTextLarger:       "i-font_size_up",
+	idTextRegular:      "i-regular",
+	idTextOCR:          "i-ocr_region",
 	idTextBold:         "i-bold",
 	idTextItalic:       "i-italic",
 	idTextUnderline:    "i-underline",
