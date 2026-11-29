@@ -5334,6 +5334,42 @@
       "context": "property icon explanation",
       "status": "native-ui"
     },
+    "win32.properties.ProofDisplayGray": {
+      "cs": "Stupně šedi – separace",
+      "en": "Grayscale separations",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofDisplayColor": {
+      "cs": "Barevné separace",
+      "en": "Color separations",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofCompositeHelp": {
+      "cs": "Výsledný barevný náhled všech tiskových desek dohromady, včetně přímých barev. PDF se nemění.",
+      "en": "Combined color preview of all printing plates, including spot colors. The PDF is unchanged.",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofGrayHelp": {
+      "cs": "Bílá = 0 %, černá = 100 % pokrytí desky. U více desek nejvyšší tón v každém místě, nikoli součet. PDF se nemění.",
+      "en": "White = 0%, black = 100% plate tone. Multiple plates show the strongest tone at each point, not the sum. The PDF is unchanged.",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofColorHelp": {
+      "cs": "Pouze vybrané desky v odpovídajících barvách. Všechny zapnuté desky dávají kompozitní náhled. PDF se nemění.",
+      "en": "Only selected plates in their corresponding colors. With every plate enabled, this is the composite preview. The PDF is unchanged.",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofCoverageHelp": {
+      "cs": "Plocha = podíl stránky s nenulovým tónem; max. = nejvyšší tón desky. Nejde o spotřebu barvy.",
+      "en": "Area = share of the page with nonzero ink; max. = highest plate tone. Neither measures ink consumption.",
+      "context": "property control",
+      "status": "native-ui"
+    },
     "win32.properties.ProofDisplayComposite": {
       "cs": "Kompozitní zobrazení",
       "en": "Composite view",
