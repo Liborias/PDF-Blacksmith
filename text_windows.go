@@ -140,12 +140,16 @@ func (a *app) buildTextPanel() {
 	}
 	for i, control := range []uintptr{p.width, p.leading, p.tracking} {
 		a.bindUIHelp(control, descriptions[i])
+		watchNavigationHover(control)
 		p.typography[i+3] = a.uiTextIconButton(descriptions[i], idTextWidths+i, 87+i*102, 525, 23)
 	}
 	a.addPropertyIconHelpRow(557, uiIconHelpTextMetricsDefault, []propertyIconHelpItem{
 		{p.typography[3], "", uiTextWidthHelp},
 		{p.typography[4], "", uiLineSpacingHelp},
 		{p.typography[5], "", uiTrackingHelp},
+		{p.width, "", uiTextWidthHelp},
+		{p.leading, "", uiLineSpacingHelp},
+		{p.tracking, "", uiTrackingHelp},
 	})
 	a.addingSection = 0
 	p.copy = a.uiTextIconButton(uiCopyText, idTextCopy, 16, 611, 34)
