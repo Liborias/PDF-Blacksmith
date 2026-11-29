@@ -191,6 +191,7 @@ func (a *app) setupWorkspace() bool {
 		a.panelButtons[handle] = true
 	}
 	a.buildInlineFileMenu()
+	a.buildInlineViewMenu()
 	a.measureToolNames()
 	if !a.buildFileMenu(className) {
 		return false
@@ -990,7 +991,7 @@ func (a *app) loadDocument(path, password string, info os.FileInfo) {
 }
 
 func (a *app) command(id, notification int) {
-	if a.inlineFileCommand(id,notification) { return }
+	if a.inlineFileCommand(id,notification) || a.inlineViewCommand(id,notification) { return }
 	if index := id - idFileMenuFirst; index >= 0 && index < len(fileOptions) && notification == 0 {
 		preview := a.fileMenu.hoverOnly
 		source:=toolExplicit
@@ -1114,7 +1115,9 @@ func (a *app) command(id, notification int) {
 	switch id {
 	case idFileTab:
 		a.toggleInlineFileMenu()
-	case idSearchTab,idBrowseTab, idPagesTab, idLayoutAids, idPageOrderTool, idProofTab, idSignTab, idSplitTab, idMergeTab, idOCRTab, idTextTab, idObjectsTab:
+	case idBrowseTab:
+		a.toggleInlineViewMenu()
+	case idSearchTab, idPagesTab, idLayoutAids, idPageOrderTool, idProofTab, idSignTab, idSplitTab, idMergeTab, idOCRTab, idTextTab, idObjectsTab:
 		a.selectTool(id,toolExplicit)
 	case idToggleLayoutGrid:
 		a.toggleLayoutGrid()

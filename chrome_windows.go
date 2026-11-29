@@ -194,12 +194,12 @@ func (a *app) drawToolIconLabel(item *buttonDraw, color, body paletteColor) bool
 	bounds := item.bounds
 	d:=a.scale
 	w,h:=int(bounds.right-bounds.left),int(bounds.bottom-bounds.top)
-	g:=toolLabelGeometry(w,h,d(18),d(9),d(7),d(5),d(20),d(2),id==idFileTab)
+	g:=toolLabelGeometry(w,h,d(18),d(9),d(7),d(5),d(20),d(2),id==idFileTab || id==idBrowseTab)
 	if g.iconSize>0 {
 		drawUIIcon(item.dc,symbol,int(bounds.left)+g.iconX,int(bounds.top)+g.iconY,g.iconSize,color,body)
 	}
 	if g.arrowX>=0 {
-		if id==idFileTab && !a.inlineFileOpen {
+		if id==idFileTab && !a.inlineFileOpen || id==idBrowseTab && !a.inlineViewOpen {
 			cx,cy:=int32(int(bounds.left)+g.arrowX),int32(int(bounds.top)+h/2)
 			r:=int32(max(2,d(3)))
 			pen,_,_:=gdiPen.Call(0,uintptr(max(1,d(1))),color.win())

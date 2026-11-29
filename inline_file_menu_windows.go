@@ -18,6 +18,7 @@ func (a *app) toggleInlineFileMenu() {
  a.hideFileMenu(false)
  a.hideViewHover()
  a.inlineFileOpen=!a.inlineFileOpen
+ if a.inlineFileOpen {a.inlineViewOpen=false}
  a.layout()
 }
 func (a *app) inlineFileCommand(id,notification int) bool {

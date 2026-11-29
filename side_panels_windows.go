@@ -171,6 +171,7 @@ func (a *app) layoutSidebars() {
 		invalidate(button)
 	}
 	a.layoutInlineFileMenu(plan,ids,toolsVisible)
+	a.layoutInlineViewMenu(plan,ids,toolsVisible)
 	leftRail, rightRail := a.sidebarRails()
 	// Keep the legacy command handles hidden; the menu still exposes their actions.
 	showControl(a.toolsToggle, false)
@@ -505,6 +506,9 @@ func (a *app) toolNavigationLayout() (toolNavigationPlan, []int) {
 		groups = append(groups,group)
 		if tab.id==idFileTab && a.inlineFileOpen {
 			for i:=range a.inlineFileButtons {ids=append(ids,idInlineFileFirst+i);groups=append(groups,group)}
+		}
+		if tab.id==idBrowseTab && a.inlineViewOpen {
+			for i:=range a.inlineViewButtons {ids=append(ids,idInlineViewFirst+i);groups=append(groups,group)}
 		}
 	}
 	d := a.scale
