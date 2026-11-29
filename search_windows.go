@@ -70,6 +70,7 @@ type searchTask struct {
 type searchPanel struct {
 	input, start, clear, previous, next, status uintptr
 	heading, close, term, resultStatus, list    uintptr
+	resultPrevious, resultNext, resultHelp      uintptr
 	events                                      chan searchUpdate
 	task                                        *searchTask
 	query, pending                              string
@@ -109,6 +110,13 @@ func (v *documentView) buildSearchResults() {
 	p.close = a.button("×", idCloseSearchResults, 0, 0, 1, 0)
 	a.panelButtons[p.close] = true
 	a.bindUIHelp(p.close, uiClose)
+	// Reuse existing command IDs; both panels navigate the same results.
+	p.resultPrevious=a.shellButton(uiPreviousMatch,idSearchPrevious,34,0)
+	p.resultNext=a.shellButton(uiNextMatch,idSearchNext,34,0)
+	p.resultHelp=a.addAuxiliaryIconHelpRow(uiIconHelpResultsDefault,[]propertyIconHelpItem{
+		{p.resultPrevious,"i-page_previous",uiIconHelpSearchPrevious},
+		{p.resultNext,"i-page_next",uiIconHelpSearchNext},
+	})
 	p.term = a.readout(0, 0, 1, 1)
 	p.resultStatus = a.readout(0, 0, 1, 1)
 	const listStyle = 0x0001 | 0x0010 | 0x0040 | 0x0100
@@ -156,8 +164,19 @@ func (v *documentView) layoutSearchResults() {
 	}
 	term.arrange(band(d(37),d(82)),bottom>d(37))
 	status.arrange(band(d(86),d(133)),p.query!="" && bottom>d(86))
-	list.arrange(band(d(137),bottom),len(p.rows)>0 && bottom>d(137))
+	listTop:=d(137)
+	// Keep the results themselves accessible in a short/narrow window.
+	navigation:=len(p.rows)>0 && available>=d(74) && bottom>=d(251)
+	for _,handle:=range []uintptr{p.resultPrevious,p.resultNext,p.resultHelp} { showControl(handle,navigation) }
+	if navigation {
+		place(p.resultPrevious,margin,d(137),d(34),d(32))
+		place(p.resultNext,margin+d(40),d(137),d(34),d(32))
+		place(p.resultHelp,margin,d(173),available,d(48))
+		listTop=d(225)
+	}
+	list.arrange(band(listTop,bottom),len(p.rows)>0 && bottom>listTop)
 	showControl(a.searchSidebar, true)
+	a.refreshPropertyIconHelp()
 	user32.NewProc("RedrawWindow").Call(a.searchSidebar, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
 }
 
@@ -277,6 +296,10 @@ func (v *documentView) updateSearchActions() {
 	}
 	setEnabled(p.previous, len(p.rows) > 0)
 	setEnabled(p.next, len(p.rows) > 0)
+	if p.resultPrevious!=0 {
+		setEnabled(p.resultPrevious,len(p.rows)>0)
+		setEnabled(p.resultNext,len(p.rows)>0)
+	}
 }
 
 func (v *documentView) clearSearchResults() {

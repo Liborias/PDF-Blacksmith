@@ -34,6 +34,7 @@ type bookmarkPanel struct {
 	heading, list, branch, add, empty   uintptr
 	titleLabel, targetLabel             uintptr
 	title, target, current, apply, undo uintptr
+	topHelp, editHelp                   uintptr
 	rows                                []int
 	collapsed                           map[int]bool
 	selected                            int
@@ -66,6 +67,15 @@ func (v *documentView) buildBookmarkPanel() {
 		a.panelButtons[control] = true
 	}
 	a.primaryButtons[panel.apply] = true
+	panel.topHelp=a.addAuxiliaryIconHelpRow(uiIconHelpBookmarkList,[]propertyIconHelpItem{
+		{panel.add,"i-nav_bookmarks",uiIconHelpBookmarkNew},
+		{panel.branch,"",uiIconHelpBookmarkCollapse},
+	})
+	panel.editHelp=a.addAuxiliaryIconHelpRow(uiIconHelpBookmarkEdit,[]propertyIconHelpItem{
+		{panel.current,"i-view_pages",uiIconHelpBookmarkCurrent},
+		{panel.apply,"",uiIconHelpBookmarkApply},
+		{panel.undo,"i-undo",uiIconHelpBookmarkUndo},
+	})
 	v.localizeBookmarkPanel()
 }
 
@@ -83,42 +93,40 @@ func (v *documentView) layoutBookmarkPanel() {
 	d := a.scale
 	margin := min(d(12), width/10)
 	available := width - 2*margin
-	compact := available < d(192) ||
-		a.captionWidth(a.uiText(uiBookmarkCurrentPage),a.labelFont)+d(16)>d(111) ||
-		max(a.captionWidth(a.uiText(uiBookmarkApply),a.labelFont),a.captionWidth(a.uiText(uiBookmarkUndo),a.labelFont))+d(16)>(available-d(8))/2
-	formHeight := d(198)
-	if compact {
-		formHeight = d(269)
-	}
-	formTop := max(d(104), height-formHeight)
-	place(panel.heading, margin, d(8), available, d(22))
+	// Keep the tree and editable data fields, compact only unambiguous
+	// commands. On short windows hide the explanation bands before the tree.
+	helpVisible:=height>=d(390)
+	helpHeight:=0
+	if helpVisible { helpHeight=d(52) }
+	formHeight:=d(164)+helpHeight
+	listTop:=d(74)+helpHeight
+	formTop:=max(listTop+d(30),height-formHeight)
+	place(panel.heading,margin,d(8),available,d(22))
 	a.setTooltip(panel.heading,a.uiText(uiBookmarks))
-	place(panel.add, margin, d(34), available, d(32))
-	empty := len(v.bookmarks) == 0
-	emptyHeight:=max(0,min(d(56),formTop-d(7)-d(75)))
-	place(panel.empty, margin, d(75), available, emptyHeight)
-	showControl(panel.empty, empty && emptyHeight>0)
-	pane.arrange(rect{int32(margin), int32(d(74)), int32(width - margin), int32(formTop - d(7))}, !empty)
-	place(panel.branch, margin, formTop, available, d(32))
-	showControl(panel.branch, !empty)
-	place(panel.titleLabel, margin, formTop+d(39), available, d(22))
-	place(panel.title, margin, formTop+d(61), available, d(28))
-	place(panel.targetLabel, margin, formTop+d(96), available, d(22))
-	if compact {
-		if getText(panel.add)!=a.uiText(uiBookmarkAdd) { setText(panel.add, a.uiText(uiBookmarkAdd)) }
-		place(panel.target, margin, formTop+d(118), available, d(28))
-		place(panel.current, margin, formTop+d(151), available, d(32))
-		place(panel.apply, margin, formTop+d(190), available, d(32))
-		place(panel.undo, margin, formTop+d(228), available, d(32))
-	} else {
-		if getText(panel.add)!=a.uiText(uiBookmarkNew) { setText(panel.add, a.uiText(uiBookmarkNew)) }
-		half := (available - d(8)) / 2
-		place(panel.target, margin, formTop+d(120), available-d(119), d(28))
-		place(panel.current, width-margin-d(111), formTop+d(118), d(111), d(32))
-		place(panel.apply, margin, formTop+d(157), half, d(32))
-		place(panel.undo, width-margin-half, formTop+d(157), half, d(32))
-	}
+	iconWidth:=min(d(34),max(1,available/2))
+	gap:=min(d(6),max(0,available-2*iconWidth))
+	textWidth:=max(1,available-iconWidth-gap)
+	empty:=len(v.bookmarks)==0
+	place(panel.add,margin,d(34),iconWidth,d(32))
+	place(panel.branch,margin+iconWidth+gap,d(34),textWidth,d(32))
+	showControl(panel.branch,!empty)
+	place(panel.topHelp,margin,d(70),available,d(48))
+	showControl(panel.topHelp,helpVisible)
+	emptyHeight:=max(0,min(d(56),formTop-d(7)-listTop))
+	place(panel.empty,margin,listTop,available,emptyHeight)
+	showControl(panel.empty,empty && emptyHeight>0)
+	pane.arrange(rect{int32(margin),int32(listTop),int32(width-margin),int32(max(listTop,formTop-d(7)))},!empty)
+	place(panel.titleLabel,margin,formTop,available,d(22))
+	place(panel.title,margin,formTop+d(22),available,d(28))
+	place(panel.targetLabel,margin,formTop+d(55),available,d(22))
+	place(panel.target,margin,formTop+d(77),textWidth,d(28))
+	place(panel.current,margin+textWidth+gap,formTop+d(75),iconWidth,d(32))
+	place(panel.apply,margin,formTop+d(113),textWidth,d(32))
+	place(panel.undo,margin+textWidth+gap,formTop+d(113),iconWidth,d(32))
+	place(panel.editHelp,margin,formTop+d(149),available,d(48))
+	showControl(panel.editHelp,helpVisible)
 	showControl(a.bookmarkSidebar, true)
+	a.refreshPropertyIconHelp()
 	// Moving siblings during resize can leave copied pixels in the owner-drawn list.
 	user32.NewProc("RedrawWindow").Call(a.bookmarkSidebar, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
 }
@@ -441,9 +449,12 @@ func (a *app) drawBookmarkActionIconLabel(item *buttonDraw,ink,background palett
 func (v *documentView) localizeBookmarkBranch() {
 	panel:=&v.bookmarkPanel
 	key:=uiBookmarkCollapse
-	if panel.collapsed[panel.selected] { key=uiBookmarkExpand }
+	detail:=uiIconHelpBookmarkCollapse
+	if panel.collapsed[panel.selected] { key=uiBookmarkExpand; detail=uiIconHelpBookmarkExpand }
 	setText(panel.branch,v.app.uiText(key))
 	v.app.setTooltip(panel.branch,v.app.uiText(key))
+	v.app.updatePropertyIconHelpItem(panel.branch,"",detail)
+	v.app.refreshPropertyIconHelp()
 }
 
 func (v *documentView) localizeBookmarkPanel() {

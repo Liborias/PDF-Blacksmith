@@ -5681,6 +5681,60 @@
       "en": "Change the scale of the image inside the crop mask.",
       "context": "property icon explanation",
       "status": "native-ui"
+    },
+    "win32.properties.iconHelpResultsDefault": {
+      "cs": "Vyberte výsledek nebo přejděte šipkami na předchozí či další výskyt.",
+      "en": "Select a result or use the arrows to go to the previous or next match.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkList": {
+      "cs": "Vyberte záložku ze stromu nebo vytvořte novou.",
+      "en": "Select a bookmark in the tree or create a new one.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkNew": {
+      "cs": "Připraví novou záložku pro aktuální stranu. Potvrďte ji tlačítkem Použít úpravu.",
+      "en": "Prepare a new bookmark for the current page. Confirm it with Apply edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkCollapse": {
+      "cs": "Sbalí potomky vybrané záložky pouze ve stromu.",
+      "en": "Collapse the selected bookmark's children in the tree only.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkExpand": {
+      "cs": "Rozbalí potomky vybrané záložky ve stromu.",
+      "en": "Expand the selected bookmark's children in the tree.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkEdit": {
+      "cs": "Zadejte název a cílovou stranu záložky, poté potvrďte úpravu.",
+      "en": "Enter the bookmark name and target page, then apply the edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkCurrent": {
+      "cs": "Nastaví cílovou stranu záložky na právě zobrazenou stranu.",
+      "en": "Set the bookmark target to the currently displayed page.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkApply": {
+      "cs": "Použije zadaný název a cílovou stranu v pracovní verzi PDF.",
+      "en": "Apply the entered name and target page to the working PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkUndo": {
+      "cs": "Vrátí poslední krok historie dokumentu, nejen změnu záložky.",
+      "en": "Undo the last document history step, not just a bookmark change.",
+      "context": "property icon explanation",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

@@ -23,6 +23,17 @@ func (a *app) addPropertyIconHelpRow(y int, fallback uiMessage, items []property
 	a.refreshPropertyIconHelp()
 }
 
+// Auxiliary panels have their own parent and layout, but use the very
+// same hover/focus explanation registry as the main properties panel.
+func (a *app) addAuxiliaryIconHelpRow(fallback uiMessage, items []propertyIconHelpItem) uintptr {
+	label:=a.add("STATIC","",0,0,0,1,1,0,0,a.normalFont)
+	a.panelLabels[label]=true
+	for _,item:=range items { watchNavigationHover(item.handle) }
+	a.iconHelpRows=append(a.iconHelpRows,propertyIconHelpRow{label:label,fallback:fallback,items:items})
+	a.refreshPropertyIconHelp()
+	return label
+}
+
 func (a *app) propertyIconSymbol(handle uintptr) string {
 	for _,row:=range a.iconHelpRows {
 		for _,item:=range row.items { if item.handle==handle { return item.symbol } }

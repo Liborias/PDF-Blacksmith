@@ -460,7 +460,28 @@ const (
 	uiIconHelpCropZoom uiMessage = "win32.properties.iconHelpCropZoom"
 )
 
+const (
+	uiIconHelpResultsDefault uiMessage = "win32.properties.iconHelpResultsDefault"
+	uiIconHelpBookmarkList uiMessage = "win32.properties.iconHelpBookmarkList"
+	uiIconHelpBookmarkNew uiMessage = "win32.properties.iconHelpBookmarkNew"
+	uiIconHelpBookmarkCollapse uiMessage = "win32.properties.iconHelpBookmarkCollapse"
+	uiIconHelpBookmarkExpand uiMessage = "win32.properties.iconHelpBookmarkExpand"
+	uiIconHelpBookmarkEdit uiMessage = "win32.properties.iconHelpBookmarkEdit"
+	uiIconHelpBookmarkCurrent uiMessage = "win32.properties.iconHelpBookmarkCurrent"
+	uiIconHelpBookmarkApply uiMessage = "win32.properties.iconHelpBookmarkApply"
+	uiIconHelpBookmarkUndo uiMessage = "win32.properties.iconHelpBookmarkUndo"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpResultsDefault: {Czech: "Vyberte výsledek nebo přejděte šipkami na předchozí či další výskyt.", English: "Select a result or use the arrows to go to the previous or next match."},
+	uiIconHelpBookmarkList: {Czech: "Vyberte záložku ze stromu nebo vytvořte novou.", English: "Select a bookmark in the tree or create a new one."},
+	uiIconHelpBookmarkNew: {Czech: "Připraví novou záložku pro aktuální stranu. Potvrďte ji tlačítkem Použít úpravu.", English: "Prepare a new bookmark for the current page. Confirm it with Apply edit."},
+	uiIconHelpBookmarkCollapse: {Czech: "Sbalí potomky vybrané záložky pouze ve stromu.", English: "Collapse the selected bookmark's children in the tree only."},
+	uiIconHelpBookmarkExpand: {Czech: "Rozbalí potomky vybrané záložky ve stromu.", English: "Expand the selected bookmark's children in the tree."},
+	uiIconHelpBookmarkEdit: {Czech: "Zadejte název a cílovou stranu záložky, poté potvrďte úpravu.", English: "Enter the bookmark name and target page, then apply the edit."},
+	uiIconHelpBookmarkCurrent: {Czech: "Nastaví cílovou stranu záložky na právě zobrazenou stranu.", English: "Set the bookmark target to the currently displayed page."},
+	uiIconHelpBookmarkApply: {Czech: "Použije zadaný název a cílovou stranu v pracovní verzi PDF.", English: "Apply the entered name and target page to the working PDF."},
+	uiIconHelpBookmarkUndo: {Czech: "Vrátí poslední krok historie dokumentu, nejen změnu záložky.", English: "Undo the last document history step, not just a bookmark change."},
 	uiIconHelpObjectCrossing: {Czech: "Vyberte objekty protnuté otevřenou čárou.", English: "Select objects intersected by an open line."},
 	uiIconHelpCropShapes: {Czech: "Zvolte tvar výřezu. Čtverec a kruh mají poměr stran 1 : 1.", English: "Choose the crop shape. Square and circle lock the aspect ratio to 1:1."},
 	uiIconHelpCropRectangle: {Czech: "Vyznačte obdélníkový výřez obrázku.", English: "Mark a rectangular image crop."},
