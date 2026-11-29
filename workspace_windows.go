@@ -572,6 +572,13 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 }
 
 func (a *app) layout() {
+	// Initial comparison attachment also needs final reader geometry
+	// before scheduling. Nested switches are released only at the end.
+	if a.comparisonVisible() {
+		other:=a.comparison.tabs[0]
+		if other==a.activeTab { other=a.comparison.tabs[1] }
+		if a.comparison.tab!=other { defer a.beginThumbnailSwitch()() }
+	}
 	a.hideViewHover()
 	a.hideFileMenu(false)
 	var size rect

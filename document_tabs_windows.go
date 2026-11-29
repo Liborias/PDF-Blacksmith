@@ -73,6 +73,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 	if a.saveInlineBefore(func() { a.selectDocumentTab(tab) }) {
 		return
 	}
+	defer a.beginThumbnailSwitch()()
 	a.storeActiveTab()
 	a.layoutAids.temporary = false
 	a.rightAux.syncSearch(false, &a.rightDock)
@@ -83,9 +84,10 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 	}
 	a.activeTab = tab
 	v := a.view
-	v.resetDocument()
+	v.resetDocumentForSwitch()
 	a.clearDocumentControls()
 	if tab == nil {
+		v.updatePageListForSwitch(0)
 		a.tool, a.mode = idFileTab, idFileDetails
 		setText(a.window, appName)
 		a.reportStatus("")
@@ -110,7 +112,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 		v.bookmarkPanel.collapsed = tab.branches
 		v.resumeReader()
 		v.refreshBookmarks(tab.selection)
-		v.updatePageList()
+		v.updatePageListForSwitch(tab.thumbnailTop)
 	}
 	a.syncSearchAuxiliary()
 	a.updateActions()

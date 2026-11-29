@@ -143,7 +143,15 @@ func (a *app) setComparisonTab(tab *documentTab) {
 		v.restoreParkedThumbnails(tab)
 		v.resumeReader()
 	}
-	v.updatePageList()
+	if tab!=nil {
+		v.updatePageListForSwitch(tab.thumbnailTop)
+	} else if a.thumbnailSwitchDepth>0 {
+		// During an A/B role exchange, the secondary reader is briefly
+		// detached. Publish its final count only after reattachment.
+		a.secondaryThumbnailListPending=true
+	} else {
+		v.updatePageList()
+	}
 	v.rebuild(false)
 }
 
@@ -162,9 +170,7 @@ func (v *documentView) restoreReadingPosition(tab *documentTab) {
 		w, h := v.viewportSize()
 		v.restore(tab.anchor, w/2, h/2)
 	}
-	pane := v.app.scrollPanes[v.pageList]
-	pane.scrollTo(tab.thumbnailTop)
-	pane.syncScrollbar()
+	v.restoreThumbnailTop(tab.thumbnailTop)
 }
 
 func (a *app) layoutComparison() rect {

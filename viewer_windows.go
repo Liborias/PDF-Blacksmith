@@ -538,6 +538,16 @@ func (v *documentView) resetRendering() {
 }
 
 func (v *documentView) resetDocument() {
+	v.resetDocumentState(true)
+}
+
+// A tab switch immediately installs a new document. Avoid publishing
+// the temporary empty page list in between those two states.
+func (v *documentView) resetDocumentForSwitch() {
+	v.resetDocumentState(false)
+}
+
+func (v *documentView) resetDocumentState(updateList bool) {
 	if v.pageDrag.guardPrimary { v.endPageDrag() }
 	v.resetSearch()
 	v.app.clearTextSelection()
@@ -554,7 +564,7 @@ func (v *documentView) resetDocument() {
 	setText(v.documentInfo, "")
 	setText(v.scanReport, "")
 	v.rebuild(false)
-	v.updatePageList()
+	if updateList { v.updatePageList() }
 }
 
 func (v *documentView) closeReaders() {
@@ -1071,6 +1081,9 @@ func previewPixels(size float64) int {
 }
 
 func (v *documentView) schedule() {
+	// All readers must have their final owner, cache and geometry before
+	// requesting a page or evicting thumbnails for temporary visible rows.
+	if v.app.thumbnailSwitchDepth>0 { return }
 	if !v.secondary {
 		v.app.syncLayersPage()
 	}

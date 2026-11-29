@@ -20,6 +20,9 @@ func (v *documentView) cachedBytes() int64 {
 }
 
 func (v *documentView) updateCacheLimit() {
+	// Do not evict a just-parked comparison partner while it is still
+	// in transit to the other live reader.
+	if v.app.thumbnailSwitchDepth>0 { return }
 	status := memoryStatus{length: uint32(unsafe.Sizeof(memoryStatus{}))}
 	v.cacheLimit = 0
 	if ok, _, _ := globalMemoryStatus.Call(uintptr(unsafe.Pointer(&status))); ok != 0 {

@@ -156,6 +156,8 @@ type app struct {
 	tabs                                                           []*documentTab
 	activeTab                                                      *documentTab
 	parkedThumbnailClock                                          uint64
+	thumbnailSwitchDepth                                          int
+	secondaryThumbnailListPending                                 bool
 	tabList                                                        uintptr
 	closing                                                        *documentClose
 	workDir                                                        string
