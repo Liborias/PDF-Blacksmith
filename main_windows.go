@@ -128,6 +128,8 @@ type app struct {
 	filePropertyIcons, viewPropertyIcons                            map[int]uintptr
 	propertyLayoutQueued                                           bool
 	toolButtons, detailButtons                                     map[int]uintptr
+	inlineFileOpen bool
+	inlineFileButtons []uintptr
 	documentTools                                                  bool
 	headerBrand, windowButtonStart                                 int
 	tabBounds                                                      rect
@@ -602,7 +604,7 @@ func (a *app) drawControl(param uintptr) bool {
 	}
 	var item buttonDraw
 	copyDrawItem.Call(uintptr(unsafe.Pointer(&item)), param, unsafe.Sizeof(item))
-	return a.drawPopup(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
+	return a.drawPopup(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
 		a.drawLayerRow(&item) || a.drawHistoryRow(&item) ||
 		(a.view != nil && (a.view.drawSearchRow(&item) || a.view.drawListRow(&item))) ||
 		(a.comparison.view != nil && a.comparison.view.drawListRow(&item))

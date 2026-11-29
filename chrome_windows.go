@@ -199,7 +199,16 @@ func (a *app) drawToolIconLabel(item *buttonDraw, color, body paletteColor) bool
 		drawUIIcon(item.dc,symbol,int(bounds.left)+g.iconX,int(bounds.top)+g.iconY,g.iconSize,color,body)
 	}
 	if g.arrowX>=0 {
-		a.arrow(item.dc,int(bounds.left)+g.arrowX,int(bounds.top)+h/2,color)
+		if id==idFileTab && !a.inlineFileOpen {
+			cx,cy:=int32(int(bounds.left)+g.arrowX),int32(int(bounds.top)+h/2)
+			r:=int32(max(2,d(3)))
+			pen,_,_:=gdiPen.Call(0,uintptr(max(1,d(1))),color.win())
+			if pen!=0 {
+				old,_,_:=gdiSelect.Call(item.dc,pen)
+				drawScreenOutline(item.dc,[]point{{cx-r,cy-r},{cx+r,cy},{cx-r,cy+r}})
+				gdiSelect.Call(item.dc,old);gdiDelete.Call(pen)
+			}
+		} else { a.arrow(item.dc,int(bounds.left)+g.arrowX,int(bounds.top)+h/2,color) }
 	}
 	if g.textRight>g.textLeft {
 		bounds.left += int32(g.textLeft)
