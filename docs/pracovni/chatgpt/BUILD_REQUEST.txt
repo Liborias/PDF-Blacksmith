@@ -1,1 +1,1 @@
-Milestone 104 — Windows x64 review build after 101–104: inline View, metric layout, caret gesture, original inline selection tint. Source through a3888ab147775e18df927600efba71cb4f59dda1. Download handoff 105; next milestone 108.
+Milestone 108 — Windows x64 review build after 105–108: successive click selection, contextual object/text/OCR/page actions, recent document icons. Source through 042528d804e47b44ebb5412683546f6a545e6945. Download handoff 109; next milestone 112.
