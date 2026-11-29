@@ -217,11 +217,10 @@ func (a *app) layoutComparison() rect {
 			showControl(handle, show)
 		}
 		if !show { showControl(p.thumbs,false) }
-		for _, h := range p.local { showControl(h,false) }
-		showControl(p.localMenu,false)
-		showControl(p.searchInput,false)
-		showControl(p.searchClear,false)
-		for _,h:=range []uintptr{p.searchCount,p.searchPrevious,p.searchNext}{showControl(h,false)}
+		if !show {
+			for _, h := range p.local { showControl(h,false) }
+			for _,h:=range []uintptr{p.localMenu,p.searchInput,p.searchClear,p.searchCount,p.searchPrevious,p.searchNext}{showControl(h,false)}
+		}
 		p.localMode=0
 	}
 	c.thumbnailArea = rect{}
@@ -272,6 +271,8 @@ func (a *app) layoutComparison() rect {
 		pane.left=int32(column.documentLeft)
 		// Full row, compact menu, or global fallback.
 		p.localMode=comparisonLocalMode(int(pane.right-pane.left),int(pane.bottom-pane.top),d(4),d(26),d(54),d(3),d(32),d(80))
+		for _,h:=range p.local {showControl(h,p.localMode==2)}
+		showControl(p.localMenu,p.localMode==1)
 		if p.localMode==2 {
 			left := int(pane.left)+d(4)
 			for j,h := range p.local {
@@ -345,7 +346,7 @@ func (a *app) paintComparisonRails(dc uintptr) {
 			fillColor(dc,r,canvasColor)
 			ink:=divider
 			thickness:=int32(1)
-			if a.comparison.tabs[i]==a.activeTab { ink=selectionColor; thickness=int32(max(1,a.scale(2))) }
+			if a.comparison.tabs[i]==a.activeTab { ink=selectionColor; thickness=int32(max(2,a.scale(3))) }
 			fillColor(dc,rect{r.left,r.top,r.right,min(r.bottom,r.top+thickness)},ink)
 		}
 	}
@@ -656,8 +657,9 @@ func (a *app) runComparisonLocal(index int) {
 	if target==nil {return}
 	run:=func() {
 		if a.busy || !a.comparisonVisible() || a.activeTab!=source || a.comparison.tabs[i]!=target || a.comparisonWheelBlocked() {return}
-		if target!=a.activeTab {a.selectDocumentTab(target)}
-		if a.activeTab!=target || a.busy || !a.view.ready() {return}
+		v:=a.view
+		if target!=a.activeTab {if a.comparison.tab!=target {return};v=a.comparison.view}
+		if a.busy || !v.ready() {return}
 		id:=comparisonLocalActions[j]
 		switch id {
 		case idHeaderZoomPercent:
@@ -665,12 +667,17 @@ func (a *app) runComparisonLocal(index int) {
 			anchor:=p.local[j]
 			if p.localMode==1 {anchor=p.localMenu}
 			if p.localMode==0 {return}
-			a.showZoomAt(anchor)
-		case idReaderZoomOut,idReaderZoomIn: a.view.command(id,0)
-		default: a.commandBarCommand(id,0)
+			a.showReaderZoomAt(v,anchor)
+		case idReaderZoomOut,idReaderZoomIn:
+			w,h:=v.viewportSize();step:=1.0;if id==idReaderZoomOut {step=-1};v.zoomAt(step,w/2,h/2)
+		case idHeaderFlow: v.setReaderFlow(!v.continuous)
+		case idHeaderOverview: if v.secondary {v.setPageOverview(!v.overview)} else {a.togglePageOverview()}
+		case idHeaderFitPage: if v.overview {v.fitOverviewSelection()} else {v.setZoomMode(readingZoomFitPage)}
+		case idHeaderFitWidth: v.setZoomMode(readingZoomFitWidth)
+		case idHeaderActualSize: v.setZoomMode(readingZoomActual)
 		}
 	}
-	if a.saveInlineBefore(run) {return}
+	if target==a.activeTab && a.saveInlineBefore(run) {return}
 	run()
 }
 

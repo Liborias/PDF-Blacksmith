@@ -861,20 +861,22 @@ func (a *app) syncHeaderZoomLabel() {
 func (a *app) showHeaderZoom() { a.showZoomAt(a.headerControl(idHeaderZoomPercent)) }
 
 func (a *app) showZoomAt(anchor uintptr) {
-	if a.busy || !a.view.ready() {
-		return
-	}
+	a.showReaderZoomAt(a.view,anchor)
+}
+
+func (a *app) showReaderZoomAt(v *documentView,anchor uintptr) {
+	if a.busy || v==nil || !v.ready() {return}
 	presets := headerZoomPresets
 	items := make([]popupItem, len(presets))
 	for i, percent := range presets {
 		items[i] = popupItem{label: fmt.Sprintf("%d %%", percent),
-			checked: !a.view.overview && fmt.Sprintf("%.0f", a.view.zoomPercent()) == fmt.Sprint(percent)}
+			checked: !v.overview && fmt.Sprintf("%.0f", v.zoomPercent()) == fmt.Sprint(percent)}
 	}
-	tab := a.activeTab
-	index := a.trackPopup(anchor, 100, items)
-	if index >= 0 && index < len(presets) && a.activeTab == tab {
-		a.view.setZoomPercent(presets[index])
-	}
+	tab:=a.activeTab
+	if v.secondary {tab=a.comparison.tab}
+	index:=a.trackPopup(anchor,100,items)
+	if index<0 || index>=len(presets) || a.busy {return}
+	if (!v.secondary && a.activeTab==tab) || (v.secondary && a.comparisonVisible() && a.comparison.tab==tab) {v.setZoomPercent(presets[index])}
 }
 
 func isHeaderPageNavigation(id int) bool {

@@ -1774,19 +1774,7 @@ func (v *documentView) command(id, notification int) bool {
 	if notification == 1 {
 		switch id {
 		case idReaderFlow:
-			v.setPageOverview(false)
-			v.pageWheel = pageWheelGesture{}
-			x, y := v.viewportSize()
-			anchor, ok := v.spread.anchor(v.scrollX+x/2, v.scrollY+y/2)
-			v.continuous = comboIndex(v.flow) == 0
-			if ok {
-				v.page, v.reference = anchor.index, anchor.index
-			}
-			v.buildLayout()
-			if ok {
-				v.restore(anchor, x/2, y/2)
-			}
-			v.changedViewport()
+			v.setReaderFlow(comboIndex(v.flow)==0)
 		case idReaderFit:
 			value := comboIndex(v.fit)
 			if value >= 0 && value < len(readingZoomChoices) {
@@ -1995,4 +1983,19 @@ func (v *documentView) proofPlateInput(msg *winMessage) bool {
  v.proofRowMouse=true
  if msg.message==0x0201 {v.isolateProofPlate(index)}
  return true
+}
+
+func (v *documentView) setReaderFlow(continuous bool) {
+	if !v.ready() || v.app.busy {return}
+	v.setPageOverview(false)
+	if v.continuous==continuous {return}
+	v.pageWheel=pageWheelGesture{}
+	x,y:=v.viewportSize()
+	anchor,ok:=v.spread.anchor(v.scrollX+x/2,v.scrollY+y/2)
+	v.continuous=continuous
+	if !v.secondary {index:=1;if continuous {index=0};chooseCombo(v.flow,index)}
+	if ok {v.page,v.reference=anchor.index,anchor.index}
+	v.buildLayout()
+	if ok {v.restore(anchor,x/2,y/2)}
+	v.changedViewport()
 }
