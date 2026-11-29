@@ -255,10 +255,8 @@ func main() {
 	defer window.view.closeReaders()
 	defer window.comparison.view.closeReaders()
 	defer func() {
-		if task := window.view.search.task; task != nil {
-			task.cancel()
-			<-task.done
-		}
+		for _,v:=range []*documentView{window.view,window.comparison.view} {if task:=v.search.task;task!=nil {task.cancel()}}
+		for _,v:=range []*documentView{window.view,window.comparison.view} {if task:=v.search.task;task!=nil {<-task.done}}
 	}()
 	showWindow.Call(window.window, 3) // SW_SHOWMAXIMIZED retains the normal window placement.
 	setFocus.Call(window.toolButtons[idFileTab])
@@ -541,7 +539,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		a.pruneDrafts()
 		return 0
 	case wmSearchUpdate:
-		a.view.receiveSearch(<-a.view.search.events)
+		v:=a.view
+		if wParam!=0 {v=a.comparison.view}
+		v.receiveSearch(<-v.search.events)
 		a.pruneDrafts()
 		return 0
 	case wmThumbnailUpdate:

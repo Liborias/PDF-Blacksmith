@@ -145,6 +145,7 @@ func (v *documentView) preferredSearchWidth() int {
 }
 
 func (v *documentView) layoutSearchResults() {
+	if v.secondary {return}
 	a, p := v.app, &v.search
 	area := a.rightAuxArea
 	width, height := int(area.right-area.left), int(area.bottom-area.top)
@@ -198,6 +199,7 @@ func (a *app) syncSearchAuxiliary() {
 
 func (v *documentView) setSearchStatus(key uiMessage, args ...any) {
 	for _, handle := range [...]uintptr{v.search.status, v.search.resultStatus} {
+		if handle==0 {continue}
 		if key == "" {
 			setText(handle, "")
 		} else {
@@ -300,6 +302,7 @@ func (a *app) showSearchFrom(source toolActivationSource) {
 }
 
 func (v *documentView) updateSearchActions() {
+	if v.secondary {return}
 	p := &v.search
 	setEnabled(p.start, v.ready() && !v.app.busy)
 	setEnabled(p.input, v.ready() && !v.app.busy)
@@ -319,9 +322,11 @@ func (v *documentView) clearSearchResults() {
 	p.rows, p.pages = nil, nil
 	p.completed = nil
 	p.widest = 0
-	sendMessage.Call(p.list, 0x0184, 0, 0) // LB_RESETCONTENT
-	v.app.scrollPanes[p.list].reflow()
-	invalidate(p.list)
+	if p.list!=0 {
+		sendMessage.Call(p.list, 0x0184, 0, 0) // LB_RESETCONTENT
+		v.app.scrollPanes[p.list].reflow()
+		invalidate(p.list)
+	}
 	v.invalidateCanvas()
 	v.updateSearchActions()
 }
@@ -341,7 +346,7 @@ func (v *documentView) resetSearch() {
 	p.query = ""
 	v.setSearchInputs("")
 	v.setSearchStatus("")
-	v.app.setUIMessage(p.term, uiSearchPrompt)
+	if p.term!=0 {v.app.setUIMessage(p.term, uiSearchPrompt)}
 	v.clearSearchResults()
 	v.layoutSearchResults()
 }
@@ -360,8 +365,7 @@ func (v *documentView) queueSearch(query string) {
 	v.cancelSearch()
 	p.query, p.pending = query, query
 	v.clearSearchResults()
-	setText(p.term, query)
-	v.app.scrollPanes[p.term].reflow()
+	if p.term!=0 {setText(p.term, query);v.app.scrollPanes[p.term].reflow()}
 	v.setSearchStatus(uiSearchingDocument)
 	v.layoutSearchResults()
 	v.launchSearch()
@@ -378,17 +382,19 @@ func (v *documentView) launchSearch() {
 	p.task, p.pending = task, ""
 	req := searchRequest{path, v.password, p.query, slices.Clone(v.order)}
 	owner, events := v.app.window, p.events
+	var reader uintptr
+	if v.secondary {reader=1}
 	go func() {
 		result := runPDFSearch(ctx, req, original, func(progress searchUpdate) {
 			select {
 			case events <- progress:
-				postMessage.Call(owner, wmSearchUpdate, 0, 0)
+				postMessage.Call(owner, wmSearchUpdate, reader, 0)
 			case <-ctx.Done():
 			}
 		})
 		close(task.done)
 		events <- result
-		postMessage.Call(owner, wmSearchUpdate, 0, 0)
+		postMessage.Call(owner, wmSearchUpdate, reader, 0)
 	}()
 }
 
@@ -442,8 +448,9 @@ func runPDFSearch(ctx context.Context, req searchRequest, original os.FileInfo, 
 
 func (v *documentView) receiveSearch(event searchUpdate) {
 	p := &v.search
+	if p.task==nil {return}
 	if event.Status == "progress" {
-		if p.task.Err() == nil && v.ready() {
+		if p.task.Err() == nil && v.validParkedSearch(p.task.identity) {
 			if event.Page != nil {
 				v.addSearchPage(event.Page)
 			}
@@ -471,11 +478,12 @@ func (v *documentView) receiveSearch(event searchUpdate) {
 		case "error", "changed":
 			v.clearSearchResults()
 			for _, handle := range [...]uintptr{p.status, p.resultStatus} {
+				if handle==0 {continue}
 				setText(handle, multiline(event.Message))
 				v.app.scrollPanes[handle].reflow()
 			}
 		}
-		if p.widest == 0 && v.app.visibleRightAuxiliary() == auxiliaryResults {
+		if !v.secondary && p.widest == 0 && v.app.visibleRightAuxiliary() == auxiliaryResults {
 			v.app.layout()
 		}
 	}
@@ -506,6 +514,7 @@ func (v *documentView) restoreParkedSearch(tab *documentTab) {
 	if !v.validParkedSearch(cache) || strings.Join(strings.Fields(tab.query)," ")!=cache.query {return}
 	p:=&v.search
 	p.query,p.pages,p.rows,p.completed=cache.query,cache.pages,cache.rows,cache
+	if v.secondary {return}
 	setText(p.term,cache.query)
 	v.app.scrollPanes[p.term].reflow()
 	sendMessage.Call(p.list,0x000b,0,0)
@@ -539,6 +548,11 @@ func (v *documentView) addSearchPage(page *searchPage) {
 	}
 	first := len(current.Hits)
 	current.Hits = append(current.Hits, page.Hits...)
+	if v.secondary {
+		for index:=range page.Hits {p.rows=append(p.rows,searchRow{current,first+index})}
+		v.invalidateCanvas()
+		return
+	}
 	sendMessage.Call(p.list, 0x000b, 0, 0) // WM_SETREDRAW
 	for index, hit := range page.Hits {
 		p.rows = append(p.rows, searchRow{current, first + index})
@@ -567,6 +581,7 @@ func (v *documentView) addSearchPage(page *searchPage) {
 }
 
 func (p *searchPanel) selected() int {
+	if p.list==0 {return -1}
 	index, _, _ := sendMessage.Call(p.list, 0x0188, 0, 0) // LB_GETCURSEL
 	if index >= uintptr(len(p.rows)) {
 		return -1

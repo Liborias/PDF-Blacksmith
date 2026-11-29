@@ -54,6 +54,7 @@ func (a *app) buildComparison(className *uint16) bool {
 		return false
 	}
 	c.view = v
+	v.search.events=make(chan searchUpdate,8)
 	v.overviewBar = a.addPanelScrollbar(a.window, v.scrollOverview)
 	a.controlParent = v.thumbnailSidebar
 	v.buildThumbnails()
@@ -140,6 +141,7 @@ func (a *app) setComparisonTab(tab *documentTab) {
 	if c.tab != nil {
 		v.storeReadingPosition(c.tab)
 		v.parkThumbnails(c.tab)
+		v.parkSearch(c.tab)
 		c.tab.content = v.documentContent
 		if v.readerError != "" {
 			c.tab.status, c.tab.documentInfo = v.readerError, v.readerError
@@ -147,6 +149,7 @@ func (a *app) setComparisonTab(tab *documentTab) {
 	}
 	c.tab = tab
 	c.canvasFocused = false
+	v.resetSearch()
 	v.resetRendering()
 	v.documentContent = emptyDocument()
 	v.scrollX, v.scrollY = 0, 0
@@ -157,6 +160,7 @@ func (a *app) setComparisonTab(tab *documentTab) {
 			v.invalidSource = true
 		}
 		v.restoreParkedThumbnails(tab)
+		v.restoreParkedSearch(tab)
 		v.resumeReader()
 	}
 	if tab!=nil {

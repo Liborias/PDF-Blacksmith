@@ -1470,6 +1470,7 @@ func (a *app) run(req request) bool {
 		if a.beginJob(req, "Ukládám dokument…") {
 			a.waitingOverwrite = true
 			a.view.cancelSearch()
+			a.comparison.view.cancelSearch()
 			a.startOverwrite()
 			return true
 		}
@@ -1503,7 +1504,7 @@ func (a *app) beginJob(req request, status string) bool {
 }
 
 func (a *app) startOverwrite() {
-	if !a.waitingOverwrite || a.view.hasRenderJobs() || a.comparison.view.hasRenderJobs() || a.view.search.task != nil {
+	if !a.waitingOverwrite || a.view.hasRenderJobs() || a.comparison.view.hasRenderJobs() || a.view.search.task != nil || a.comparison.view.search.task != nil {
 		return
 	}
 	a.waitingOverwrite = false
