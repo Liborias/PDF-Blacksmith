@@ -16,3 +16,9 @@ func panelEarShape(width,height,clearance,radius int,onLeft bool) panelEarGeomet
 	r.extension=max(1,r.radius+1)
 	return r
 }
+
+// The root joins the active visible auxiliary panel without a stroke.
+// Every other ear, including the group toggle, has the rail boundary.
+func panelEarRootClosed(group,auxiliaryVisible bool) bool {
+	return group || !auxiliaryVisible
+}

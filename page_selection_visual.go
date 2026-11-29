@@ -21,9 +21,11 @@ func selectionMarks(count,index,current,anchor,selectedCount int,selected bool) 
 	}
 }
 
-// Selected state takes precedence over transient pointer feedback.
-func thumbnailCardRoles(selected,hovered bool) (fill,edge string) {
-	if selected { return "selected","accent" }
-	if hovered { return "hover","focus" }
-	return "panel","thumbnailOutlineSoft"
+// The sidebar uses background only. Current page is distinct from other
+// selected pages; transient hover never hides either persistent state.
+func thumbnailCardFill(marks pageSelectionMarks,hovered bool) string {
+	if marks.active { return "toolbarActive" }
+	if marks.selected { return "selected" }
+	if hovered { return "hover" }
+	return "panel"
 }

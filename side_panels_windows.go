@@ -311,13 +311,13 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 	case a.detailsToggle:
 		collapsed = a.effectiveRightDock().primaryCollapsed
 	case a.thumbnailsToggle:
-		collapsed, onLeft = a.leftDock.auxiliaryCollapsed, true
+		collapsed, onLeft = a.thumbnailArea.right<=a.thumbnailArea.left, true
 	case a.bookmarksToggle:
-		collapsed = a.rightAux.panel != auxiliaryBookmarks
+		collapsed = a.visibleRightAuxiliary()!=auxiliaryBookmarks || a.rightAuxArea.right<=a.rightAuxArea.left
 	case a.resultsToggle:
-		collapsed = a.rightAux.panel != auxiliaryResults
+		collapsed = a.visibleRightAuxiliary()!=auxiliaryResults || a.rightAuxArea.right<=a.rightAuxArea.left
 	case a.layers.toggle:
-		collapsed = a.rightAux.panel != auxiliaryLayers
+		collapsed = a.visibleRightAuxiliary()!=auxiliaryLayers || a.rightAuxArea.right<=a.rightAuxArea.left
 	default:
 		return false
 	}
@@ -338,6 +338,11 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 	// Extend the rounded outline beyond the attached side, then clip to
 	// the child. Only the free end is rounded, with no border at the root.
 	a.drawAttachedPanelEar(item.dc,bounds,shape,onLeft,buttonColor)
+	if panelEarRootClosed(group,!collapsed) {
+		root:=bounds.left
+		if !onLeft { root=bounds.right-1 }
+		fillColor(item.dc,rect{root,bounds.top,root+1,bounds.bottom},divider)
+	}
 	// Preserve the physical attachment and add a high-contrast accent
 	// at the free end only when its panel/group is open.
 	if !collapsed && bounds.bottom-bounds.top>int32(d(6)) && bounds.right-bounds.left>int32(d(5)) {

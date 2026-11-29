@@ -47,6 +47,11 @@ func (v *documentView) paintPageSelectionMarks(dc uintptr,card,label rect,marks 
 		left,top:=card.left+int32(d(2)),card.top+int32(d(6))
 		fillColor(dc,rect{left,top,left+int32(max(1,d(3))),card.bottom-int32(d(6))},selectionColor)
 	}
+	v.paintPageSelectionAnchor(dc,card,label,marks)
+}
+
+func (v *documentView) paintPageSelectionAnchor(dc uintptr,card,label rect,marks pageSelectionMarks) {
+	d:=v.app.scale
 	// The range anchor is a small geometric status marker, not a command
 	// icon. Place it in the label band, never on the rendered PDF page.
 	if marks.anchor && card.right-card.left>=int32(d(48)) && label.bottom-label.top>=int32(d(12)) {
@@ -59,10 +64,9 @@ func (v *documentView) paintPageSelectionMarks(dc uintptr,card,label rect,marks 
 	}
 }
 
-// Keep the approved palette roles, but use the stronger accent edge for a
-// selected thumbnail where the soft thumbnail outline has little contrast.
+// Sidebar thumbnails have no enclosing border or permanent current-page
+// stripe. The actual PDF bitmap is drawn independently and stays unchanged.
 func (v *documentView) paintThumbnailCard(dc uintptr,card rect,marks pageSelectionMarks,hovered bool) {
 	if card.right<=card.left || card.bottom<=card.top { return }
-	fillRole,edgeRole:=thumbnailCardRoles(marks.selected,hovered)
-	rounded(dc,card,v.app.scale(6),uiColors[fillRole],uiColors[edgeRole])
+	fillColor(dc,card,uiColors[thumbnailCardFill(marks,hovered)])
 }

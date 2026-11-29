@@ -259,10 +259,8 @@ func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color pale
 	}
 	labelLeft := (int(bounds.left+bounds.right) - labelWidth) / 2
 	label := rect{int32(labelLeft), labelTop, int32(labelLeft + labelWidth), labelTop + int32(labelHeight)}
-	font:=v.app.normalFont
-	if feedback && marks.active { font=v.app.labelFont }
-	drawText(item.dc, strconv.Itoa(index+1), label, font, color, 1)
-	if feedback { v.paintPageSelectionMarks(item.dc,card,label,marks) }
+	drawText(item.dc, strconv.Itoa(index+1), label, v.app.normalFont, color, 1)
+	if feedback { v.paintPageSelectionAnchor(item.dc,card,label,marks) }
 	if item.state&16 != 0 {
 		// Use the label band, keeping focus off the rendered PDF preview.
 		v.app.drawFocus(item.dc, label)
@@ -280,7 +278,7 @@ func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color pale
 			fillColor(item.dc, rect{bounds.left, line, bounds.right, line + int32(d(2))}, selectionColor)
 			return
 		}
-		// A thicker, inset insertion marker is separate from the current-page stripe.
+		// A thicker, inset insertion marker is separate from the background state.
 		thickness:=int32(max(1,d(3)))
 		line=max(bounds.top,min(line,bounds.bottom-thickness))
 		left,right:=bounds.left+int32(d(3)),bounds.right-int32(d(3))

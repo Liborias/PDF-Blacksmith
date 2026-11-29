@@ -42,14 +42,16 @@ func TestSelectionMarksIndependent(t *testing.T) {
 	}
 }
 
-func TestThumbnailCardRoles(t *testing.T) {
-	for _,tc:=range []struct{selected,hovered bool;fill,edge string}{
-		{false,false,"panel","thumbnailOutlineSoft"},
-		{false,true,"hover","focus"},
-		{true,false,"selected","accent"},
-		{true,true,"selected","accent"},
-	} {
-		f,e:=thumbnailCardRoles(tc.selected,tc.hovered)
-		if f!=tc.fill || e!=tc.edge { t.Errorf("%+v got %s/%s",tc,f,e) }
+func TestThumbnailCardFill(t *testing.T) {
+	for mask:=0;mask<8;mask++ {
+		marks:=pageSelectionMarks{selected:mask&1!=0,active:mask&2!=0}
+		hovered:=mask&4!=0
+		want:="panel"
+		if hovered { want="hover" }
+		if marks.selected { want="selected" }
+		if marks.active { want="toolbarActive" }
+		if got:=thumbnailCardFill(marks,hovered);got!=want {
+			t.Errorf("mask %d: %s != %s",mask,got,want)
+		}
 	}
 }

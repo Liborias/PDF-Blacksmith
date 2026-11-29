@@ -16,3 +16,12 @@ func TestPanelEarShape(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelEarRootClosed(t *testing.T) {
+	for mask:=0;mask<4;mask++ {
+		group,visible:=mask&1!=0,mask&2!=0
+		if got:=panelEarRootClosed(group,visible);got!=(!(visible && !group)) {
+			t.Fatalf("group=%v visible=%v root=%v",group,visible,got)
+		}
+	}
+}
