@@ -214,12 +214,16 @@ func (a *app) drawRecentRow(item *buttonDraw) bool {
 	if item.itemID >= uint32(len(p.files)) {
 		return true
 	}
-	color := textColor
-	if item.state&1 != 0 {
-		color = selectionColor
-	}
+	selected:=item.state&1!=0
+	style:=a.paintNavigation(item.dc,bounds,panelColor,item.state&4!=0,selected,false)
+	color:=style.ink
 	bounds.left += int32(a.scale(7))
 	bounds.right -= int32(a.scale(6))
+	iconSize,textInset:=recentRowIcon(int(bounds.right-bounds.left),int(bounds.bottom-bounds.top),a.scale(28),a.scale(9),a.scale(36))
+	if iconSize>0 {
+		drawUIIcon(item.dc,"i-nav_file",int(bounds.left),int(bounds.top)+(int(bounds.bottom-bounds.top)-iconSize)/2,iconSize,color,style.fill)
+	}
+	bounds.left+=int32(textInset)
 	path := p.files[item.itemID]
 	nameTop, nameBottom, pathTop, pathBottom := recentRowLines(int(bounds.bottom-bounds.top), a.scale(5), a.scale(3))
 	nameBounds := rect{bounds.left,bounds.top+int32(nameTop),bounds.right,bounds.top+int32(nameBottom)}

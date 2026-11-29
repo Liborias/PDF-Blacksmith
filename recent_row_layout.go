@@ -12,3 +12,11 @@ func recentRowLines(height,padding,gap int) (nameTop,nameBottom,pathTop,pathBott
 	pathBottom=height-padding
 	return
 }
+
+// Reserve a common leading document icon gutter for both text lines.
+// On extremely narrow rows preserve text rather than clipping the icon.
+func recentRowIcon(width,height,preferred,gap,minText int)(size,inset int) {
+ size=max(0,min(preferred,height,width-gap-minText))
+ if size<max(1,preferred/2) {return 0,0}
+ return size,size+gap
+}

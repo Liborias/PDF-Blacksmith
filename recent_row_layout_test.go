@@ -14,3 +14,14 @@ func TestRecentRowLines(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentRowIcon(t *testing.T) {
+ for _,dpi:=range []int{96,120,144,192} {
+  d:=func(n int)int{return n*dpi/96}
+  for w:=0;w<d(350);w++ {
+   size,inset:=recentRowIcon(w,d(54),d(28),d(9),d(36))
+   if size<0||inset<0||inset>w||size>d(28)||size>0&&w-inset<d(36) {t.Fatalf("width=%d size=%d inset=%d",w,size,inset)}
+  }
+  if size,inset:=recentRowIcon(d(280),d(54),d(28),d(9),d(36));size!=d(28)||inset!=d(28)+d(9) {t.Fatal("normal gutter")}
+ }
+}
