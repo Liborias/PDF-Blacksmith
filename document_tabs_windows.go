@@ -98,6 +98,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 		chooseCombo(v.screenBox, tab.screenBox)
 		chooseCombo(v.proofBox, tab.proofBox)
 		chooseCombo(v.proof, tab.profile)
+		chooseCombo(v.proofDisplayCombo,v.proofDisplay)
 		v.syncReadingControls()
 		setText(a.window, filepath.Base(v.path)+" · "+appName)
 		setText(a.password, v.password)

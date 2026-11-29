@@ -79,6 +79,7 @@ type viewRequest struct {
 	Pages        []int            `json:"pages,omitempty"`
 	ProofProfile string           `json:"proof_profile,omitempty"`
 	HidePlates   []string         `json:"hide_plates,omitempty"`
+	ProofDisplay string `json:"proof_display,omitempty"`
 	Order        []int            `json:"order,omitempty"`
 	Rotations    []int            `json:"rotations,omitempty"`
 	Bookmarks    []bookmarkChange `json:"bookmarks,omitempty"`

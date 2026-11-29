@@ -983,3 +983,4 @@
 "win32.HistoryPanelFuture","Dostupné přes Znovu","Available via Redo","document history panel","native-ui"
 "win32.HistoryPanelPageCount","Strany: %d","Pages: %d","document history panel","native-ui"
 "win32.HistoryPanelSourceChanged","Zdroj nebo pracovní verze PDF se změnila. Krok historie nebyl proveden.","The PDF source or working version changed. No history step was performed.","document history panel","native-ui"
+"win32.properties.ProofDisplayComposite","Kompozitní zobrazení","Composite view","property control","native-ui"

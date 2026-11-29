@@ -308,12 +308,24 @@ def composite_plates(snapshot, selected, size):
     return Image.merge("CMYK", channels)
 
 
-def render_proof_selection(snapshot, selection, hidden, rotation):
+def render_proof_selection(snapshot, selection, hidden, rotation, display="color"):
     names = [plate["name"] for plate in snapshot.overview["plates"]]
     enabled = ([name for name in names if name not in hidden] if selection is None
                else [name for name in names if name in selection])
     with snapshot.open_raster(None) as full:
-        if not enabled:
+        if display == "composite":
+            image = proof_image(full, snapshot.profile)
+        elif display == "gray":
+            # Use actual separation rasters, not luminance of the ink color.
+            # Multiple selected plates show the darkest selected tone.
+            image = Image.new("L", full.size, 255)
+            for name in enabled:
+                with snapshot.open_raster(name) as gray:
+                    if gray.size != full.size or gray.mode != "L":
+                        raise ProofError("Tiskové desky nemají shodný rozměr nebo formát.")
+                    image = ImageChops.darker(image, gray)
+            image = image.convert("RGB")
+        elif not enabled:
             image = Image.new("RGB", full.size, "white")
         elif len(enabled) == len(names):
             image = proof_image(full, snapshot.profile)
@@ -329,6 +341,9 @@ def render_proof_selection(snapshot, selection, hidden, rotation):
 def page_proof(pdf, src, req, exe, gs, stage):
     page, rotation = page_options(pdf, req)
     selected = req.get("plates")
+    display = req.get("proof_display", "color")
+    if display not in ("composite", "gray", "color"):
+        raise ProofError("Neplatný režim náhledu desek.")
     hidden = req.get("hide_plates", [])
     if not isinstance(hidden, list) or any(not isinstance(name, str) for name in hidden):
         raise ProofError("Výběr tiskových desek je neplatný.")
@@ -341,7 +356,7 @@ def page_proof(pdf, src, req, exe, gs, stage):
            file_status.st_mtime_ns, exe, page, box, profile_key)
     if key in _proof_cache:
         _proof_cache.move_to_end(key)
-        return render_proof_selection(_proof_cache[key][0], selected, hidden, rotation)
+        return render_proof_selection(_proof_cache[key][0], selected, hidden, rotation, display)
     with TemporaryDirectory(prefix="pdf-proof-") as name:
         folder = Path(name)
         source = render_source(pdf, src, folder, stage)
@@ -364,7 +379,7 @@ def page_proof(pdf, src, req, exe, gs, stage):
         snapshot = ProofSnapshot(profile, spot_colors, group, overview)
         if cost <= PROOF_CACHE_LIMIT:
             _proof_cache[key] = snapshot, cost
-        return render_proof_selection(snapshot, selected, hidden, rotation)
+        return render_proof_selection(snapshot, selected, hidden, rotation, display)
 
 
 def scan_plates(pdf, src, req, exe, gs, stage):

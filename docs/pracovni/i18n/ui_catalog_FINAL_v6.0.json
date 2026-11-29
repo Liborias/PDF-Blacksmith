@@ -5334,6 +5334,12 @@
       "context": "property icon explanation",
       "status": "native-ui"
     },
+    "win32.properties.ProofDisplayComposite": {
+      "cs": "Kompozitní zobrazení",
+      "en": "Composite view",
+      "context": "property control",
+      "status": "native-ui"
+    },
     "win32.properties.iconHelpProofPlatesDefault": {
       "cs": "Přepínejte viditelnost tiskových desek v náhledu.",
       "en": "Toggle visibility of printing plates in the preview.",
