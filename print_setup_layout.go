@@ -4,7 +4,7 @@ package main
 // work area uses stacked regions rather than an oversized dialog.
 type printLayoutRect struct{x,y,w,h int}
 type printSetupLayout struct {
- settings,preview,details,previous,next,count,retry,print,cancel printLayoutRect
+ settings,preview,details,previous,next,count,retry,print,cancel,zoomOut,zoomIn,zoomLabel,zoomFit printLayoutRect
  stacked bool
 }
 func planPrintSetupLayout(w,h int)(printSetupLayout,bool) {
@@ -20,14 +20,20 @@ func planPrintSetupLayout(w,h int)(printSetupLayout,bool) {
   previewW=w-previewX-margin
  } else {
   l.stacked=true
-  settingsHeight:=min(310,max(72,(bottom-margin-12)*42/100))
+  settingsHeight:=min(310,max(60,(bottom-margin-12)*42/100))
+  settingsHeight=min(settingsHeight,max(60,bottom-34-32-margin-12-46-24))
   l.settings=printLayoutRect{margin,margin,w-2*margin,settingsHeight}
   previewY=margin+settingsHeight+12
  }
  navY:=bottom-34
  // At narrow widths use a compact two-line status, then a canvas.
  l.details=printLayoutRect{previewX,previewY,previewW,40}
- l.preview=printLayoutRect{previewX,previewY+42,previewW,navY-previewY-46}
+ zoomY:=navY-32
+ l.preview=printLayoutRect{previewX,previewY+42,previewW,zoomY-previewY-46}
+ l.zoomOut=printLayoutRect{previewX,zoomY,32,28}
+ l.zoomIn=printLayoutRect{previewX+36,zoomY,32,28}
+ l.zoomFit=printLayoutRect{previewX+previewW-88,zoomY,88,28}
+ l.zoomLabel=printLayoutRect{previewX+74,zoomY+3,previewW-168,24}
  if l.preview.h<24 {return printSetupLayout{},false}
  l.previous=printLayoutRect{previewX,navY,32,28}
  l.next=printLayoutRect{previewX+36,navY,32,28}

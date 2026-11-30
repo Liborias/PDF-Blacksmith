@@ -5,7 +5,7 @@ import "testing"
 func TestPrintSetupLayout(t *testing.T) {
  for _,s:=range [][2]int{{960,690},{820,400},{600,330},{599,400},{390,360},{260,300}} {
   l,ok:=planPrintSetupLayout(s[0],s[1]);if !ok{t.Fatal(s)}
-  all:=[]printLayoutRect{l.settings,l.preview,l.details,l.previous,l.next,l.count,l.retry,l.print,l.cancel}
+  all:=[]printLayoutRect{l.settings,l.preview,l.details,l.previous,l.next,l.count,l.retry,l.print,l.cancel,l.zoomOut,l.zoomIn,l.zoomLabel,l.zoomFit}
   for i,r:=range all {
    if r.x<0||r.y<0||r.w<=0||r.h<=0||r.x+r.w>s[0]||r.y+r.h>s[1]{t.Fatal(s,r)}
    for _,q:=range all[:i] {

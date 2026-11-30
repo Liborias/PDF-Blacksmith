@@ -73,6 +73,8 @@ type printPreviewDialog struct {
  colorControls printColorControls
  contentControls printContentControls
  printContent printContentOptions
+ viewport printPreviewViewport
+ zoomControls printPreviewZoomControls
 }
 
 type printPrinterListResult struct {
@@ -128,6 +130,7 @@ func (a *app) runPrintPreview(d *printPreviewDialog) uintptr {
 func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr {
  a,d:=window,activePrintPreview
  if d==nil {return 0}
+ if a.handlePrintPreviewPointer(d,message,wParam,lParam){return 1}
  switch message {
  case 0x0110: // WM_INITDIALOG
   d.hwnd=hwnd
@@ -181,6 +184,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
    return 1
   }
   if wParam>>16&0xffff!=0 {return 0}
+  if a.handlePrintPreviewZoomCommand(d,int(wParam&0xffff)){return 1}
   switch int(wParam&0xffff) {
   case previewPrintOK:
    if d.session==nil || d.rangeError!=nil || printCopiesPending(d) || !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
@@ -213,6 +217,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   return 1
  case 0x0002: // WM_DESTROY
   user32.NewProc("KillTimer").Call(hwnd,1)
+  a.stopPrintPreviewDrag(d)
   a.releasePrintSettingsViewport(d)
   return 0
  case wmClose:
@@ -305,9 +310,13 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  d.next=addRect("BUTTON","›",previewPrintNext,layout.next,wsTabstop,a.labelFont)
  d.count=addRect("STATIC","",0,layout.count,0,a.normalFont)
  d.retry=addRect("BUTTON",a.previewCaption("Opakovat","Retry"),previewPrintRetry,layout.retry,wsTabstop,a.labelFont)
+ d.zoomControls.minus=addRect("BUTTON","−",previewPrintZoomOut,layout.zoomOut,wsTabstop,a.labelFont)
+ d.zoomControls.plus=addRect("BUTTON","+",previewPrintZoomIn,layout.zoomIn,wsTabstop,a.labelFont)
+ d.zoomControls.fit=addRect("BUTTON",a.previewCaption("Celý list","Fit sheet"),previewPrintZoomFit,layout.zoomFit,wsTabstop,a.labelFont)
+ d.zoomControls.label=addRect("STATIC","100 %",0,layout.zoomLabel,1,a.normalFont)
  d.print=addRect("BUTTON",a.uiText(uiPrint),previewPrintOK,layout.print,wsTabstop,a.labelFont)
  d.cancel=addRect("BUTTON",a.uiText(uiCancel),previewPrintCancel,layout.cancel,wsTabstop,a.labelFont)
- if d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.properties==0 || d.capabilityStatus==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+ if d.zoomControls.minus==0||d.zoomControls.plus==0||d.zoomControls.fit==0||d.zoomControls.label==0||d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.properties==0 || d.capabilityStatus==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  // Default to cancellation, not printing, on accidental Enter.
  sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
  setFocus.Call(d.cancel)
@@ -373,7 +382,7 @@ func (a *app) pollPrintPrinterList(d *printPreviewDialog) {
 
 func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  if !d.setup || d.opening || d.listLoading || index<0 || index>=len(d.printers) {return}
- if d.printerIndex!=index {d.printerMode=nil}
+ if d.printerIndex!=index {d.printerMode=nil;d.viewport.reset();a.stopPrintPreviewDrag(d)}
  d.printerIndex=index
  a.resetPrintCapabilities(d)
  d.generation++
@@ -469,6 +478,7 @@ func (a *app) updatePrintPreview(d *printPreviewDialog) {
 
 func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  s:=d.session
+ a.refreshPrintPreviewZoom(d)
  if d.setup {
   a.refreshPrintCapabilities(d)
   a.refreshPrintScaleControls(d)
@@ -519,15 +529,16 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
  fillColor(dc,b,editorColor)
  if d.session==nil || d.rangeError!=nil {return}
  m,p:=d.session.metrics,d.session.placements[d.index]
- pad:=float64(a.scale(12))
- w,h:=float64(m.paperW)/float64(m.dpiX),float64(m.paperH)/float64(m.dpiY)
- scale:=min((float64(b.right-b.left)-2*pad)/w,(float64(b.bottom-b.top)-2*pad)/h)
- if scale<=0 {return}
- pw,ph:=int32(math.Round(w*scale)),int32(math.Round(h*scale))
- x,y:=(b.left+b.right-pw)/2,(b.top+b.bottom-ph)/2
- pointX:=func(n int) int32{return x+int32(math.Round(float64(n)/float64(m.dpiX)*scale))}
- pointY:=func(n int) int32{return y+int32(math.Round(float64(n)/float64(m.dpiY)*scale))}
- paper:=rect{x,y,x+pw,y+ph}
+ transform,ok:=d.viewport.transform(m,d.previewCanvasRect(),float64(a.scale(12)))
+ if !ok{return}
+ // Clip the whole preview, including the paper/background, before any
+ // zoomed geometry is painted. The inner clip remains the print area.
+ outer,ok:=beginPrintClip(dc,int(b.left),int(b.top),int(b.right),int(b.bottom))
+ if !ok{return}
+ defer endPrintClip(dc,outer)
+ pointX:=func(n int) int32{return int32(math.Round(transform.left+float64(n)/float64(m.dpiX)*transform.scale))}
+ pointY:=func(n int) int32{return int32(math.Round(transform.top+float64(n)/float64(m.dpiY)*transform.scale))}
+ paper:=rect{pointX(0),pointY(0),pointX(m.paperW),pointY(m.paperH)}
  area:=rect{pointX(m.offsetX),pointY(m.offsetY),pointX(m.offsetX+m.areaW),pointY(m.offsetY+m.areaH)}
  content:=rect{pointX(p.paperX),pointY(p.paperY),pointX(p.paperX+p.width),pointY(p.paperY+p.height)}
  fillColor(dc,paper,paletteColor{255,255,255})
