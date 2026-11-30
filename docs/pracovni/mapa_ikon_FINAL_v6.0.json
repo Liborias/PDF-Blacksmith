@@ -14,7 +14,8 @@
     "CurrentColor for UI icons; preserve original magnetic U and author logo",
     "No missing i-panel_left for interface tab",
     "New SVG symbols require user visual approval before registry and implementation; reuse exact approved symbols",
-    "Dock toggle uses i-collapse_both_docks / i-restore_both_docks for next action, i-side_by_side for comparison only."
+    "Dock toggle uses i-collapse_both_docks / i-restore_both_docks for next action, i-side_by_side for comparison only.",
+    "Print pictograms use their approved aspect ratios and separate renderer. CMY/mono fills remain fixed; outlines and duplex arrow use semantic ink/accent. No new product commands implied."
   ],
   "icons": [
     {
@@ -1264,6 +1265,106 @@
       "status": "USER_APPROVED_v6.0_STEP143",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null
+    },
+    {
+      "symbol": "i-print_duplex_long_portrait",
+      "category": "Tisk",
+      "label": "Dlouhá hrana – na výšku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 120 112"
+    },
+    {
+      "symbol": "i-print_duplex_short_portrait",
+      "category": "Tisk",
+      "label": "Krátká hrana – na výšku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 120 112"
+    },
+    {
+      "symbol": "i-print_duplex_long_landscape",
+      "category": "Tisk",
+      "label": "Dlouhá hrana – na šířku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 120 112"
+    },
+    {
+      "symbol": "i-print_duplex_short_landscape",
+      "category": "Tisk",
+      "label": "Krátká hrana – na šířku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 120 112"
+    },
+    {
+      "symbol": "i-print_color",
+      "category": "Tisk",
+      "label": "Barevně",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 64 64"
+    },
+    {
+      "symbol": "i-print_mono",
+      "category": "Tisk",
+      "label": "Černobíle",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 64 64"
+    },
+    {
+      "symbol": "i-print_portrait",
+      "category": "Tisk",
+      "label": "Na výšku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-print_landscape",
+      "category": "Tisk",
+      "label": "Na šířku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-print_simplex",
+      "category": "Tisk",
+      "label": "Jednostranně",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-print_scale_custom",
+      "category": "Tisk",
+      "label": "Vlastní měřítko",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 24 24"
     }
   ],
   "known_missing_html_symbols": [

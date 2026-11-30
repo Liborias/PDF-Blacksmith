@@ -97,3 +97,6 @@ Po uživatelské referenci Print Conductor z 30. 11. 2026 nahradit dřívější
 | Barvy | Barevně / Černobíle | 2 volby s barevným/mono symbolem 32–40 px a popiskem |
 | Kvalita | DPI páry ovladače | seznam; neslibovat raster nad jeho limitem |
 Při úzkém prostoru duplex rozložit do více řádků, ne deformovat symboly; scroll levého sloupce, pevné potvrzení a náhled. Použít stávající volby/aktivní stav, hover, tooltip, keyboard focus a 12 palet. Pouze návrhová etapa, ne funkční ovladače.
+
+## Schválení kroku 159
+Uživatel „ok“ schválil sadu 158; závazné symboly a mapy nyní v referenčním HTML a v6.0 registru. Native renderer samostatný, bez změny existujících slotů; SVG geometrie aproximována pro raster. Další kroky napojí na UI. Předchozí neaktuální varianty v tomto dokumentu jsou pouze historie.

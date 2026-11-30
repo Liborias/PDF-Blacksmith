@@ -228,3 +228,21 @@ Statické prověření volání `miniIcon`, `block` a seznamů odhalilo nejmén�
 
 ## Doplněk kroku 143 (30. 11. 2026)
 | `i-pdf_document` | PDF dokument, zahnutý roh a nápis PDF | Schválený motiv pro Nedávné; currentColor, samostatný atlasový slot |
+
+## Doplněk kroku 159 (30. 11. 2026) — tiskové piktogramy
+Uživatelem schváleno „ok“. Deset symbolů v jediném referenčním HTML v3.26, samostatný nativní renderer (nikoli stávající čtvercové alfa masky). Obdélníkové duplex ikony 120×112; CMY a mono 64×64; ostatní 24×24. CMY výplně a bílé obrysy jsou neměnné; mono výplně neutrální, vnější kontura podle tématu; duplex šipky používají token akcentu. Nepřidávají samy o sobě příkaz ani funkční ovladač.
+
+| Symbol | Význam | Stav |
+|---|---|---|
+| `i-print_duplex_long_portrait` | Dlouhá hrana – na výšku | Schválený SVG + samostatný renderer |
+| `i-print_duplex_short_portrait` | Krátká hrana – na výšku | Schválený SVG + samostatný renderer |
+| `i-print_duplex_long_landscape` | Dlouhá hrana – na šířku | Schválený SVG + samostatný renderer |
+| `i-print_duplex_short_landscape` | Krátká hrana – na šířku | Schválený SVG + samostatný renderer |
+| `i-print_color` | Barevně | Schválený SVG + samostatný renderer |
+| `i-print_mono` | Černobíle | Schválený SVG + samostatný renderer |
+| `i-print_portrait` | Na výšku | Schválený SVG + samostatný renderer |
+| `i-print_landscape` | Na šířku | Schválený SVG + samostatný renderer |
+| `i-print_simplex` | Jednostranně | Schválený SVG + samostatný renderer |
+| `i-print_scale_custom` | Vlastní měřítko | Schválený SVG + samostatný renderer |
+
+Aktuální JSON registr má 166 položek; původní historický soupis výše se nemění.
