@@ -32,3 +32,7 @@ func TestPrintPageSequence(t *testing.T) {
  for i,p:=range dimensions {want,_:=planPrintFit(m,p[0],p[1]);if got[i]!=want {t.Fatalf("placement %d differs",i)}}
  for _,bad:=range [][][2]float64{nil,{{595,842},{0,842}},{{595,842},{math.NaN(),1}}} {if got,ok:=planPrintPages(m,bad);ok || got!=nil {t.Fatal("invalid sequence accepted")}}
 }
+
+func TestPrintPreviewRasterTarget(t *testing.T) {
+ for _,c:=range [][2]int{{0,400},{399,400},{400,400},{850,850},{1200,1200},{4096,1200}} {if got:=printPreviewRasterTarget(c[0]);got!=c[1] {t.Fatalf("target %d: %d != %d",c[0],got,c[1])}}
+}

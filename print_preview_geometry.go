@@ -35,3 +35,6 @@ func planPrintPages(m printPaperMetrics, dimensions [][2]float64) ([]printPlacem
  for i,p:=range dimensions {g,ok:=planPrintFit(m,p[0],p[1]);if !ok {return nil,false};placements[i]=g}
  return placements,true
 }
+
+// The preview uses the same printed-content path at a bounded resolution.
+func printPreviewRasterTarget(printPixels int) int {return max(400,min(1200,printPixels))}

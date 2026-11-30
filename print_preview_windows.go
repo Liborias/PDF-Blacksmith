@@ -19,6 +19,17 @@ type printPreviewDialog struct {
  index int
  hwnd,prev,next,count,details uintptr
  canvas rect
+ engine *readerEngine
+ result chan printPreviewResult
+ running bool
+ generation uint64
+ bitmap *printBitmap
+ failed bool
+}
+
+type printPreviewResult struct {
+ generation uint64
+ bitmap *printBitmap
 }
 
 // A native modal dialog runs on the existing UI thread. Only this call
@@ -33,8 +44,8 @@ func (a *app) previewCaption(cz,en string) string {
 
 func (a *app) showPrintPreview(s *printSession) bool {
  if activePrintPreview!=nil || s==nil || len(s.pages)==0 {return false}
- activePrintPreview=&printPreviewDialog{session:s}
- defer func(){activePrintPreview=nil}()
+ activePrintPreview=&printPreviewDialog{session:s,engine:&readerEngine{background:true},result:make(chan printPreviewResult,1)}
+ defer func(){activePrintPreview.engine.close();activePrintPreview=nil}()
  template:=struct{
  style,exStyle uint32
  count uint16
@@ -70,6 +81,8 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   dc,_,_:=user32.NewProc("BeginPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))
   if dc!=0 {a.paintPrintPreview(dc,d);user32.NewProc("EndPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))}
   return 1
+ case 0x0113: // WM_TIMER: consume at most one completed raster on UI thread
+  if wParam==1 {a.pollPrintPreview(d);return 1}
  case wmCommand:
   if wParam>>16&0xffff!=0 {return 0}
   switch int(wParam&0xffff) {
@@ -84,6 +97,9 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   default:return 0
   }
   return 1
+ case 0x0002: // WM_DESTROY
+  user32.NewProc("KillTimer").Call(hwnd,1)
+  return 0
  case wmClose:
   user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
   return 1
@@ -126,13 +142,24 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  button(a.uiText(uiCancel),previewPrintCancel,width-110,height-40,98)
  // Default to cancellation, not printing, on accidental Enter.
  sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
+ user32.NewProc("SetTimer").Call(d.hwnd,1,50,0)
  a.updatePrintPreview(d)
 }
 
 func (a *app) updatePrintPreview(d *printPreviewDialog) {
+ d.generation++
+ d.bitmap=nil
+ d.failed=false
+ a.refreshPrintPreview(d)
+ a.schedulePrintPreview(d)
+}
+
+func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  s:=d.session
  m,p:=s.metrics,s.placements[d.index]
- setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.0f %%\r\n%s",a.previewCaption("Papír","Paper"),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,a.previewCaption("Geometrický náhled – obsah PDF zatím není vykreslen.","Geometry preview – PDF content is not rendered yet.")))
+ status:=a.previewCaption("Načítám tiskový náhled…","Rendering print preview…")
+ if d.failed {status=a.previewCaption("Náhled se nepodařilo vykreslit.","Cannot render preview.")} else if d.bitmap!=nil {status=a.previewCaption("Náhled tiskového umístění a obsahu.","Preview of print placement and content.")}
+ setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.0f %%\r\n%s",a.previewCaption("Papír","Paper"),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,status))
  setText(d.count,fmt.Sprintf("%s %d / %d",a.previewCaption("List","Sheet"),d.index+1,len(s.pages)))
  setEnabled(d.prev,d.index>0)
  setEnabled(d.next,d.index+1<len(s.pages))
@@ -157,6 +184,49 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
  content:=rect{pointX(p.paperX),pointY(p.paperY),pointX(p.paperX+p.width),pointY(p.paperY+p.height)}
  fillColor(dc,paper,paletteColor{255,255,255})
  fillColor(dc,area,paletteColor{225,230,234})
- rounded(dc,content,0,paletteColor{245,239,242},selectionColor)
- drawText(dc,"PDF",content,a.labelFont,paperInkColor,1)
+ if d.bitmap!=nil && content.right>content.left && content.bottom>content.top {
+  gdi32.NewProc("SetStretchBltMode").Call(dc,4)
+  drawBitmap(dc,d.bitmap,int(content.left),int(content.top),int(content.right-content.left),int(content.bottom-content.top))
+ } else {
+  rounded(dc,content,0,paletteColor{245,239,242},selectionColor)
+  label:=a.previewCaption("Načítám…","Loading…")
+  if d.failed {label=a.previewCaption("Náhled nedostupný","Preview unavailable")}
+  drawText(dc,label,content,a.normalFont,paperInkColor,1)
+ }
+}
+
+
+// One worker at a time; rapid navigation only changes the desired generation.
+// No HWND or printer DC is accessed by the worker, even after modal close.
+func (a *app) schedulePrintPreview(d *printPreviewDialog) {
+ if d.running {return}
+ d.running=true
+ generation:=d.generation
+ req:=d.session.pageRequest(d.index)
+ req.View.Pixels=printPreviewRasterTarget(req.View.Pixels)
+ original:=d.session.original
+ engine,out:=d.engine,d.result
+ go func(){
+  result:=printPreviewResult{generation:generation}
+  if unchanged(req.Input,original) {
+   response:=engine.run(req)
+   if response.Status=="ok" && response.View!=nil && unchanged(req.Input,original) {
+    bitmap,err:=decodePrintBitmap(response.View.Image)
+    if err==nil && bitmap!=nil && bitmap.width>0 && bitmap.height>0 && len(bitmap.pixels)<=16*1024*1024 {result.bitmap=bitmap}
+   }
+  }
+  out<-result
+ }()
+}
+
+func (a *app) pollPrintPreview(d *printPreviewDialog) {
+ select {
+ case result:=<-d.result:
+  d.running=false
+  if result.generation!=d.generation {a.schedulePrintPreview(d);return}
+  d.bitmap=result.bitmap
+  d.failed=d.bitmap==nil
+  a.refreshPrintPreview(d)
+ default:
+ }
 }
