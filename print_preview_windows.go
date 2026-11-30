@@ -66,6 +66,7 @@ type printPreviewDialog struct {
  settingsBar *panelScrollbar
  settingsWidth,settingsTotal,settingsVisible,settingsOffset,wheelRemainder int
  lastSettingsFocus uintptr
+ paperControls printPaperControls
 }
 
 type printPrinterListResult struct {
@@ -139,6 +140,14 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   gdiTextColor.Call(wParam,textColor.win())
   gdiBkColor.Call(wParam,panelColor.win())
   return a.panelBrush
+ case wmDrawItem:
+  if d.setup&&lParam!=0 {
+   var item buttonDraw
+   copyDrawItem.Call(uintptr(unsafe.Pointer(&item)),lParam,unsafe.Sizeof(item))
+   if a.drawPrintPaperButton(d,&item){return 1}
+  }
+ case wmCtlColorEdit,wmCtlColorList:
+  return a.colorControl(message,wParam,lParam)
  case wmPaint:
   var info paintInfo
   dc,_,_:=user32.NewProc("BeginPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))
@@ -148,6 +157,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
   if d.opening {return 1}
+  if d.setup && a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff){return 1}
   if d.setup && d.rangeReady {
    id,code:=int(wParam&0xffff),wParam>>16&0xffff
    switch {
@@ -276,8 +286,10 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   setEnabled(d.scopeButtons[printScopeCurrent],d.current>=0 && d.current<len(d.pages))
   sendMessage.Call(d.scopeButtons[printScopeAll],0x00f1,1,0)
   d.rangeReady=true
+  nextTop,ok:=a.buildPrintPaperControls(d,top+218,scopeWidth)
+  if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   a.controlParent=d.hwnd
-  a.finishPrintSettingsViewport(d,top+218)
+  a.finishPrintSettingsViewport(d,nextTop)
  } else {
   layout=printSetupLayout{details:printLayoutRect{12,10,width-24,44},preview:printLayoutRect{12,60,width-24,height-150},previous:printLayoutRect{12,height-82,42,30},next:printLayoutRect{60,height-82,42,30},count:printLayoutRect{110,height-78,max(48,width-218),22},retry:printLayoutRect{width-104,height-82,92,30},print:printLayoutRect{width-216,height-40,98,30},cancel:printLayoutRect{width-110,height-40,98,30}}
  }
@@ -405,25 +417,11 @@ func (a *app) editPrintPrinterProperties(d *printPreviewDialog) {
  name:=d.printers[d.printerIndex].name
  mode,accepted,err:=printerDocumentMode(d.hwnd,name,d.printerMode,true)
  if err==nil && !accepted {return}
- var replacement *printSession
- if err==nil {
-  var device *printerDevice
-  device,err=openConfiguredPrintDevice(name,mode)
-  if err==nil {
-   replacement,err=preparePrintSession(device.takeDC(),d.req,d.pages,d.original)
-   device.close()
-  }
- }
+ if err==nil {err=a.replacePrintModeSession(d,name,mode)}
  if err!=nil {
   notice(d.hwnd,a.previewCaption("Nastavení tiskárny nelze použít. Původní nastavení zůstalo zachováno.","Cannot apply printer settings. Previous settings were kept."),0x30)
   return
  }
- old:=d.session
- d.session=replacement
- d.printerMode=mode
- old.close()
- a.requestPrintCapabilities(d)
- a.applyPrintRange(d)
 }
 
 // Range changes reuse the selected printer DC and its metrics. Only the

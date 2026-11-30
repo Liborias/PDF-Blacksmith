@@ -39,4 +39,5 @@ func (a *app) refreshPrintCapabilities(d *printPreviewDialog) {
  case q.err!=nil:status=a.previewCaption("Možnosti nelze načíst. Použijte vlastnosti tiskárny.","Cannot read capabilities. Use printer properties.")
  }
  setText(d.capabilityStatus,status)
+ a.refreshPrintPaperControls(d)
 }
