@@ -364,7 +364,7 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
  }
  d.generation++
  d.bitmap=nil
- d.failed=false
+ if d.session!=nil {d.failed=false}
  d.index=0
  positions,err:=printRangePositions(len(d.pages),d.current,d.selected,d.scope,d.rangeText,d.parity)
  d.rangeError=err
