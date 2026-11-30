@@ -1,0 +1,162 @@
+package main
+
+import (
+ "fmt"
+ "math"
+ "syscall"
+ "unsafe"
+)
+
+const (
+ previewPrintOK=1
+ previewPrintCancel=2
+ previewPrintPrev=10
+ previewPrintNext=11
+)
+
+type printPreviewDialog struct {
+ session *printSession
+ index int
+ hwnd,prev,next,count,details uintptr
+ canvas rect
+}
+
+// A native modal dialog runs on the existing UI thread. Only this call
+// owns the temporary UI state; no worker receives the printer DC here.
+var activePrintPreview *printPreviewDialog
+var printPreviewCallback=syscall.NewCallback(printPreviewProc)
+
+func (a *app) previewCaption(cz,en string) string {
+ if a.uiLocale==uiEnglish {return en}
+ return cz
+}
+
+func (a *app) showPrintPreview(s *printSession) bool {
+ if activePrintPreview!=nil || s==nil || len(s.pages)==0 {return false}
+ activePrintPreview=&printPreviewDialog{session:s}
+ defer func(){activePrintPreview=nil}()
+ template:=struct{
+ style,exStyle uint32
+ count uint16
+ x,y,cx,cy int16
+ menu,class,title uint16
+ }{style:interfaceDialogStyle,cx:340,cy:310}
+ result,_,_:=user32.NewProc("DialogBoxIndirectParamW").Call(a.instance,uintptr(unsafe.Pointer(&template)),a.window,printPreviewCallback,0)
+ if result==^uintptr(0) {notice(a.window,a.previewCaption("Náhled před tiskem nelze otevřít.","Cannot open print preview."),0x10)}
+ return result==previewPrintOK
+}
+
+func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr {
+ a,d:=window,activePrintPreview
+ if d==nil {return 0}
+ switch message {
+ case 0x0110: // WM_INITDIALOG
+  d.hwnd=hwnd
+  a.buildPrintPreview(d)
+  return 1
+ case wmEraseBkgnd:
+  var bounds rect
+  getClientRect.Call(hwnd,uintptr(unsafe.Pointer(&bounds)))
+  fillColor(wParam,bounds,panelColor)
+  return 1
+ case 0x0136:
+  return a.panelBrush
+ case wmCtlColorText:
+  gdiTextColor.Call(wParam,textColor.win())
+  gdiBkColor.Call(wParam,panelColor.win())
+  return a.panelBrush
+ case wmPaint:
+  var info paintInfo
+  dc,_,_:=user32.NewProc("BeginPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))
+  if dc!=0 {a.paintPrintPreview(dc,d);user32.NewProc("EndPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))}
+  return 1
+ case wmCommand:
+  if wParam>>16&0xffff!=0 {return 0}
+  switch int(wParam&0xffff) {
+  case previewPrintOK,previewPrintCancel:
+   user32.NewProc("EndDialog").Call(hwnd,wParam&0xffff)
+  case previewPrintPrev:
+   d.index=max(0,d.index-1)
+   a.updatePrintPreview(d)
+  case previewPrintNext:
+   d.index=min(len(d.session.pages)-1,d.index+1)
+   a.updatePrintPreview(d)
+  default:return 0
+  }
+  return 1
+ case wmClose:
+  user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
+  return 1
+ }
+ return 0
+}
+
+func (a *app) buildPrintPreview(d *printPreviewDialog) {
+ setText(d.hwnd,a.previewCaption("Náhled před tiskem","Print preview"))
+ a.applyWindowTheme(d.hwnd)
+ // Fit the dialog to the work area, including at high DPI.
+ var work rect
+ user32.NewProc("SystemParametersInfoW").Call(0x0030,0,uintptr(unsafe.Pointer(&work)),0)
+ width,height:=560,590
+ if work.right>work.left && work.bottom>work.top {
+  width=min(width,int(work.right-work.left)*100/max(1,a.scale(100))-32)
+  height=min(height,int(work.bottom-work.top)*100/max(1,a.scale(100))-52)
+ }
+ width=max(280,width);height=max(240,height)
+ frame:=rect{right:int32(a.scale(width)),bottom:int32(a.scale(height))}
+ user32.NewProc("AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&frame)),interfaceDialogStyle,0,0)
+ fw,fh:=int(frame.right-frame.left),int(frame.bottom-frame.top)
+ var owner rect
+ user32.NewProc("GetWindowRect").Call(a.window,uintptr(unsafe.Pointer(&owner)))
+ x,y:=(int(owner.left+owner.right)-fw)/2,(int(owner.top+owner.bottom)-fh)/2
+ if work.right>work.left && work.bottom>work.top {x=max(int(work.left),min(x,int(work.right)-fw));y=max(int(work.top),min(y,int(work.bottom)-fh))}
+ place(d.hwnd,x,y,fw,fh)
+ old:=a.controlParent
+ a.controlParent=d.hwnd
+ defer func(){a.controlParent=old}()
+ button:=func(caption string,id,x,y,w int) uintptr {
+  return a.add("BUTTON",caption,id,x,y,w,30,wsTabstop,0,a.labelFont)
+ }
+ d.details=a.add("STATIC","",0,12,10,width-24,44,0,0,a.normalFont)
+ d.canvas=rect{int32(a.scale(12)),int32(a.scale(60)),int32(a.scale(width-12)),int32(a.scale(height-90))}
+ d.prev=button("‹",previewPrintPrev,12,height-82,42)
+ d.next=button("›",previewPrintNext,60,height-82,42)
+ d.count=a.label("",110,height-78,width-122,false)
+ button(a.uiText(uiPrint),previewPrintOK,width-216,height-40,98)
+ button(a.uiText(uiCancel),previewPrintCancel,width-110,height-40,98)
+ // Default to cancellation, not printing, on accidental Enter.
+ sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
+ a.updatePrintPreview(d)
+}
+
+func (a *app) updatePrintPreview(d *printPreviewDialog) {
+ s:=d.session
+ m,p:=s.metrics,s.placements[d.index]
+ setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.0f %%\r\n%s",a.previewCaption("Papír","Paper"),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,a.previewCaption("Geometrický náhled – obsah PDF zatím není vykreslen.","Geometry preview – PDF content is not rendered yet.")))
+ setText(d.count,fmt.Sprintf("%s %d / %d",a.previewCaption("List","Sheet"),d.index+1,len(s.pages)))
+ setEnabled(d.prev,d.index>0)
+ setEnabled(d.next,d.index+1<len(s.pages))
+ invalidate(d.hwnd)
+}
+
+func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
+ b:=d.canvas
+ if b.right<=b.left || b.bottom<=b.top {return}
+ fillColor(dc,b,editorColor)
+ m,p:=d.session.metrics,d.session.placements[d.index]
+ pad:=float64(a.scale(12))
+ w,h:=float64(m.paperW)/float64(m.dpiX),float64(m.paperH)/float64(m.dpiY)
+ scale:=min((float64(b.right-b.left)-2*pad)/w,(float64(b.bottom-b.top)-2*pad)/h)
+ if scale<=0 {return}
+ pw,ph:=int32(math.Round(w*scale)),int32(math.Round(h*scale))
+ x,y:=(b.left+b.right-pw)/2,(b.top+b.bottom-ph)/2
+ pointX:=func(n int) int32{return x+int32(math.Round(float64(n)/float64(m.dpiX)*scale))}
+ pointY:=func(n int) int32{return y+int32(math.Round(float64(n)/float64(m.dpiY)*scale))}
+ paper:=rect{x,y,x+pw,y+ph}
+ area:=rect{pointX(m.offsetX),pointY(m.offsetY),pointX(m.offsetX+m.areaW),pointY(m.offsetY+m.areaH)}
+ content:=rect{pointX(p.paperX),pointY(p.paperY),pointX(p.paperX+p.width),pointY(p.paperY+p.height)}
+ fillColor(dc,paper,paletteColor{255,255,255})
+ fillColor(dc,area,paletteColor{225,230,234})
+ rounded(dc,content,0,paletteColor{245,239,242},selectionColor)
+ drawText(dc,"PDF",content,a.labelFont,paperInkColor,1)
+}

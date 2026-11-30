@@ -130,9 +130,7 @@ func (a *app) printDocument() {
 	_, original := v.readSource()
 	session,err:=preparePrintSession(dialog.dc,req,pages,original)
  if err!=nil {notice(a.window,err.Error(),0x30);return}
- // PrintDlgW still supplies the user's explicit confirmation for now.
- // The future preview dialog will own this session before submission.
- a.submitPrintSession(session)
+ if a.showPrintPreview(session) {a.submitPrintSession(session)} else {session.close()}
 }
 
 // Consumes ownership of the session, even when submission is rejected.
