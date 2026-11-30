@@ -139,7 +139,7 @@ func (a *app) openChoice(choice *choiceControl) {
 	for index, name := range choice.names {
 		items[index] = popupItem{label: name, checked: index == choice.index && choice.placeholder == ""}
 	}
-	if index := a.trackPopup(choice.handle, a.choicePopupWidth(choice), items); index >= 0 && (index != choice.index || choice.placeholder != "") {
+	if index := a.trackChoicePopup(choice.handle, a.choicePopupWidth(choice), items); index >= 0 && (index != choice.index || choice.placeholder != "") {
 		width := a.preferredSettingsWidth()
 		chooseCombo(choice.handle, index)
 		a.command(choice.notification, 1)
@@ -182,6 +182,10 @@ func (a *app) trackPopup(anchorHandle uintptr, width int, items []popupItem, ico
 }
 
 func (a *app) trackPopupAt(pos point, width int, items []popupItem, icons ...string) int {
+	return a.trackPopupAtForChoice(pos,width,items,nil,icons...)
+}
+
+func (a *app) trackPopupAtForChoice(pos point, width int, items []popupItem, choice *choiceMenuSession, icons ...string) int {
 	// Explicit native popups supersede any mouse-only header preview.
 	a.hideViewHover()
 	if a.fileMenu.open && a.fileMenu.hoverOnly { a.hideFileMenu(false) }
@@ -205,7 +209,7 @@ func (a *app) trackPopupAt(pos point, width int, items []popupItem, icons ...str
 		appendItem.Call(menu, flags, item, item)
 	}
 	a.popup, a.popupWidth, a.popupIcons = items, width, icons
-	selected, _, _ := user32.NewProc("TrackPopupMenuEx").Call(menu, 0x182, uintptr(pos.x), uintptr(pos.y), a.window, 0)
+	selected := a.runPopupMenu(menu,pos,choice)
 	a.popup, a.popupIcons = nil, nil
 	if index := int(selected) - 1; index >= 0 && index < len(items) && !items[index].disabled && !items[index].separator {
 		return index
