@@ -17,7 +17,7 @@ func (a *app) buildFilePropertyIcons() {
 	}
 	var row []propertyIconHelpItem
 	for i, item := range items {
-		h := a.uiTextIconButton(item.label,item.id,16+i*40,16,34)
+		h := a.uiTextIconButton(item.label,item.id,fileIconInset+i*fileIconPitch,16,fileIconWidth)
 		a.filePropertyIcons[item.id] = h
 		row = append(row,propertyIconHelpItem{h,item.symbol,item.detail})
 	}

@@ -20,3 +20,8 @@ func recentRowIcon(width,height,preferred,gap,minText int)(size,inset int) {
  if size<max(1,preferred/2) {return 0,0}
  return size,size+gap
 }
+
+const (fileIconInset=16; fileIconWidth=34; fileIconPitch=40; fileIconCount=5)
+// Include the authored left inset, five fixed-width buttons, their four
+// gaps and the matching right inset. No content-dependent expansion.
+func compactFilePanelWidth() int {return 2*fileIconInset+(fileIconCount-1)*fileIconPitch+fileIconWidth}

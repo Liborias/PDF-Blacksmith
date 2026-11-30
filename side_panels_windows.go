@@ -1,7 +1,6 @@
 package main
 
 import (
-	"path/filepath"
 	"unsafe"
 )
 
@@ -88,8 +87,8 @@ func (a *app) layoutDocumentPanels() {
 		preferred[dockTools] = a.preferredToolsWidth
 	}
 	if a.effectiveRightDock().showsPrimary() {
-		minimum[dockProperties] = d(panelWidth)
-		preferred[dockProperties] = a.preferredSettingsWidth()
+		minimum[dockProperties] = a.preferredSettingsWidth()
+		preferred[dockProperties] = minimum[dockProperties]
 	}
 	ready, compare := a.view.ready(), a.comparisonVisible()
 	if a.effectiveLeftDock().showsAuxiliary(ready && !compare) {
@@ -124,28 +123,37 @@ func (a *app) preferredThumbnailsWidth() int {
 }
 
 func (a *app) preferredSettingsWidth() int {
-	d, tab := a.scale, a.detailsTab()
-	width := d(panelWidth)
-	if tab == idFileDetails {
-		for _, path := range a.recent.files[:min(recentFilePreview, len(a.recent.files))] {
-			width = max(width, a.captionWidth(filepath.Base(path), a.normalFont)+d(80))
-		}
-	}
-	for index, item := range a.panelItems[tab] {
-		if choice := a.choices[item.handle]; choice != nil && item.width >= 240 {
-			if _, shown := a.panelItemLayout(tab, index, item); shown {
-				width = max(width, a.captionWidth(choice.names[choice.index], a.normalFont)+d(item.x+64))
-			}
-		}
-	}
-	return min(width, d(454))
+ // File details has five existing 34-pixel buttons on a 40-pixel pitch.
+ // Other property tools still require their authored 298-pixel input rows.
+ if a.detailsTab()==idFileDetails {return a.scale(compactFilePanelWidth())}
+ return a.scale(panelWidth)
 }
 
 func (a *app) scaleSettingsItem(item panelItem) panelItem {
-	extra := a.settingsWidth - a.scale(panelWidth)
-	item.x = a.scale(item.x) + (item.x-16)*extra/298
-	item.width = max(1, a.scale(item.width)+item.width*extra/298)
-	return item
+ if a.detailsTab()==idFileDetails {
+  // Preserve the five square buttons, clipping only if the physical
+  // window is too narrow. The remaining controls fit the available panel.
+  for _,h:=range a.filePropertyIcons {if item.handle==h {
+   item.x=a.scale(item.x)
+   item.width=max(1,min(a.scale(item.width),a.settingsWidth-item.x))
+   return item
+  }}
+  if item.handle==a.recent.more {
+   item.x=max(a.scale(16),a.settingsWidth-a.scale(16+78))
+   item.width=max(1,min(a.scale(78),a.settingsWidth-item.x-a.scale(16)))
+   return item
+  }
+  item.x=a.scale(item.x)
+  item.width=max(1,min(a.scale(item.width),a.settingsWidth-item.x-a.scale(16)))
+  if item.handle==a.recent.heading && len(a.recent.files)>recentFilePreview {
+   item.width=max(1,min(item.width,a.settingsWidth-item.x-a.scale(16+78+6)))
+  }
+  return item
+ }
+ extra := a.settingsWidth - a.scale(panelWidth)
+ item.x = a.scale(item.x) + (item.x-16)*extra/298
+ item.width = max(1, a.scale(item.width)+item.width*extra/298)
+ return item
 }
 
 func (a *app) layoutSidebars() {

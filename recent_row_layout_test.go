@@ -25,3 +25,11 @@ func TestRecentRowIcon(t *testing.T) {
   if size,inset:=recentRowIcon(d(280),d(54),d(28),d(9),d(36));size!=d(28)||inset!=d(28)+d(9) {t.Fatal("normal gutter")}
  }
 }
+
+func TestCompactFilePanelWidth(t *testing.T) {
+ if compactFilePanelWidth()!=226 {t.Fatal("unexpected five-button width")}
+ for _,dpi:=range []int{96,120,144,192} {
+  d:=func(n int)int{return n*dpi/96}
+  for i:=0;i<fileIconCount;i++ {if d(fileIconInset+i*fileIconPitch)+d(fileIconWidth)>d(compactFilePanelWidth()-fileIconInset) {t.Fatalf("icon %d exceeds panel at %d DPI",i,dpi)}}
+ }
+}

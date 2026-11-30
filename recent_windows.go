@@ -229,7 +229,7 @@ func (a *app) drawRecentRow(item *buttonDraw) bool {
 	nameBounds := rect{bounds.left,bounds.top+int32(nameTop),bounds.right,bounds.top+int32(nameBottom)}
 	pathBounds := rect{bounds.left,bounds.top+int32(pathTop),bounds.right,bounds.top+int32(pathBottom)}
 	drawText(item.dc, filepath.Base(path), nameBounds, a.labelFont, color, 0x8000) // DT_END_ELLIPSIS
-	drawText(item.dc, filepath.Dir(path), pathBounds, p.pathFont, mutedColor, 0x4000) // DT_PATH_ELLIPSIS
+	drawText(item.dc, filepath.Dir(path), pathBounds, p.pathFont, mutedColor, 0x8000) // DT_END_ELLIPSIS
 	if item.state&16 != 0 {
 		a.drawFocus(item.dc, item.bounds)
 	}
@@ -313,9 +313,10 @@ func (a *app) recentPathHover(message uint32, wParam,lParam uintptr) {
 		}
 		if !trackMouseLeave(p.list) { return }
 		path:=p.files[row]
-		if a.tooltipCaptions[p.list].label!=path {
+		caption:=filepath.Base(path)+"\r\n"+path
+		if a.tooltipCaptions[p.list].label!=caption {
 			if a.tooltip!=0 { sendMessage.Call(a.tooltip,0x0400+28,0,0) } // TTM_POP
-			a.setTooltip(p.list,path)
+			a.setTooltip(p.list,caption)
 		}
 	case 0x0018,0x000a: // hidden or disabled
 		if wParam==0 { a.clearRecentPathTooltip() }
