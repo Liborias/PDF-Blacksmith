@@ -68,6 +68,8 @@ type printPreviewDialog struct {
  lastSettingsFocus uintptr
  paperControls printPaperControls
  scaleSettings printScaleSettings
+ scaleControls printScaleControls
+ clippedPages int
 }
 
 type printPrinterListResult struct {
@@ -145,7 +147,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if d.setup&&lParam!=0 {
    var item buttonDraw
    copyDrawItem.Call(uintptr(unsafe.Pointer(&item)),lParam,unsafe.Sizeof(item))
-   if a.drawPrintPaperButton(d,&item){return 1}
+   if a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item){return 1}
   }
  case wmCtlColorEdit,wmCtlColorList:
   return a.colorControl(message,wParam,lParam)
@@ -158,7 +160,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
   if d.opening {return 1}
-  if d.setup && a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff){return 1}
+  if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
   if d.setup && d.rangeReady {
    id,code:=int(wParam&0xffff),wParam>>16&0xffff
    switch {
@@ -289,6 +291,8 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   d.rangeReady=true
   nextTop,ok:=a.buildPrintPaperControls(d,top+218,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+  nextTop,ok=a.buildPrintScaleControls(d,nextTop,scopeWidth)
+  if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   a.controlParent=d.hwnd
   a.finishPrintSettingsViewport(d,nextTop)
  } else {
@@ -377,6 +381,7 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  a.resetPrintCapabilities(d)
  d.generation++
  d.bitmap=nil
+ d.clippedPages=0
  d.failed=false
  d.index=0
  if d.session!=nil {d.session.close();d.session=nil}
@@ -435,8 +440,10 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
  }
  d.generation++
  d.bitmap=nil
+ d.clippedPages=0
  if d.session!=nil {d.failed=false}
  d.index=0
+ if d.scaleSettings.mode==printScaleCustom&&d.scaleSettings.percent==0{d.rangeError=errPrintScaleValue;a.refreshPrintPreview(d);return}
  positions,err:=printRangePositions(len(d.pages),d.current,d.selected,d.scope,d.rangeText,d.parity)
  d.rangeError=err
  if err!=nil || d.session==nil {a.refreshPrintPreview(d);return}
@@ -447,8 +454,9 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
   dimensions=append(dimensions,[2]float64{page.size.width,page.size.height})
  }
  placements,ok:=planPrintPagesScaled(d.session.metrics,dimensions,d.scaleSettings)
- if !ok {d.rangeError=errInvalidPrintRange;a.refreshPrintPreview(d);return}
+ if !ok {d.rangeError=errPrintScaleGeometry;a.refreshPrintPreview(d);return}
  d.session.pages,d.session.placements=pages,placements
+ d.clippedPages=printClippedPageCount(d.session.metrics,placements)
  a.updatePrintPreview(d)
 }
 
@@ -464,6 +472,7 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  s:=d.session
  if d.setup {
   a.refreshPrintCapabilities(d)
+  a.refreshPrintScaleControls(d)
   setEnabled(d.printerCombo,!d.listLoading && !d.opening && len(d.printers)>0)
   pdf:=d.printerIndex>=0 && d.printerIndex<len(d.printers) && isMicrosoftPDFPrinter(d.printers[d.printerIndex].name)
   if pdf {setText(d.print,a.previewCaption("Uložit PDF","Save PDF"))} else {setText(d.print,a.uiText(uiPrint))}
@@ -474,6 +483,8 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  if d.rangeError!=nil {
   message:=a.previewCaption("Neplatný rozsah stránek.","Invalid page range.")
   if errors.Is(d.rangeError,errEmptyPrintRange) {message=a.previewCaption("Rozsah neobsahuje žádné stránky.","No pages in the selected range.")}
+  if errors.Is(d.rangeError,errPrintScaleValue){message=a.previewCaption("Neplatné měřítko. Zadejte 1–1000 %.","Invalid scale. Enter 1–1000%.")}
+  if errors.Is(d.rangeError,errPrintScaleGeometry){message=a.previewCaption("Měřítko nelze použít pro vybraný rozsah.","Cannot apply scale to selected range.")}
   setText(d.details,message);setText(d.count,"")
   setEnabled(d.prev,false);setEnabled(d.next,false);setEnabled(d.print,false)
   setEnabled(d.retry,s==nil && d.failed && !d.listLoading && !d.opening)
@@ -489,7 +500,11 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  m,p:=s.metrics,s.placements[d.index]
  status:=a.previewCaption("Načítám tiskový náhled…","Rendering print preview…")
  if d.failed {status=a.previewCaption("Náhled se nepodařilo vykreslit.","Cannot render preview.")} else if d.bitmap!=nil {status=a.previewCaption("Náhled tiskového umístění a obsahu.","Preview of print placement and content.")}
- if printPlacementClipped(m,p) {status+=a.previewCaption(" · Část stránky mimo tisknutelnou oblast."," · Content outside printable area.")}
+ if d.clippedPages>0 {
+  status=fmt.Sprintf(a.previewCaption("Ořez: %d z %d stran.","Clipping: %d of %d pages."),d.clippedPages,len(s.pages))
+  if printPlacementClipped(m,p){status+=a.previewCaption(" (i tato)"," (this page too)")}
+  if d.failed{status+=a.previewCaption(" · Chyba náhledu"," · Preview failed")}
+ }
  setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.1f %%\r\n%s",a.previewCaption("Papír","Paper"),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,status))
  setText(d.count,fmt.Sprintf("%s %d / %d",a.previewCaption("List","Sheet"),d.index+1,len(s.pages)))
  setEnabled(d.prev,d.index>0)
