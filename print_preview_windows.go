@@ -141,7 +141,9 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
  case 0x0110: // WM_INITDIALOG
   d.hwnd=hwnd
   a.buildPrintPreview(d)
-  return 1
+  // buildPrintPreview explicitly focuses Cancel. FALSE preserves that
+  // choice instead of asking the dialog manager to assign focus again.
+  return 0
  case wmEraseBkgnd:
   var bounds rect
   getClientRect.Call(hwnd,uintptr(unsafe.Pointer(&bounds)))
