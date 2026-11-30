@@ -19,6 +19,12 @@ const (
  previewPrintRetry=12
  previewPrintPrinter=13
  previewPrintLegacy=14
+ previewPrintScopeAll=20
+ previewPrintScopeCurrent=21
+ previewPrintScopeSelected=22
+ previewPrintScopeCustom=23
+ previewPrintRange=24
+ previewPrintParity=25
 )
 
 type printPreviewDialog struct {
@@ -42,6 +48,15 @@ type printPreviewDialog struct {
  listResult chan printPrinterListResult
  listLoading,opening bool
  setupStatus string
+ scope printScope
+ parity printParity
+ current int
+ selected []int
+ rangeText string
+ rangeError error
+ scopeButtons [4]uintptr
+ rangeEdit,parityCombo uintptr
+ rangeReady bool
 }
 
 type printPrinterListResult struct {
@@ -71,9 +86,9 @@ func (a *app) showPrintPreview(s *printSession) bool {
 }
 
 // Owns every selected session until the final modal result transfers it.
-func (a *app) showPrintSetup(req request,pages []printPage,original os.FileInfo) (*printSession,bool) {
+func (a *app) showPrintSetup(req request,pages []printPage,original os.FileInfo,current int,selected []int) (*printSession,bool) {
  if activePrintPreview!=nil {return nil,false}
- d:=&printPreviewDialog{setup:true,req:req,pages:pages,original:original,printerIndex:-1,listResult:make(chan printPrinterListResult,1)}
+ d:=&printPreviewDialog{setup:true,req:req,pages:pages,original:original,current:current,selected:selected,printerIndex:-1,listResult:make(chan printPrinterListResult,1)}
  result:=a.runPrintPreview(d)
  if result==previewPrintOK && d.session!=nil {return d.session,false}
  if d.session!=nil {d.session.close()}
@@ -124,6 +139,19 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintPreview(d);return 1}
  case wmCommand:
   if d.opening {return 1}
+  if d.setup && d.rangeReady {
+   id,code:=int(wParam&0xffff),wParam>>16&0xffff
+   switch {
+   case id>=previewPrintScopeAll && id<=previewPrintScopeCustom && code==0:
+    d.scope=printScope(id-previewPrintScopeAll);a.applyPrintRange(d);return 1
+   case id==previewPrintRange && code==0x0300: // EN_CHANGE
+    d.rangeText=getText(d.rangeEdit);d.scope=printScopeCustom;a.applyPrintRange(d);return 1
+   case id==previewPrintParity && code==1:
+    index,_,_:=sendMessage.Call(d.parityCombo,0x0147,0,0)
+    if int32(index)>=0 && index<=2 {d.parity=printParity(index);a.applyPrintRange(d)}
+    return 1
+   }
+  }
   if d.setup && int(wParam&0xffff)==previewPrintPrinter && wParam>>16&0xffff==1 {
    index,_,_:=sendMessage.Call(d.printerCombo,0x0147,0,0) // CB_GETCURSEL
    a.selectPrintPrinter(d,int(int32(index)))
@@ -132,7 +160,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam>>16&0xffff!=0 {return 0}
   switch int(wParam&0xffff) {
   case previewPrintOK:
-   if d.session==nil || !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
+   if d.session==nil || d.rangeError!=nil || !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
    if !unchanged(d.session.req.Input,d.session.original) {
     d.bitmap=nil;d.failed=true;a.refreshPrintPreview(d)
     notice(hwnd,a.previewCaption("Vstupní PDF se změnilo. Připravte tisk znovu.","The source PDF changed. Prepare printing again."),0x30)
@@ -146,11 +174,11 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   case previewPrintRetry:
    if d.setup && d.session==nil && !d.listLoading {
     if d.printerIndex>=0 {a.selectPrintPrinter(d,d.printerIndex)} else {a.loadPrintPrinterList(d)}
-   } else if d.session!=nil && d.failed && !d.running {a.updatePrintPreview(d)}
+   } else if d.session!=nil && d.rangeError==nil && d.failed && !d.running {a.updatePrintPreview(d)}
   case previewPrintPrev:
-   if d.index>0 {d.index--;a.updatePrintPreview(d)}
+   if d.rangeError==nil && d.index>0 {d.index--;a.updatePrintPreview(d)}
   case previewPrintNext:
-   if d.session!=nil && d.index+1<len(d.session.pages) {d.index++;a.updatePrintPreview(d)}
+   if d.rangeError==nil && d.session!=nil && d.index+1<len(d.session.pages) {d.index++;a.updatePrintPreview(d)}
   default:return 0
   }
   return 1
@@ -173,13 +201,13 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  var work rect
  user32.NewProc("SystemParametersInfoW").Call(0x0030,0,uintptr(unsafe.Pointer(&work)),0)
  width,height:=560,590
- if d.setup {height=690}
+ if d.setup {width,height=820,690}
  if work.right>work.left && work.bottom>work.top {
   width=min(width,int(work.right-work.left)*100/max(1,a.scale(100))-32)
   height=min(height,int(work.bottom-work.top)*100/max(1,a.scale(100))-52)
  }
  width=max(280,width);height=max(240,height)
- if d.setup {height=max(340,height)}
+ if d.setup {height=max(400,height);if width<530 {height=max(610,height)}}
  frame:=rect{right:int32(a.scale(width)),bottom:int32(a.scale(height))}
  user32.NewProc("AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&frame)),interfaceDialogStyle,0,0)
  fw,fh:=int(frame.right-frame.left),int(frame.bottom-frame.top)
@@ -194,7 +222,7 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  button:=func(caption string,id,x,y,w int) uintptr {
   return a.add("BUTTON",caption,id,x,y,w,30,wsTabstop,0,a.labelFont)
  }
- top:=10
+ top,previewX:=10,12
  if d.setup {
   a.label(a.previewCaption("Tiskárna","Printer"),12,8,width-24,true)
   // Use native combo: the custom workspace choice registry belongs to
@@ -202,9 +230,33 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   d.printerCombo=a.add("COMBOBOX","",previewPrintPrinter,12,32,width-24,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
   d.legacy=button(a.previewCaption("Další nastavení…","More settings…"),previewPrintLegacy,12,66,width-24)
   top=104
+  scopeWidth:=width-24
+  if width>=530 {scopeWidth=min(275,width/2-24);previewX=scopeWidth+30}
+  a.label(a.previewCaption("Rozsah tisku","Print range"),12,top,scopeWidth,true)
+  labels:=[]string{a.previewCaption("Všechny stránky","All pages"),a.previewCaption("Aktuální stránka","Current page"),a.previewCaption("Vybrané stránky v náhledech","Selected thumbnails"),a.previewCaption("Vlastní rozsah","Custom range")}
+  for i,label:=range labels {
+   style:=uintptr(wsTabstop|0x0009) // BS_AUTORADIOBUTTON
+   if i==0 {style|=0x00020000} // WS_GROUP
+   d.scopeButtons[i]=a.add("BUTTON",label,previewPrintScopeAll+i,12,top+24+i*24,scopeWidth,24,style,0,a.normalFont)
+  }
+  d.rangeEdit=a.add("EDIT","",previewPrintRange,12,top+122,scopeWidth,28,wsTabstop|0x0080|0x00020000,0x00000200,a.normalFont)
+  sendMessage.Call(d.rangeEdit,0x1501,0,uintptr(unsafe.Pointer(wideString("1–5, 8, 12–16")))) // EM_SETCUEBANNER
+  a.label(a.previewCaption("Tisknout z rozsahu","Print from range"),12,top+158,scopeWidth,false)
+  d.parityCombo=a.add("COMBOBOX","",previewPrintParity,12,top+181,scopeWidth,125,wsTabstop|0x0003|0x00200000,0,a.normalFont)
+  for _,label:=range []string{a.previewCaption("Všechny stránky","All pages"),a.previewCaption("Pouze liché","Odd pages only"),a.previewCaption("Pouze sudé","Even pages only")} {
+   sendMessage.Call(d.parityCombo,0x0143,0,uintptr(unsafe.Pointer(wideString(label))))
+  }
+  sendMessage.Call(d.parityCombo,0x014e,0,0)
+  for _,handle:=range d.scopeButtons {if handle==0 {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}}
+  if d.rangeEdit==0 || d.parityCombo==0 {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+  setEnabled(d.scopeButtons[printScopeSelected],len(d.selected)>0)
+  setEnabled(d.scopeButtons[printScopeCurrent],d.current>=0 && d.current<len(d.pages))
+  sendMessage.Call(d.scopeButtons[printScopeAll],0x00f1,1,0)
+  d.rangeReady=true
+  if previewX==12 {top+=222}
  }
- d.details=a.add("STATIC","",0,12,top,width-24,44,0,0,a.normalFont)
- d.canvas=rect{int32(a.scale(12)),int32(a.scale(top+50)),int32(a.scale(width-12)),int32(a.scale(height-90))}
+ d.details=a.add("STATIC","",0,previewX,top,width-previewX-12,44,0,0,a.normalFont)
+ d.canvas=rect{int32(a.scale(previewX)),int32(a.scale(top+50)),int32(a.scale(width-12)),int32(a.scale(height-90))}
  d.prev=button("‹",previewPrintPrev,12,height-82,42)
  d.next=button("›",previewPrintNext,60,height-82,42)
  d.count=a.label("",110,height-78,max(48,width-218),false)
@@ -299,6 +351,33 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
   a.refreshPrintPreview(d)
   return
  }
+ a.applyPrintRange(d)
+}
+
+// Range changes reuse the selected printer DC and its metrics. Only the
+// immutable page sequence and placements are replaced, on the UI thread.
+func (a *app) applyPrintRange(d *printPreviewDialog) {
+ if !d.setup || !d.rangeReady {return}
+ for i,handle:=range d.scopeButtons {
+  checked:=uintptr(0);if printScope(i)==d.scope {checked=1}
+  sendMessage.Call(handle,0x00f1,checked,0)
+ }
+ d.generation++
+ d.bitmap=nil
+ d.failed=false
+ d.index=0
+ positions,err:=printRangePositions(len(d.pages),d.current,d.selected,d.scope,d.rangeText,d.parity)
+ d.rangeError=err
+ if err!=nil || d.session==nil {a.refreshPrintPreview(d);return}
+ pages:=make([]printPage,0,len(positions))
+ dimensions:=make([][2]float64,0,len(positions))
+ for _,i:=range positions {
+  page:=d.pages[i];pages=append(pages,page)
+  dimensions=append(dimensions,[2]float64{page.size.width,page.size.height})
+ }
+ placements,ok:=planPrintPages(d.session.metrics,dimensions)
+ if !ok {d.rangeError=errInvalidPrintRange;a.refreshPrintPreview(d);return}
+ d.session.pages,d.session.placements=pages,placements
  a.updatePrintPreview(d)
 }
 
@@ -316,6 +395,14 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
   setEnabled(d.printerCombo,!d.listLoading && !d.opening && len(d.printers)>0)
   setEnabled(d.legacy,!d.opening)
   setEnabled(d.cancel,!d.opening)
+ }
+ if d.rangeError!=nil {
+  message:=a.previewCaption("Neplatný rozsah stránek.","Invalid page range.")
+  if errors.Is(d.rangeError,errEmptyPrintRange) {message=a.previewCaption("Rozsah neobsahuje žádné stránky.","No pages in the selected range.")}
+  setText(d.details,message);setText(d.count,"")
+  setEnabled(d.prev,false);setEnabled(d.next,false);setEnabled(d.print,false)
+  setEnabled(d.retry,s==nil && d.failed && !d.listLoading && !d.opening)
+  invalidate(d.hwnd);return
  }
  if s==nil {
   setText(d.details,d.setupStatus)
@@ -340,7 +427,7 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
  b:=d.canvas
  if b.right<=b.left || b.bottom<=b.top {return}
  fillColor(dc,b,editorColor)
- if d.session==nil {return}
+ if d.session==nil || d.rangeError!=nil {return}
  m,p:=d.session.metrics,d.session.placements[d.index]
  pad:=float64(a.scale(12))
  w,h:=float64(m.paperW)/float64(m.dpiX),float64(m.paperH)/float64(m.dpiY)
@@ -370,7 +457,7 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
 // One worker at a time; rapid navigation only changes the desired generation.
 // No HWND or printer DC is accessed by the worker, even after modal close.
 func (a *app) schedulePrintPreview(d *printPreviewDialog) {
- if d.running || d.session==nil {return}
+ if d.running || d.session==nil || d.rangeError!=nil {return}
  d.running=true
  generation:=d.generation
  req:=d.session.pageRequest(d.index)

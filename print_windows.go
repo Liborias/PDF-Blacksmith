@@ -71,7 +71,7 @@ func (a *app) printDocument() {
 	view.Box="crop"
 	req.View=&view
 	req.Export=nil
-	session,legacy:=a.showPrintSetup(req,pages,original)
+	session,legacy:=a.showPrintSetup(req,pages,original,v.page,append([]int(nil),v.pageSelection...))
 	if legacy {a.printDocumentLegacy();return}
 	if session!=nil {a.submitPrintSession(session)}
 }
