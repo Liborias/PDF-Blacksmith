@@ -41,4 +41,5 @@ func (a *app) refreshPrintCapabilities(d *printPreviewDialog) {
  setText(d.capabilityStatus,status)
  a.refreshPrintPaperControls(d)
  a.refreshPrintCopyControls(d)
+ a.refreshPrintColorControls(d)
 }

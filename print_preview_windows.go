@@ -71,6 +71,7 @@ type printPreviewDialog struct {
  scaleControls printScaleControls
  clippedPages int
  copyControls printCopyControls
+ colorControls printColorControls
 }
 
 type printPrinterListResult struct {
@@ -148,7 +149,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if d.setup&&lParam!=0 {
    var item buttonDraw
    copyDrawItem.Call(uintptr(unsafe.Pointer(&item)),lParam,unsafe.Sizeof(item))
-   if a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item){return 1}
+   if a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item)||a.drawPrintColorButton(d,&item){return 1}
   }
  case wmCtlColorEdit,wmCtlColorList:
   return a.colorControl(message,wParam,lParam)
@@ -161,7 +162,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
   if d.opening {return 1}
-  if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintCopyCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
+  if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintCopyCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintColorCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
   if d.setup && d.rangeReady {
    id,code:=int(wParam&0xffff),wParam>>16&0xffff
    switch {
@@ -295,6 +296,8 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   nextTop,ok=a.buildPrintScaleControls(d,nextTop,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   nextTop,ok=a.buildPrintCopyControls(d,nextTop,scopeWidth)
+  if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+  nextTop,ok=a.buildPrintColorControls(d,nextTop,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   a.controlParent=d.hwnd
   a.finishPrintSettingsViewport(d,nextTop)
@@ -564,6 +567,7 @@ func (a *app) schedulePrintPreview(d *printPreviewDialog) {
  req.View.Pixels=printPreviewRasterTarget(req.View.Pixels)
  original:=d.session.original
  engine,out:=d.engine,d.result
+ mono:=d.setup&&printerModeMatches(d.printerMode,printerFieldColor,1)
  go func(){
   result:=printPreviewResult{generation:generation}
   if unchanged(req.Input,original) {
@@ -573,7 +577,7 @@ func (a *app) schedulePrintPreview(d *printPreviewDialog) {
     cfg,err:=png.DecodeConfig(bytes.NewReader(response.View.Image))
     if err==nil && validPrintPreviewBitmap(cfg.Width,cfg.Height) {
      bitmap,err:=decodePrintBitmap(response.View.Image)
-     if err==nil && bitmap!=nil && validPrintPreviewBitmap(bitmap.width,bitmap.height) && len(bitmap.pixels)==bitmap.width*bitmap.height*4 {result.bitmap=bitmap}
+     if err==nil && bitmap!=nil && validPrintPreviewBitmap(bitmap.width,bitmap.height) && len(bitmap.pixels)==bitmap.width*bitmap.height*4 {if mono{simulatePrintMonochrome(bitmap.pixels)};result.bitmap=bitmap}
     }
    }
   }
