@@ -160,7 +160,10 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
    if a.drawPrintDialogAction(d,&item)||a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item)||a.drawPrintColorButton(d,&item){return 1}
   }
  case 0x004e: // WM_NOTIFY
-  if a.positionPrintTooltip(d,lParam){return 1}
+  if a.positionPrintTooltip(d,lParam){
+   user32.NewProc("SetWindowLongPtrW").Call(hwnd,0,1) // DWLP_MSGRESULT
+   return 1
+  }
  case 0x0135: // WM_CTLCOLORBTN, native check/radio retain their semantics
   gdiTextColor.Call(wParam,textColor.win())
   gdiBkColor.Call(wParam,panelColor.win())
@@ -242,7 +245,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
 }
 
 func (a *app) buildPrintPreview(d *printPreviewDialog) {
- setText(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.Print")))
+ setText(d.hwnd,a.uiText(uiPrint))
  a.applyWindowTheme(d.hwnd)
  // Fit the dialog to the work area, including at high DPI.
  var work rect

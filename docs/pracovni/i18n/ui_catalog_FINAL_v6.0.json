@@ -6030,7 +6030,7 @@
       "context": "print dialog",
       "status": "native-ui"
     },
-    "win32.PrintDialog.Print": {
+    "win32.Print": {
       "cs": "Tisk",
       "en": "Print",
       "context": "print dialog",

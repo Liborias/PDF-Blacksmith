@@ -126,8 +126,9 @@ func (a *app) positionPrintTooltip(d *printPreviewDialog,param uintptr)bool{
 }
 func (a *app) releasePrintDialogTooltips(d *printPreviewDialog){
  if d.printTooltip!=0{
-  user32.NewProc("DestroyWindow").Call(d.printTooltip)
+  tooltip:=d.printTooltip
   d.printTooltip=0
+  user32.NewProc("DestroyWindow").Call(tooltip)
  }
  d.printTooltipTexts=nil
 }

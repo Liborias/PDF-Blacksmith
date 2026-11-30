@@ -998,7 +998,7 @@
 "win32.properties.ProofRowHelp","Zaškrtnutím přepnete desku. Jen tato nebo Enter izoluje desku; opakování obnoví výběr.","Toggle a plate by checking it. Only this or Enter isolates it; repeat to restore the selection.","property control","native-ui"
 "win32.PrintDialog.CannotOpenPrintPreview","Náhled před tiskem nelze otevřít.","Cannot open print preview.","print dialog","native-ui"
 "win32.PrintDialog.TheSourcePDFChangedPreparePrintingAgain","Vstupní PDF se změnilo. Připravte tisk znovu.","The source PDF changed. Prepare printing again.","print dialog","native-ui"
-"win32.PrintDialog.Print","Tisk","Print","print dialog","native-ui"
+"win32.Print","Tisk","Print","print dialog","native-ui"
 "win32.PrintDialog.ThePrintDialogDoesNotFitThisWorkArea","Na této ploše nelze bezpečně zobrazit tiskové okno.","The print dialog does not fit this work area.","print dialog","native-ui"
 "win32.PrintDialog.PrinterProperties","Vlastnosti tiskárny…","Printer properties…","print dialog","native-ui"
 "win32.PrintDialog.PrintRange","Rozsah tisku","Print range","print dialog","native-ui"
