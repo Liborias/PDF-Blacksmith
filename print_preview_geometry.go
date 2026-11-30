@@ -27,3 +27,11 @@ func planPrintFit(m printPaperMetrics, widthPt, heightPt float64) (printPlacemen
  raster:=max(widthPt,heightPt)*fit*float64(min(300,m.dpiX,m.dpiY))
  return printPlacement{x:x,y:y,width:iw,height:ih,paperX:m.offsetX+x,paperY:m.offsetY+y,scale:fit*72,rasterPixels:int(math.Ceil(max(400,min(4096,raster))))},true
 }
+
+// Validate the entire selected sequence before any print job is opened.
+func planPrintPages(m printPaperMetrics, dimensions [][2]float64) ([]printPlacement,bool) {
+ if len(dimensions)==0 {return nil,false}
+ placements:=make([]printPlacement,len(dimensions))
+ for i,p:=range dimensions {g,ok:=planPrintFit(m,p[0],p[1]);if !ok {return nil,false};placements[i]=g}
+ return placements,true
+}

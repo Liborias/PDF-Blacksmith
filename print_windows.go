@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -110,20 +109,23 @@ func (a *app) printDocument() {
 	}
 }
 
+// Read the actual selected driver's paper and printable-area metrics.
+func printerPaperMetrics(dc uintptr) printPaperMetrics {
+ getCap:=gdi32.NewProc("GetDeviceCaps")
+ capability:=func(index uintptr) int {n,_,_:=getCap.Call(dc,index);return int(int32(n))}
+ return printPaperMetrics{paperW:capability(110),paperH:capability(111),offsetX:capability(112),offsetY:capability(113),areaW:capability(8),areaH:capability(10),dpiX:capability(88),dpiY:capability(90)}
+}
+
 func spoolPDF(dc uintptr, req request, pages []printPage, original os.FileInfo) response {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer gdi32.NewProc("DeleteDC").Call(dc)
-	getCap := gdi32.NewProc("GetDeviceCaps")
-	capability := func(index uintptr) float64 {
-		n, _, _ := getCap.Call(dc, index)
-		return float64(int32(n))
-	}
-	areaW, areaH := capability(8), capability(10) // HORZRES, VERTRES
-	dpiX, dpiY := capability(88), capability(90)  // LOGPIXELSX, LOGPIXELSY
-	if min(areaW, areaH, dpiX, dpiY) <= 0 {
-		return operationError("Tiskárna nevrátila platnou velikost tisknutelné plochy.")
-	}
+	metrics:=printerPaperMetrics(dc)
+ dimensions:=make([][2]float64,len(pages))
+ for i,page:=range pages {dimensions[i]=[2]float64{page.size.width,page.size.height}}
+ placements,ok:=planPrintPages(metrics,dimensions)
+ if !ok {return operationError("Tiskárna nebo dokument nevrátily platné rozměry pro tisk.")}
+ if !unchanged(req.Input,original) {return operationError("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
 	info := printDocInfo{name: wideString(filepath.Base(req.Input))}
 	info.size = int32(unsafe.Sizeof(info))
 	if ok, _, _ := gdi32.NewProc("StartDocW").Call(dc, uintptr(unsafe.Pointer(&info))); int32(ok) <= 0 {
@@ -138,15 +140,12 @@ func spoolPDF(dc uintptr, req request, pages []printPage, original os.FileInfo) 
 	startPage, endPage := gdi32.NewProc("StartPage"), gdi32.NewProc("EndPage")
 	engine := &readerEngine{}
 	defer engine.close()
-	for _, page := range pages {
+	for i, page := range pages {
 		if !unchanged(req.Input, original) {
 			return operationError("Vstupní PDF se při tisku změnilo. Otevřete je znovu.")
 		}
-		fit := min(areaW/dpiX/page.size.width, areaH/dpiY/page.size.height)
-		w := max(1, int(math.Round(page.size.width*fit*dpiX)))
-		h := max(1, int(math.Round(page.size.height*fit*dpiY)))
-		target := max(page.size.width, page.size.height) * fit * min(300, dpiX, dpiY)
-		req.View.Page, req.View.Rotation, req.View.Pixels = page.number, page.rotation, min(4096, max(400, int(math.Ceil(target))))
+		placement:=placements[i]
+		req.View.Page, req.View.Rotation, req.View.Pixels = page.number, page.rotation, placement.rasterPixels
 		result := engine.run(req)
 		if result.Status != "ok" {
 			return result
@@ -163,7 +162,7 @@ func spoolPDF(dc uintptr, req request, pages []printPage, original os.FileInfo) 
 		}
 		gdi32.NewProc("SetStretchBltMode").Call(dc, 4) // HALFTONE
 		gdi32.NewProc("SetBrushOrgEx").Call(dc, 0, 0, 0)
-		if drawBitmap(dc, bitmap, (int(areaW)-w)/2, (int(areaH)-h)/2, w, h) <= 0 {
+		if drawBitmap(dc, bitmap, placement.x, placement.y, placement.width, placement.height) <= 0 {
 			return operationError("Stránku se nepodařilo vykreslit na tiskárnu.")
 		}
 		if ok, _, _ := endPage.Call(dc); int32(ok) <= 0 {

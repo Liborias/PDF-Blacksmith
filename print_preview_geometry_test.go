@@ -23,3 +23,12 @@ func TestPrintPreviewInvalidMetrics(t *testing.T) {
  for _,p:=range [][2]float64{{0,1},{1,-1},{math.NaN(),1},{1,math.Inf(1)}} {if _,ok:=planPrintFit(good,p[0],p[1]);ok {t.Fatal("invalid PDF dimensions accepted")}}
  for _,m:=range []printPaperMetrics{{},{100,100,90,10,80,80,300,300},{100,100,-1,0,80,80,300,300},{100,100,0,0,80,80,0,300}} {if _,ok:=planPrintFit(m,595,842);ok {t.Fatal("invalid paper accepted")}}
 }
+
+func TestPrintPageSequence(t *testing.T) {
+ m:=printPaperMetrics{2480,3508,40,60,2400,3388,300,300}
+ dimensions:=[][2]float64{{595,842},{842,595},{842,1191}}
+ got,ok:=planPrintPages(m,dimensions)
+ if !ok || len(got)!=len(dimensions) {t.Fatal("valid sequence rejected")}
+ for i,p:=range dimensions {want,_:=planPrintFit(m,p[0],p[1]);if got[i]!=want {t.Fatalf("placement %d differs",i)}}
+ for _,bad:=range [][][2]float64{nil,{{595,842},{0,842}},{{595,842},{math.NaN(),1}}} {if got,ok:=planPrintPages(m,bad);ok || got!=nil {t.Fatal("invalid sequence accepted")}}
+}
