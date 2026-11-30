@@ -67,6 +67,7 @@ type printPreviewDialog struct {
  settingsWidth,settingsTotal,settingsVisible,settingsOffset,wheelRemainder int
  lastSettingsFocus uintptr
  paperControls printPaperControls
+ scaleSettings printScaleSettings
 }
 
 type printPrinterListResult struct {
@@ -445,7 +446,7 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
   page:=d.pages[i];pages=append(pages,page)
   dimensions=append(dimensions,[2]float64{page.size.width,page.size.height})
  }
- placements,ok:=planPrintPages(d.session.metrics,dimensions)
+ placements,ok:=planPrintPagesScaled(d.session.metrics,dimensions,d.scaleSettings)
  if !ok {d.rangeError=errInvalidPrintRange;a.refreshPrintPreview(d);return}
  d.session.pages,d.session.placements=pages,placements
  a.updatePrintPreview(d)
@@ -488,7 +489,8 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  m,p:=s.metrics,s.placements[d.index]
  status:=a.previewCaption("Načítám tiskový náhled…","Rendering print preview…")
  if d.failed {status=a.previewCaption("Náhled se nepodařilo vykreslit.","Cannot render preview.")} else if d.bitmap!=nil {status=a.previewCaption("Náhled tiskového umístění a obsahu.","Preview of print placement and content.")}
- setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.0f %%\r\n%s",a.previewCaption("Papír","Paper"),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,status))
+ if printPlacementClipped(m,p) {status+=a.previewCaption(" · Část stránky mimo tisknutelnou oblast."," · Content outside printable area.")}
+ setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.1f %%\r\n%s",a.previewCaption("Papír","Paper"),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,status))
  setText(d.count,fmt.Sprintf("%s %d / %d",a.previewCaption("List","Sheet"),d.index+1,len(s.pages)))
  setEnabled(d.prev,d.index>0)
  setEnabled(d.next,d.index+1<len(s.pages))
@@ -516,6 +518,12 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
  content:=rect{pointX(p.paperX),pointY(p.paperY),pointX(p.paperX+p.width),pointY(p.paperY+p.height)}
  fillColor(dc,paper,paletteColor{255,255,255})
  fillColor(dc,area,paletteColor{225,230,234})
+ visible,ok:=printVisibleBounds(m,p)
+ if !ok{return}
+ clip:=rect{pointX(m.offsetX+visible.left),pointY(m.offsetY+visible.top),pointX(m.offsetX+visible.right),pointY(m.offsetY+visible.bottom)}
+ saved,ok:=beginPrintClip(dc,int(max(b.left,clip.left)),int(max(b.top,clip.top)),int(min(b.right,clip.right)),int(min(b.bottom,clip.bottom)))
+ if !ok{return}
+ defer endPrintClip(dc,saved)
  if d.bitmap!=nil && content.right>content.left && content.bottom>content.top {
   gdi32.NewProc("SetStretchBltMode").Call(dc,4)
   drawBitmap(dc,d.bitmap,int(content.left),int(content.top),int(content.right-content.left),int(content.bottom-content.top))

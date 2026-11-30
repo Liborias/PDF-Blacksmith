@@ -213,6 +213,7 @@ func spoolPDF(s *printSession) response {
  if !unchanged(req.Input,original) {return operationError("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
  // Do not silently diverge from the geometry accepted by the user.
  if printerPaperMetrics(dc)!=s.metrics {return operationError("Parametry tiskárny se změnily. Připravte tisk znovu.")}
+ for _,placement:=range s.placements {if _,ok:=printVisibleBounds(s.metrics,placement);!ok{return operationError("Neplatná tisknutelná oblast.")}}
 	info := printDocInfo{name: wideString(filepath.Base(req.Input))}
  if s.output!=nil {
   if s.output.recheck()!=nil {return operationError("Cílový PDF soubor se změnil nebo koliduje se vstupem. Připravte tisk znovu.")}
@@ -250,9 +251,15 @@ func spoolPDF(s *printSession) response {
 		if ok, _, _ := startPage.Call(dc); int32(ok) <= 0 {
 			return operationError("Tiskárna nepřijala další stránku.")
 		}
+  visible,ok:=printVisibleBounds(s.metrics,placement)
+  if !ok{return operationError("Neplatná tisknutelná oblast.")}
+  saved,ok:=beginPrintClip(dc,visible.left,visible.top,visible.right,visible.bottom)
+  if !ok{return operationError("Tisknutelnou oblast nelze nastavit.")}
 		gdi32.NewProc("SetStretchBltMode").Call(dc, 4) // HALFTONE
 		gdi32.NewProc("SetBrushOrgEx").Call(dc, 0, 0, 0)
-		if drawBitmap(dc, bitmap, placement.x, placement.y, placement.width, placement.height) <= 0 {
+  drawn:=drawBitmap(dc,bitmap,placement.x,placement.y,placement.width,placement.height)
+  endPrintClip(dc,saved)
+		if drawn <= 0 {
 			return operationError("Stránku se nepodařilo vykreslit na tiskárnu.")
 		}
 		if ok, _, _ := endPage.Call(dc); int32(ok) <= 0 {
