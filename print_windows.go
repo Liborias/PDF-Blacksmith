@@ -52,7 +52,7 @@ func (a *app) printDocument() {
 	// Snapshot logical order and crop geometry before the modal opens.
 	pages:=make([]printPage,0,len(v.order))
 	for _,number:=range v.order {
-		if number<1 || number>len(v.rotations) {notice(a.window,a.previewCaption("Neplatné pořadí stránek.","Invalid page order."),0x30);return}
+		if number<1 || number>len(v.rotations) {notice(a.window,a.uiText(uiMessage("win32.PrintDialog.InvalidPageOrder")),0x30);return}
 		pages=append(pages,printPage{number,v.rotations[number-1],v.pageDimensions(number,"crop")})
 	}
 	req:=v.request("print_page")

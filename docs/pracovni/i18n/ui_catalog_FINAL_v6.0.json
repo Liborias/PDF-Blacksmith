@@ -6017,6 +6017,552 @@
       "en": "The PDF source or working version changed. No history step was performed.",
       "context": "document history panel",
       "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotOpenPrintPreview": {
+      "cs": "Náhled před tiskem nelze otevřít.",
+      "en": "Cannot open print preview.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.TheSourcePDFChangedPreparePrintingAgain": {
+      "cs": "Vstupní PDF se změnilo. Připravte tisk znovu.",
+      "en": "The source PDF changed. Prepare printing again.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Print": {
+      "cs": "Tisk",
+      "en": "Print",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ThePrintDialogDoesNotFitThisWorkArea": {
+      "cs": "Na této ploše nelze bezpečně zobrazit tiskové okno.",
+      "en": "The print dialog does not fit this work area.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrinterProperties": {
+      "cs": "Vlastnosti tiskárny…",
+      "en": "Printer properties…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintRange": {
+      "cs": "Rozsah tisku",
+      "en": "Print range",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CurrentPage": {
+      "cs": "Aktuální stránka",
+      "en": "Current page",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SelectedThumbnails": {
+      "cs": "Vybrané stránky v náhledech",
+      "en": "Selected thumbnails",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintFromRange": {
+      "cs": "Tisknout z rozsahu",
+      "en": "Print from range",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PreviousPreviewPage": {
+      "cs": "Předchozí strana náhledu",
+      "en": "Previous preview page",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.NextPreviewPage": {
+      "cs": "Následující strana náhledu",
+      "en": "Next preview page",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Retry": {
+      "cs": "Opakovat",
+      "en": "Retry",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ZoomPreviewOut": {
+      "cs": "Oddálit náhled",
+      "en": "Zoom preview out",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ZoomPreviewIn": {
+      "cs": "Přiblížit náhled",
+      "en": "Zoom preview in",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.FitSheet": {
+      "cs": "Celý list",
+      "en": "Fit sheet",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotInitializePrintDialogControls": {
+      "cs": "Ovládání tiskového okna nelze inicializovat.",
+      "en": "Cannot initialize print dialog controls.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotInitializePreview": {
+      "cs": "Náhled nelze inicializovat.",
+      "en": "Cannot initialize preview.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.LoadingPrinters": {
+      "cs": "Načítám seznam tiskáren…",
+      "en": "Loading printers…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotLoadPrinters": {
+      "cs": "Seznam tiskáren nelze načíst.",
+      "en": "Cannot load printers.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Default": {
+      "cs": "výchozí",
+      "en": "default",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotDisplayPrinters": {
+      "cs": "Seznam tiskáren nelze zobrazit.",
+      "en": "Cannot display printers.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.NoInstalledPrinters": {
+      "cs": "Žádná nainstalovaná tiskárna.",
+      "en": "No installed printers.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotIdentifyTheDefaultPrinterSelectAPrinter": {
+      "cs": "Výchozí tiskárnu nelze zjistit. Vyberte tiskárnu.",
+      "en": "Cannot identify the default printer. Select a printer.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SelectAPrinter": {
+      "cs": "Vyberte tiskárnu.",
+      "en": "Select a printer.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.OpeningPrinter": {
+      "cs": "Načítám parametry tiskárny…",
+      "en": "Opening printer…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotOpenPrinterOrReadItsSettings": {
+      "cs": "Tiskárnu nebo její parametry nelze načíst.",
+      "en": "Cannot open printer or read its settings.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotApplyPrinterSettingsPreviousStateWasKept": {
+      "cs": "Nastavení tiskárny nelze použít. Předchozí stav zůstal zachován.",
+      "en": "Cannot apply printer settings. Previous state was kept.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SavePDF": {
+      "cs": "Uložit PDF",
+      "en": "Save PDF",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.InvalidPageRange": {
+      "cs": "Neplatný rozsah stránek.",
+      "en": "Invalid page range.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.NoPagesInTheSelectedRange": {
+      "cs": "Rozsah neobsahuje žádné stránky.",
+      "en": "No pages in the selected range.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.InvalidScaleEnter11000": {
+      "cs": "Neplatné měřítko. Zadejte 1–1000 %.",
+      "en": "Invalid scale. Enter 1–1000%.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotApplyScaleToSelectedRange": {
+      "cs": "Měřítko nelze použít pro vybraný rozsah.",
+      "en": "Cannot apply scale to selected range.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.RenderingPrintPreview": {
+      "cs": "Načítám tiskový náhled…",
+      "en": "Rendering print preview…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotRenderPreview": {
+      "cs": "Náhled se nepodařilo vykreslit.",
+      "en": "Cannot render preview.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PreviewOfPrintPlacementAndContent": {
+      "cs": "Náhled tiskového umístění a obsahu.",
+      "en": "Preview of print placement and content.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ClippingValueOfValuePages": {
+      "cs": "Ořez: %d z %d stran.",
+      "en": "Clipping: %d of %d pages.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ThisPageToo": {
+      "cs": " (i tato)",
+      "en": " (this page too)",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PreviewFailed": {
+      "cs": " · Chyba náhledu",
+      "en": " · Preview failed",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.NotEnoughRoomForThePreview": {
+      "cs": "Pro náhled není dostatek místa.",
+      "en": "Not enough room for the preview.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Paper": {
+      "cs": "Papír",
+      "en": "Paper",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Page": {
+      "cs": "Strana",
+      "en": "Page",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Loading": {
+      "cs": "Načítám…",
+      "en": "Loading…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PreviewUnavailable": {
+      "cs": "Náhled nedostupný",
+      "en": "Preview unavailable",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ColorAndQuality": {
+      "cs": "Barevnost a kvalita",
+      "en": "Color and quality",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Color": {
+      "cs": "Barevně",
+      "en": "Color",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Monochrome": {
+      "cs": "Černobíle",
+      "en": "Monochrome",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrinterResolution": {
+      "cs": "Rozlišení tiskárny",
+      "en": "Printer resolution",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrinterValueValueDPI": {
+      "cs": "Tiskárna: %d × %d DPI.",
+      "en": "Printer: %d × %d DPI.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PageRasterTargetValuePxLongEdgeMax4096Px": {
+      "cs": "Cíl rastru strany: %d px (delší strana, max. 4096 px).",
+      "en": "Page raster target: %d px (long edge, max. 4096 px).",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.RendererMax300DPIRelativeToThePDFPrintedDPI": {
+      "cs": "Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.",
+      "en": "Renderer: max. 300 DPI relative to the PDF. Printed DPI depends on scale.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.GrayscalePreviewIsApproximate": {
+      "cs": "Náhled šedi je orientační.",
+      "en": "Grayscale preview is approximate.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SetQualityInPrinterProperties": {
+      "cs": "Kvalitu nastavte ve vlastnostech.",
+      "en": "Set quality in printer properties.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.TheDriverRejectedThisResolutionPreviousSettingsWereKept": {
+      "cs": "Ovladač rozlišení nepřijal. Původní nastavení zůstalo zachováno.",
+      "en": "The driver rejected this resolution. Previous settings were kept.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PaperAndOrientation": {
+      "cs": "Papír a orientace",
+      "en": "Paper and orientation",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PaperSize": {
+      "cs": "Formát papíru",
+      "en": "Paper size",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PaperSource": {
+      "cs": "Zásobník",
+      "en": "Paper source",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Portrait": {
+      "cs": "Na výšku",
+      "en": "Portrait",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Landscape": {
+      "cs": "Na šířku",
+      "en": "Landscape",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.TheDriverRejectedThisSettingPreviousSettingsWereKept": {
+      "cs": "Ovladač nastavení nepřijal. Původní nastavení zůstalo zachováno.",
+      "en": "The driver rejected this setting. Previous settings were kept.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CopiesAndDuplex": {
+      "cs": "Kopie a oboustranný tisk",
+      "en": "Copies and duplex",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Revert": {
+      "cs": "Vrátit",
+      "en": "Revert",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CollateCopies": {
+      "cs": "Řadit kopie",
+      "en": "Collate copies",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.DuplexPrinting": {
+      "cs": "Oboustranný tisk",
+      "en": "Duplex printing",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SingleSided": {
+      "cs": "Jednostranně",
+      "en": "Single-sided",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.LongEdge": {
+      "cs": "Dlouhá hrana",
+      "en": "Long edge",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ShortEdge": {
+      "cs": "Krátká hrana",
+      "en": "Short edge",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotReadCapabilitiesRevertTheCopyCount": {
+      "cs": "Možnosti nelze načíst. Vraťte počet kopií.",
+      "en": "Cannot read capabilities. Revert the copy count.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.WaitingForPrinterCapabilitiesYouCanRevertTheCount": {
+      "cs": "Čekám na možnosti tiskárny. Počet lze vrátit.",
+      "en": "Waiting for printer capabilities. You can revert the count.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Enter1ValueCopiesOrRevertTheCount": {
+      "cs": "Zadejte počet kopií 1–%d, nebo jej vraťte.",
+      "en": "Enter 1–%d copies or revert the count.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ApplyOrRevertTheCopyCount": {
+      "cs": "Potvrďte počet kopií, nebo jej vraťte.",
+      "en": "Apply or revert the copy count.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.MultipleCopiesCannotBeSetHere": {
+      "cs": "Více kopií nelze nastavit přímo.",
+      "en": "Multiple copies cannot be set here.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.LayoutAndScale": {
+      "cs": "Rozložení a měřítko",
+      "en": "Layout and scale",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Fit": {
+      "cs": "Přizpůsobit",
+      "en": "Fit",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CustomScale": {
+      "cs": "Vlastní měřítko (%)",
+      "en": "Custom scale (%)",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.EnterAValueFrom1To1000": {
+      "cs": "Zadejte hodnotu od 1 do 1000 %.",
+      "en": "Enter a value from 1 to 1000%.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ThisScaleCannotBeUsedForTheSelectedRange": {
+      "cs": "Toto měřítko nelze použít pro vybraný rozsah.",
+      "en": "This scale cannot be used for the selected range.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ClippingValueOfValuePagesContentOutsideThePrintableArea": {
+      "cs": "Ořez: %d z %d stran. Obsah mimo tisknutelnou oblast se nevytiskne.",
+      "en": "Clipping: %d of %d pages. Content outside the printable area will not print.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintContent": {
+      "cs": "Zahrnout do tisku",
+      "en": "Print content",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.FormFieldsAndValues": {
+      "cs": "Formulářová pole včetně hodnot",
+      "en": "Form fields and values",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintableCommentsAndAnnotations": {
+      "cs": "Tisknutelné komentáře a poznámky",
+      "en": "Printable comments and annotations",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintingPreservesOnlyThePrintableAppearanceOfSignaturesAndLinks": {
+      "cs": "Tisk obsahuje pouze viditelný vzhled podpisů a odkazů, ne jejich funkce. Platí tisková viditelnost anotací. Již zploštěný obsah nelze skrýt.",
+      "en": "Printing preserves only the printable appearance of signatures and links, not their functionality. Annotation print flags apply. Flattened content cannot be hidden.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.WaitingForAPrinterDriverQuery": {
+      "cs": "Čekám na dokončení dotazu ovladače…",
+      "en": "Waiting for a printer driver query…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.LoadingPrinterCapabilities": {
+      "cs": "Načítám možnosti tiskárny…",
+      "en": "Loading printer capabilities…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrinterCapabilitiesLoaded": {
+      "cs": "Možnosti tiskárny načteny.",
+      "en": "Printer capabilities loaded.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties": {
+      "cs": "Možnosti nelze načíst. Použijte vlastnosti tiskárny.",
+      "en": "Cannot read capabilities. Use printer properties.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotSelectOutputPDF": {
+      "cs": "Výběr cílového PDF se nezdařil.",
+      "en": "Cannot select output PDF.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ChooseAnotherOutputPDFInputOrOpenDocumentsCannotBe": {
+      "cs": "Vyberte jiné cílové PDF. Vstupní ani otevřený dokument nelze přepsat.",
+      "en": "Choose another output PDF. Input or open documents cannot be overwritten.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.OverwriteThisOutputFile": {
+      "cs": "Přepsat tento výstupní soubor?",
+      "en": "Overwrite this output file?",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.OutputChangedSelectItAgain": {
+      "cs": "Cílový soubor se změnil. Vyberte jej znovu.",
+      "en": "Output changed. Select it again.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.InvalidPageOrder": {
+      "cs": "Neplatné pořadí stránek.",
+      "en": "Invalid page order.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.FitSheetChangesPreviewZoomNotPrintScale": {
+      "cs": "Celý list – změna náhledu, nikoli měřítka tisku",
+      "en": "Fit sheet – changes preview zoom, not print scale",
+      "context": "print dialog",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

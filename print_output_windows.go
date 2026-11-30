@@ -41,16 +41,16 @@ func (a *app) confirmPrintPDFOutput(owner uintptr,s *printSession) bool {
  suggestion:=strings.TrimSuffix(base,filepath.Ext(base))+"-print.pdf"
  path,err:=choosePrintPDFPath(owner,suggestion)
  if err!=nil {
-  notice(owner,a.previewCaption("Výběr cílového PDF se nezdařil.","Cannot select output PDF."),0x30);return false
+  notice(owner,a.uiText(uiMessage("win32.PrintDialog.CannotSelectOutputPDF")),0x30);return false
  }
  if path=="" {return false}
  target,err:=inspectPrintOutput(path,protected)
  if err!=nil {
-  notice(owner,a.previewCaption("Vyberte jiné cílové PDF. Vstupní ani otevřený dokument nelze přepsat.","Choose another output PDF. Input or open documents cannot be overwritten."),0x30);return false
+  notice(owner,a.uiText(uiMessage("win32.PrintDialog.ChooseAnotherOutputPDFInputOrOpenDocumentsCannotBe")),0x30);return false
  }
- if target.existing!=nil && notice(owner,a.previewCaption("Přepsat tento výstupní soubor?","Overwrite this output file?")+"\n\n"+target.path,0x134)!=6 {return false}
+ if target.existing!=nil && notice(owner,a.uiText(uiMessage("win32.PrintDialog.OverwriteThisOutputFile"))+"\n\n"+target.path,0x134)!=6 {return false}
  if target.recheck()!=nil {
-  notice(owner,a.previewCaption("Cílový soubor se změnil. Vyberte jej znovu.","Output changed. Select it again."),0x30);return false
+  notice(owner,a.uiText(uiMessage("win32.PrintDialog.OutputChangedSelectItAgain")),0x30);return false
  }
  s.output=&target
  return true

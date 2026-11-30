@@ -25,19 +25,19 @@ type printCopyControls struct {
 func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bool){
  c:=&d.copyControls
  c.printerIndex=-1
- a.label(a.previewCaption("Kopie a oboustranný tisk","Copies and duplex"),12,top,width,true)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.CopiesAndDuplex")),12,top,width,true)
  top+=26
- a.label(a.previewCaption("Počet kopií","Number of copies"),12,top,width,false)
+ a.label(a.uiText(uiMessage("ui.pocet.kopii.bae0620ea7")),12,top,width,false)
  half:=(width-8)/2
  c.edit=a.add("EDIT","",previewPrintCopies,12,top+24,width,28,wsTabstop|esAutoHscroll|0x2000,wsExEdge,a.normalFont)
- c.apply=a.add("BUTTON",a.previewCaption("Použít","Apply"),previewPrintApplyCopies,12,top+60,half,28,wsTabstop,0,a.normalFont)
- c.revert=a.add("BUTTON",a.previewCaption("Vrátit","Revert"),previewPrintRevertCopies,20+half,top+60,width-half-8,28,wsTabstop,0,a.normalFont)
- c.collate=a.add("BUTTON",a.previewCaption("Řadit kopie","Collate copies"),previewPrintCollate,12,top+96,width,26,wsTabstop|bsAutoCheck,0,a.normalFont)
+ c.apply=a.add("BUTTON",a.uiText(uiMessage("ui.pouzit.190439bbc3")),previewPrintApplyCopies,12,top+60,half,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.revert=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Revert")),previewPrintRevertCopies,20+half,top+60,width-half-8,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.collate=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.CollateCopies")),previewPrintCollate,12,top+96,width,26,wsTabstop|bsAutoCheck,0,a.normalFont)
  c.status=a.add("STATIC","",0,12,top+126,width,56,0,0,a.normalFont)
  top+=192
- a.label(a.previewCaption("Oboustranný tisk","Duplex printing"),12,top,width,true)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.DuplexPrinting")),12,top,width,true)
  top+=26
- labels:=[]string{a.previewCaption("Jednostranně","Single-sided"),a.previewCaption("Dlouhá hrana","Long edge"),a.previewCaption("Krátká hrana","Short edge")}
+ labels:=[]string{a.uiText(uiMessage("win32.PrintDialog.SingleSided")),a.uiText(uiMessage("win32.PrintDialog.LongEdge")),a.uiText(uiMessage("win32.PrintDialog.ShortEdge"))}
  // Two-line labels can remain readable in a full-width narrow row.
  horizontal:=width>=264
  for i,label:=range labels{
@@ -103,8 +103,8 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  }
  status:=""
  if pending{
-  if q.err!=nil{status=a.previewCaption("Možnosti nelze načíst. Vraťte počet kopií.","Cannot read capabilities. Revert the copy count.")} else if !q.ready{status=a.previewCaption("Čekám na možnosti tiskárny. Počet lze vrátit.","Waiting for printer capabilities. You can revert the count.")} else if !valid{status=fmt.Sprintf(a.previewCaption("Zadejte počet kopií 1–%d, nebo jej vraťte.","Enter 1–%d copies or revert the count."),limit)} else{status=a.previewCaption("Potvrďte počet kopií, nebo jej vraťte.","Apply or revert the copy count.")}
- }else if ready&&limit<=1{status=a.previewCaption("Více kopií nelze nastavit přímo.","Multiple copies cannot be set here.")}
+  if q.err!=nil{status=a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesRevertTheCopyCount"))} else if !q.ready{status=a.uiText(uiMessage("win32.PrintDialog.WaitingForPrinterCapabilitiesYouCanRevertTheCount"))} else if !valid{status=fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.Enter1ValueCopiesOrRevertTheCount")),limit)} else{status=a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))}
+ }else if ready&&limit<=1{status=a.uiText(uiMessage("win32.PrintDialog.MultipleCopiesCannotBeSetHere"))}
  if getText(c.status)!=status{setText(c.status,status)}
 }
 func printCopiesPending(d *printPreviewDialog)bool{return d.setup&&d.copyControls.ready&&d.copyControls.dirty}

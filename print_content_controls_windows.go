@@ -10,12 +10,12 @@ type printContentControls struct {
 }
 func (a *app) buildPrintContentControls(d *printPreviewDialog,top,width int)(int,bool){
  c:=&d.contentControls
- a.label(a.previewCaption("Zahrnout do tisku","Print content"),12,top,width,true)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.PrintContent")),12,top,width,true)
  top+=26
- c.forms=a.add("BUTTON",a.previewCaption("Formulářová pole včetně hodnot","Form fields and values"),previewPrintContentForms,12,top,width,36,wsTabstop|bsAutoCheck|0x2000,0,a.normalFont)
- c.notes=a.add("BUTTON",a.previewCaption("Tisknutelné komentáře a poznámky","Printable comments and annotations"),previewPrintContentNotes,12,top+40,width,36,wsTabstop|bsAutoCheck|0x2000,0,a.normalFont)
+ c.forms=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.FormFieldsAndValues")),previewPrintContentForms,12,top,width,36,wsTabstop|bsAutoCheck|0x2000,0,a.normalFont)
+ c.notes=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.PrintableCommentsAndAnnotations")),previewPrintContentNotes,12,top+40,width,36,wsTabstop|bsAutoCheck|0x2000,0,a.normalFont)
  if c.forms==0||c.notes==0{return top,false}
- a.add("STATIC",a.previewCaption("Tisk obsahuje pouze viditelný vzhled podpisů a odkazů, ne jejich funkce. Platí tisková viditelnost anotací. Již zploštěný obsah nelze skrýt.","Printing preserves only the printable appearance of signatures and links, not their functionality. Annotation print flags apply. Flattened content cannot be hidden."),0,12,top+80,width,104,0,0,a.normalFont)
+ a.add("STATIC",a.uiText(uiMessage("win32.PrintDialog.PrintingPreservesOnlyThePrintableAppearanceOfSignaturesAndLinks")),0,12,top+80,width,104,0,0,a.normalFont)
  c.ready=true
  a.refreshPrintContentControls(d)
  return top+192,true

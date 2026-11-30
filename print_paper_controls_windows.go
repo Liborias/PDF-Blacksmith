@@ -24,17 +24,17 @@ type printPaperControls struct {
 // Called with settingsContent as parent, returns next section's y.
 func (a *app) buildPrintPaperControls(d *printPreviewDialog,top,width int)(int,bool) {
  p:=&d.paperControls
- a.label(a.previewCaption("Papír a orientace","Paper and orientation"),12,top,width,true)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.PaperAndOrientation")),12,top,width,true)
  top+=26
- a.label(a.previewCaption("Formát papíru","Paper size"),12,top,width,false)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.PaperSize")),12,top,width,false)
  p.paper=a.add("COMBOBOX","",previewPrintPaper,12,top+24,width,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
  top+=60
- a.label(a.previewCaption("Zásobník","Paper source"),12,top,width,false)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.PaperSource")),12,top,width,false)
  p.source=a.add("COMBOBOX","",previewPrintSource,12,top+24,width,150,wsTabstop|0x0003|0x00200000,0,a.normalFont)
  top+=60
  half:=(width-8)/2
- p.portrait=a.add("BUTTON",a.previewCaption("Na výšku","Portrait"),previewPrintPortrait,12,top,half,78,wsTabstop|bsOwnerDraw|wsGroup,0,a.normalFont)
- p.landscape=a.add("BUTTON",a.previewCaption("Na šířku","Landscape"),previewPrintLandscape,20+half,top,width-half-8,78,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ p.portrait=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Portrait")),previewPrintPortrait,12,top,half,78,wsTabstop|bsOwnerDraw|wsGroup,0,a.normalFont)
+ p.landscape=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Landscape")),previewPrintLandscape,20+half,top,width-half-8,78,wsTabstop|bsOwnerDraw,0,a.normalFont)
  for _,hwnd:=range []uintptr{p.paper,p.source,p.portrait,p.landscape} {
   if hwnd==0{return top,false}
   setEnabled(hwnd,false)
@@ -167,7 +167,7 @@ func (a *app) applyPrintModeField(d *printPreviewDialog,field uint32,value int) 
   // requested combo row.
   d.paperControls.populated=false
   a.refreshPrintPreview(d)
-  notice(d.hwnd,a.previewCaption("Ovladač nastavení nepřijal. Původní nastavení zůstalo zachováno.","The driver rejected this setting. Previous settings were kept."),0x30)
+  notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.TheDriverRejectedThisSettingPreviousSettingsWereKept")),0x30)
   return
  }
  a.refreshPrintPreview(d)

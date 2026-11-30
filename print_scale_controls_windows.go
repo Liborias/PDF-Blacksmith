@@ -19,9 +19,9 @@ type printScaleControls struct {
 }
 func (a *app) buildPrintScaleControls(d *printPreviewDialog,top,width int)(int,bool){
  c:=&d.scaleControls
- a.label(a.previewCaption("Rozložení a měřítko","Layout and scale"),12,top,width,true)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.LayoutAndScale")),12,top,width,true)
  top+=26
- labels:=[3]string{a.previewCaption("Přizpůsobit","Fit"),"100 %",a.previewCaption("Vlastní","Custom")}
+ labels:=[3]string{a.uiText(uiMessage("win32.PrintDialog.Fit")),"100 %",a.uiText(uiMessage("ui.vlastni.7d9a55ddf0"))}
  // Keep the approved three visual choices. Narrow panels use full-width
  // rows so the label is not clipped by the icon or the next choice.
  horizontal:=width>=264
@@ -39,7 +39,7 @@ func (a *app) buildPrintScaleControls(d *printPreviewDialog,top,width int)(int,b
   comctl32.NewProc("SetWindowSubclass").Call(c.buttons[mode],printScaleButtonSubclass,1,0)
  }
  if horizontal{top+=82}else{top+=150}
- a.label(a.previewCaption("Vlastní měřítko (%)","Custom scale (%)"),12,top,width,true)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.CustomScale")),12,top,width,true)
  c.percent=a.add("EDIT","100",previewPrintScalePercent,12,top+24,width,28,wsTabstop|esAutoHscroll,wsExEdge,a.normalFont)
  c.status=a.add("STATIC","",0,12,top+58,width,48,0,0,a.normalFont)
  if c.percent==0||c.status==0{return top,false}
@@ -96,11 +96,11 @@ func (a *app) refreshPrintScaleControls(d *printPreviewDialog){
  setEnabled(c.percent,!d.opening&&d.scaleSettings.mode==printScaleCustom)
  status:=""
  if d.scaleSettings.mode==printScaleCustom&&d.scaleSettings.percent==0 {
-  status=a.previewCaption("Zadejte hodnotu od 1 do 1000 %.","Enter a value from 1 to 1000%.")
+  status=a.uiText(uiMessage("win32.PrintDialog.EnterAValueFrom1To1000"))
  }else if d.rangeError==errPrintScaleGeometry{
-  status=a.previewCaption("Toto měřítko nelze použít pro vybraný rozsah.","This scale cannot be used for the selected range.")
+  status=a.uiText(uiMessage("win32.PrintDialog.ThisScaleCannotBeUsedForTheSelectedRange"))
  }else if d.clippedPages>0{
-  status=fmt.Sprintf(a.previewCaption("Ořez: %d z %d stran. Obsah mimo tisknutelnou oblast se nevytiskne.","Clipping: %d of %d pages. Content outside the printable area will not print."),d.clippedPages,len(d.session.pages))
+  status=fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.ClippingValueOfValuePagesContentOutsideThePrintableArea")),d.clippedPages,len(d.session.pages))
  }
  if getText(c.status)!=status{setText(c.status,status)}
 }

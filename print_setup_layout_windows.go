@@ -11,7 +11,7 @@ var printSettingsSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wPara
  d:=activePrintPreview
  if d!=nil && (hwnd==d.settingsViewport||hwnd==d.settingsContent) {
   switch msg {
-  case wmCommand,wmDrawItem:
+  case wmCommand,wmDrawItem,0x004e:
    r,_,_:=sendMessage.Call(d.hwnd,uintptr(msg),wParam,lParam);return r
   case wmCtlColorText,wmCtlColorEdit,wmCtlColorList,0x0135:
    r,_,_:=sendMessage.Call(d.hwnd,uintptr(msg),wParam,lParam);return r

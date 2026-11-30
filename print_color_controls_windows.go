@@ -19,20 +19,20 @@ type printColorControls struct {
 }
 func (a *app) buildPrintColorControls(d *printPreviewDialog,top,width int)(int,bool){
  c:=&d.colorControls
- a.label(a.previewCaption("Barevnost a kvalita","Color and quality"),12,top,width,true)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.ColorAndQuality")),12,top,width,true)
  top+=26
  half:=(width-8)/2
- c.color=a.add("BUTTON",a.previewCaption("Barevně","Color"),previewPrintColor,12,top,half,80,wsTabstop|bsOwnerDraw,0,a.normalFont)
- c.mono=a.add("BUTTON",a.previewCaption("Černobíle","Monochrome"),previewPrintMono,20+half,top,width-half-8,80,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.color=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Color")),previewPrintColor,12,top,half,80,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.mono=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Monochrome")),previewPrintMono,20+half,top,width-half-8,80,wsTabstop|bsOwnerDraw,0,a.normalFont)
  top+=90
- a.label(a.previewCaption("Rozlišení tiskárny","Printer resolution"),12,top,width,false)
+ a.label(a.uiText(uiMessage("win32.PrintDialog.PrinterResolution")),12,top,width,false)
  c.resolution=a.add("COMBOBOX","",previewPrintResolution,12,top+24,width,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
- c.status=a.add("STATIC","",0,12,top+58,width,80,0,0,a.normalFont)
+ c.status=a.add("STATIC","",0,12,top+58,width,168,0,0,a.normalFont)
  for _,hwnd:=range []uintptr{c.color,c.mono,c.resolution,c.status}{if hwnd==0{return top,false}}
  for _,hwnd:=range []uintptr{c.color,c.mono}{comctl32.NewProc("SetWindowSubclass").Call(hwnd,printColorButtonSubclass,1,0)}
  c.ready=true
  a.refreshPrintColorControls(d)
- return top+146,true
+ return top+234,true
 }
 var printColorButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)uintptr{
  if d:=activePrintPreview;d!=nil{
@@ -75,9 +75,13 @@ func (a *app) refreshPrintColorControls(d *printPreviewDialog){
  status:=""
  if d.session!=nil{
   m:=d.session.metrics
-  status=fmt.Sprintf(a.previewCaption("Ovladač: %d × %d DPI. Raster: nejvýše %d DPI / 4096 px.","Driver: %d × %d DPI. Raster: at most %d DPI / 4096 px."),m.dpiX,m.dpiY,min(300,m.dpiX,m.dpiY))
-  if printerModeMatches(d.printerMode,printerFieldColor,1){status+=" "+a.previewCaption("Náhled šedi je orientační.","Grayscale preview is approximate.")}
-  if ready&&len(c.options)==0{status+=" "+a.previewCaption("Kvalitu nastavte ve vlastnostech.","Set quality in printer properties.")}
+  status=fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.PrinterValueValueDPI")),m.dpiX,m.dpiY)
+  if d.rangeError==nil&&d.index>=0&&d.index<len(d.session.placements){
+   status+="\r\n"+fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.PageRasterTargetValuePxLongEdgeMax4096Px")),d.session.placements[d.index].rasterPixels)
+  }
+  status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.RendererMax300DPIRelativeToThePDFPrintedDPI"))
+  if printerModeMatches(d.printerMode,printerFieldColor,1){status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.GrayscalePreviewIsApproximate"))}
+  if ready&&len(c.options)==0{status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.SetQualityInPrinterProperties"))}
  }
  if getText(c.status)!=status{setText(c.status,status)}
 }
@@ -133,7 +137,7 @@ func (a *app) applyPrintResolution(d *printPreviewDialog,res printerResolution){
  if err!=nil{
   d.colorControls.populated=false
   a.refreshPrintPreview(d)
-  notice(d.hwnd,a.previewCaption("Ovladač rozlišení nepřijal. Původní nastavení zůstalo zachováno.","The driver rejected this resolution. Previous settings were kept."),0x30)
+  notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.TheDriverRejectedThisResolutionPreviousSettingsWereKept")),0x30)
   return
  }
  a.refreshPrintPreview(d)

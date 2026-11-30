@@ -67,6 +67,9 @@ type printPreviewDialog struct {
  lastSettingsFocus uintptr
  settingsWheelRect printLayoutRect
  wheelRoutingOK bool
+ buttonHover uintptr
+ printTooltip uintptr
+ printTooltipTexts map[uintptr]*uint16
  paperControls printPaperControls
  scaleSettings printScaleSettings
  scaleControls printScaleControls
@@ -125,7 +128,7 @@ func (a *app) runPrintPreview(d *printPreviewDialog) uintptr {
  menu,class,title uint16
  }{style:interfaceDialogStyle,cx:340,cy:310}
  result,_,_:=user32.NewProc("DialogBoxIndirectParamW").Call(a.instance,uintptr(unsafe.Pointer(&template)),a.window,printPreviewCallback,0)
- if result==^uintptr(0) {notice(a.window,a.previewCaption("Náhled před tiskem nelze otevřít.","Cannot open print preview."),0x10)}
+ if result==^uintptr(0) {notice(a.window,a.uiText(uiMessage("win32.PrintDialog.CannotOpenPrintPreview")),0x10)}
  return result
 }
 
@@ -154,8 +157,14 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if d.setup&&lParam!=0 {
    var item buttonDraw
    copyDrawItem.Call(uintptr(unsafe.Pointer(&item)),lParam,unsafe.Sizeof(item))
-   if a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item)||a.drawPrintColorButton(d,&item){return 1}
+   if a.drawPrintDialogAction(d,&item)||a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item)||a.drawPrintColorButton(d,&item){return 1}
   }
+ case 0x004e: // WM_NOTIFY
+  if a.positionPrintTooltip(d,lParam){return 1}
+ case 0x0135: // WM_CTLCOLORBTN, native check/radio retain their semantics
+  gdiTextColor.Call(wParam,textColor.win())
+  gdiBkColor.Call(wParam,panelColor.win())
+  return a.panelBrush
  case wmCtlColorEdit,wmCtlColorList:
   return a.colorControl(message,wParam,lParam)
  case wmPaint:
@@ -193,7 +202,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
    if d.session==nil || d.rangeError!=nil || !printPreviewRenderable(d.session.metrics,d.previewCanvasRect(),float64(a.scale(12))) || printCopiesPending(d) || !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
    if !unchanged(d.session.req.Input,d.session.original) {
     d.bitmap=nil;d.failed=true;a.refreshPrintPreview(d)
-    notice(hwnd,a.previewCaption("Vstupní PDF se změnilo. Připravte tisk znovu.","The source PDF changed. Prepare printing again."),0x30)
+    notice(hwnd,a.uiText(uiMessage("win32.PrintDialog.TheSourcePDFChangedPreparePrintingAgain")),0x30)
     return 1
    }
    if d.setup && d.printerIndex>=0 && d.printerIndex<len(d.printers) && isMicrosoftPDFPrinter(d.printers[d.printerIndex].name) {
@@ -221,6 +230,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
  case 0x0002: // WM_DESTROY
   user32.NewProc("KillTimer").Call(hwnd,1)
   a.stopPrintPreviewDrag(d)
+  a.releasePrintDialogTooltips(d)
   a.releasePrintSettingsViewport(d)
   return 0
  case wmClose:
@@ -232,7 +242,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
 }
 
 func (a *app) buildPrintPreview(d *printPreviewDialog) {
- setText(d.hwnd,a.previewCaption("Tisk","Print"))
+ setText(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.Print")))
  a.applyWindowTheme(d.hwnd)
  // Fit the dialog to the work area, including at high DPI.
  var work rect
@@ -242,7 +252,7 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   width=min(width,int(work.right-work.left)*100/max(1,a.scale(100))-32)
   height=min(height,int(work.bottom-work.top)*100/max(1,a.scale(100))-52)
  }
- if _,ok:=planPrintSetupLayout(width,height);!ok {notice(d.hwnd,a.previewCaption("Na této ploše nelze bezpečně zobrazit tiskové okno.","The print dialog does not fit this work area."),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+ if _,ok:=planPrintSetupLayout(width,height);!ok {notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.ThePrintDialogDoesNotFitThisWorkArea")),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  frame:=rect{right:int32(a.scale(width)),bottom:int32(a.scale(height))}
  user32.NewProc("AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&frame)),interfaceDialogStyle,0,0)
  fw,fh:=int(frame.right-frame.left),int(frame.bottom-frame.top)
@@ -255,7 +265,7 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  a.controlParent=d.hwnd
  defer func(){a.controlParent=old}()
  button:=func(caption string,id,x,y,w int) uintptr {
-  return a.add("BUTTON",caption,id,x,y,w,30,wsTabstop,0,a.labelFont)
+  return a.add("BUTTON",caption,id,x,y,w,30,wsTabstop|bsOwnerDraw,0,a.labelFont)
  }
  layout,_:=planPrintSetupLayout(width,height)
  sr:=layout.settings
@@ -265,14 +275,14 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   a.controlParent=d.settingsContent
   scopeWidth:=d.settingsWidth-24
   top:=148
-  a.label(a.previewCaption("Tiskárna","Printer"),12,8,scopeWidth,true)
+  a.label(a.uiText(uiMessage("ui.tiskarna.09145dece3")),12,8,scopeWidth,true)
   // Use native combo: the custom workspace choice registry belongs to
   // permanent controls, not this short-lived modal.
   d.printerCombo=a.add("COMBOBOX","",previewPrintPrinter,12,32,scopeWidth,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
-  d.properties=button(a.previewCaption("Vlastnosti tiskárny…","Printer properties…"),previewPrintProperties,12,66,scopeWidth)
+  d.properties=button(a.uiText(uiMessage("win32.PrintDialog.PrinterProperties")),previewPrintProperties,12,66,scopeWidth)
   d.capabilityStatus=a.add("STATIC","",0,12,102,scopeWidth,42,0,0,a.normalFont)
-  a.label(a.previewCaption("Rozsah tisku","Print range"),12,top,scopeWidth,true)
-  labels:=[]string{a.previewCaption("Všechny stránky","All pages"),a.previewCaption("Aktuální stránka","Current page"),a.previewCaption("Vybrané stránky v náhledech","Selected thumbnails"),a.previewCaption("Vlastní rozsah","Custom range")}
+  a.label(a.uiText(uiMessage("win32.PrintDialog.PrintRange")),12,top,scopeWidth,true)
+  labels:=[]string{a.uiText(uiMessage("ui.vsechny.stranky.4a2d761248")),a.uiText(uiMessage("win32.PrintDialog.CurrentPage")),a.uiText(uiMessage("win32.PrintDialog.SelectedThumbnails")),a.uiText(uiMessage("ui.vlastni.rozsah.7bdb7c161c"))}
   for i,label:=range labels {
    style:=uintptr(wsTabstop|0x0009) // BS_AUTORADIOBUTTON
    if i==0 {style|=0x00020000} // WS_GROUP
@@ -280,9 +290,9 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   }
   d.rangeEdit=a.add("EDIT","",previewPrintRange,12,top+122,scopeWidth,28,wsTabstop|0x0080|0x00020000,0x00000200,a.normalFont)
   sendMessage.Call(d.rangeEdit,0x1501,0,uintptr(unsafe.Pointer(wideString("1–5, 8, 12–16")))) // EM_SETCUEBANNER
-  a.label(a.previewCaption("Tisknout z rozsahu","Print from range"),12,top+158,scopeWidth,false)
+  a.label(a.uiText(uiMessage("win32.PrintDialog.PrintFromRange")),12,top+158,scopeWidth,false)
   d.parityCombo=a.add("COMBOBOX","",previewPrintParity,12,top+181,scopeWidth,125,wsTabstop|0x0003|0x00200000,0,a.normalFont)
-  for _,label:=range []string{a.previewCaption("Všechny stránky","All pages"),a.previewCaption("Pouze liché","Odd pages only"),a.previewCaption("Pouze sudé","Even pages only")} {
+  for _,label:=range []string{a.uiText(uiMessage("ui.vsechny.stranky.4a2d761248")),a.uiText(uiMessage("ui.pouze.liche.524838769e")),a.uiText(uiMessage("ui.pouze.sude.41e1c2ee6c"))} {
    sendMessage.Call(d.parityCombo,0x0143,0,uintptr(unsafe.Pointer(wideString(label))))
   }
   sendMessage.Call(d.parityCombo,0x014e,0,0)
@@ -311,23 +321,24 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  d.details=addRect("STATIC","",0,layout.details,0,a.normalFont)
  b:=layout.preview
  d.canvas=rect{int32(a.scale(b.x)),int32(a.scale(b.y)),int32(a.scale(b.x+b.w)),int32(a.scale(b.y+b.h))}
- d.prev=addRect("BUTTON","‹",previewPrintPrev,layout.previous,wsTabstop,a.labelFont)
- d.next=addRect("BUTTON","›",previewPrintNext,layout.next,wsTabstop,a.labelFont)
+ d.prev=addRect("BUTTON",a.uiText(uiMessage("win32.PrintDialog.PreviousPreviewPage")),previewPrintPrev,layout.previous,wsTabstop|bsOwnerDraw,a.labelFont)
+ d.next=addRect("BUTTON",a.uiText(uiMessage("win32.PrintDialog.NextPreviewPage")),previewPrintNext,layout.next,wsTabstop|bsOwnerDraw,a.labelFont)
  d.count=addRect("STATIC","",0,layout.count,0,a.normalFont)
- d.retry=addRect("BUTTON",a.previewCaption("Opakovat","Retry"),previewPrintRetry,layout.retry,wsTabstop,a.labelFont)
- d.zoomControls.minus=addRect("BUTTON","−",previewPrintZoomOut,layout.zoomOut,wsTabstop,a.labelFont)
- d.zoomControls.plus=addRect("BUTTON","+",previewPrintZoomIn,layout.zoomIn,wsTabstop,a.labelFont)
- d.zoomControls.fit=addRect("BUTTON",a.previewCaption("Celý list","Fit sheet"),previewPrintZoomFit,layout.zoomFit,wsTabstop,a.labelFont)
+ d.retry=addRect("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Retry")),previewPrintRetry,layout.retry,wsTabstop|bsOwnerDraw,a.labelFont)
+ d.zoomControls.minus=addRect("BUTTON",a.uiText(uiMessage("win32.PrintDialog.ZoomPreviewOut")),previewPrintZoomOut,layout.zoomOut,wsTabstop|bsOwnerDraw,a.labelFont)
+ d.zoomControls.plus=addRect("BUTTON",a.uiText(uiMessage("win32.PrintDialog.ZoomPreviewIn")),previewPrintZoomIn,layout.zoomIn,wsTabstop|bsOwnerDraw,a.labelFont)
+ d.zoomControls.fit=addRect("BUTTON",a.uiText(uiMessage("win32.PrintDialog.FitSheet")),previewPrintZoomFit,layout.zoomFit,wsTabstop|bsOwnerDraw,a.labelFont)
  d.zoomControls.label=addRect("STATIC","100 %",0,layout.zoomLabel,1,a.normalFont)
- d.print=addRect("BUTTON",a.uiText(uiPrint),previewPrintOK,layout.print,wsTabstop,a.labelFont)
+ d.print=addRect("BUTTON",a.uiText(uiPrint),previewPrintOK,layout.print,wsTabstop|bsOwnerDraw,a.labelFont)
  d.cancel=addRect("BUTTON",a.uiText(uiCancel),previewPrintCancel,layout.cancel,wsTabstop,a.labelFont)
  if d.zoomControls.minus==0||d.zoomControls.plus==0||d.zoomControls.fit==0||d.zoomControls.label==0||d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.properties==0 || d.capabilityStatus==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
- if !a.installPrintWheelRouting(d){notice(d.hwnd,a.previewCaption("Ovládání tiskového okna nelze inicializovat.","Cannot initialize print dialog controls."),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+ if !a.installPrintWheelRouting(d){notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.CannotInitializePrintDialogControls")),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+ a.installPrintDialogPresentation(d)
  // Default to cancellation, not printing, on accidental Enter.
  sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
  setFocus.Call(d.cancel)
  timer,_,_:=user32.NewProc("SetTimer").Call(d.hwnd,1,50,0)
- if timer==0 {notice(d.hwnd,a.previewCaption("Náhled nelze inicializovat.","Cannot initialize preview."),0x10);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+ if timer==0 {notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.CannotInitializePreview")),0x10);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  a.loadPrintPrinterList(d)
 }
 
@@ -336,7 +347,7 @@ func (a *app) loadPrintPrinterList(d *printPreviewDialog) {
  d.listLoading=true
  a.resetPrintCapabilities(d)
  d.failed=false
- d.setupStatus=a.previewCaption("Načítám seznam tiskáren…","Loading printers…")
+ d.setupStatus=a.uiText(uiMessage("win32.PrintDialog.LoadingPrinters"))
  a.refreshPrintPreview(d)
  out:=d.listResult
  go func(){
@@ -354,18 +365,18 @@ func (a *app) pollPrintPrinterList(d *printPreviewDialog) {
   d.printerIndex=-1
   sendMessage.Call(d.printerCombo,0x014b,0,0) // CB_RESETCONTENT
   if result.listErr!=nil {
-   d.setupStatus=a.previewCaption("Seznam tiskáren nelze načíst.","Cannot load printers.")
+   d.setupStatus=a.uiText(uiMessage("win32.PrintDialog.CannotLoadPrinters"))
    d.failed=true
   } else {
    for _,choice:=range d.printers {
     label:=choice.name
-    if choice.isDefault {label+=" ("+a.previewCaption("výchozí","default")+")"}
+    if choice.isDefault {label+=" ("+a.uiText(uiMessage("win32.PrintDialog.Default"))+")"}
     index,_,_:=sendMessage.Call(d.printerCombo,0x0143,0,uintptr(unsafe.Pointer(wideString(label)))) // CB_ADDSTRING
     if int32(index)<0 { // Do not allow row/index mismatch.
      sendMessage.Call(d.printerCombo,0x014b,0,0)
      d.printers=nil
      d.failed=true
-     d.setupStatus=a.previewCaption("Seznam tiskáren nelze zobrazit.","Cannot display printers.")
+     d.setupStatus=a.uiText(uiMessage("win32.PrintDialog.CannotDisplayPrinters"))
      a.refreshPrintPreview(d);return
     }
    }
@@ -375,11 +386,11 @@ func (a *app) pollPrintPrinterList(d *printPreviewDialog) {
     return
    }
    if len(d.printers)==0 {
-    d.setupStatus=a.previewCaption("Žádná nainstalovaná tiskárna.","No installed printers.")
+    d.setupStatus=a.uiText(uiMessage("win32.PrintDialog.NoInstalledPrinters"))
     d.failed=true
    } else if result.defaultErr!=nil && !errors.Is(result.defaultErr,errNoDefaultPrinter) {
-    d.setupStatus=a.previewCaption("Výchozí tiskárnu nelze zjistit. Vyberte tiskárnu.","Cannot identify the default printer. Select a printer.")
-   } else {d.setupStatus=a.previewCaption("Vyberte tiskárnu.","Select a printer.")}
+    d.setupStatus=a.uiText(uiMessage("win32.PrintDialog.CannotIdentifyTheDefaultPrinterSelectAPrinter"))
+   } else {d.setupStatus=a.uiText(uiMessage("win32.PrintDialog.SelectAPrinter"))}
   }
   a.refreshPrintPreview(d)
  default:
@@ -398,7 +409,7 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  d.index=0
  if d.session!=nil {d.session.close();d.session=nil}
  d.opening=true
- d.setupStatus=a.previewCaption("Načítám parametry tiskárny…","Opening printer…")
+ d.setupStatus=a.uiText(uiMessage("win32.PrintDialog.OpeningPrinter"))
  a.refreshPrintPreview(d)
  // Driver DC creation can block for remote queues. Keep the dialog's
  // ownership on this thread; async driver initialization is a later task.
@@ -416,7 +427,7 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  d.opening=false
  if err!=nil {
   d.failed=true
-  d.setupStatus=a.previewCaption("Tiskárnu nebo její parametry nelze načíst.","Cannot open printer or read its settings.")
+  d.setupStatus=a.uiText(uiMessage("win32.PrintDialog.CannotOpenPrinterOrReadItsSettings"))
   a.refreshPrintPreview(d)
   return
  }
@@ -439,7 +450,7 @@ func (a *app) editPrintPrinterProperties(d *printPreviewDialog) {
  if err==nil && !accepted {return}
  if err==nil {err=a.replacePrintModeSession(d,name,mode)}
  if err!=nil {
-  notice(d.hwnd,a.previewCaption("Nastavení tiskárny nelze použít. Předchozí stav zůstal zachován.","Cannot apply printer settings. Previous state was kept."),0x30)
+  notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.CannotApplyPrinterSettingsPreviousStateWasKept")),0x30)
   return
  }
 }
@@ -491,15 +502,17 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
   a.refreshPrintContentControls(d)
   setEnabled(d.printerCombo,!d.listLoading && !d.opening && len(d.printers)>0)
   pdf:=d.printerIndex>=0 && d.printerIndex<len(d.printers) && isMicrosoftPDFPrinter(d.printers[d.printerIndex].name)
-  if pdf {setText(d.print,a.previewCaption("Uložit PDF","Save PDF"))} else {setText(d.print,a.uiText(uiPrint))}
+  caption:=a.uiText(uiPrint)
+  if pdf {caption=a.uiText(uiMessage("win32.PrintDialog.SavePDF"))}
+  if getText(d.print)!=caption{setText(d.print,caption);invalidate(d.print);a.setPrintDialogTooltip(d,d.print,caption)}
   setEnabled(d.properties,!d.opening && !d.listLoading && d.printerIndex>=0 && d.printerIndex<len(d.printers))
   setEnabled(d.cancel,!d.opening)
  }
  if d.rangeError!=nil {
-  message:=a.previewCaption("Neplatný rozsah stránek.","Invalid page range.")
-  if errors.Is(d.rangeError,errEmptyPrintRange) {message=a.previewCaption("Rozsah neobsahuje žádné stránky.","No pages in the selected range.")}
-  if errors.Is(d.rangeError,errPrintScaleValue){message=a.previewCaption("Neplatné měřítko. Zadejte 1–1000 %.","Invalid scale. Enter 1–1000%.")}
-  if errors.Is(d.rangeError,errPrintScaleGeometry){message=a.previewCaption("Měřítko nelze použít pro vybraný rozsah.","Cannot apply scale to selected range.")}
+  message:=a.uiText(uiMessage("win32.PrintDialog.InvalidPageRange"))
+  if errors.Is(d.rangeError,errEmptyPrintRange) {message=a.uiText(uiMessage("win32.PrintDialog.NoPagesInTheSelectedRange"))}
+  if errors.Is(d.rangeError,errPrintScaleValue){message=a.uiText(uiMessage("win32.PrintDialog.InvalidScaleEnter11000"))}
+  if errors.Is(d.rangeError,errPrintScaleGeometry){message=a.uiText(uiMessage("win32.PrintDialog.CannotApplyScaleToSelectedRange"))}
   setText(d.details,message);setText(d.count,"")
   setEnabled(d.prev,false);setEnabled(d.next,false);setEnabled(d.print,false)
   setEnabled(d.retry,s==nil && d.failed && !d.listLoading && !d.opening)
@@ -513,16 +526,20 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
   invalidate(d.hwnd);return
  }
  m,p:=s.metrics,s.placements[d.index]
- status:=a.previewCaption("Načítám tiskový náhled…","Rendering print preview…")
- if d.failed {status=a.previewCaption("Náhled se nepodařilo vykreslit.","Cannot render preview.")} else if d.bitmap!=nil {status=a.previewCaption("Náhled tiskového umístění a obsahu.","Preview of print placement and content.")}
+ status:=a.uiText(uiMessage("win32.PrintDialog.RenderingPrintPreview"))
+ if d.failed {status=a.uiText(uiMessage("win32.PrintDialog.CannotRenderPreview"))} else if d.bitmap!=nil {status=a.uiText(uiMessage("win32.PrintDialog.PreviewOfPrintPlacementAndContent"))}
  if d.clippedPages>0 {
-  status=fmt.Sprintf(a.previewCaption("Ořez: %d z %d stran.","Clipping: %d of %d pages."),d.clippedPages,len(s.pages))
-  if printPlacementClipped(m,p){status+=a.previewCaption(" (i tato)"," (this page too)")}
-  if d.failed{status+=a.previewCaption(" · Chyba náhledu"," · Preview failed")}
+  status=fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.ClippingValueOfValuePages")),d.clippedPages,len(s.pages))
+  if printPlacementClipped(m,p){status+=a.uiText(uiMessage("win32.PrintDialog.ThisPageToo"))}
+  if d.failed{status+=a.uiText(uiMessage("win32.PrintDialog.PreviewFailed"))}
  }
- if !printPreviewRenderable(m,d.previewCanvasRect(),float64(a.scale(12))){status=a.previewCaption("Pro náhled není dostatek místa.","Not enough room for the preview.")}
- setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.1f %%\r\n%s",a.previewCaption("Papír","Paper"),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,status))
- setText(d.count,fmt.Sprintf("%s %d / %d",a.previewCaption("List","Sheet"),d.index+1,len(s.pages)))
+ if !printPreviewRenderable(m,d.previewCanvasRect(),float64(a.scale(12))){status=a.uiText(uiMessage("win32.PrintDialog.NotEnoughRoomForThePreview"))}
+ setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.1f %%\r\n%s",a.uiText(uiMessage("win32.PrintDialog.Paper")),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,status))
+ count:=fmt.Sprintf("%s %d / %d",a.uiText(uiMessage("win32.PrintDialog.Page")),d.index+1,len(s.pages))
+ var countBounds rect
+ getClientRect.Call(d.count,uintptr(unsafe.Pointer(&countBounds)))
+ if a.captionWidth(count,a.normalFont)>int(countBounds.right-countBounds.left){count=fmt.Sprintf("%d / %d",d.index+1,len(s.pages))}
+ setText(d.count,count)
  setEnabled(d.prev,d.index>0)
  setEnabled(d.next,d.index+1<len(s.pages))
  setEnabled(d.print,!d.opening && printPreviewRenderable(s.metrics,d.previewCanvasRect(),float64(a.scale(12))) && !printCopiesPending(d) && printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running))
@@ -561,8 +578,8 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
   drawBitmap(dc,d.bitmap,int(content.left),int(content.top),int(content.right-content.left),int(content.bottom-content.top))
  } else {
   rounded(dc,content,0,paletteColor{245,239,242},selectionColor)
-  label:=a.previewCaption("Načítám…","Loading…")
-  if d.failed {label=a.previewCaption("Náhled nedostupný","Preview unavailable")}
+  label:=a.uiText(uiMessage("win32.PrintDialog.Loading"))
+  if d.failed {label=a.uiText(uiMessage("win32.PrintDialog.PreviewUnavailable"))}
   drawText(dc,label,content,a.normalFont,paperInkColor,1)
  }
 }

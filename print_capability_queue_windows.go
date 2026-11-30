@@ -46,10 +46,10 @@ func (a *app) refreshPrintCapabilities(d *printPreviewDialog) {
  q:=&d.capabilityQueue
  status:=""
  switch {
- case q.pending:status=a.previewCaption("Čekám na dokončení dotazu ovladače…","Waiting for a printer driver query…")
- case q.loading():status=a.previewCaption("Načítám možnosti tiskárny…","Loading printer capabilities…")
- case q.ready:status=a.previewCaption("Možnosti tiskárny načteny.","Printer capabilities loaded.")
- case q.err!=nil:status=a.previewCaption("Možnosti nelze načíst. Použijte vlastnosti tiskárny.","Cannot read capabilities. Use printer properties.")
+ case q.pending:status=a.uiText(uiMessage("win32.PrintDialog.WaitingForAPrinterDriverQuery"))
+ case q.loading():status=a.uiText(uiMessage("win32.PrintDialog.LoadingPrinterCapabilities"))
+ case q.ready:status=a.uiText(uiMessage("win32.PrintDialog.PrinterCapabilitiesLoaded"))
+ case q.err!=nil:status=a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties"))
  }
  if getText(d.capabilityStatus)!=status{setText(d.capabilityStatus,status)}
  a.refreshPrintPaperControls(d)

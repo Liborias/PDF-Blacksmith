@@ -9,8 +9,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 997 {
-		t.Fatalf("got %d canonical entries, want 997", len(uiTranslations))
+	if len(uiTranslations) != 1088 {
+		t.Fatalf("got %d canonical entries, want 1088", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -185,4 +185,19 @@ func TestProofSeparationLocalization(t *testing.T) {
 			t.Errorf("missing separation translation: %s", key)
 		}
 	}
+}
+
+func TestPrintDialogLocalization(t *testing.T){
+ for _,s:=range []struct{key uiMessage;cs,en string}{
+  {"win32.PrintDialog.PreviousPreviewPage","Předchozí strana náhledu","Previous preview page"},
+  {"win32.PrintDialog.NextPreviewPage","Následující strana náhledu","Next preview page"},
+  {"win32.PrintDialog.ZoomPreviewOut","Oddálit náhled","Zoom preview out"},
+  {"win32.PrintDialog.ZoomPreviewIn","Přiblížit náhled","Zoom preview in"},
+  {"win32.PrintDialog.FitSheet","Celý list","Fit sheet"},
+  {"win32.PrintDialog.SavePDF","Uložit PDF","Save PDF"},
+  {"win32.PrintDialog.PrinterValueValueDPI","Tiskárna: %d × %d DPI.","Printer: %d × %d DPI."},
+  {"win32.PrintDialog.PageRasterTargetValuePxLongEdgeMax4096Px","Cíl rastru strany: %d px (delší strana, max. 4096 px).","Page raster target: %d px (long edge, max. 4096 px)."},
+  {"win32.PrintDialog.RendererMax300DPIRelativeToThePDFPrintedDPI","Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.","Renderer: max. 300 DPI relative to the PDF. Printed DPI depends on scale."},
+  {"win32.PrintDialog.FitSheetChangesPreviewZoomNotPrintScale","Celý list – změna náhledu, nikoli měřítka tisku","Fit sheet – changes preview zoom, not print scale"},
+ }{if uiCzech.text(s.key)!=s.cs||uiEnglish.text(s.key)!=s.en{t.Fatal(s.key)}}
 }
