@@ -39,6 +39,7 @@ type printSession struct {
  metrics printPaperMetrics
  pages []printPage
  placements []printPlacement
+ output *printOutputTarget
 }
 
 func (s *printSession) close() {
@@ -114,6 +115,7 @@ func (a *app) printDocumentLegacy() {
 	if dialog.devMode != 0 {
 		kernel32.NewProc("GlobalFree").Call(dialog.devMode)
 	}
+	legacyName:=legacyPrintDeviceName(dialog.devNames)
 	if dialog.devNames != 0 {
 		kernel32.NewProc("GlobalFree").Call(dialog.devNames)
 	}
@@ -154,7 +156,10 @@ func (a *app) printDocumentLegacy() {
 	_, original := v.readSource()
 	session,err:=preparePrintSession(dialog.dc,req,pages,original)
  if err!=nil {notice(a.window,err.Error(),0x30);return}
- if a.showPrintPreview(session) {a.submitPrintSession(session)} else {session.close()}
+ if a.showPrintPreview(session) {
+  if isMicrosoftPDFPrinter(legacyName) && !a.confirmPrintPDFOutput(a.window,session) {session.close();return}
+  a.submitPrintSession(session)
+ } else {session.close()}
 }
 
 // Consumes ownership of the session, even when submission is rejected.
@@ -209,6 +214,10 @@ func spoolPDF(s *printSession) response {
  // Do not silently diverge from the geometry accepted by the user.
  if printerPaperMetrics(dc)!=s.metrics {return operationError("Parametry tiskárny se změnily. Připravte tisk znovu.")}
 	info := printDocInfo{name: wideString(filepath.Base(req.Input))}
+ if s.output!=nil {
+  if s.output.recheck()!=nil {return operationError("Cílový PDF soubor se změnil nebo koliduje se vstupem. Připravte tisk znovu.")}
+  info.output=wideString(s.output.path)
+ }
 	info.size = int32(unsafe.Sizeof(info))
 	if ok, _, _ := gdi32.NewProc("StartDocW").Call(dc, uintptr(unsafe.Pointer(&info))); int32(ok) <= 0 {
 		return operationError("Tiskovou úlohu se nepodařilo zahájit.")

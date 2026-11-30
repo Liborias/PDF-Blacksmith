@@ -168,6 +168,12 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
     notice(hwnd,a.previewCaption("Vstupní PDF se změnilo. Připravte tisk znovu.","The source PDF changed. Prepare printing again."),0x30)
     return 1
    }
+   if d.setup && d.printerIndex>=0 && d.printerIndex<len(d.printers) && isMicrosoftPDFPrinter(d.printers[d.printerIndex].name) {
+    d.opening=true;a.refreshPrintPreview(d)
+    accepted:=a.confirmPrintPDFOutput(hwnd,d.session)
+    d.opening=false;a.refreshPrintPreview(d)
+    if !accepted {return 1}
+   }
    user32.NewProc("EndDialog").Call(hwnd,previewPrintOK)
   case previewPrintCancel:
    user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
@@ -437,6 +443,8 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  s:=d.session
  if d.setup {
   setEnabled(d.printerCombo,!d.listLoading && !d.opening && len(d.printers)>0)
+  pdf:=d.printerIndex>=0 && d.printerIndex<len(d.printers) && isMicrosoftPDFPrinter(d.printers[d.printerIndex].name)
+  if pdf {setText(d.print,a.previewCaption("Uložit PDF","Save PDF"))} else {setText(d.print,a.uiText(uiPrint))}
   setEnabled(d.legacy,!d.opening)
   setEnabled(d.properties,!d.opening && s!=nil && !d.listLoading)
   setEnabled(d.cancel,!d.opening)
