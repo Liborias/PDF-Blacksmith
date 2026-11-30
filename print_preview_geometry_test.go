@@ -36,3 +36,11 @@ func TestPrintPageSequence(t *testing.T) {
 func TestPrintPreviewRasterTarget(t *testing.T) {
  for _,c:=range [][2]int{{0,400},{399,400},{400,400},{850,850},{1200,1200},{4096,1200}} {if got:=printPreviewRasterTarget(c[0]);got!=c[1] {t.Fatalf("target %d: %d != %d",c[0],got,c[1])}}
 }
+
+func TestPrintPreviewConfirmation(t *testing.T) {
+ for i:=0;i<8;i++ {ready,failed,running:=i&1!=0,i&2!=0,i&4!=0;if printPreviewCanSubmit(ready,failed,running)!=(i==1) {t.Fatalf("invalid confirmation state %d",i)}}
+}
+func TestPrintPreviewBitmapBounds(t *testing.T) {
+ for _,p:=range [][2]int{{1200,850},{2048,2048},{1,4096}} {if !validPrintPreviewBitmap(p[0],p[1]) {t.Fatalf("valid rejected %v",p)}}
+ for _,p:=range [][2]int{{0,1},{1,0},{-1,2},{4097,1},{4096,4096},{2048,2049}} {if validPrintPreviewBitmap(p[0],p[1]) {t.Fatalf("invalid accepted %v",p)}}
+}

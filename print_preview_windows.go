@@ -2,6 +2,8 @@ package main
 
 import (
  "fmt"
+ "bytes"
+ "image/png"
  "math"
  "syscall"
  "unsafe"
@@ -12,12 +14,13 @@ const (
  previewPrintCancel=2
  previewPrintPrev=10
  previewPrintNext=11
+ previewPrintRetry=12
 )
 
 type printPreviewDialog struct {
  session *printSession
  index int
- hwnd,prev,next,count,details uintptr
+ hwnd,prev,next,count,details,print,retry,cancel uintptr
  canvas rect
  engine *readerEngine
  result chan printPreviewResult
@@ -86,14 +89,22 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
  case wmCommand:
   if wParam>>16&0xffff!=0 {return 0}
   switch int(wParam&0xffff) {
-  case previewPrintOK,previewPrintCancel:
-   user32.NewProc("EndDialog").Call(hwnd,wParam&0xffff)
+  case previewPrintOK:
+   if !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
+   if !unchanged(d.session.req.Input,d.session.original) {
+    d.bitmap=nil;d.failed=true;a.refreshPrintPreview(d)
+    notice(hwnd,a.previewCaption("Vstupní PDF se změnilo. Připravte tisk znovu.","The source PDF changed. Prepare printing again."),0x30)
+    return 1
+   }
+   user32.NewProc("EndDialog").Call(hwnd,previewPrintOK)
+  case previewPrintCancel:
+   user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
+  case previewPrintRetry:
+   if d.failed && !d.running {a.updatePrintPreview(d)}
   case previewPrintPrev:
-   d.index=max(0,d.index-1)
-   a.updatePrintPreview(d)
+   if d.index>0 {d.index--;a.updatePrintPreview(d)}
   case previewPrintNext:
-   d.index=min(len(d.session.pages)-1,d.index+1)
-   a.updatePrintPreview(d)
+   if d.index+1<len(d.session.pages) {d.index++;a.updatePrintPreview(d)}
   default:return 0
   }
   return 1
@@ -137,12 +148,16 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  d.canvas=rect{int32(a.scale(12)),int32(a.scale(60)),int32(a.scale(width-12)),int32(a.scale(height-90))}
  d.prev=button("‹",previewPrintPrev,12,height-82,42)
  d.next=button("›",previewPrintNext,60,height-82,42)
- d.count=a.label("",110,height-78,width-122,false)
- button(a.uiText(uiPrint),previewPrintOK,width-216,height-40,98)
- button(a.uiText(uiCancel),previewPrintCancel,width-110,height-40,98)
+ d.count=a.label("",110,height-78,max(48,width-218),false)
+ d.retry=button(a.previewCaption("Opakovat","Retry"),previewPrintRetry,width-104,height-82,92)
+ d.print=button(a.uiText(uiPrint),previewPrintOK,width-216,height-40,98)
+ d.cancel=button(a.uiText(uiCancel),previewPrintCancel,width-110,height-40,98)
+ if d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  // Default to cancellation, not printing, on accidental Enter.
  sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
- user32.NewProc("SetTimer").Call(d.hwnd,1,50,0)
+ setFocus.Call(d.cancel)
+ timer,_,_:=user32.NewProc("SetTimer").Call(d.hwnd,1,50,0)
+ if timer==0 {notice(d.hwnd,a.previewCaption("Náhled nelze inicializovat.","Cannot initialize preview."),0x10);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  a.updatePrintPreview(d)
 }
 
@@ -163,6 +178,8 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  setText(d.count,fmt.Sprintf("%s %d / %d",a.previewCaption("List","Sheet"),d.index+1,len(s.pages)))
  setEnabled(d.prev,d.index>0)
  setEnabled(d.next,d.index+1<len(s.pages))
+ setEnabled(d.print,printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running))
+ setEnabled(d.retry,d.failed && !d.running)
  invalidate(d.hwnd)
 }
 
@@ -211,8 +228,12 @@ func (a *app) schedulePrintPreview(d *printPreviewDialog) {
   if unchanged(req.Input,original) {
    response:=engine.run(req)
    if response.Status=="ok" && response.View!=nil && unchanged(req.Input,original) {
-    bitmap,err:=decodePrintBitmap(response.View.Image)
-    if err==nil && bitmap!=nil && bitmap.width>0 && bitmap.height>0 && len(bitmap.pixels)<=16*1024*1024 {result.bitmap=bitmap}
+    // Reject oversized PNG dimensions before allocating the decoded bitmap.
+    cfg,err:=png.DecodeConfig(bytes.NewReader(response.View.Image))
+    if err==nil && validPrintPreviewBitmap(cfg.Width,cfg.Height) {
+     bitmap,err:=decodePrintBitmap(response.View.Image)
+     if err==nil && bitmap!=nil && validPrintPreviewBitmap(bitmap.width,bitmap.height) && len(bitmap.pixels)==bitmap.width*bitmap.height*4 {result.bitmap=bitmap}
+    }
    }
   }
   out<-result

@@ -136,7 +136,8 @@ func (a *app) printDocument() {
 // Consumes ownership of the session, even when submission is rejected.
 func (a *app) submitPrintSession(s *printSession) {
  if s==nil {return}
- if s.dc==0 || !unchanged(s.req.Input,s.original) {
+ path,info:=a.view.readSource()
+ if s.dc==0 || a.busy || !a.view.ready() || path!=s.req.Input || info==nil || !os.SameFile(info,s.original) || !unchanged(s.req.Input,s.original) {
   s.close()
   notice(a.window,"Vstupní PDF se před tiskem změnilo. Otevřete je znovu.",0x30)
   return

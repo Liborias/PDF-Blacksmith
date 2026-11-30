@@ -38,3 +38,6 @@ func planPrintPages(m printPaperMetrics, dimensions [][2]float64) ([]printPlacem
 
 // The preview uses the same printed-content path at a bounded resolution.
 func printPreviewRasterTarget(printPixels int) int {return max(400,min(1200,printPixels))}
+
+func printPreviewCanSubmit(ready,failed,running bool) bool {return ready && !failed && !running}
+func validPrintPreviewBitmap(width,height int) bool {return width>0 && height>0 && width<=4096 && height<=4096 && width<=4194304/height}
