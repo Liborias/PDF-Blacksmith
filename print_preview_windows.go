@@ -59,6 +59,10 @@ type printPreviewDialog struct {
  scopeButtons [4]uintptr
  rangeEdit,parityCombo uintptr
  rangeReady bool
+ settingsViewport,settingsContent uintptr
+ settingsBar *panelScrollbar
+ settingsWidth,settingsTotal,settingsVisible,settingsOffset,wheelRemainder int
+ lastSettingsFocus uintptr
 }
 
 type printPrinterListResult struct {
@@ -138,7 +142,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if dc!=0 {a.paintPrintPreview(dc,d);user32.NewProc("EndPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))}
   return 1
  case 0x0113: // WM_TIMER: consume at most one completed raster on UI thread
-  if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintPreview(d);return 1}
+  if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
   if d.opening {return 1}
   if d.setup && d.rangeReady {
@@ -194,6 +198,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   return 1
  case 0x0002: // WM_DESTROY
   user32.NewProc("KillTimer").Call(hwnd,1)
+  a.releasePrintSettingsViewport(d)
   return 0
  case wmClose:
   if d.opening {return 1}
@@ -211,13 +216,14 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  var work rect
  user32.NewProc("SystemParametersInfoW").Call(0x0030,0,uintptr(unsafe.Pointer(&work)),0)
  width,height:=560,590
- if d.setup {width,height=820,690}
+ if d.setup {width,height=960,690}
  if work.right>work.left && work.bottom>work.top {
   width=min(width,int(work.right-work.left)*100/max(1,a.scale(100))-32)
   height=min(height,int(work.bottom-work.top)*100/max(1,a.scale(100))-52)
  }
- width=max(280,width);height=max(240,height)
- if d.setup {height=max(400,height);if width<530 {height=max(610,height)}}
+ if d.setup {
+  if _,ok:=planPrintSetupLayout(width,height);!ok {notice(d.hwnd,a.previewCaption("Na této ploše nelze bezpečně zobrazit tiskové okno.","The print dialog does not fit this work area."),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+ } else {width=max(280,width);height=max(240,height)}
  frame:=rect{right:int32(a.scale(width)),bottom:int32(a.scale(height))}
  user32.NewProc("AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&frame)),interfaceDialogStyle,0,0)
  fw,fh:=int(frame.right-frame.left),int(frame.bottom-frame.top)
@@ -232,18 +238,19 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  button:=func(caption string,id,x,y,w int) uintptr {
   return a.add("BUTTON",caption,id,x,y,w,30,wsTabstop,0,a.labelFont)
  }
- top,previewX:=10,12
+ var layout printSetupLayout
  if d.setup {
-  a.label(a.previewCaption("Tiskárna","Printer"),12,8,width-24,true)
+  layout,_=planPrintSetupLayout(width,height)
+  if !a.buildPrintSettingsViewport(d,layout.settings) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+  a.controlParent=d.settingsContent
+  scopeWidth:=d.settingsWidth-24
+  top:=134
+  a.label(a.previewCaption("Tiskárna","Printer"),12,8,scopeWidth,true)
   // Use native combo: the custom workspace choice registry belongs to
   // permanent controls, not this short-lived modal.
-  d.printerCombo=a.add("COMBOBOX","",previewPrintPrinter,12,32,width-24,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
-  half:=(width-30)/2
-  d.properties=button(a.previewCaption("Vlastnosti tiskárny…","Printer properties…"),previewPrintProperties,12,66,half)
-  d.legacy=button(a.previewCaption("Systémový dialog…","System dialog…"),previewPrintLegacy,18+half,66,width-30-half)
-  top=104
-  scopeWidth:=width-24
-  if width>=530 {scopeWidth=min(275,width/2-24);previewX=scopeWidth+30}
+  d.printerCombo=a.add("COMBOBOX","",previewPrintPrinter,12,32,scopeWidth,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
+  d.properties=button(a.previewCaption("Vlastnosti tiskárny…","Printer properties…"),previewPrintProperties,12,66,scopeWidth)
+  d.legacy=button(a.previewCaption("Systémový dialog…","System dialog…"),previewPrintLegacy,12,100,scopeWidth)
   a.label(a.previewCaption("Rozsah tisku","Print range"),12,top,scopeWidth,true)
   labels:=[]string{a.previewCaption("Všechny stránky","All pages"),a.previewCaption("Aktuální stránka","Current page"),a.previewCaption("Vybrané stránky v náhledech","Selected thumbnails"),a.previewCaption("Vlastní rozsah","Custom range")}
   for i,label:=range labels {
@@ -265,16 +272,23 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   setEnabled(d.scopeButtons[printScopeCurrent],d.current>=0 && d.current<len(d.pages))
   sendMessage.Call(d.scopeButtons[printScopeAll],0x00f1,1,0)
   d.rangeReady=true
-  if previewX==12 {top+=222}
+  a.controlParent=d.hwnd
+  a.finishPrintSettingsViewport(d,top+218)
+ } else {
+  layout=printSetupLayout{details:printLayoutRect{12,10,width-24,44},preview:printLayoutRect{12,60,width-24,height-150},previous:printLayoutRect{12,height-82,42,30},next:printLayoutRect{60,height-82,42,30},count:printLayoutRect{110,height-78,max(48,width-218),22},retry:printLayoutRect{width-104,height-82,92,30},print:printLayoutRect{width-216,height-40,98,30},cancel:printLayoutRect{width-110,height-40,98,30}}
  }
- d.details=a.add("STATIC","",0,previewX,top,width-previewX-12,44,0,0,a.normalFont)
- d.canvas=rect{int32(a.scale(previewX)),int32(a.scale(top+50)),int32(a.scale(width-12)),int32(a.scale(height-90))}
- d.prev=button("‹",previewPrintPrev,12,height-82,42)
- d.next=button("›",previewPrintNext,60,height-82,42)
- d.count=a.label("",110,height-78,max(48,width-218),false)
- d.retry=button(a.previewCaption("Opakovat","Retry"),previewPrintRetry,width-104,height-82,92)
- d.print=button(a.uiText(uiPrint),previewPrintOK,width-216,height-40,98)
- d.cancel=button(a.uiText(uiCancel),previewPrintCancel,width-110,height-40,98)
+ addRect:=func(kind,text string,id int,r printLayoutRect,style,font uintptr)uintptr {
+  return a.add(kind,text,id,r.x,r.y,r.w,r.h,style,0,font)
+ }
+ d.details=addRect("STATIC","",0,layout.details,0,a.normalFont)
+ b:=layout.preview
+ d.canvas=rect{int32(a.scale(b.x)),int32(a.scale(b.y)),int32(a.scale(b.x+b.w)),int32(a.scale(b.y+b.h))}
+ d.prev=addRect("BUTTON","‹",previewPrintPrev,layout.previous,wsTabstop,a.labelFont)
+ d.next=addRect("BUTTON","›",previewPrintNext,layout.next,wsTabstop,a.labelFont)
+ d.count=addRect("STATIC","",0,layout.count,0,a.normalFont)
+ d.retry=addRect("BUTTON",a.previewCaption("Opakovat","Retry"),previewPrintRetry,layout.retry,wsTabstop,a.labelFont)
+ d.print=addRect("BUTTON",a.uiText(uiPrint),previewPrintOK,layout.print,wsTabstop,a.labelFont)
+ d.cancel=addRect("BUTTON",a.uiText(uiCancel),previewPrintCancel,layout.cancel,wsTabstop,a.labelFont)
  if d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.legacy==0 || d.properties==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  // Default to cancellation, not printing, on accidental Enter.
  sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
