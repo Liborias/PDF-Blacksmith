@@ -42,23 +42,35 @@ func (a *app) syncLayoutGridIcon() {
 	a.refreshPropertyIconHelp()
 }
 
+// Grid visibility belongs to a tab, not a reader role or a native control.
+func (v *documentView) layoutGridVisible() bool {
+ tab:=v.app.activeTab
+ if v.secondary {tab=v.app.comparison.tab}
+ return tab!=nil && tab.gridVisible
+}
+func (a *app) syncActiveGridState() {
+ if a.layoutAids.grid==0 {return}
+ a.setChecked(a.layoutAids.grid,a.activeTab!=nil && a.activeTab.gridVisible)
+ a.syncLayoutGridIcon()
+}
+func (a *app) toggleReaderGrid(v *documentView) {
+ if a.busy || !v.ready() {return}
+ tab:=a.activeTab
+ if v.secondary {tab=a.comparison.tab}
+ if tab==nil {return}
+ tab.gridVisible=!tab.gridVisible
+ if !v.secondary {a.syncActiveGridState()}
+ v.invalidateCanvas()
+ a.updateComparisonNavigation()
+}
 func (a *app) toggleLayoutGrid() {
-	if a.busy || !a.view.ready() {
-		return
-	}
-	p := &a.layoutAids
-	a.setChecked(p.grid, !a.checked(p.grid))
-	a.syncLayoutGridIcon()
-	invalidate(a.headerControl(idToggleLayoutGrid))
-	if a.mode != idLayoutAids {
-		p.temporary = true
-		p.revision++
-		a.layout()
-	}
-	a.view.invalidateCanvas()
-	if a.comparisonVisible() {
-		a.comparison.view.invalidateCanvas()
-	}
+ if a.busy || !a.view.ready() {return}
+ a.toggleReaderGrid(a.view)
+ if !a.comparisonVisible() && a.mode!=idLayoutAids {
+  a.layoutAids.temporary=true
+  a.layoutAids.revision++
+  a.layout()
+ }
 }
 
 func (a *app) effectiveRightDock() dockVisibility {

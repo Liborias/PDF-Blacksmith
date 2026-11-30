@@ -28,6 +28,7 @@ type documentTab struct {
 	parkedProof parkedProofCache
 	parkedSearch *parkedSearch
 	restartSearch bool
+ gridVisible bool
 }
 
 type documentClose struct {
@@ -96,6 +97,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 		a.endComparison()
 	}
 	a.activeTab = tab
+ a.syncActiveGridState()
 	v := a.view
 	v.resetDocumentForSwitch()
 	a.clearDocumentControls()

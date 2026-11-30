@@ -188,7 +188,7 @@ func (a *app) layoutCommandBar() {
 	menuWidth := 0
 	local := a.comparisonLocalAvailable()
 	hideLocal := func(id int) bool {
-		if a.comparisonVisible() && id==idSearchTab {return true}
+		if a.comparisonVisible() && (id==idSearchTab || id==idToggleLayoutGrid) {return true}
 		if !local {return false}
 		for _,action:=range comparisonLocalActions {if id==action {return true}}
 		return isHeaderPageNavigation(id)

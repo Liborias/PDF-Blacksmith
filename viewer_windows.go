@@ -1917,7 +1917,7 @@ func (v *documentView) paintCanvas(dc uintptr) {
 	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(viewport.left), uintptr(viewport.top), uintptr(viewport.right), uintptr(viewport.bottom))
 	gdi32.NewProc("SetStretchBltMode").Call(dc, 4)
 	cache := v.activeCache()
-	grid := v.app.checked(v.app.layoutAids.grid)
+	grid := v.layoutGridVisible()
 	for _, page := range v.spread.visible(v.scrollY, height) {
 		number := v.order[page.index]
 		bounds := v.pageBounds(page)
