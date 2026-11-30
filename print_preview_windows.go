@@ -72,6 +72,8 @@ type printPreviewDialog struct {
  clippedPages int
  copyControls printCopyControls
  colorControls printColorControls
+ contentControls printContentControls
+ printContent printContentOptions
 }
 
 type printPrinterListResult struct {
@@ -103,7 +105,11 @@ func (a *app) showPrintPreview(s *printSession) bool {
 // Owns every selected session until the final modal result transfers it.
 func (a *app) showPrintSetup(req request,pages []printPage,original os.FileInfo,current int,selected []int) (*printSession,bool) {
  if activePrintPreview!=nil {return nil,false}
- d:=&printPreviewDialog{setup:true,req:req,pages:pages,original:original,current:current,selected:selected,printerIndex:-1,listResult:make(chan printPrinterListResult,1),capabilityResults:make(chan printCapabilityResult,1)}
+ opts:=printContentOptions{Forms:true,Notes:false}
+ view:=*req.View
+ view.PrintContent=&opts
+ req.View=&view
+ d:=&printPreviewDialog{setup:true,printContent:opts,req:req,pages:pages,original:original,current:current,selected:selected,printerIndex:-1,listResult:make(chan printPrinterListResult,1),capabilityResults:make(chan printCapabilityResult,1)}
  result:=a.runPrintPreview(d)
  if result==previewPrintOK && d.session!=nil {return d.session,false}
  if d.session!=nil {d.session.close()}
@@ -162,7 +168,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
   if d.opening {return 1}
-  if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintCopyCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintColorCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
+  if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintCopyCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintColorCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintContentCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
   if d.setup && d.rangeReady {
    id,code:=int(wParam&0xffff),wParam>>16&0xffff
    switch {
@@ -298,6 +304,8 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   nextTop,ok=a.buildPrintCopyControls(d,nextTop,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   nextTop,ok=a.buildPrintColorControls(d,nextTop,scopeWidth)
+  if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+  nextTop,ok=a.buildPrintContentControls(d,nextTop,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   a.controlParent=d.hwnd
   a.finishPrintSettingsViewport(d,nextTop)
@@ -479,6 +487,7 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  if d.setup {
   a.refreshPrintCapabilities(d)
   a.refreshPrintScaleControls(d)
+  a.refreshPrintContentControls(d)
   setEnabled(d.printerCombo,!d.listLoading && !d.opening && len(d.printers)>0)
   pdf:=d.printerIndex>=0 && d.printerIndex<len(d.printers) && isMicrosoftPDFPrinter(d.printers[d.printerIndex].name)
   if pdf {setText(d.print,a.previewCaption("Uložit PDF","Save PDF"))} else {setText(d.print,a.uiText(uiPrint))}

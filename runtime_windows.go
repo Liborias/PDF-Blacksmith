@@ -68,7 +68,13 @@ type request struct {
 	PageLocal             bool `json:"page_local,omitempty"`
 }
 
+type printContentOptions struct {
+ Forms bool `json:"forms"`
+ Notes bool `json:"notes"`
+}
+
 type viewRequest struct {
+ PrintContent *printContentOptions `json:"print_content,omitempty"`
 	Pixels       int              `json:"pixels,omitempty"`
 	Page         int              `json:"page,omitempty"`
 	Rotation     int              `json:"rotation,omitempty"`
