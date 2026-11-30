@@ -581,7 +581,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 			}
 			if tab.id == idSplitTab {
 				// The page operations follow the document-editing tools.
-				add(run(idToggleLayers, a.uiText(uiLayersAndObjects), ready, a.visibleRightAuxiliary() == auxiliaryLayers), a.auxiliaryEarIcon(a.layers.toggle))
+				add(run(idToggleLayers, a.uiText(uiLayersAndObjects), ready, a.selectedRightAuxiliary() == auxiliaryLayers), a.auxiliaryEarIcon(a.layers.toggle))
 				sep()
 			}
 			add(run(tab.id, a.uiText(tab.name), !a.busy && (!tab.needsPDF || ready), tab.id == a.tool), headerToolMenuIcon(tab.id))
@@ -640,7 +640,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 			}
 		}
 		sep()
-		add(run(idToggleHistoryPanel,a.uiText(uiHistoryPanelTitle),ready && !a.busy,a.visibleRightAuxiliary()==auxiliaryHistory),"i-history")
+		add(run(idToggleHistoryPanel,a.uiText(uiHistoryPanelTitle),ready && !a.busy,a.selectedRightAuxiliary()==auxiliaryHistory),"i-history")
 	case idHeaderHelp:
 		// Hover offers the existing help action; only selecting it may
 		// open the focusable, scrollable help panel.

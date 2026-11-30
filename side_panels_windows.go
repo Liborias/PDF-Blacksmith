@@ -54,6 +54,11 @@ func (a *app) sidebarRails() (rect, rect) {
 		rect{right, top, a.rightAuxArea.left, bottom}
 }
 
+func (a *app) selectedRightAuxiliary() auxiliaryPanel {
+ if a.comparisonVisible() {return a.visibleRightAuxiliary()}
+ return a.rightAux.panel
+}
+
 func (a *app) visibleRightAuxiliary() auxiliaryPanel {
 	if a.full || a.effectiveRightDock().collapsed || !a.view.ready() {
 		return auxiliaryNone
@@ -213,7 +218,7 @@ func (a *app) layoutSidebars() {
 	leftRail, rightRail := a.sidebarRails()
 	// Keep the legacy command handles hidden; the menu still exposes their actions.
 	showControl(a.toolsToggle, false)
-	showControl(a.detailsToggle, false)
+	if !a.comparisonVisible() {showControl(a.detailsToggle, false)}
 	ready := a.view.ready()
 	// In dual view the first local thumbnail rail owns both ear positions;
 	// outer dock geometry and the group command itself remain unchanged.
