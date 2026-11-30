@@ -82,3 +82,18 @@ Uživatel výslovně schválil motiv dlouhé hrany (otevřená kniha), krátkou 
  <circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" stroke-width="4.8"/>
 </svg>
 ```
+
+## Krok 158 — referenční geometrie duplexu (nejnovější návrh)
+Po uživatelské referenci Print Conductor z 30. 11. 2026 nahradit dřívější knihu/kalendář všemi čtyřmi dvoulistovými motivy: rovné listy, zahnutý roh, vodorovné řádky, přerušovaná osa vazby, zakřivená šipka. Na výšku dlouhá hrana = listy vedle sebe, krátká = nad sebou; na šířku dlouhá = nad sebou, krátká = vedle sebe. Význam DEVMODE 2/3 se orientací nemění. Pracovní vektorové zdroje a kontrolní list: [print_review/review.html](../rozhrani/ikony/print_review/review.html). Deset SVG (4 duplex, CMY, mono, portrait, landscape, simplex, custom scale). CMY překryvy přes clipPath, bílé kontury, fixní barvy; mono silnější obrys 4.8/64. Duplex 120×112, akcent šipky přes sémantický token, žádný vynucený 24×24. Přesná kresba těchto revidovaných duplex ikon ještě čeká na vizuální schválení; po něm synchronizovat do jediné závazné ikonové mapy/HTML a nativního rendereru, bez předčasného přidávání produkčních ID. Ostatní zdroje jsou již schválené motivy. Kontrolní list není druhý autoritativní prototyp.
+
+### Zařazení do dialogu
+| Skupina | Ovladače | Rozložení |
+|---|---|---|
+| Papír | Formát a zásobník | 2 seznamy; pouze skutečné hodnoty |
+| Orientace | Na výšku / Na šířku | 2 stejně široké ikonové volby, viditelný popisek |
+| Rozložení | 100 % / Přizpůsobit / Vlastní % | 3 volby, číselné pole jen pro vlastní; samostatný krok geometrie |
+| Kopie | Počet, řazení | číselné pole a checkbox, jen dle podpory |
+| Duplex | Jednostranně / Dlouhá / Krátká hrana | 3 stejně široké volby s piktogramem cca 76×70 logických px v levém sloupci 330 px; orientací měnit obrázek, ne vybranou fyzickou hranu |
+| Barvy | Barevně / Černobíle | 2 volby s barevným/mono symbolem 32–40 px a popiskem |
+| Kvalita | DPI páry ovladače | seznam; neslibovat raster nad jeho limitem |
+Při úzkém prostoru duplex rozložit do více řádků, ne deformovat symboly; scroll levého sloupce, pevné potvrzení a náhled. Použít stávající volby/aktivní stav, hover, tooltip, keyboard focus a 12 palet. Pouze návrhová etapa, ne funkční ovladače.

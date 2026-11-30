@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 112">
+<g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M40 10H61L69 18V51H40Z M61 10V18H69"/><path d="M48 24h13 M48 31h13 M48 38h8" stroke-width="2" opacity=".65"/><path d="M40 61H69V94L61 102H40Z M61 102V94H69"/><path d="M48 75h13 M48 82h13 M48 89h8" stroke-width="2" opacity=".65"/><path d="M32 56H77" stroke-dasharray="4 4" opacity=".75"/><path d="M85 40Q103 56 85 72 M85 62V72H95" stroke="var(--print-accent,currentColor)" stroke-width="3.2"/></g>
+</svg>
