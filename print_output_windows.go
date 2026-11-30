@@ -55,20 +55,3 @@ func (a *app) confirmPrintPDFOutput(owner uintptr,s *printSession) bool {
  s.output=&target
  return true
 }
-
-// DEVNAMES offsets are UTF-16 units from the beginning of the locked block.
-func legacyPrintDeviceName(handle uintptr) string {
- if handle==0 {return ""}
- size,_,_:=kernel32.NewProc("GlobalSize").Call(handle)
- if size<8 || size>1024*1024 {return ""}
- ptr,_,_:=kernel32.NewProc("GlobalLock").Call(handle)
- if ptr==0 {return ""}
- defer kernel32.NewProc("GlobalUnlock").Call(handle)
- units:=unsafe.Slice((*uint16)(unsafe.Pointer(ptr)),int(size/2))
- offset:=int(units[1])
- if offset<4 || offset>=len(units) {return ""}
- for i:=offset;i<len(units);i++ {
-  if units[i]==0 {return syscall.UTF16ToString(units[offset:i])}
- }
- return ""
-}

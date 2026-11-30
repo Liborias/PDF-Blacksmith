@@ -18,7 +18,6 @@ const (
  previewPrintNext=11
  previewPrintRetry=12
  previewPrintPrinter=13
- previewPrintLegacy=14
  previewPrintScopeAll=20
  previewPrintScopeCurrent=21
  previewPrintScopeSelected=22
@@ -45,7 +44,7 @@ type printPreviewDialog struct {
  original os.FileInfo
  printers []printerChoice
  printerIndex int
- printerCombo,legacy,properties uintptr
+ printerCombo,properties uintptr
  printerMode []byte
  capabilityQueue printCapabilityQueue
  capabilityResults chan printCapabilityResult
@@ -96,24 +95,18 @@ func (a *app) previewCaption(cz,en string) string {
  return cz
 }
 
-func (a *app) showPrintPreview(s *printSession) bool {
- if activePrintPreview!=nil || s==nil || len(s.pages)==0 {return false}
- d:=&printPreviewDialog{session:s}
- return a.runPrintPreview(d)==previewPrintOK
-}
-
 // Owns every selected session until the final modal result transfers it.
-func (a *app) showPrintSetup(req request,pages []printPage,original os.FileInfo,current int,selected []int) (*printSession,bool) {
- if activePrintPreview!=nil {return nil,false}
+func (a *app) showPrintSetup(req request,pages []printPage,original os.FileInfo,current int,selected []int) *printSession {
+ if activePrintPreview!=nil || req.View==nil {return nil}
  opts:=printContentOptions{Forms:true,Notes:false}
  view:=*req.View
  view.PrintContent=&opts
  req.View=&view
  d:=&printPreviewDialog{setup:true,printContent:opts,req:req,pages:pages,original:original,current:current,selected:selected,printerIndex:-1,listResult:make(chan printPrinterListResult,1),capabilityResults:make(chan printCapabilityResult,1)}
  result:=a.runPrintPreview(d)
- if result==previewPrintOK && d.session!=nil {return d.session,false}
+ if result==previewPrintOK && d.session!=nil {return d.session}
  if d.session!=nil {d.session.close()}
- return nil,result==previewPrintLegacy
+ return nil
 }
 
 func (a *app) runPrintPreview(d *printPreviewDialog) uintptr {
@@ -207,8 +200,6 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
    user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
   case previewPrintProperties:
    a.editPrintPrinterProperties(d)
-  case previewPrintLegacy:
-   if d.setup {user32.NewProc("EndDialog").Call(hwnd,previewPrintLegacy)}
   case previewPrintRetry:
    if d.setup && d.session==nil && !d.listLoading {
     if d.printerIndex>=0 {a.selectPrintPrinter(d,d.printerIndex)} else {a.loadPrintPrinterList(d)}
@@ -233,21 +224,17 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
 }
 
 func (a *app) buildPrintPreview(d *printPreviewDialog) {
- setText(d.hwnd,a.previewCaption("Náhled před tiskem","Print preview"))
- if d.setup {setText(d.hwnd,a.previewCaption("Tisk","Print"))}
+ setText(d.hwnd,a.previewCaption("Tisk","Print"))
  a.applyWindowTheme(d.hwnd)
  // Fit the dialog to the work area, including at high DPI.
  var work rect
  user32.NewProc("SystemParametersInfoW").Call(0x0030,0,uintptr(unsafe.Pointer(&work)),0)
- width,height:=560,590
- if d.setup {width,height=960,690}
+ width,height:=960,690
  if work.right>work.left && work.bottom>work.top {
   width=min(width,int(work.right-work.left)*100/max(1,a.scale(100))-32)
   height=min(height,int(work.bottom-work.top)*100/max(1,a.scale(100))-52)
  }
- if d.setup {
-  if _,ok:=planPrintSetupLayout(width,height);!ok {notice(d.hwnd,a.previewCaption("Na této ploše nelze bezpečně zobrazit tiskové okno.","The print dialog does not fit this work area."),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
- } else {width=max(280,width);height=max(240,height)}
+ if _,ok:=planPrintSetupLayout(width,height);!ok {notice(d.hwnd,a.previewCaption("Na této ploše nelze bezpečně zobrazit tiskové okno.","The print dialog does not fit this work area."),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  frame:=rect{right:int32(a.scale(width)),bottom:int32(a.scale(height))}
  user32.NewProc("AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&frame)),interfaceDialogStyle,0,0)
  fw,fh:=int(frame.right-frame.left),int(frame.bottom-frame.top)
@@ -262,20 +249,18 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  button:=func(caption string,id,x,y,w int) uintptr {
   return a.add("BUTTON",caption,id,x,y,w,30,wsTabstop,0,a.labelFont)
  }
- var layout printSetupLayout
- if d.setup {
-  layout,_=planPrintSetupLayout(width,height)
+ layout,_:=planPrintSetupLayout(width,height)
+ {
   if !a.buildPrintSettingsViewport(d,layout.settings) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   a.controlParent=d.settingsContent
   scopeWidth:=d.settingsWidth-24
-  top:=182
+  top:=148
   a.label(a.previewCaption("Tiskárna","Printer"),12,8,scopeWidth,true)
   // Use native combo: the custom workspace choice registry belongs to
   // permanent controls, not this short-lived modal.
   d.printerCombo=a.add("COMBOBOX","",previewPrintPrinter,12,32,scopeWidth,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
   d.properties=button(a.previewCaption("Vlastnosti tiskárny…","Printer properties…"),previewPrintProperties,12,66,scopeWidth)
-  d.legacy=button(a.previewCaption("Systémový dialog…","System dialog…"),previewPrintLegacy,12,100,scopeWidth)
-  d.capabilityStatus=a.add("STATIC","",0,12,136,scopeWidth,42,0,0,a.normalFont)
+  d.capabilityStatus=a.add("STATIC","",0,12,102,scopeWidth,42,0,0,a.normalFont)
   a.label(a.previewCaption("Rozsah tisku","Print range"),12,top,scopeWidth,true)
   labels:=[]string{a.previewCaption("Všechny stránky","All pages"),a.previewCaption("Aktuální stránka","Current page"),a.previewCaption("Vybrané stránky v náhledech","Selected thumbnails"),a.previewCaption("Vlastní rozsah","Custom range")}
   for i,label:=range labels {
@@ -309,8 +294,6 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   a.controlParent=d.hwnd
   a.finishPrintSettingsViewport(d,nextTop)
- } else {
-  layout=printSetupLayout{details:printLayoutRect{12,10,width-24,44},preview:printLayoutRect{12,60,width-24,height-150},previous:printLayoutRect{12,height-82,42,30},next:printLayoutRect{60,height-82,42,30},count:printLayoutRect{110,height-78,max(48,width-218),22},retry:printLayoutRect{width-104,height-82,92,30},print:printLayoutRect{width-216,height-40,98,30},cancel:printLayoutRect{width-110,height-40,98,30}}
  }
  addRect:=func(kind,text string,id int,r printLayoutRect,style,font uintptr)uintptr {
   return a.add(kind,text,id,r.x,r.y,r.w,r.h,style,0,font)
@@ -324,13 +307,13 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  d.retry=addRect("BUTTON",a.previewCaption("Opakovat","Retry"),previewPrintRetry,layout.retry,wsTabstop,a.labelFont)
  d.print=addRect("BUTTON",a.uiText(uiPrint),previewPrintOK,layout.print,wsTabstop,a.labelFont)
  d.cancel=addRect("BUTTON",a.uiText(uiCancel),previewPrintCancel,layout.cancel,wsTabstop,a.labelFont)
- if d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.legacy==0 || d.properties==0 || d.capabilityStatus==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+ if d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.properties==0 || d.capabilityStatus==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  // Default to cancellation, not printing, on accidental Enter.
  sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
  setFocus.Call(d.cancel)
  timer,_,_:=user32.NewProc("SetTimer").Call(d.hwnd,1,50,0)
  if timer==0 {notice(d.hwnd,a.previewCaption("Náhled nelze inicializovat.","Cannot initialize preview."),0x10);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
- if d.setup {a.loadPrintPrinterList(d)} else {a.updatePrintPreview(d)}
+ a.loadPrintPrinterList(d)
 }
 
 func (a *app) loadPrintPrinterList(d *printPreviewDialog) {
@@ -430,16 +413,18 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
 // and geometry have both been prepared successfully. A canceled driver
 // dialog or failed replacement leaves them untouched.
 func (a *app) editPrintPrinterProperties(d *printPreviewDialog) {
- if !d.setup || d.opening || d.session==nil || d.printerIndex<0 || d.printerIndex>=len(d.printers) {return}
+ if !d.setup || d.opening || d.listLoading || d.printerIndex<0 || d.printerIndex>=len(d.printers) {return}
  d.opening=true
  a.refreshPrintPreview(d)
  defer func(){d.opening=false;a.refreshPrintPreview(d)}()
  name:=d.printers[d.printerIndex].name
- mode,accepted,err:=printerDocumentMode(d.hwnd,name,d.printerMode,true)
+ previous:=d.printerMode
+ if !validPrinterMode(previous){previous=nil}
+ mode,accepted,err:=printerDocumentMode(d.hwnd,name,previous,true)
  if err==nil && !accepted {return}
  if err==nil {err=a.replacePrintModeSession(d,name,mode)}
  if err!=nil {
-  notice(d.hwnd,a.previewCaption("Nastavení tiskárny nelze použít. Původní nastavení zůstalo zachováno.","Cannot apply printer settings. Previous settings were kept."),0x30)
+  notice(d.hwnd,a.previewCaption("Nastavení tiskárny nelze použít. Předchozí stav zůstal zachován.","Cannot apply printer settings. Previous state was kept."),0x30)
   return
  }
 }
@@ -491,8 +476,7 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
   setEnabled(d.printerCombo,!d.listLoading && !d.opening && len(d.printers)>0)
   pdf:=d.printerIndex>=0 && d.printerIndex<len(d.printers) && isMicrosoftPDFPrinter(d.printers[d.printerIndex].name)
   if pdf {setText(d.print,a.previewCaption("Uložit PDF","Save PDF"))} else {setText(d.print,a.uiText(uiPrint))}
-  setEnabled(d.legacy,!d.opening)
-  setEnabled(d.properties,!d.opening && s!=nil && !d.listLoading)
+  setEnabled(d.properties,!d.opening && !d.listLoading && d.printerIndex>=0 && d.printerIndex<len(d.printers))
   setEnabled(d.cancel,!d.opening)
  }
  if d.rangeError!=nil {

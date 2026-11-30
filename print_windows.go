@@ -8,16 +8,6 @@ import (
 	"unsafe"
 )
 
-// PRINTDLGW on Windows x64.
-type printerDialog struct {
-	size                                             uint32
-	owner, devMode, devNames, dc                     uintptr
-	flags                                            uint32
-	from, to, minimum, maximum, copies               uint16
-	instance, data, printHook, setupHook             uintptr
-	printTemplate, setupTemplate, printMem, setupMem uintptr
-}
-
 type printDocInfo struct {
 	size                   int32
 	name, output, dataType *uint16
@@ -72,94 +62,8 @@ func (a *app) printDocument() {
 	view.Box="crop"
 	req.View=&view
 	req.Export=nil
-	session,legacy:=a.showPrintSetup(req,pages,original,v.page,append([]int(nil),v.pageSelection...))
-	if legacy {a.printDocumentLegacy();return}
+	session:=a.showPrintSetup(req,pages,original,v.page,append([]int(nil),v.pageSelection...))
 	if session!=nil {a.submitPrintSession(session)}
-}
-
-// Temporary explicit fallback for range and driver options until the new
-// dialog offers their full replacement. It retains its own confirmation.
-func (a *app) printDocumentLegacy() {
-	if a.saveInlineBefore(a.printDocumentLegacy) {
-		return
-	}
-	v := a.view
-	if a.busy || !v.ready() {
-		return
-	}
-	const (
-		pdSelection       = 0x00000001
-		pdPageNums        = 0x00000002
-		pdNoSelection     = 0x00000004
-		pdReturnDC        = 0x00000100
-		pdDriverCopies    = 0x00040000
-		pdHidePrintToFile = 0x00100000
-	)
-	maximum := uint16(min(len(v.order), 65535))
-	dialog := printerDialog{
-		owner: a.window, flags: pdReturnDC | pdDriverCopies | pdHidePrintToFile,
-		minimum: 1, maximum: maximum, from: 1, to: maximum, copies: 1,
-	}
-	selection := pageNumbers(v.pageSelection)
-	switch {
-	case len(selection) == 0:
-		dialog.flags |= pdNoSelection
-	case contiguousPages(selection) && selection[len(selection)-1] <= int(maximum):
-		dialog.flags |= pdPageNums
-		dialog.from, dialog.to = uint16(selection[0]), uint16(selection[len(selection)-1])
-	default:
-		dialog.flags |= pdSelection
-	}
-	dialog.size = uint32(unsafe.Sizeof(dialog))
-	ok, _, _ := comdlg32.NewProc("PrintDlgW").Call(uintptr(unsafe.Pointer(&dialog)))
-	if dialog.devMode != 0 {
-		kernel32.NewProc("GlobalFree").Call(dialog.devMode)
-	}
-	legacyName:=legacyPrintDeviceName(dialog.devNames)
-	if dialog.devNames != 0 {
-		kernel32.NewProc("GlobalFree").Call(dialog.devNames)
-	}
-	if ok == 0 {
-		if dialog.dc!=0 {gdi32.NewProc("DeleteDC").Call(dialog.dc)}
-		if code, _, _ := dialogError.Call(); code != 0 {
-			message := fmt.Sprintf("Tiskový dialog se nepodařilo otevřít (%#x).", code)
-			if code == 0x1007 || code == 0x1008 {
-				message = "Windows nemá k dispozici tiskárnu. Přidejte ji v nastavení tiskáren systému."
-			}
-			notice(a.window, message, 0x30)
-		}
-		return
-	}
-	if dialog.dc == 0 {
-		notice(a.window, "Vybranou tiskárnu se nepodařilo otevřít.", 0x10)
-		return
-	}
-	first, last := 1, len(v.order)
-	if dialog.flags&pdPageNums != 0 {
-		first, last = int(dialog.from), int(dialog.to)
-	}
-	if first < 1 || last < first || last > len(v.order) {
-		gdi32.NewProc("DeleteDC").Call(dialog.dc)
-		notice(a.window, "Rozsah stran k tisku je neplatný.", 0x30)
-		return
-	}
-	numbers := v.order[first-1 : last]
-	if dialog.flags&pdSelection != 0 && len(v.pageSelection) > 0 {
-		numbers = v.selectedSourcePages()
-	}
-	pages := make([]printPage, 0, len(numbers))
-	for _, number := range numbers {
-		pages = append(pages, printPage{number, v.rotations[number-1], v.pageDimensions(number, "crop")})
-	}
-	req := v.request("print_page")
-	req.View.Box = "crop"
-	_, original := v.readSource()
-	session,err:=preparePrintSession(dialog.dc,req,pages,original)
- if err!=nil {notice(a.window,err.Error(),0x30);return}
- if a.showPrintPreview(session) {
-  if isMicrosoftPDFPrinter(legacyName) && !a.confirmPrintPDFOutput(a.window,session) {session.close();return}
-  a.submitPrintSession(session)
- } else {session.close()}
 }
 
 // Consumes ownership of the session, even when submission is rejected.
