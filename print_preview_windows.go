@@ -152,14 +152,17 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
  case 0x0136:
   return a.panelBrush
  case wmCtlColorText:
+  if brush,ok:=a.printNativeFieldColor(d,message,wParam,lParam);ok{return brush}
   gdiTextColor.Call(wParam,textColor.win())
   gdiBkColor.Call(wParam,panelColor.win())
   return a.panelBrush
+ case 0x002c: // WM_MEASUREITEM, native owner-drawn print combos
+  if a.measurePrintCombo(lParam){return 1}
  case wmDrawItem:
   if d.setup&&lParam!=0 {
    var item buttonDraw
    copyDrawItem.Call(uintptr(unsafe.Pointer(&item)),lParam,unsafe.Sizeof(item))
-   if a.drawPrintDialogAction(d,&item)||a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item)||a.drawPrintColorButton(d,&item){return 1}
+   if a.drawPrintCombo(&item)||a.drawPrintDialogAction(d,&item)||a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item)||a.drawPrintColorButton(d,&item){return 1}
   }
  case 0x004e: // WM_NOTIFY
   if a.positionPrintTooltip(d,lParam){
@@ -171,6 +174,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   gdiBkColor.Call(wParam,panelColor.win())
   return a.panelBrush
  case wmCtlColorEdit,wmCtlColorList:
+  if brush,ok:=a.printNativeFieldColor(d,message,wParam,lParam);ok{return brush}
   return a.colorControl(message,wParam,lParam)
  case wmPaint:
   var info paintInfo
@@ -283,7 +287,7 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   a.label(a.uiText(uiMessage("ui.tiskarna.09145dece3")),12,8,scopeWidth,true)
   // Use native combo: the custom workspace choice registry belongs to
   // permanent controls, not this short-lived modal.
-  d.printerCombo=a.add("COMBOBOX","",previewPrintPrinter,12,32,scopeWidth,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
+  d.printerCombo=a.add("COMBOBOX","",previewPrintPrinter,12,32,scopeWidth,180,a.printComboStyle(),0,a.normalFont)
   d.properties=button(a.uiText(uiMessage("win32.PrintDialog.PrinterProperties")),previewPrintProperties,12,66,scopeWidth)
   d.capabilityStatus=a.add("STATIC","",0,12,102,scopeWidth,42,0,0,a.normalFont)
   a.label(a.uiText(uiMessage("win32.PrintDialog.PrintRange")),12,top,scopeWidth,true)
@@ -294,9 +298,9 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
    d.scopeButtons[i]=a.add("BUTTON",label,previewPrintScopeAll+i,12,top+24+i*24,scopeWidth,24,style,0,a.normalFont)
   }
   d.rangeEdit=a.add("EDIT","",previewPrintRange,12,top+122,scopeWidth,28,wsTabstop|0x0080|0x00020000,0x00000200,a.normalFont)
-  sendMessage.Call(d.rangeEdit,0x1501,0,uintptr(unsafe.Pointer(wideString("1–5, 8, 12–16")))) // EM_SETCUEBANNER
+  if a.uiTheme.Mode!="dark"{sendMessage.Call(d.rangeEdit,0x1501,0,uintptr(unsafe.Pointer(wideString(printRangeCue))))} // native light cue
   a.label(a.uiText(uiMessage("win32.PrintDialog.PrintFromRange")),12,top+158,scopeWidth,false)
-  d.parityCombo=a.add("COMBOBOX","",previewPrintParity,12,top+181,scopeWidth,125,wsTabstop|0x0003|0x00200000,0,a.normalFont)
+  d.parityCombo=a.add("COMBOBOX","",previewPrintParity,12,top+181,scopeWidth,125,a.printComboStyle(),0,a.normalFont)
   for _,label:=range []string{a.uiText(uiMessage("ui.vsechny.stranky.4a2d761248")),a.uiText(uiMessage("ui.pouze.liche.524838769e")),a.uiText(uiMessage("ui.pouze.sude.41e1c2ee6c"))} {
    sendMessage.Call(d.parityCombo,0x0143,0,uintptr(unsafe.Pointer(wideString(label))))
   }
@@ -339,6 +343,7 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  if d.zoomControls.minus==0||d.zoomControls.plus==0||d.zoomControls.fit==0||d.zoomControls.label==0||d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.properties==0 || d.capabilityStatus==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  if !a.installPrintWheelRouting(d){notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.CannotInitializePrintDialogControls")),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  a.installPrintDialogPresentation(d)
+ if !a.installPrintDarkControls(d){notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.CannotInitializePrintDialogControls")),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  // Default to cancellation, not printing, on accidental Enter.
  sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
  setFocus.Call(d.cancel)

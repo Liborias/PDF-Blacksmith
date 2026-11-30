@@ -11,7 +11,7 @@ var printSettingsSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wPara
  d:=activePrintPreview
  if d!=nil && (hwnd==d.settingsViewport||hwnd==d.settingsContent) {
   switch msg {
-  case wmCommand,wmDrawItem:
+  case wmCommand,wmDrawItem,0x002c:
    r,_,_:=sendMessage.Call(d.hwnd,uintptr(msg),wParam,lParam);return r
   case 0x004e: // forward only this dialog's own tooltip notifications
    if lParam!=0&&d.printTooltip!=0&&(*struct{from uintptr})(unsafe.Pointer(lParam)).from==d.printTooltip{

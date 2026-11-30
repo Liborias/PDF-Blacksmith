@@ -27,10 +27,10 @@ func (a *app) buildPrintPaperControls(d *printPreviewDialog,top,width int)(int,b
  a.label(a.uiText(uiMessage("win32.PrintDialog.PaperAndOrientation")),12,top,width,true)
  top+=26
  a.label(a.uiText(uiMessage("win32.PrintDialog.PaperSize")),12,top,width,false)
- p.paper=a.add("COMBOBOX","",previewPrintPaper,12,top+24,width,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
+ p.paper=a.add("COMBOBOX","",previewPrintPaper,12,top+24,width,180,a.printComboStyle(),0,a.normalFont)
  top+=60
  a.label(a.uiText(uiMessage("win32.PrintDialog.PaperSource")),12,top,width,false)
- p.source=a.add("COMBOBOX","",previewPrintSource,12,top+24,width,150,wsTabstop|0x0003|0x00200000,0,a.normalFont)
+ p.source=a.add("COMBOBOX","",previewPrintSource,12,top+24,width,150,a.printComboStyle(),0,a.normalFont)
  top+=60
  half:=(width-8)/2
  p.portrait=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Portrait")),previewPrintPortrait,12,top,half,78,wsTabstop|bsOwnerDraw|wsGroup,0,a.normalFont)

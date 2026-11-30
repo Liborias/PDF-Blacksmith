@@ -16,3 +16,12 @@ func printDialogActionStyle(colors uiPalette,primary,disabled,hovered,focused bo
  if focused{s.edge=colors["focus"]}
  return s
 }
+
+// Text and fill must come from the same palette, including disabled
+// controls. The native system gray is not suitable for a dark surface.
+func printDialogFieldStyle(colors uiPalette,input,disabled,selected bool)printActionStyle{
+ s:=printActionStyle{colors["panel"],colors["border"],colors["text"]}
+ if input{s.fill=colors["input"]}
+ if disabled{s.ink=colors["muted"]}else if selected{s.fill=colors["selected"];s.edge=colors["accent"]}
+ return s
+}

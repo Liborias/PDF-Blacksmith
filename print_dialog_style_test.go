@@ -17,3 +17,18 @@ func TestPrintDialogActionPalette(t *testing.T){
   }
  }}
 }
+
+func TestPrintDialogFieldPalette(t *testing.T){
+ for name:=range uiPalettes.Palettes{for _,mode:=range []string{"dark","light"}{
+  c:=uiPalettes.colors(uiTheme{name,mode})
+  for i:=0;i<8;i++{
+   input,disabled,selected:=i&1!=0,i&2!=0,i&4!=0
+   s:=printDialogFieldStyle(c,input,disabled,selected)
+   f,b:=paletteLuminance(s.ink),paletteLuminance(s.fill)
+   ratio:=(max(f,b)+0.05)/(min(f,b)+0.05)
+   if ratio<4.5{t.Errorf("%s/%s field state %d contrast %.2f",name,mode,i,ratio)}
+   if disabled&&s.ink!=c["muted"]{t.Fatal("disabled",name,mode)}
+   if selected&&!disabled&&s.fill!=c["selected"]{t.Fatal("selected",name,mode)}
+  }
+ }}
+}

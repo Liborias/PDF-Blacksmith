@@ -26,7 +26,7 @@ func (a *app) buildPrintColorControls(d *printPreviewDialog,top,width int)(int,b
  c.mono=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Monochrome")),previewPrintMono,20+half,top,width-half-8,80,wsTabstop|bsOwnerDraw,0,a.normalFont)
  top+=90
  a.label(a.uiText(uiMessage("win32.PrintDialog.PrinterResolution")),12,top,width,false)
- c.resolution=a.add("COMBOBOX","",previewPrintResolution,12,top+24,width,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
+ c.resolution=a.add("COMBOBOX","",previewPrintResolution,12,top+24,width,180,a.printComboStyle(),0,a.normalFont)
  c.status=a.add("STATIC","",0,12,top+58,width,168,0,0,a.normalFont)
  for _,hwnd:=range []uintptr{c.color,c.mono,c.resolution,c.status}{if hwnd==0{return top,false}}
  for _,hwnd:=range []uintptr{c.color,c.mono}{comctl32.NewProc("SetWindowSubclass").Call(hwnd,printColorButtonSubclass,1,0)}
