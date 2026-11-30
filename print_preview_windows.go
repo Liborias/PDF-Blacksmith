@@ -106,7 +106,7 @@ func (a *app) showPrintSetup(req request,pages []printPage,original os.FileInfo,
  view:=*req.View
  view.PrintContent=&opts
  req.View=&view
- d:=&printPreviewDialog{setup:true,printContent:opts,req:req,pages:pages,original:original,current:current,selected:selected,printerIndex:-1,listResult:make(chan printPrinterListResult,1),capabilityResults:make(chan printCapabilityResult,1)}
+ d:=&printPreviewDialog{setup:true,printContent:opts,req:req,pages:pages,original:original,current:current,selected:selected,printerIndex:-1,listResult:make(chan printPrinterListResult,1),capabilityResults:make(chan printCapabilityResult,maxPrintCapabilityWorkers)}
  result:=a.runPrintPreview(d)
  if result==previewPrintOK && d.session!=nil {return d.session}
  if d.session!=nil {d.session.close()}
