@@ -1,0 +1,24 @@
+package main
+
+import (
+ "strconv"
+ "strings"
+)
+
+// Only driver-managed copies. Never multiply the logical page sequence.
+func printCopyLimit(mode []byte,c printerCapabilities) int {
+ if _,ok:=printerModeValue(mode,printerFieldCopies);!ok||c.fields&printerFieldCopies==0{return 0}
+ return max(0,min(c.maxCopies,32767))
+}
+func parsePrintCopies(raw string,limit int)(int,bool){
+ s:=strings.TrimSpace(raw)
+ if len(s)==0||len(s)>5{return 0,false}
+ for _,r:=range s{if r<'0'||r>'9'{return 0,false}}
+ v,err:=strconv.Atoi(s)
+ return v,err==nil&&v>=1&&v<=limit&&v<=32767
+}
+func printCollateAvailable(mode []byte,c printerCapabilities)bool{
+ copies,ok:=printerModeValue(mode,printerFieldCopies)
+ _,known:=printerModeValue(mode,printerFieldCollate)
+ return ok&&copies>1&&known&&c.collate&&c.fields&printerFieldCollate!=0
+}

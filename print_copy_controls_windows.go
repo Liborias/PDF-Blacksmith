@@ -1,0 +1,163 @@
+package main
+
+import (
+ "fmt"
+ "strconv"
+ "syscall"
+)
+
+const (
+ previewPrintCopies=38
+ previewPrintApplyCopies=39
+ previewPrintCollate=40
+ previewPrintSimplex=41
+ previewPrintLongEdge=42
+ previewPrintShortEdge=43
+)
+type printCopyControls struct {
+ edit,apply,collate,status uintptr
+ duplex [3]uintptr
+ hover uintptr
+ ready,updating,dirty bool
+ printerIndex int
+}
+func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bool){
+ c:=&d.copyControls
+ c.printerIndex=-1
+ a.label(a.previewCaption("Kopie a oboustranný tisk","Copies and duplex"),12,top,width,true)
+ top+=26
+ a.label(a.previewCaption("Počet kopií","Number of copies"),12,top,width,false)
+ applyW:=min(108,width/2)
+ c.edit=a.add("EDIT","",previewPrintCopies,12,top+24,width-applyW-8,28,wsTabstop|esAutoHscroll|0x2000,wsExEdge,a.normalFont)
+ c.apply=a.add("BUTTON",a.previewCaption("Použít","Apply"),previewPrintApplyCopies,12+width-applyW,top+24,applyW,28,wsTabstop,0,a.normalFont)
+ c.collate=a.add("BUTTON",a.previewCaption("Řadit kopie","Collate copies"),previewPrintCollate,12,top+60,width,26,wsTabstop|bsAutoCheck,0,a.normalFont)
+ c.status=a.add("STATIC","",0,12,top+90,width,44,0,0,a.normalFont)
+ top+=144
+ a.label(a.previewCaption("Oboustranný tisk","Duplex printing"),12,top,width,true)
+ top+=26
+ labels:=[]string{a.previewCaption("Jednostranně","Single-sided"),a.previewCaption("Dlouhá hrana","Long edge"),a.previewCaption("Krátká hrana","Short edge")}
+ // Two-line labels can remain readable in a full-width narrow row.
+ horizontal:=width>=264
+ for i,label:=range labels{
+  x,y,w,height:=12,top,width,54
+  if horizontal{
+   cell:=(width-12)/3
+   x=12+i*(cell+6);w=cell;height=102
+   if i==2{w=12+width-x}
+  }else{y+=i*60}
+  c.duplex[i]=a.add("BUTTON",label,previewPrintSimplex+i,x,y,w,height,wsTabstop|bsOwnerDraw,0,a.normalFont)
+  if c.duplex[i]==0{return top,false}
+  comctl32.NewProc("SetWindowSubclass").Call(c.duplex[i],printDuplexButtonSubclass,1,0)
+ }
+ if c.edit==0||c.apply==0||c.collate==0||c.status==0{return top,false}
+ c.ready=true
+ a.refreshPrintCopyControls(d)
+ if horizontal{return top+114,true}
+ return top+184,true
+}
+var printDuplexButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)uintptr{
+ if d:=activePrintPreview;d!=nil{
+  c:=&d.copyControls
+  switch msg{
+  case 0x0200:
+   if c.hover!=hwnd&&trackMouseLeave(hwnd){old:=c.hover;c.hover=hwnd;if old!=0{invalidate(old)};invalidate(hwnd)}
+  case 0x02a3,0x0082:
+   if c.hover==hwnd{c.hover=0;invalidate(hwnd)}
+  }
+ }
+ r,_,_:=defSubclass.Call(hwnd,uintptr(msg),wParam,lParam);return r
+})
+func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
+ c:=&d.copyControls
+ if !c.ready{return}
+ if c.printerIndex!=d.printerIndex||d.session==nil{c.dirty=false;c.printerIndex=d.printerIndex}
+ q:=&d.capabilityQueue
+ ready:=d.session!=nil&&q.ready&&!d.opening
+ limit:=printCopyLimit(d.printerMode,q.capabilities)
+ actual,known:=printerModeValue(d.printerMode,printerFieldCopies)
+ if !c.dirty{
+  value:=""
+  if d.session!=nil&&known{value=strconv.Itoa(actual)}
+  if getText(c.edit)!=value{
+   c.updating=true;setText(c.edit,value);c.updating=false
+  }
+ }
+ requested,valid:=parsePrintCopies(getText(c.edit),limit)
+ pending:=c.dirty&&(!valid||!known||requested!=actual)
+ if c.dirty&&valid&&known&&requested==actual{c.dirty=false;pending=false}
+ setEnabled(c.edit,ready&&limit>1)
+ setEnabled(c.apply,ready&&pending&&valid)
+ setEnabled(c.collate,ready&&printCollateAvailable(d.printerMode,q.capabilities)&&!pending)
+ checked:=uintptr(0)
+ if d.session!=nil&&printerModeMatches(d.printerMode,printerFieldCollate,1){checked=1}
+ sendMessage.Call(c.collate,0x00f1,checked,0)
+ _,duplexKnown:=printerModeValue(d.printerMode,printerFieldDuplex)
+ _,orientationKnown:=printerModeValue(d.printerMode,printerFieldOrientation)
+ for i,hwnd:=range c.duplex{
+  setEnabled(hwnd,ready&&!pending&&duplexKnown&&(i==0||orientationKnown)&&q.capabilities.accepts(printerFieldDuplex,i+1))
+  invalidate(hwnd)
+ }
+ status:=""
+ if pending{
+  if !q.ready{status=a.previewCaption("Čekám na možnosti tiskárny.","Waiting for printer capabilities.")} else if !valid{status=fmt.Sprintf(a.previewCaption("Zadejte počet kopií 1–%d.","Enter 1–%d copies."),limit)} else{status=a.previewCaption("Potvrďte počet kopií tlačítkem Použít.","Confirm the copy count with Apply.")}
+ }else if ready&&limit<=1{status=a.previewCaption("Více kopií nelze nastavit přímo.","Multiple copies cannot be set here.")}
+ if getText(c.status)!=status{setText(c.status,status)}
+}
+func printCopiesPending(d *printPreviewDialog)bool{return d.setup&&d.copyControls.ready&&d.copyControls.dirty}
+func (a *app) handlePrintCopyCommand(d *printPreviewDialog,id int,code uintptr)bool{
+ c:=&d.copyControls
+ if !c.ready{return false}
+ switch{
+ case id==previewPrintCopies&&code==0x0300:
+  if c.updating{return true}
+  c.dirty=true;a.refreshPrintPreview(d);return true
+ case id==previewPrintApplyCopies&&code==0:
+  if !d.capabilityQueue.ready||d.session==nil{return true}
+  value,ok:=parsePrintCopies(getText(c.edit),printCopyLimit(d.printerMode,d.capabilityQueue.capabilities))
+  if !ok{return true}
+  c.dirty=false
+  a.applyPrintModeField(d,printerFieldCopies,value)
+  a.refreshPrintPreview(d);return true
+ case id==previewPrintCollate&&code==0:
+  if !d.capabilityQueue.ready||printCopiesPending(d)||!printCollateAvailable(d.printerMode,d.capabilityQueue.capabilities){a.refreshPrintPreview(d);return true}
+  value:=0
+  if !printerModeMatches(d.printerMode,printerFieldCollate,1){value=1}
+  a.applyPrintModeField(d,printerFieldCollate,value);return true
+ case id>=previewPrintSimplex&&id<=previewPrintShortEdge&&code==0:
+  if !printCopiesPending(d){a.applyPrintModeField(d,printerFieldDuplex,id-previewPrintSimplex+1)}
+  return true
+ }
+ return false
+}
+func (a *app) drawPrintDuplexButton(d *printPreviewDialog,item *buttonDraw)bool{
+ c:=&d.copyControls
+ index:=int(item.controlID)-previewPrintSimplex
+ if index<0||index>=len(c.duplex)||item.handle==0||item.handle!=c.duplex[index]{return false}
+ selected:=d.session!=nil&&printerModeMatches(d.printerMode,printerFieldDuplex,index+1)
+ disabled:=item.state&4!=0
+ hovered:=!disabled&&(c.hover==item.handle||item.state&1!=0)
+ fill,edge,ink:=uiColors["control"],divider,textColor
+ if selected{fill,edge=uiColors["selected"],selectionColor}else if hovered{fill=uiColors["hover"]}
+ if disabled{ink=mutedColor;if !selected{fill=panelColor}}
+ accent:=selectionColor;if disabled{accent=mutedColor}
+ b:=item.bounds
+ fillColor(item.dc,b,panelColor)
+ rounded(item.dc,b,a.scale(6),fill,edge)
+ landscape:=printerModeMatches(d.printerMode,printerFieldOrientation,2)
+ symbol:=printPictogramDuplexSymbol(landscape,index+1)
+ label:=b
+ if int(b.bottom-b.top)>=a.scale(90){
+  w:=min(a.scale(76),int(b.right-b.left)-a.scale(10));height:=a.scale(65)
+  if w>0{drawPrintPictogram(item.dc,symbol,int(b.left+b.right)/2-w/2,int(b.top)+a.scale(4),w,height,ink,accent,fill)}
+  label.top+=int32(a.scale(70))
+ }else{
+  w,height:=a.scale(52),a.scale(46)
+  drawPrintPictogram(item.dc,symbol,int(b.left)+a.scale(5),int(b.top+b.bottom)/2-height/2,w,height,ink,accent,fill)
+  label.left+=int32(a.scale(64))
+ }
+ // DrawText wrapping is intentional for the compact three-column cells.
+ label.bottom-=int32(a.scale(4))
+ drawText(item.dc,getText(item.handle),label,a.normalFont,ink,1|0x10)
+ if item.state&16!=0{a.drawFocus(item.dc,b)}
+ return true
+}

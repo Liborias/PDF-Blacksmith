@@ -70,6 +70,7 @@ type printPreviewDialog struct {
  scaleSettings printScaleSettings
  scaleControls printScaleControls
  clippedPages int
+ copyControls printCopyControls
 }
 
 type printPrinterListResult struct {
@@ -147,7 +148,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if d.setup&&lParam!=0 {
    var item buttonDraw
    copyDrawItem.Call(uintptr(unsafe.Pointer(&item)),lParam,unsafe.Sizeof(item))
-   if a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item){return 1}
+   if a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item){return 1}
   }
  case wmCtlColorEdit,wmCtlColorList:
   return a.colorControl(message,wParam,lParam)
@@ -160,7 +161,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
   if d.opening {return 1}
-  if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
+  if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintCopyCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
   if d.setup && d.rangeReady {
    id,code:=int(wParam&0xffff),wParam>>16&0xffff
    switch {
@@ -182,7 +183,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam>>16&0xffff!=0 {return 0}
   switch int(wParam&0xffff) {
   case previewPrintOK:
-   if d.session==nil || d.rangeError!=nil || !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
+   if d.session==nil || d.rangeError!=nil || printCopiesPending(d) || !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
    if !unchanged(d.session.req.Input,d.session.original) {
     d.bitmap=nil;d.failed=true;a.refreshPrintPreview(d)
     notice(hwnd,a.previewCaption("Vstupní PDF se změnilo. Připravte tisk znovu.","The source PDF changed. Prepare printing again."),0x30)
@@ -292,6 +293,8 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   nextTop,ok:=a.buildPrintPaperControls(d,top+218,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   nextTop,ok=a.buildPrintScaleControls(d,nextTop,scopeWidth)
+  if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+  nextTop,ok=a.buildPrintCopyControls(d,nextTop,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   a.controlParent=d.hwnd
   a.finishPrintSettingsViewport(d,nextTop)
@@ -509,7 +512,7 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  setText(d.count,fmt.Sprintf("%s %d / %d",a.previewCaption("List","Sheet"),d.index+1,len(s.pages)))
  setEnabled(d.prev,d.index>0)
  setEnabled(d.next,d.index+1<len(s.pages))
- setEnabled(d.print,!d.opening && printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running))
+ setEnabled(d.print,!d.opening && !printCopiesPending(d) && printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running))
  setEnabled(d.retry,d.failed && !d.running)
  invalidate(d.hwnd)
 }

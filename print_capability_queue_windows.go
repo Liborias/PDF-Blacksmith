@@ -25,7 +25,7 @@ func (a *app) pollPrintCapabilities(d *printPreviewDialog) {
  case result:=<-d.capabilityResults:
   d.capabilityQueue.complete(result)
   a.schedulePrintCapabilities(d)
-  a.refreshPrintCapabilities(d)
+  a.refreshPrintPreview(d)
  default:
  }
 }
@@ -40,4 +40,5 @@ func (a *app) refreshPrintCapabilities(d *printPreviewDialog) {
  }
  setText(d.capabilityStatus,status)
  a.refreshPrintPaperControls(d)
+ a.refreshPrintCopyControls(d)
 }
