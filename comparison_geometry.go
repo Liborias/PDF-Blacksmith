@@ -128,3 +128,26 @@ func comparisonSingleFooter(width,pad,gap,button,count,edit,page,location,select
 func comparisonSurfaceCameraMatches(oldPage,page int,oldZoom,zoom,oldX,x,oldY,y float64) bool {
  return oldPage==page && oldZoom==zoom && oldX==x && oldY==y
 }
+
+// Same one-row footer, but reserve search controls only when useful.
+// The clear button adjoins the edit (no intervening gap).
+func comparisonSearchFooter(width,pad,gap,button,count,edit,page,location,selectionWidth int,query,matches bool) ([10]comparisonFooterSlot,comparisonFooterSlot) {
+ var slots [10]comparisonFooterSlot
+ var selection comparisonFooterSlot
+ budget:=max(0,width-2*pad)
+ used:=0
+ reserve:=func(i,n int)bool {if n<=0||used+n+gap>budget{return false};slots[i].width=n;used+=n+gap;return true}
+ reserve(8,location);reserve(7,page)
+ if used+2*(button+gap)<=budget {reserve(6,button);reserve(9,button)}
+ if reserve(1,edit) {
+  if query && edit>button {slots[1].width-=button;slots[5].width=button}
+  if matches && used+count+2*button+3*gap<=budget {reserve(2,count);reserve(3,button);reserve(4,button)}
+ }
+ if budget-used>=selectionWidth+gap+edit {selection.width=selectionWidth;used+=selectionWidth+gap}
+ if budget-used>gap {reserve(0,budget-used-gap)}
+ // search cluster first, then page controls. Preserve original slot IDs.
+ left:=pad
+ for _,i:=range []int{0,1,5,2,3,4,6,7,8,9} {if slots[i].width>0 {slots[i].left=left;left+=slots[i].width;if i!=1||slots[5].width==0 {left+=gap}}}
+ if selection.width>0 {selection.left=left}
+ return slots,selection
+}

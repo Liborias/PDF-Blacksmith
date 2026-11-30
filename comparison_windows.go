@@ -29,6 +29,10 @@ type comparisonPane struct {
 	local [len(comparisonLocalActions)]uintptr
 	localMenu uintptr
 	searchInput, searchClear, searchCount, searchPrevious, searchNext uintptr
+ searchGlyph rect
+ footerPlan [10]comparisonFooterSlot
+ footerSelection comparisonFooterSlot
+ footerInitialized bool
 	localMode int
 	hiddenThumbs                            bool
 	rail, footer                            rect
@@ -216,8 +220,9 @@ func (a *app) layoutComparison() rect {
 	for i := range c.panes {
 		p:=&c.panes[i]
 		p.rail,p.footer,p.thumbsVisible=rect{},rect{},false
+ p.footerInitialized=false
 		for _, handle := range []uintptr{p.title, p.previous, p.next, p.location,p.pageInput,p.selection} {
-			showControl(handle, show)
+			if !show {showControl(handle,false)}
 		}
 		if !show { showControl(p.thumbs,false) }
 		if !show {
@@ -248,23 +253,10 @@ func (a *app) layoutComparison() rect {
 	for i, column := range columns {
 		pane:=rect{int32(column.left),a.viewport.top,int32(column.right),a.viewport.bottom}
 		p, tab := &c.panes[i], c.tabs[i]
-		x,w := int(pane.left),int(pane.right-pane.left)
 		// Reclaim the former title band. The bottom strip belongs to the
 		// whole local document column, not just its raster viewport.
 		pane.bottom=max(pane.top,pane.bottom-int32(d(32)))
 		p.footer=rect{pane.left,pane.bottom,pane.right,a.viewport.bottom}
-		bottom:=int(pane.bottom)+d(3)
-		handles:=[10]uintptr{p.title,p.searchInput,p.searchCount,p.searchPrevious,p.searchNext,p.searchClear,p.previous,p.pageInput,p.location,p.next}
-		slots,selection:=comparisonSingleFooter(w,d(4),d(3),d(23),d(54),d(76),d(38),d(84),d(78))
-		for j,h:=range handles {
-			slot:=slots[j]
-			show:=slot.width>0 && int(p.footer.bottom-p.footer.top)>=d(28)
-			if show {place(h,x+slot.left,bottom,slot.width,d(25))}
-			showControl(h,show)
-		}
-		showSelection:=selection.width>0 && int(p.footer.bottom-p.footer.top)>=d(28)
-		if showSelection {place(p.selection,x+selection.left,bottom,selection.width,d(25))}
-		showControl(p.selection,showSelection)
 		var thumbs rect
 		if column.railLeft>column.left {
 			thumbs = rect{pane.left, pane.top, int32(column.railLeft), pane.bottom}
@@ -351,6 +343,7 @@ func (a *app) paintComparisonRails(dc uintptr) {
 			thickness:=int32(1)
 			if a.comparison.tabs[i]==a.activeTab { ink=selectionColor; thickness=int32(max(2,a.scale(3))) }
 			fillColor(dc,rect{r.left,r.top,r.right,min(r.bottom,r.top+thickness)},ink)
+   if g:=p.searchGlyph;g.right>g.left {fillColor(dc,g,inputColor);size:=min(a.scale(13),int(g.bottom-g.top)-2);if size>0 {drawUIIcon(dc,"i-search",int(g.left)+(int(g.right-g.left)-size)/2,int(g.top)+(int(g.bottom-g.top)-size)/2,size,mutedColor,inputColor)}}
 		}
 	}
 }
@@ -421,11 +414,12 @@ func (a *app) updateComparisonNavigation() {
 		setEnabled(p.searchClear,v.ready()&&!a.busy)
 		search:=&v.search
 		count:=""
-		if search.query!="" {count=fmt.Sprintf("%d / %d",search.selected()+1,max(search.total,len(search.rows)));if search.task!=nil || search.pending!="" {count+="…"}}
+		if search.query!="" {count=fmt.Sprintf("%d / %d",max(0,search.selected()+1),max(search.total,len(search.rows)));if search.task!=nil || search.pending!="" {count+="…"}}
 		a.setComparisonLabel(p.searchCount,count)
 		for _,h:=range []uintptr{p.searchPrevious,p.searchNext}{setEnabled(h,v.ready()&&!a.busy&&len(search.rows)>0)}
 		a.syncComparisonSearchInput(i,tab.query)
 		a.setComparisonLabel(p.selection,a.pageSelectionCaption(v))
+  a.layoutComparisonFooter(p,tab.query!="",v.ready()&&!a.busy&&len(search.rows)>0)
 		a.setComparisonLabel(p.localMenu,a.uiText(uiView)+" …")
 		if a.tooltipCaptions[p.localMenu].label!=a.uiText(uiView) {a.setTooltip(p.localMenu,a.uiText(uiView))}
 		setEnabled(p.localMenu,v.ready()&&!a.busy)
@@ -742,4 +736,34 @@ func (a *app) comparisonSearchChanged(handle uintptr) bool {
 		return true
 	}
 	return false
+}
+
+// Change only footer HWND geometry, not the document viewport or reader cache.
+func (a *app) layoutComparisonFooter(p *comparisonPane,hasQuery,hasMatches bool) {
+ d:=a.scale
+ f:=p.footer
+ if f.right<=f.left || f.bottom-f.top<int32(d(28)) {return}
+ slots,selection:=comparisonSearchFooter(int(f.right-f.left),d(4),d(3),d(23),d(54),d(112),d(38),d(84),d(78),hasQuery,hasMatches)
+ if p.footerInitialized && p.footerPlan==slots && p.footerSelection==selection {return}
+ p.footerInitialized=true;p.footerPlan=slots;p.footerSelection=selection
+ x,y:=int(f.left),int(f.top)+d(3)
+ handles:=[10]uintptr{p.title,p.searchInput,p.searchCount,p.searchPrevious,p.searchNext,p.searchClear,p.previous,p.pageInput,p.location,p.next}
+ p.searchGlyph=rect{}
+ // The edit and clear button share a single allocated search-field slot.
+ // Reserve a small leading icon inside that slot; use native edit/caret.
+ for i,h:=range handles {
+  slot:=slots[i]
+  left,w:=x+slot.left,slot.width
+  if i==1 && w>d(20) {
+   g:=d(19)
+   p.searchGlyph=rect{int32(left),int32(y),int32(left+g),int32(y+d(25))}
+   left+=g;w-=g
+  }
+  show:=w>0
+  if show {place(h,left,y,w,d(25));invalidate(h)}
+  showControl(h,show)
+ }
+ if selection.width>0 {place(p.selection,x+selection.left,y,selection.width,d(25));invalidate(p.selection)}
+ showControl(p.selection,selection.width>0)
+ winInvalidate.Call(a.window,uintptr(unsafe.Pointer(&f)),0)
 }

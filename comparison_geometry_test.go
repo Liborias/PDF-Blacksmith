@@ -127,3 +127,18 @@ func TestComparisonSurfaceCameraMatches(t *testing.T) {
  if !comparisonSurfaceCameraMatches(2,2,1.5,1.5,12,12,40,40) {t.Fatal("identical camera rejected")}
  for _,c:=range []struct{page int;zoom,x,y float64}{{3,1.5,12,40},{2,2,12,40},{2,1.5,13,40},{2,1.5,12,41}} {if comparisonSurfaceCameraMatches(2,c.page,1.5,c.zoom,12,c.x,40,c.y) {t.Fatalf("different camera accepted: %+v",c)}}
 }
+
+func TestComparisonSearchFooter(t *testing.T) {
+ for _,dpi:=range []int{96,120,144,192} {
+  d:=func(n int)int{return n*dpi/96}
+  for w:=0;w<=1200;w++ {for state:=0;state<4;state++ {
+   query,matches:=state&1!=0,state&2!=0
+   slots,sel:=comparisonSearchFooter(d(w),d(4),d(3),d(23),d(54),d(112),d(38),d(84),d(78),query,matches)
+   end:=0
+   for _,i:=range []int{0,1,5,2,3,4,6,7,8,9} {p:=slots[i];if p.width==0{continue};if p.left<end||p.left+p.width>d(w){t.Fatalf("overlap width %d state %d",w,state)};end=p.left+p.width}
+   if sel.width>0 && (sel.left<end||sel.left+sel.width>d(w)){t.Fatal("selection overlap")}
+   if !query && slots[5].width!=0 || !matches && (slots[3].width!=0||slots[4].width!=0) {t.Fatal("inactive control")}
+   if slots[5].width>0 && slots[1].left+slots[1].width!=slots[5].left {t.Fatal("detached clear")}
+  }}
+ }
+}

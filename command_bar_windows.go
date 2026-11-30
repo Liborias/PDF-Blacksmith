@@ -188,6 +188,7 @@ func (a *app) layoutCommandBar() {
 	menuWidth := 0
 	local := a.comparisonLocalAvailable()
 	hideLocal := func(id int) bool {
+		if a.comparisonVisible() && id==idSearchTab {return true}
 		if !local {return false}
 		for _,action:=range comparisonLocalActions {if id==action {return true}}
 		return isHeaderPageNavigation(id)
@@ -215,8 +216,10 @@ func (a *app) layoutCommandBar() {
 		return reserveHeaderSeparators(space, separatorWidth, 5, func(budget int) headerToolbarPlan {
 			zoomSize:=d(76)
 			if local {zoomSize=0}
-			p:=planHeaderToolbar(budget, icons, optional, emergency,
-				d(30), d(4), d(27), d(2), d(78), d(112), d(145), zoomSize)
+			small,minimum,maximum:=d(78),d(112),d(145)
+   if a.comparisonVisible() {small,minimum,maximum=0,0,0}
+   p:=planHeaderToolbar(budget, icons, optional, emergency,
+				d(30), d(4), d(27), d(2), small, minimum, maximum, zoomSize)
 			return p
 		}, func(plan headerToolbarPlan) int {
 			var groups []int

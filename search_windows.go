@@ -292,6 +292,9 @@ func (a *app) showSearchFrom(source toolActivationSource) {
 	if a.full {
 		a.toggleFullscreen()
 	}
+ if a.comparisonVisible() && !a.busy {
+  for i,t:=range a.comparison.tabs {if t==a.activeTab {h:=a.comparison.panes[i].searchInput;if visible,_,_:=user32.NewProc("IsWindowVisible").Call(h);visible!=0 {setFocus.Call(h);sendMessage.Call(h,0x00b1,0,^uintptr(0));return}}}
+ }
 	// A second Ctrl+F returns to the query without reopening a manually closed Results panel.
 	if a.mode == idSearchTab && !a.rightDock.showsPrimary() {
 		a.rightDock.revealPrimary()
