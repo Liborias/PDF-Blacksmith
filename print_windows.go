@@ -55,7 +55,31 @@ func (s *printSession) pageRequest(index int) request {
 }
 
 func (a *app) printDocument() {
-	if a.saveInlineBefore(a.printDocument) {
+	if a.saveInlineBefore(a.printDocument) {return}
+	v:=a.view
+	if a.busy || !v.ready() || activePrintPreview!=nil {return}
+	// Snapshot logical order and crop geometry before the modal opens.
+	pages:=make([]printPage,0,len(v.order))
+	for _,number:=range v.order {
+		if number<1 || number>len(v.rotations) {notice(a.window,a.previewCaption("Neplatné pořadí stránek.","Invalid page order."),0x30);return}
+		pages=append(pages,printPage{number,v.rotations[number-1],v.pageDimensions(number,"crop")})
+	}
+	req:=v.request("print_page")
+	_,original:=v.readSource()
+	if req.View==nil || original==nil || len(pages)==0 {return}
+	view:=*req.View
+	view.Box="crop"
+	req.View=&view
+	req.Export=nil
+	session,legacy:=a.showPrintSetup(req,pages,original)
+	if legacy {a.printDocumentLegacy();return}
+	if session!=nil {a.submitPrintSession(session)}
+}
+
+// Temporary explicit fallback for range and driver options until the new
+// dialog offers their full replacement. It retains its own confirmation.
+func (a *app) printDocumentLegacy() {
+	if a.saveInlineBefore(a.printDocumentLegacy) {
 		return
 	}
 	v := a.view
