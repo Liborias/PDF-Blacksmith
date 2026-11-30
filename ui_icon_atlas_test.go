@@ -189,3 +189,7 @@ func TestStep97MetricIcons(t *testing.T) {
   }
  }
 }
+
+func TestPDFDocumentIcon(t *testing.T) {
+ for _,size:=range []int{18,28,36} {m:=uiIcons.mask("i-pdf_document",size);if len(m)!=size*size || string(m)==string(uiIcons.mask("i-nav_file",size)) {t.Fatal("missing or duplicate PDF icon")}}
+}

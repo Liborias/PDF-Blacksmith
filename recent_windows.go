@@ -221,7 +221,7 @@ func (a *app) drawRecentRow(item *buttonDraw) bool {
 	bounds.right -= int32(a.scale(6))
 	iconSize,textInset:=recentRowIcon(int(bounds.right-bounds.left),int(bounds.bottom-bounds.top),a.scale(28),a.scale(9),a.scale(36))
 	if iconSize>0 {
-		drawUIIcon(item.dc,"i-nav_file",int(bounds.left),int(bounds.top)+(int(bounds.bottom-bounds.top)-iconSize)/2,iconSize,color,style.fill)
+		drawUIIcon(item.dc,"i-pdf_document",int(bounds.left),int(bounds.top)+(int(bounds.bottom-bounds.top)-iconSize)/2,iconSize,color,style.fill)
 	}
 	bounds.left+=int32(textInset)
 	path := p.files[item.itemID]

@@ -1256,6 +1256,14 @@
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null
+    },
+    {
+      "symbol": "i-pdf_document",
+      "category": "Soubor",
+      "label": "PDF document",
+      "status": "USER_APPROVED_v6.0_STEP143",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
     }
   ],
   "known_missing_html_symbols": [

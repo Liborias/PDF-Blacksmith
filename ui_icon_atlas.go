@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"image"
 	"image/draw"
+ "image/color"
+ "math"
 	"image/png"
 )
 
@@ -257,6 +259,7 @@ func loadUIIconAtlas() uiIconAtlas {
 	}
 	atlas.appendStrip(uiStep82IconStrip,uiStep82IconNames)
 	atlas.appendStrip(uiStep97IconStrip,uiStep97IconNames)
+ atlas.appendPDFDocument()
 	return atlas
 }
 
@@ -306,3 +309,36 @@ func (atlas uiIconAtlas) mask(name string, size int) []byte {
 }
 
 var uiIcons = loadUIIconAtlas()
+
+// Rasterize the approved 24-unit monoline PDF symbol at atlas resolution.
+// Keep the original atlas and every existing slot unchanged.
+func (atlas *uiIconAtlas) appendPDFDocument() {
+ const name="i-pdf_document"
+ if _,ok:=atlas.slots[name];ok {panic("duplicate UI icon: "+name)}
+ type segment struct{x1,y1,x2,y2 float64}
+ lines:=[]segment{
+ {4,10,4,1.5},{4,1.5,14,1.5},{14,1.5,20,7.5},{20,7.5,20,10},{14,1.5,14,7.5},{14,7.5,20,7.5},
+ {4,19,4,22.5},{4,22.5,20,22.5},{20,22.5,20,19},
+ {2.5,10,21.5,10},{21.5,10,22.5,11},{22.5,11,22.5,18},{22.5,18,21.5,19},{21.5,19,2.5,19},{2.5,19,1.5,18},{1.5,18,1.5,11},{1.5,11,2.5,10},
+ {5,17,5,12},{5,12,7.5,12},{7.5,12,7.5,14.5},{7.5,14.5,5,14.5},
+ {10,12,12,12},{12,12,13,13},{13,13,13,16},{13,16,12,17},{12,17,10,17},{10,17,10,12},
+ {16,17,16,12},{16,12,19,12},{16,14.5,18.5,14.5},
+ }
+ n:=atlas.tile
+ width:=atlas.pixels.Bounds().Dx()
+ combined:=image.NewRGBA(image.Rect(0,0,width+n,n))
+ draw.Draw(combined,image.Rect(0,0,width,n),atlas.pixels,atlas.pixels.Bounds().Min,draw.Src)
+ for y:=0;y<n;y++ {for x:=0;x<n;x++ {
+  px,py:=(float64(x)+0.5)*24/float64(n),(float64(y)+0.5)*24/float64(n)
+  distance:=math.Inf(1)
+  for _,l:=range lines {
+   dx,dy:=l.x2-l.x1,l.y2-l.y1
+   t:=max(0.,min(1.,((px-l.x1)*dx+(py-l.y1)*dy)/(dx*dx+dy*dy)))
+   distance=min(distance,math.Hypot(px-l.x1-t*dx,py-l.y1-t*dy))
+  }
+  alpha:=uint8(math.Round(255*max(0.,min(1.,(0.675-distance)*float64(n)/24+0.5))))
+  combined.SetRGBA(width+x,y,color.RGBA{alpha,alpha,alpha,alpha})
+ }}
+ atlas.slots[name]=len(atlas.slots)
+ atlas.pixels=combined
+}
