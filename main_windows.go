@@ -198,7 +198,7 @@ type app struct {
 	runButton, scanButton, verifyButton, signButton                uintptr
 	profileChoices                                                 []profileChoice
 	exportPresets                                                  []exportPreset
-	exportOptionControls                                           [6]uintptr
+	exportOptionControls, exportOptionLabels                       [6]uintptr
 	exportManualStart                                              int
 	export                                                         exportOptions
 	lastOutput, lastPassword                                       string

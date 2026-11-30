@@ -270,10 +270,10 @@ func (a *app) beginPanel(tab int) {
 func (a *app) buildExportPanel() {
 	a.runButton = a.uiTextIconButton(uiSaveExport, idRun, 16, 17, 298)
 	a.primaryButtons[a.runButton] = true
-	a.addPropertyIconHelpRow(55, uiIconHelpExportDefault, []propertyIconHelpItem{
+	a.addPropertyIconHelpRow(65, uiIconHelpExportDefault, []propertyIconHelpItem{
 		{a.runButton, "i-export", uiIconHelpExportRun},
 	})
-	a.beginPropertySection(uiExportPreset, 112, uiExportPresetHelp).detail = func() string {
+	a.beginPropertySection(uiExportPreset, 122, uiExportPresetHelp).detail = func() string {
 		preset := a.selectedExportPreset()
 		if key := exportPresetMessages[preset.Key].description; key != "" {
 			return a.uiText(key)
@@ -286,15 +286,15 @@ func (a *app) buildExportPanel() {
 		formats = append(formats, preset.Name)
 		formatMessages = append(formatMessages, exportPresetMessages[preset.Key].name)
 	}
-	a.exportFormat = a.comboWithMessages(idExportPreset, 16, 134, 298, formats, formatMessages)
-	a.exportWarning = a.readout(16, 169, 298, 44)
-	a.beginPropertySection(uiExportPages, 217, uiExportPagesHelp)
-	a.exportScope = a.uiCombo(idExportScope, 16, 239, 145, pageScopeNames)
-	a.exportRange = a.edit(169, 239, 145, false)
+	a.exportFormat = a.comboWithMessages(idExportPreset, 16, 150, 298, formats, formatMessages)
+	a.exportWarning = a.readout(16, 184, 298, 96)
+	a.beginPropertySection(uiExportPages, 290, uiExportPagesHelp)
+	a.exportScope = a.uiCombo(idExportScope, 16, 318, 298, pageScopeNames)
+	a.exportRange = a.edit(16, 352, 298, false)
 	a.bindUICue(a.exportRange, uiRangeExample) // EM_SETCUEBANNER
 	a.bindUIHelp(a.exportScope, uiExportPagesHelp)
 	a.bindUIHelp(a.exportRange, uiRangeExample)
-	color := a.beginPropertySection(uiOutputColor, 277, uiOutputColorHelp)
+	color := a.beginPropertySection(uiOutputColor, 392, uiOutputColorHelp)
 	a.exportColorLabel, a.exportColorHelp = color.header, color.help
 	names := make([]string, 0, len(a.profileChoices))
 	for _, p := range a.profileChoices {
@@ -303,9 +303,9 @@ func (a *app) buildExportPanel() {
 	profileMessages := make([]uiMessage, len(names))
 	copy(profileMessages, []uiMessage{uiKeepColors, uiGrayDevice, uiRichBlackK, uiExplicitCMYK})
 	profileMessages[len(profileMessages)-1] = uiCustomOutputICC
-	a.profiles = a.comboWithMessages(idICCProfile, 16, 299, 298, names, profileMessages)
+	a.profiles = a.comboWithMessages(idICCProfile, 16, 420, 298, names, profileMessages)
 	chooseCombo(a.profiles, 1+defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    a.pressProfiles = a.comboWithMessages(idPressICC, 16, 299, 298, names[4:], profileMessages[4:])
+    a.pressProfiles = a.comboWithMessages(idPressICC, 16, 420, 298, names[4:], profileMessages[4:])
 	for _, preset := range a.exportPresets {
 		if preset.Profile != "" {
 			index := slices.IndexFunc(a.profileChoices[4:], func(choice profileChoice) bool { return choice.Key == preset.Profile })
@@ -313,32 +313,32 @@ func (a *app) buildExportPanel() {
 			break
 		}
 	}
-	a.customICC = a.edit(16, 333, 258, false)
-	a.customBrowse = a.uiTextIconButton(uiBrowseICC, idICCBrowse, 280, 330, 34)
-	a.addPropertyIconHelpRow(368, uiIconHelpExportICC, []propertyIconHelpItem{
+	a.customICC = a.edit(16, 454, 258, false)
+	a.customBrowse = a.uiTextIconButton(uiBrowseICC, idICCBrowse, 280, 452, 34)
+	a.addPropertyIconHelpRow(490, uiIconHelpExportICC, []propertyIconHelpItem{
 		{a.customBrowse, "i-open_folder", uiIconHelpExportICC},
 	})
 	a.exportManualStart = len(a.panelItems[idExportTab])
-    a.grayProfileLabel = a.uiLabel(uiGrayConversionICC, 16, 419, 298, false)
-    a.grayProfileCombo = a.uiCombo(idGrayProfile, 16, 441, 298, []uiMessage{
+    a.grayProfileLabel = a.uiLabel(uiGrayConversionICC, 16, 548, 298, false)
+    a.grayProfileCombo = a.uiCombo(idGrayProfile, 16, 570, 298, []uiMessage{
         uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
     })
     chooseCombo(a.grayProfileCombo, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    a.grayCustomICC = a.edit(16, 478, 258, false)
-    a.grayBrowse = a.uiTextIconButton(uiBrowseICC, idGrayICC, 280, 475, 34)
-    a.addPropertyIconHelpRow(513, uiIconHelpExportGrayICC, []propertyIconHelpItem{
+    a.grayCustomICC = a.edit(16, 604, 258, false)
+    a.grayBrowse = a.uiTextIconButton(uiBrowseICC, idGrayICC, 280, 602, 34)
+    a.addPropertyIconHelpRow(642, uiIconHelpExportGrayICC, []propertyIconHelpItem{
         {a.grayBrowse, "i-open_folder", uiIconHelpExportGrayICC},
     })
-    a.kOutputLabel = a.uiLabel(uiKOutputProfile, 16, 568, 298, false)
-    a.kOutputProfile = a.combo(idKOutputProfile, 16, 590, 298, names[4:len(names)-1])
+    a.kOutputLabel = a.uiLabel(uiKOutputProfile, 16, 700, 298, false)
+    a.kOutputProfile = a.combo(idKOutputProfile, 16, 722, 298, names[4:len(names)-1])
     kIndex := slices.IndexFunc(a.profileChoices[4:], func(choice profileChoice) bool {return choice.Key == a.export.KProfile})
     chooseCombo(a.kOutputProfile, max(0, kIndex))
-    a.outline = a.uiButton(uiConvertTextOutlines, idOutline, 16, 630, 298, bsAutoCheck)
-	a.decrypt = a.uiButton(uiRemovePasswordRestrictions, idDecrypt, 16, 662, 298, bsAutoCheck)
-    a.raster = a.button("", idRaster, 16, 694, 298, bsAutoCheck)
+    a.beginPropertySection(uiMessage("win32.ExportUI.Processing"),764,uiMessage("win32.ExportUI.ProcessingHelp"))
+    a.outline = a.uiButton(uiConvertTextOutlines, idOutline, 16, 792, 298, bsAutoCheck)
+	a.decrypt = a.uiButton(uiRemovePasswordRestrictions, idDecrypt, 16, 828, 298, bsAutoCheck)
+    a.raster = a.button("", idRaster, 16, 864, 298, bsAutoCheck)
 	a.setUIMessage(a.raster, uiAllowKRaster, a.export.RepairDPI)
-	a.exportReport = a.readout(16, 734, 298, 105)
-	a.beginPropertySection(uiExportParameters, 853, uiExportParametersHelp)
+	a.beginPropertySection(uiExportParameters, 908, uiExportParametersHelp)
 	labels := []uiMessage{uiRenderingIntent, uiBlackPoint, uiImages, uiCompression, uiPlateCheck, uiKRepair}
 	choices := [][]uiMessage{
 		{uiFromPDF, uiPerceptual, uiRelative, uiSaturation, uiAbsolute},
@@ -349,15 +349,16 @@ func (a *app) buildExportPanel() {
 		{uiResolution300, uiResolution600},
 	}
 	for index, label := range labels {
-		x := 16 + (index%2)*153
-		y := 888 + (index/2)*63
-		a.uiLabel(label, x, y, 145, false)
-		a.exportOptionControls[index] = a.uiCombo(idExportOption, x, y+21, 145, choices[index])
+		x,y,w:=exportParameterRow(index)
+		a.exportOptionLabels[index]=a.uiLabel(label,x,y,w,false)
+		a.exportOptionControls[index]=a.uiCombo(idExportOption,x,y+22,w,choices[index])
 	}
-	reset := a.uiTextIconButton(uiResetExport, idResetExportOptions, 16, 1084, 34)
-	a.addPropertyIconHelpRow(1122, uiIconHelpExportReset, []propertyIconHelpItem{
+	reset := a.uiTextIconButton(uiResetExport, idResetExportOptions, 16, 1280, 34)
+	a.addPropertyIconHelpRow(1318, uiIconHelpExportReset, []propertyIconHelpItem{
 		{reset, "i-undo", uiIconHelpExportReset},
 	})
+	a.addingSection=0
+	a.exportReport = a.readout(16, 1380, 298, 160)
 	a.applyExportOptions(a.export)
 }
 
@@ -742,45 +743,7 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
     if tab != idExportTab {
         return item, true
     }
-	preset := a.selectedExportPreset()
-	manual, press := preset.Key == "", preset.Profile != ""
-	key := a.profileKey()
-	switch item.handle {
-	case a.exportScope:
-		if comboIndex(a.exportScope) != exportPageRanges {
-			item.width = 298
-		}
-		return item, true
-	case a.exportRange:
-		return item, comboIndex(a.exportScope) == exportPageRanges
-	case a.exportColorLabel, a.exportColorHelp:
-		return item, manual || press
-	case a.profiles:
-		return item, manual
-	case a.pressProfiles:
-		return item, press
-	case a.customICC, a.customBrowse, a.propertyIconHelpLabel(a.customBrowse):
-		return item, key == "custom"
-	case a.grayProfileLabel, a.grayProfileCombo:
-        return item, manual && (key == "k" || key == "k_cmyk")
-    case a.grayCustomICC, a.grayBrowse, a.propertyIconHelpLabel(a.grayBrowse):
-        return item, manual && (key == "k" || key == "k_cmyk") && a.export.GrayProfile == "custom"
-    case a.kOutputLabel, a.kOutputProfile:
-        return item, manual && key == "k_cmyk"
-    case a.raster:
-        return item, manual && key == "k" && !a.checked(a.outline)
-	case a.exportReport:
-		switch {
-		case press && key == "custom":
-			item.y = 424
-		case press:
-			item.y = 344
-		case !manual:
-			item.y = 287
-		}
-		return item, true
-	}
-	return item, manual || index < a.exportManualStart
+	return a.exportPanelItemLayout(index,item)
 }
 
 func (a *app) layoutPanel() {
@@ -1293,7 +1256,9 @@ func (a *app) selectPages(req *request, scope, pageRange uintptr) bool {
 			} else {
 				a.report(err.Error())
 			}
+			a.revealPropertyControl(pageRange)
 			setFocus.Call(pageRange)
+			a.revealFocusedControl()
 			return false
 		}
 		req.View.Pages = pages
@@ -1344,13 +1309,17 @@ func (a *app) startAction(id int) {
 			req.CustomICC = strings.Trim(strings.TrimSpace(getText(a.customICC)), "\"")
 			if !validExportICCFile(req.CustomICC) {
 				a.reportUI(uiSelectCMYKFile)
+				a.revealPropertyControl(a.customICC)
 				setFocus.Call(a.customICC)
+				a.revealFocusedControl()
 				return
 			}
 		}
 		if ctx.gray&&req.GrayProfile=="custom"&&!validExportICCFile(req.GrayCustomICC){
 			a.reportUI(uiMessage("win32.ExportUI.SelectGrayFile"))
+			a.revealPropertyControl(a.grayCustomICC)
 			setFocus.Call(a.grayCustomICC)
+			a.revealFocusedControl()
 			return
 		}
 		if !ctx.actionable(key,len(req.View.Pages)>0) {

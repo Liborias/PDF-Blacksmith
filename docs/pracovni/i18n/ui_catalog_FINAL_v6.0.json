@@ -6617,6 +6617,18 @@
       "en": "Each page becomes an image. Text cannot be selected and interactive elements will not function. Working notes are not yet selectively filtered.\n\nContinue to choose an output file?",
       "context": "export panel",
       "status": "native-ui"
+    },
+    "win32.ExportUI.Processing": {
+      "cs": "Další zpracování",
+      "en": "Additional processing",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.ProcessingHelp": {
+      "cs": "Volitelné úpravy výstupní kopie. Nabídka závisí na zvoleném barevném převodu.",
+      "en": "Optional changes to the output copy. Available options depend on the selected color conversion.",
+      "context": "export panel",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

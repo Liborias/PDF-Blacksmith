@@ -123,6 +123,10 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 	if focused && !disabled {
 		edge = uiColors["focus"]
 	}
+	if item.handle==a.runButton&&id==idRun {
+		style:=printDialogActionStyle(uiColors,true,disabled,pressed||hovered,focused)
+		background,edge,color=style.fill,style.edge,style.ink
+	}
 	rounded(item.dc, item.bounds, a.scale(5), background, edge)
 	var mixedMask uint32
 	switch id {
