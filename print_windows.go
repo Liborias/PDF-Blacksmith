@@ -148,9 +148,18 @@ func spoolPDF(s *printSession) response {
 		if result.View == nil {
 			return operationError("Tiskový obraz stránky chybí.")
 		}
+		if !unchanged(req.Input, original) {
+			return operationError("Vstupní PDF se při vykreslování změnilo. Otevřete je znovu.")
+		}
+		if !validPrintSpoolPNG(result.View.Image) {
+			return operationError("Tiskový obraz stránky má neplatné nebo příliš velké rozměry.")
+		}
 		bitmap, err := decodePrintBitmap(result.View.Image)
-		if err != nil {
+		if err != nil || bitmap == nil || !validPrintSpoolBitmap(bitmap.width, bitmap.height) || len(bitmap.pixels) != bitmap.width*bitmap.height*4 {
 			return operationError("Tiskový obraz stránky se nepodařilo načíst.")
+		}
+		if !unchanged(req.Input, original) {
+			return operationError("Vstupní PDF se před odesláním stránky změnilo. Otevřete je znovu.")
 		}
 		if ok, _, _ := startPage.Call(dc); int32(ok) <= 0 {
 			return operationError("Tiskárna nepřijala další stránku.")

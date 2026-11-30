@@ -22,3 +22,10 @@ func printCollateAvailable(mode []byte,c printerCapabilities)bool{
  _,known:=printerModeValue(mode,printerFieldCollate)
  return ok&&copies>1&&known&&c.collate&&c.fields&printerFieldCollate!=0
 }
+
+// Equality with the last confirmed DEVMODE value does not depend on a
+// successful capability query. Unknown/invalid drafts stay pending.
+func printCopyDraftPending(raw string,actual int,known bool)bool {
+ value,valid:=parsePrintCopies(raw,32767)
+ return !known||!valid||value!=actual
+}

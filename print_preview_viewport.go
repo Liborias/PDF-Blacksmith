@@ -56,3 +56,11 @@ func (v *printPreviewViewport) changeZoom(m printPaperMetrics,canvas printLayout
  v.panY=anchorY-y*old.height*ratio-float64(canvas.y)-(float64(canvas.h)-old.height*ratio)/2
  v.transform(m,canvas,pad)
 }
+
+// A fit check is independent of the user's preview zoom/pan. A drawable
+// sheet must occupy at least one device pixel along both axes.
+func printPreviewRenderable(m printPaperMetrics,canvas printLayoutRect,pad float64)bool {
+ var fit printPreviewViewport
+ tr,ok:=fit.transform(m,canvas,pad)
+ return ok&&tr.width>=1&&tr.height>=1
+}

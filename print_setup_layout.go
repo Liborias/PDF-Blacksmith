@@ -11,6 +11,7 @@ func planPrintSetupLayout(w,h int)(printSetupLayout,bool) {
  var l printSetupLayout
  if w<260||h<260{return l,false}
  const margin=12
+ const minPreviewHeight=48 // two 12 px margins plus at least 24 px for paper
  bottom:=h-48
  previewX,previewY,previewW:=margin,margin,w-2*margin
  if w>=600 {
@@ -21,7 +22,7 @@ func planPrintSetupLayout(w,h int)(printSetupLayout,bool) {
  } else {
   l.stacked=true
   settingsHeight:=min(310,max(60,(bottom-margin-12)*42/100))
-  settingsHeight=min(settingsHeight,max(60,bottom-34-32-margin-12-46-24))
+  settingsHeight=min(settingsHeight,max(60,bottom-34-32-margin-12-46-minPreviewHeight))
   l.settings=printLayoutRect{margin,margin,w-2*margin,settingsHeight}
   previewY=margin+settingsHeight+12
  }
@@ -34,7 +35,7 @@ func planPrintSetupLayout(w,h int)(printSetupLayout,bool) {
  l.zoomIn=printLayoutRect{previewX+36,zoomY,32,28}
  l.zoomFit=printLayoutRect{previewX+previewW-88,zoomY,88,28}
  l.zoomLabel=printLayoutRect{previewX+74,zoomY+3,previewW-168,24}
- if l.preview.h<24 {return printSetupLayout{},false}
+ if l.preview.h<minPreviewHeight {return printSetupLayout{},false}
  l.previous=printLayoutRect{previewX,navY,32,28}
  l.next=printLayoutRect{previewX+36,navY,32,28}
  retryWidth:=min(92,max(58,previewW/4))
@@ -51,4 +52,21 @@ func clampPrintSettingsScroll(total,visible,position int)int {
 func revealPrintSettingsControl(total,visible,position,top,bottom int)int {
  if top<position {position=top} else if bottom>position+visible {position=bottom-visible}
  return clampPrintSettingsScroll(total,visible,position)
+}
+
+func (r printLayoutRect) contains(x,y int)bool {
+ return r.w>0&&r.h>0&&x>=r.x&&x-r.x<r.w&&y>=r.y&&y-r.y<r.h
+}
+type printWheelRegion int
+const (
+ printWheelOutside printWheelRegion=iota
+ printWheelSettings
+ printWheelPreview
+ printWheelNative
+)
+func printWheelTarget(settings,preview printLayoutRect,x,y int,comboDropped bool)printWheelRegion {
+ if comboDropped{return printWheelNative}
+ if preview.contains(x,y){return printWheelPreview}
+ if settings.contains(x,y){return printWheelSettings}
+ return printWheelOutside
 }

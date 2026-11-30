@@ -2,7 +2,6 @@ package main
 
 import (
  "fmt"
- "unsafe"
 )
 
 const (
@@ -88,18 +87,6 @@ func (a *app) handlePrintPreviewPointer(d *printPreviewDialog,message uint32,wPa
    c.lastX,c.lastY=x,y
    d.viewport.transform(d.session.metrics,b,float64(a.scale(12)))
    invalidate(d.hwnd)
-   return true
-  }
- case 0x020a: // WM_MOUSEWHEEL (screen coordinates)
-  var pt struct{x,y int32}
-  pt.x,pt.y=int32(x),int32(y)
-  ok,_,_:=user32.NewProc("ScreenToClient").Call(d.hwnd,uintptr(unsafe.Pointer(&pt)))
-  if ok==0{return false}
-  x,y=int(pt.x),int(pt.y)
-  if inside(){
-   c.wheel+=int(int16(wParam>>16))
-   ticks:=c.wheel/120;c.wheel%=120
-   if ticks!=0{a.changePrintPreviewZoom(d,d.viewport.zoom+ticks*printPreviewZoomStep,float64(x),float64(y))}
    return true
   }
  }

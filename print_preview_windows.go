@@ -65,6 +65,8 @@ type printPreviewDialog struct {
  settingsBar *panelScrollbar
  settingsWidth,settingsTotal,settingsVisible,settingsOffset,wheelRemainder int
  lastSettingsFocus uintptr
+ settingsWheelRect printLayoutRect
+ wheelRoutingOK bool
  paperControls printPaperControls
  scaleSettings printScaleSettings
  scaleControls printScaleControls
@@ -130,6 +132,7 @@ func (a *app) runPrintPreview(d *printPreviewDialog) uintptr {
 func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr {
  a,d:=window,activePrintPreview
  if d==nil {return 0}
+ if message==0x020a {if a.routePrintWheel(d,wParam,lParam){return 1};return 0}
  if a.handlePrintPreviewPointer(d,message,wParam,lParam){return 1}
  switch message {
  case 0x0110: // WM_INITDIALOG
@@ -187,7 +190,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if a.handlePrintPreviewZoomCommand(d,int(wParam&0xffff)){return 1}
   switch int(wParam&0xffff) {
   case previewPrintOK:
-   if d.session==nil || d.rangeError!=nil || printCopiesPending(d) || !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
+   if d.session==nil || d.rangeError!=nil || !printPreviewRenderable(d.session.metrics,d.previewCanvasRect(),float64(a.scale(12))) || printCopiesPending(d) || !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
    if !unchanged(d.session.req.Input,d.session.original) {
     d.bitmap=nil;d.failed=true;a.refreshPrintPreview(d)
     notice(hwnd,a.previewCaption("Vstupní PDF se změnilo. Připravte tisk znovu.","The source PDF changed. Prepare printing again."),0x30)
@@ -255,6 +258,8 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   return a.add("BUTTON",caption,id,x,y,w,30,wsTabstop,0,a.labelFont)
  }
  layout,_:=planPrintSetupLayout(width,height)
+ sr:=layout.settings
+ d.settingsWheelRect=printLayoutRect{a.scale(sr.x),a.scale(sr.y),a.scale(sr.x+sr.w)-a.scale(sr.x),a.scale(sr.y+sr.h)-a.scale(sr.y)}
  {
   if !a.buildPrintSettingsViewport(d,layout.settings) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   a.controlParent=d.settingsContent
@@ -317,6 +322,7 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  d.print=addRect("BUTTON",a.uiText(uiPrint),previewPrintOK,layout.print,wsTabstop,a.labelFont)
  d.cancel=addRect("BUTTON",a.uiText(uiCancel),previewPrintCancel,layout.cancel,wsTabstop,a.labelFont)
  if d.zoomControls.minus==0||d.zoomControls.plus==0||d.zoomControls.fit==0||d.zoomControls.label==0||d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.properties==0 || d.capabilityStatus==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+ if !a.installPrintWheelRouting(d){notice(d.hwnd,a.previewCaption("Ovládání tiskového okna nelze inicializovat.","Cannot initialize print dialog controls."),0x30);user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  // Default to cancellation, not printing, on accidental Enter.
  sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
  setFocus.Call(d.cancel)
@@ -514,11 +520,12 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
   if printPlacementClipped(m,p){status+=a.previewCaption(" (i tato)"," (this page too)")}
   if d.failed{status+=a.previewCaption(" · Chyba náhledu"," · Preview failed")}
  }
+ if !printPreviewRenderable(m,d.previewCanvasRect(),float64(a.scale(12))){status=a.previewCaption("Pro náhled není dostatek místa.","Not enough room for the preview.")}
  setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.1f %%\r\n%s",a.previewCaption("Papír","Paper"),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,status))
  setText(d.count,fmt.Sprintf("%s %d / %d",a.previewCaption("List","Sheet"),d.index+1,len(s.pages)))
  setEnabled(d.prev,d.index>0)
  setEnabled(d.next,d.index+1<len(s.pages))
- setEnabled(d.print,!d.opening && !printCopiesPending(d) && printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running))
+ setEnabled(d.print,!d.opening && printPreviewRenderable(s.metrics,d.previewCanvasRect(),float64(a.scale(12))) && !printCopiesPending(d) && printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running))
  setEnabled(d.retry,d.failed && !d.running)
  invalidate(d.hwnd)
 }

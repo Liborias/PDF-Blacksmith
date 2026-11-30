@@ -13,9 +13,10 @@ const (
  previewPrintSimplex=41
  previewPrintLongEdge=42
  previewPrintShortEdge=43
+ previewPrintRevertCopies=52
 )
 type printCopyControls struct {
- edit,apply,collate,status uintptr
+ edit,apply,revert,collate,status uintptr
  duplex [3]uintptr
  hover uintptr
  ready,updating,dirty bool
@@ -27,12 +28,13 @@ func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bo
  a.label(a.previewCaption("Kopie a oboustranný tisk","Copies and duplex"),12,top,width,true)
  top+=26
  a.label(a.previewCaption("Počet kopií","Number of copies"),12,top,width,false)
- applyW:=min(108,width/2)
- c.edit=a.add("EDIT","",previewPrintCopies,12,top+24,width-applyW-8,28,wsTabstop|esAutoHscroll|0x2000,wsExEdge,a.normalFont)
- c.apply=a.add("BUTTON",a.previewCaption("Použít","Apply"),previewPrintApplyCopies,12+width-applyW,top+24,applyW,28,wsTabstop,0,a.normalFont)
- c.collate=a.add("BUTTON",a.previewCaption("Řadit kopie","Collate copies"),previewPrintCollate,12,top+60,width,26,wsTabstop|bsAutoCheck,0,a.normalFont)
- c.status=a.add("STATIC","",0,12,top+90,width,44,0,0,a.normalFont)
- top+=144
+ half:=(width-8)/2
+ c.edit=a.add("EDIT","",previewPrintCopies,12,top+24,width,28,wsTabstop|esAutoHscroll|0x2000,wsExEdge,a.normalFont)
+ c.apply=a.add("BUTTON",a.previewCaption("Použít","Apply"),previewPrintApplyCopies,12,top+60,half,28,wsTabstop,0,a.normalFont)
+ c.revert=a.add("BUTTON",a.previewCaption("Vrátit","Revert"),previewPrintRevertCopies,20+half,top+60,width-half-8,28,wsTabstop,0,a.normalFont)
+ c.collate=a.add("BUTTON",a.previewCaption("Řadit kopie","Collate copies"),previewPrintCollate,12,top+96,width,26,wsTabstop|bsAutoCheck,0,a.normalFont)
+ c.status=a.add("STATIC","",0,12,top+126,width,56,0,0,a.normalFont)
+ top+=192
  a.label(a.previewCaption("Oboustranný tisk","Duplex printing"),12,top,width,true)
  top+=26
  labels:=[]string{a.previewCaption("Jednostranně","Single-sided"),a.previewCaption("Dlouhá hrana","Long edge"),a.previewCaption("Krátká hrana","Short edge")}
@@ -49,7 +51,7 @@ func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bo
   if c.duplex[i]==0{return top,false}
   comctl32.NewProc("SetWindowSubclass").Call(c.duplex[i],printDuplexButtonSubclass,1,0)
  }
- if c.edit==0||c.apply==0||c.collate==0||c.status==0{return top,false}
+ if c.edit==0||c.apply==0||c.revert==0||c.collate==0||c.status==0{return top,false}
  c.ready=true
  a.refreshPrintCopyControls(d)
  if horizontal{return top+114,true}
@@ -82,11 +84,13 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
    c.updating=true;setText(c.edit,value);c.updating=false
   }
  }
- requested,valid:=parsePrintCopies(getText(c.edit),limit)
- pending:=c.dirty&&(!valid||!known||requested!=actual)
- if c.dirty&&valid&&known&&requested==actual{c.dirty=false;pending=false}
+ _,valid:=parsePrintCopies(getText(c.edit),limit)
+ pending:=c.dirty&&printCopyDraftPending(getText(c.edit),actual,known)
+ if c.dirty&&!pending{c.dirty=false}
  setEnabled(c.edit,ready&&limit>1)
  setEnabled(c.apply,ready&&pending&&valid)
+ // Never strand a dirty draft when the driver query fails or changes.
+ setEnabled(c.revert,pending&&!d.opening&&d.session!=nil)
  setEnabled(c.collate,ready&&printCollateAvailable(d.printerMode,q.capabilities)&&!pending)
  checked:=uintptr(0)
  if d.session!=nil&&printerModeMatches(d.printerMode,printerFieldCollate,1){checked=1}
@@ -99,7 +103,7 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  }
  status:=""
  if pending{
-  if !q.ready{status=a.previewCaption("Čekám na možnosti tiskárny.","Waiting for printer capabilities.")} else if !valid{status=fmt.Sprintf(a.previewCaption("Zadejte počet kopií 1–%d.","Enter 1–%d copies."),limit)} else{status=a.previewCaption("Potvrďte počet kopií tlačítkem Použít.","Confirm the copy count with Apply.")}
+  if q.err!=nil{status=a.previewCaption("Možnosti nelze načíst. Vraťte počet kopií.","Cannot read capabilities. Revert the copy count.")} else if !q.ready{status=a.previewCaption("Čekám na možnosti tiskárny. Počet lze vrátit.","Waiting for printer capabilities. You can revert the count.")} else if !valid{status=fmt.Sprintf(a.previewCaption("Zadejte počet kopií 1–%d, nebo jej vraťte.","Enter 1–%d copies or revert the count."),limit)} else{status=a.previewCaption("Potvrďte počet kopií, nebo jej vraťte.","Apply or revert the copy count.")}
  }else if ready&&limit<=1{status=a.previewCaption("Více kopií nelze nastavit přímo.","Multiple copies cannot be set here.")}
  if getText(c.status)!=status{setText(c.status,status)}
 }
@@ -111,6 +115,8 @@ func (a *app) handlePrintCopyCommand(d *printPreviewDialog,id int,code uintptr)b
  case id==previewPrintCopies&&code==0x0300:
   if c.updating{return true}
   c.dirty=true;a.refreshPrintPreview(d);return true
+ case id==previewPrintRevertCopies&&code==0:
+  c.dirty=false;a.refreshPrintPreview(d);return true
  case id==previewPrintApplyCopies&&code==0:
   if !d.capabilityQueue.ready||d.session==nil{return true}
   value,ok:=parsePrintCopies(getText(c.edit),printCopyLimit(d.printerMode,d.capabilityQueue.capabilities))

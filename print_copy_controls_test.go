@@ -17,3 +17,10 @@ func TestPrintCopyLimitAndInput(t *testing.T){
  c.fields=0
  if printCopyLimit(mode,c)!=0{t.Fatal("unsupported limit")}
 }
+
+func TestPrintCopyDraftAgainstConfirmedMode(t *testing.T){
+ for _,c:=range []struct{raw string;actual int;known,want bool}{
+  {"2",2,true,false},{" 02 ",2,true,false},{"3",2,true,true},
+  {"",2,true,true},{"2",2,false,true},{"32768",2,true,true},
+ }{if got:=printCopyDraftPending(c.raw,c.actual,c.known);got!=c.want{t.Fatal(c,got)}}
+}

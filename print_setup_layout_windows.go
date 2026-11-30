@@ -20,13 +20,6 @@ var printSettingsSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wPara
    getClientRect.Call(hwnd,uintptr(unsafe.Pointer(&b)))
    fillColor(wParam,b,panelColor)
    return 1
-  case 0x020a: // WM_MOUSEWHEEL; controls with native wheel behavior keep it.
-   delta:=int(int16(wParam>>16))
-   d.wheelRemainder+=delta
-   ticks:=d.wheelRemainder/120
-   d.wheelRemainder%=120
-   if ticks!=0 {window.scrollPrintSettings(d,d.settingsOffset-ticks*window.scale(48))}
-   return 0
   }
  }
  r,_,_:=defSubclass.Call(hwnd,uintptr(msg),wParam,lParam)

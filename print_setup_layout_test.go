@@ -22,3 +22,23 @@ func TestPrintSettingsScroll(t *testing.T) {
  if revealPrintSettingsControl(500,200,200,90,120)!=90{t.Fatal("reveal above")}
  if revealPrintSettingsControl(500,200,120,150,180)!=120{t.Fatal("unneeded move")}
 }
+
+func TestPrintSetupDrawablePreview(t *testing.T){
+ m:=printPaperMetrics{2400,1800,100,60,2200,1680,300,150}
+ for w:=260;w<=1000;w+=5{for h:=260;h<=700;h+=5{
+  l,ok:=planPrintSetupLayout(w,h)
+  if ok&&!printPreviewRenderable(m,l.preview,12){t.Fatalf("accepted non-drawable layout %dx%d: %+v",w,h,l.preview)}
+ }}
+ l,ok:=planPrintSetupLayout(260,300)
+ if !ok||!printPreviewRenderable(m,l.preview,12){t.Fatal("compact 260x300 regression",l)}
+ if printPreviewRenderable(m,printLayoutRect{0,0,200,24},12){t.Fatal("zero inner height accepted")}
+}
+func TestPrintWheelTarget(t *testing.T){
+ settings:=printLayoutRect{12,12,240,100};preview:=printLayoutRect{12,170,240,80}
+ for _,c:=range []struct{x,y int;dropped bool;want printWheelRegion}{
+  {12,12,false,printWheelSettings},{251,111,false,printWheelSettings},
+  {252,111,false,printWheelOutside},{12,170,false,printWheelPreview},
+  {12,250,false,printWheelOutside},{12,170,true,printWheelNative},
+  {15,20,true,printWheelNative},{-1,-1,false,printWheelOutside},
+ }{if got:=printWheelTarget(settings,preview,c.x,c.y,c.dropped);got!=c.want{t.Fatal(c,got)}}
+}
