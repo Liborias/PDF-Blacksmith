@@ -74,6 +74,7 @@ func (a *app) toggleLayoutGrid() {
 }
 
 func (a *app) effectiveRightDock() dockVisibility {
+	if a.comparisonVisible() {return a.comparison.right.visibility(a.docksTemporarilyCollapsed,a.layoutAids.temporary)}
 	return layoutAidsDockVisibility(a.rightDock,a.docksTemporarilyCollapsed,a.layoutAids.temporary)
 }
 

@@ -282,7 +282,7 @@ func (a *app) runFileOptionFrom(option int,source toolActivationSource) {
 	case idRecentFiles:
 		a.cancelPendingOpenView()
 		a.mode = idFileDetails
-		a.rightDock.revealPrimary()
+		if a.comparisonVisible() {a.comparison.right.reveal(auxiliaryProperties)} else {a.rightDock.revealPrimary()}
 		a.revealToolDocks(option,source)
 		a.layout()
 		if a.recent.visibleCount() > 0 {

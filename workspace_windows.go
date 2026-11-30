@@ -165,6 +165,7 @@ func (a *app) setupWorkspace() bool {
 	a.railFont = a.orientedFont(14, 600, 900)
 	a.toolsToggle = a.shellButton(uiTools, idToggleTools, sidebarRailWidth, 0x04000000)
 	a.detailsToggle = a.shellButton(uiProperties, idToggleDetails, sidebarRailWidth, 0x04000000)
+	watchNavigationHover(a.detailsToggle)
 	showControl(a.toolsToggle, false)
 	showControl(a.detailsToggle, false)
 	a.thumbnailsToggle = a.shellButton(uiThumbnails, idToggleThumbnails, sidebarRailWidth, 0x04000000)
@@ -479,6 +480,11 @@ func (a *app) selectTool(id int,source toolActivationSource) {
 func (a *app) revealToolDocks(id int,source toolActivationSource) {
 	if source==toolInternal { return }
 	a.endTemporaryDocks()
+	if a.comparisonVisible() {
+		a.comparison.right.reveal(auxiliaryProperties)
+		if source==toolHeaderMenu {a.leftDock.revealPrimary()}
+		return
+	}
 	a.rightAux.revealPrimary(&a.rightDock)
 	if source!=toolHeaderMenu { return }
 	a.leftDock.revealPrimary()
@@ -548,7 +554,7 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 	if source!=toolInternal {
 		a.revealToolDocks(id,source)
 	} else if id == idExportTab || id == idFileSign || id == idLayoutAids {
-		a.rightDock.revealPrimary()
+		if a.comparisonVisible() {a.comparison.right.reveal(auxiliaryProperties)} else {a.rightDock.revealPrimary()}
 	}
 	if (old == idProofTab) != (a.mode == idProofTab) {
 		a.view.reframe()
@@ -1181,6 +1187,7 @@ func (a *app) command(id, notification int) {
 		a.layout()
 		a.view.schedule()
 	case idToggleDetails:
+		if a.comparisonVisible() {a.toggleComparisonRightPanel(auxiliaryProperties);return}
 		hidden := a.effectiveRightDock().showsPrimary()
 		a.endTemporaryDocks()
 		a.layoutAids.temporary = false

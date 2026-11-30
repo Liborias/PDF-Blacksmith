@@ -25,6 +25,7 @@ const (
 	auxiliaryResults
 	auxiliaryLayers
 	auxiliaryHistory
+	auxiliaryProperties // dual-only slot; never stored in the single-view auxiliary model
 )
 
 type rightAuxiliary struct {
@@ -209,4 +210,46 @@ func layoutAidsDockVisibility(dock dockVisibility, bothCollapsed, aidsTemporary 
 	dock=temporaryDockVisibility(dock,bothCollapsed)
 	if aidsTemporary { dock.revealPrimary() }
 	return dock
+}
+
+
+// Comparison owns a separate right slot: no single-view snapshots are mutated
+// by toggling its ears, and no two right panels can be selected together.
+type comparisonRightDock struct {
+ panel,last auxiliaryPanel
+ collapsed bool
+}
+
+func newComparisonRightDock(dock dockVisibility,aux auxiliaryPanel) comparisonRightDock {
+ p:=auxiliaryProperties
+ if !dock.showsPrimary() && aux!=auxiliaryNone {p=aux}
+ if dock.primaryCollapsed && aux==auxiliaryNone {p=auxiliaryNone}
+ last:=p
+ if last==auxiliaryNone {last=auxiliaryProperties}
+ return comparisonRightDock{panel:p,last:last,collapsed:dock.collapsed}
+}
+func (d *comparisonRightDock) reveal(panel auxiliaryPanel) {
+ if panel==auxiliaryNone {panel=d.last}
+ if panel==auxiliaryNone {panel=auxiliaryProperties}
+ d.panel,d.last,d.collapsed=panel,panel,false
+}
+func (d *comparisonRightDock) toggle(panel auxiliaryPanel,wasHidden bool) {
+ if !wasHidden && !d.collapsed && d.panel==panel {d.last,d.panel=panel,auxiliaryNone;return}
+ d.reveal(panel)
+}
+func (d comparisonRightDock) visible(temporary,aids bool) auxiliaryPanel {
+ if aids {return auxiliaryProperties}
+ if temporary || d.collapsed {return auxiliaryNone}
+ return d.panel
+}
+func (d comparisonRightDock) visibility(temporary,aids bool) dockVisibility {
+ return dockVisibility{collapsed:!aids && (temporary||d.collapsed),primaryCollapsed:d.visible(temporary,aids)!=auxiliaryProperties}
+}
+func (d comparisonRightDock) needsExpansion() bool {return d.collapsed||d.panel==auxiliaryNone}
+
+// Use the same allocation priority and width for every right slot.
+// Transfer the allocated width only after fitting the outer dock.
+func comparisonRightWidths(widths dockWidths,panel auxiliaryPanel) dockWidths {
+ if panel!=auxiliaryNone && panel!=auxiliaryProperties {widths[dockRightAuxiliary]=widths[dockProperties];widths[dockProperties]=0}
+ return widths
 }

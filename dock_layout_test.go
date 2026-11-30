@@ -338,3 +338,23 @@ func TestHistoryAuxiliaryManualChoice(t *testing.T) {
 	aux.revealPanel(false)
 	if aux.panel!=auxiliaryHistory { t.Fatal("history not remembered") }
 }
+
+
+func TestComparisonRightDockSingleSlot(t *testing.T) {
+ for _,panel:=range []auxiliaryPanel{auxiliaryProperties,auxiliaryResults,auxiliaryBookmarks,auxiliaryLayers,auxiliaryHistory} {
+  original:=dockVisibility{}
+  d:=newComparisonRightDock(original,auxiliaryBookmarks)
+  d.reveal(panel)
+  if d.visible(false,false)!=panel || d.visibility(false,false).showsPrimary()!=(panel==auxiliaryProperties) {t.Fatal("wrong visible panel")}
+  if d.visible(true,false)!=auxiliaryNone || d.visible(true,true)!=auxiliaryProperties || d.panel!=panel {t.Fatal("temporary override lost choice")}
+  d.toggle(panel,false)
+  if !d.needsExpansion() || d.visible(false,false)!=auxiliaryNone {t.Fatal("toggle did not close")}
+  d.reveal(auxiliaryNone)
+  if d.panel!=panel {t.Fatal("last panel lost")}
+  d.collapsed=true
+  d.toggle(panel,true)
+  if d.collapsed || d.panel!=panel || original!=(dockVisibility{}) {t.Fatal("reopen failed")}
+  widths:=comparisonRightWidths(dockWidths{dockProperties:350},panel)
+  if widths[dockProperties]+widths[dockRightAuxiliary]!=350 || widths[dockProperties]>0 && widths[dockRightAuxiliary]>0 {t.Fatal("two slots or width change")}
+ }
+}

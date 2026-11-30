@@ -90,7 +90,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 	}
 	a.storeActiveTab()
 	a.layoutAids.temporary = false
-	a.rightAux.syncSearch(false, &a.rightDock)
+	if a.comparison.tabs[0]==nil {a.rightAux.syncSearch(false, &a.rightDock)}
 	if a.comparisonKeeps(tab) {
 		a.setComparisonTab(nil)
 	} else if a.comparison.tabs[0] != nil {

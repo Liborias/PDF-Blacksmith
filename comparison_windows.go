@@ -41,6 +41,7 @@ type comparisonPane struct {
 
 type documentComparison struct {
 	surfaces [2]comparisonSurfaceTransfer
+	right comparisonRightDock
 	tabs          [2]*documentTab
 	panes         [2]comparisonPane
 	view          *documentView
@@ -132,6 +133,8 @@ func (a *app) chooseComparison() {
 		selected = a.trackPopup(c.button, 480, items)
 	}
 	if selected >= 0 {
+		c.right = newComparisonRightDock(a.rightDock,a.rightAux.panel)
+		if a.mode==idSearchTab && !c.right.collapsed {c.right.reveal(auxiliaryResults)}
 		c.tabs = [2]*documentTab{a.activeTab, tabs[selected]}
 		a.layout()
 		a.updateActions()
@@ -142,6 +145,8 @@ func (a *app) endComparison() {
 	a.setComparisonTab(nil)
 	c := &a.comparison
 	c.tabs = [2]*documentTab{}
+	c.right = comparisonRightDock{}
+	a.syncSearchAuxiliary()
 	c.canvasFocused = false
 	for i := range c.panes {
 		c.panes[i].hiddenThumbs = false

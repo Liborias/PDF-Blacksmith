@@ -198,6 +198,9 @@ func (v *documentView) layoutSearchResults() {
 }
 
 func (a *app) syncSearchAuxiliary() {
+	// Dual local search inputs do not automatically replace an explicitly
+	// selected shared panel. Single-view search snapshots remain separate.
+	if a.comparison.tabs[0]!=nil {return}
 	a.rightAux.syncSearch(a.mode == idSearchTab && a.view.ready(), &a.rightDock)
 }
 
@@ -296,10 +299,11 @@ func (a *app) showSearchFrom(source toolActivationSource) {
   for i,t:=range a.comparison.tabs {if t==a.activeTab {h:=a.comparison.panes[i].searchInput;if visible,_,_:=user32.NewProc("IsWindowVisible").Call(h);visible!=0 {setFocus.Call(h);sendMessage.Call(h,0x00b1,0,^uintptr(0));return}}}
  }
 	// A second Ctrl+F returns to the query without reopening a manually closed Results panel.
-	if a.mode == idSearchTab && !a.rightDock.showsPrimary() {
+	if !a.comparisonVisible() && a.mode == idSearchTab && !a.rightDock.showsPrimary() {
 		a.rightDock.revealPrimary()
 	}
 	a.activateFrom(idSearchTab,source)
+	if a.comparisonVisible() && !a.effectiveRightDock().showsPrimary() {a.comparison.right.reveal(auxiliaryProperties);a.layout()}
 	input := a.view.search.input
 	if visible, _, _ := user32.NewProc("IsWindowVisible").Call(a.commandBar.searchEdit); visible != 0 && !a.busy {
 		input = a.commandBar.searchEdit

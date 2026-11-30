@@ -58,10 +58,25 @@ func (a *app) visibleRightAuxiliary() auxiliaryPanel {
 	if a.full || a.effectiveRightDock().collapsed || !a.view.ready() {
 		return auxiliaryNone
 	}
+	if a.comparisonVisible() {
+		p:=a.comparison.right.visible(a.docksTemporarilyCollapsed,a.layoutAids.temporary)
+		if p==auxiliaryProperties {return auxiliaryNone};return p
+	}
 	return a.rightAux.panel
 }
 
+func (a *app) toggleComparisonRightPanel(panel auxiliaryPanel) {
+ wasHidden:=a.comparison.right.visible(a.docksTemporarilyCollapsed,a.layoutAids.temporary)!=panel
+ a.endTemporaryDocks()
+ a.layoutAids.temporary=false
+ a.comparison.right.toggle(panel,wasHidden)
+ a.layout()
+ a.view.schedule()
+ if a.comparisonVisible() {a.comparison.view.schedule()}
+}
+
 func (a *app) toggleRightAuxiliary(panel auxiliaryPanel) {
+ if a.comparisonVisible() {a.toggleComparisonRightPanel(panel);return}
 	// Use what the user actually sees, not the underlying collapsed
 	// snapshot while Layout Aids temporarily reveals the right dock.
 	collapsed := a.effectiveRightDock().collapsed
@@ -100,6 +115,15 @@ func (a *app) layoutDocumentPanels() {
 		minimum[dockRightAuxiliary] = d(rightAuxiliaryPanelWidth)
 		preferred[dockRightAuxiliary] = minimum[dockRightAuxiliary]
 	}
+	if compare {
+		// Use one stable width for the selected slot, whichever panel owns it.
+		minimum[dockProperties],minimum[dockRightAuxiliary]=0,0
+		preferred[dockProperties],preferred[dockRightAuxiliary]=0,0
+		if a.comparison.right.visible(a.docksTemporarilyCollapsed,a.layoutAids.temporary)!=auxiliaryNone {
+			minimum[dockProperties]=max(a.preferredSettingsWidth(),d(rightAuxiliaryPanelWidth))
+			preferred[dockProperties]=minimum[dockProperties]
+		}
+	}
 	preferredDocument := d(265)
 	if compare {
 		preferredDocument = d(420)
@@ -107,6 +131,7 @@ func (a *app) layoutDocumentPanels() {
 	railCount := dockRailCount(minimum)
 	rail := min(d(sidebarRailWidth), a.width/railCount)
 	widths := fitDockWidths(a.width-railCount*rail, d(minimumDocumentWidth), preferredDocument, minimum, preferred)
+	if compare {widths=comparisonRightWidths(widths,a.comparison.right.visible(a.docksTemporarilyCollapsed,a.layoutAids.temporary))}
 	a.toolsWidth, a.settingsWidth = widths[dockTools], widths[dockProperties]
 	top, bottom := int32(d(workspaceTop)), int32(max(d(workspaceTop+1), a.height-d(footerHeight)))
 	edges := dockDocumentEdges(a.width, rail, widths)
@@ -194,7 +219,11 @@ func (a *app) layoutSidebars() {
 	// outer dock geometry and the group command itself remain unchanged.
 	if rail:=a.comparison.panes[0].rail; a.comparisonLeftGroupOnRail(rail) { leftRail=rail }
 	a.layoutRail(leftRail, a.leftPanelsToggle, a.effectiveLeftDock(), ready && !a.comparisonVisible(), uiCollapseLeft, uiExpandLeft, a.thumbnailsToggle)
-	a.layoutRail(rightRail, a.rightPanelsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle, a.historyPanel.toggle)
+	if a.comparisonVisible() {
+		a.layoutRail(rightRail,a.rightPanelsToggle,a.effectiveRightDock(),ready,uiCollapseRight,uiExpandRight,a.detailsToggle,a.resultsToggle,a.bookmarksToggle,a.layers.toggle,a.historyPanel.toggle)
+	} else {
+		a.layoutRail(rightRail, a.rightPanelsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle, a.historyPanel.toggle)
+	}
 
 	x, top := a.width-a.settingsWidth, int(a.viewport.top)
 	gridWidth := max(1, d(145)+(a.settingsWidth-d(panelWidth))/2)
@@ -266,12 +295,16 @@ func (a *app) layoutRail(rail rect, group uintptr, dock dockVisibility, auxiliar
 	showControl(group, visible)
 	invalidate(group)
 	y += d(36)
-	for _, handle := range auxiliary {
+	for index, handle := range auxiliary {
 		show := visible && !dock.collapsed && auxiliaryAvailable
 		if show {
 			height := max(d(71), a.captionWidth(getText(handle), a.labelFont)+d(28))
-			place(handle, x, y, width, height)
-			y += height+d(6)
+			if a.comparisonVisible() && group==a.rightPanelsToggle {
+				remaining:=len(auxiliary)-index
+				height=min(height,max(0,(int(rail.bottom)-y-(remaining-1)*d(6))/remaining))
+				show=height>=d(24)
+			}
+			if show {place(handle, x, y, width, height);y += height+d(6)}
 		}
 		showControl(handle, show)
 		invalidate(handle)
@@ -330,7 +363,7 @@ func (a *app) drawPanelToggle(item *buttonDraw) bool {
 	case a.toolsToggle:
 		collapsed, onLeft = a.leftDock.primaryCollapsed, true
 	case a.detailsToggle:
-		collapsed = a.effectiveRightDock().primaryCollapsed
+		collapsed = !a.effectiveRightDock().showsPrimary() || a.settingsWidth<=0
 	case a.thumbnailsToggle:
 		collapsed, onLeft = a.dockThumbnailArea.right<=a.dockThumbnailArea.left, true
 	case a.comparison.panes[0].thumbs:
@@ -417,7 +450,7 @@ func (a *app) togglePanelSide(left bool) {
 		}
 	} else {
 		a.layoutAids.temporary = false
-		a.rightAux.setGroupCollapsed(&a.rightDock, hiddenRight)
+		if a.comparisonVisible() {a.comparison.right.collapsed=hiddenRight} else {a.rightAux.setGroupCollapsed(&a.rightDock, hiddenRight)}
 	}
 	a.layout()
 	a.view.schedule()
@@ -429,6 +462,7 @@ func (a *app) effectiveLeftDock() dockVisibility {
 
 func (a *app) docksShouldExpand() bool {
 	ready:=a.view!=nil && a.view.ready()
+	if a.comparisonVisible() {return a.docksTemporarilyCollapsed || !a.leftDock.showsPrimary() || a.comparison.right.needsExpansion() || comparisonNeedsExpansion(a.comparisonManualThumbs(),a.comparisonThumbAvailability())}
 	return docksNeedExpansion(a.leftDock,a.rightDock,a.rightAux.panel,ready && !a.comparisonVisible(),ready,a.docksTemporarilyCollapsed) ||
 		comparisonNeedsExpansion(a.comparisonManualThumbs(),a.comparisonThumbAvailability())
 }
@@ -473,8 +507,11 @@ func (a *app) toggleTemporaryDocks() {
 	if a.docksShouldExpand() {
 		a.endTemporaryDocks()
 		ready:=a.view.ready()
-		expandAvailableDocks(&a.leftDock,&a.rightDock,&a.rightAux,ready && !a.comparisonVisible(),ready,a.mode==idSearchTab)
-		if a.comparisonVisible() { a.expandComparisonThumbnailPanels() }
+		if a.comparisonVisible() {
+			a.leftDock.revealPrimary()
+			a.comparison.right.reveal(a.comparison.right.panel)
+			a.expandComparisonThumbnailPanels()
+		} else {expandAvailableDocks(&a.leftDock,&a.rightDock,&a.rightAux,ready,ready,a.mode==idSearchTab)}
 	} else {
 		a.docksTemporarilyCollapsed = true
 		a.cancelPageDrag()
