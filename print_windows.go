@@ -29,6 +29,31 @@ type printPage struct {
 	size             pageSize
 }
 
+// A prepared print session owns the selected printer DC until cancelled
+// or explicitly handed to the spool worker. The request, page sequence
+// and placements are snapshots, independent of subsequent UI selection.
+type printSession struct {
+ dc uintptr
+ req request
+ original os.FileInfo
+ metrics printPaperMetrics
+ pages []printPage
+ placements []printPlacement
+}
+
+func (s *printSession) close() {
+ if s.dc!=0 {gdi32.NewProc("DeleteDC").Call(s.dc);s.dc=0}
+}
+
+func (s *printSession) pageRequest(index int) request {
+ req:=s.req
+ view:=*s.req.View
+ page:=s.pages[index]
+ view.Page,view.Rotation,view.Pixels=page.number,page.rotation,s.placements[index].rasterPixels
+ req.View=&view
+ return req
+}
+
 func (a *app) printDocument() {
 	if a.saveInlineBefore(a.printDocument) {
 		return
@@ -69,6 +94,7 @@ func (a *app) printDocument() {
 		kernel32.NewProc("GlobalFree").Call(dialog.devNames)
 	}
 	if ok == 0 {
+		if dialog.dc!=0 {gdi32.NewProc("DeleteDC").Call(dialog.dc)}
 		if code, _, _ := dialogError.Call(); code != 0 {
 			message := fmt.Sprintf("Tiskový dialog se nepodařilo otevřít (%#x).", code)
 			if code == 0x1007 || code == 0x1008 {
@@ -102,11 +128,24 @@ func (a *app) printDocument() {
 	req := v.request("print_page")
 	req.View.Box = "crop"
 	_, original := v.readSource()
-	if a.beginJob(req, "Připravuji tisk…") {
-		a.launchJob(func() response { return spoolPDF(dialog.dc, req, pages, original) })
-	} else {
-		gdi32.NewProc("DeleteDC").Call(dialog.dc)
-	}
+	session,err:=preparePrintSession(dialog.dc,req,pages,original)
+ if err!=nil {notice(a.window,err.Error(),0x30);return}
+ // PrintDlgW still supplies the user's explicit confirmation for now.
+ // The future preview dialog will own this session before submission.
+ a.submitPrintSession(session)
+}
+
+// Consumes ownership of the session, even when submission is rejected.
+func (a *app) submitPrintSession(s *printSession) {
+ if s==nil {return}
+ if s.dc==0 || !unchanged(s.req.Input,s.original) {
+  s.close()
+  notice(a.window,"Vstupní PDF se před tiskem změnilo. Otevřete je znovu.",0x30)
+  return
+ }
+ if a.beginJob(s.req,"Připravuji tisk…") {
+  a.launchJob(func() response {return spoolPDF(s)})
+ } else {s.close()}
 }
 
 // Read the actual selected driver's paper and printable-area metrics.
@@ -116,16 +155,36 @@ func printerPaperMetrics(dc uintptr) printPaperMetrics {
  return printPaperMetrics{paperW:capability(110),paperH:capability(111),offsetX:capability(112),offsetY:capability(113),areaW:capability(8),areaH:capability(10),dpiX:capability(88),dpiY:capability(90)}
 }
 
-func spoolPDF(dc uintptr, req request, pages []printPage, original os.FileInfo) response {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	defer gdi32.NewProc("DeleteDC").Call(dc)
-	metrics:=printerPaperMetrics(dc)
- dimensions:=make([][2]float64,len(pages))
- for i,page:=range pages {dimensions[i]=[2]float64{page.size.width,page.size.height}}
- placements,ok:=planPrintPages(metrics,dimensions)
- if !ok {return operationError("Tiskárna nebo dokument nevrátily platné rozměry pro tisk.")}
+// Takes ownership of dc on entry, including every failure path.
+func preparePrintSession(dc uintptr, req request, pages []printPage, original os.FileInfo) (*printSession,error) {
+ s:=&printSession{dc:dc,original:original}
+ if dc==0 || req.View==nil || original==nil {s.close();return nil,fmt.Errorf("Tisková relace není platná.")}
+ s.metrics=printerPaperMetrics(dc)
+ s.pages=append([]printPage(nil),pages...)
+ dimensions:=make([][2]float64,len(s.pages))
+ for i,page:=range s.pages {dimensions[i]=[2]float64{page.size.width,page.size.height}}
+ placements,ok:=planPrintPages(s.metrics,dimensions)
+ if !ok {s.close();return nil,fmt.Errorf("Tiskárna nebo dokument nevrátily platné rozměry pro tisk.")}
+ if !unchanged(req.Input,original) {s.close();return nil,fmt.Errorf("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
+ // Copy the mutable view fields; the print request does not need export
+ // settings, which otherwise point into the live app's controls.
+ view:=*req.View
+ req.View=&view
+ req.Export=nil
+ s.req=req
+ s.placements=placements
+ return s,nil
+}
+
+func spoolPDF(s *printSession) response {
+ runtime.LockOSThread()
+ defer runtime.UnlockOSThread()
+ defer s.close()
+ dc,req,pages,original:=s.dc,s.req,s.pages,s.original
+ if dc==0 || len(pages)==0 || len(s.placements)!=len(pages) {return operationError("Tisková relace není platná.")}
  if !unchanged(req.Input,original) {return operationError("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
+ // Do not silently diverge from the geometry accepted by the user.
+ if printerPaperMetrics(dc)!=s.metrics {return operationError("Parametry tiskárny se změnily. Připravte tisk znovu.")}
 	info := printDocInfo{name: wideString(filepath.Base(req.Input))}
 	info.size = int32(unsafe.Sizeof(info))
 	if ok, _, _ := gdi32.NewProc("StartDocW").Call(dc, uintptr(unsafe.Pointer(&info))); int32(ok) <= 0 {
@@ -140,13 +199,12 @@ func spoolPDF(dc uintptr, req request, pages []printPage, original os.FileInfo) 
 	startPage, endPage := gdi32.NewProc("StartPage"), gdi32.NewProc("EndPage")
 	engine := &readerEngine{}
 	defer engine.close()
-	for i, page := range pages {
+	for i := range pages {
 		if !unchanged(req.Input, original) {
 			return operationError("Vstupní PDF se při tisku změnilo. Otevřete je znovu.")
 		}
-		placement:=placements[i]
-		req.View.Page, req.View.Rotation, req.View.Pixels = page.number, page.rotation, placement.rasterPixels
-		result := engine.run(req)
+		placement:=s.placements[i]
+		result := engine.run(s.pageRequest(i))
 		if result.Status != "ok" {
 			return result
 		}
