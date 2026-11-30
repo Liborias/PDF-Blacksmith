@@ -1219,6 +1219,56 @@ body[data-app-theme] .form-create-view .p-block,body[data-app-theme] .data-impor
 .data-import-view .data-preview td,.data-import-view .data-preview th{padding:5px 7px;border-bottom:1px solid var(--ui-border)}
 .data-import-view .data-preview th{background:var(--ui-subtle)}
 .data-import-view .data-status{padding:7px;background:var(--ui-subtle);border:1px solid var(--ui-border);margin:8px 0}
+
+/* Step 174: native print dialog reference. All selectors scoped to this modal. */
+#pbPrintDialog{--print-accent:var(--ui-accent-strong);color:var(--ui-ink);background:var(--ui-panel);border:1px solid var(--ui-border);padding:0;width:min(960px,calc(100vw - 32px));height:min(734px,calc(100dvh - 32px));max-width:none;max-height:none;box-shadow:0 18px 64px #0008;overflow:hidden}
+#pbPrintDialog::backdrop{background:#0008}
+#pbPrintDialog[open]{display:flex;flex-direction:column}
+#pbPrintDialog *{box-sizing:border-box}
+#pbPrintDialog .pb-print-title{display:flex;align-items:center;gap:8px;flex:none;padding:9px 12px;border-bottom:1px solid var(--ui-border);background:var(--ui-top)}
+#pbPrintDialog .pb-print-title strong{font-size:14px}
+#pbPrintDialog .pb-print-title span{margin-left:auto;color:var(--ui-muted);font-size:10px}
+#pbPrintDialog .pb-print-body{display:grid;grid-template-columns:min(330px,44%) minmax(0,1fr);gap:12px;padding:12px;flex:1;min-height:0}
+#pbPrintDialog .pb-print-settings{min-height:0;overflow:auto;scrollbar-color:var(--ui-scroll-thumb) var(--ui-scroll-track);padding:0 12px 8px 0}
+#pbPrintDialog fieldset{margin:0 0 15px;padding:0 0 12px;border:0;border-bottom:1px solid var(--ui-border);min-width:0}
+#pbPrintDialog legend{font-weight:600;font-size:12px;padding:0 0 7px}
+#pbPrintDialog label{display:block;margin:5px 0}
+#pbPrintDialog label>span{display:block;margin:0 0 4px}
+#pbPrintDialog select,#pbPrintDialog input:not([type=checkbox]):not([type=radio]){width:100%;height:28px;border:1px solid var(--ui-border);background:var(--ui-input);color:var(--ui-ink);padding:4px 6px;border-radius:4px;min-width:0}
+#pbPrintDialog input[type=radio],#pbPrintDialog input[type=checkbox]{accent-color:var(--ui-accent-strong);flex:none;margin:0}
+#pbPrintDialog .pb-print-check{display:flex;align-items:center;gap:8px;min-height:23px}
+#pbPrintDialog .pb-print-check span{margin:0}
+#pbPrintDialog .pb-print-btn{border:1px solid var(--ui-border);border-radius:5px;background:var(--ui-control);color:var(--ui-ink);min-height:28px;padding:4px 8px;display:inline-flex;align-items:center;justify-content:center;gap:5px;text-align:center;line-height:1.25}
+#pbPrintDialog .pb-print-btn:hover:not(:disabled){background:var(--ui-hover);border-color:var(--ui-accent)}
+#pbPrintDialog .pb-print-btn[aria-pressed=true]{background:var(--ui-selected);border-color:var(--ui-accent)}
+#pbPrintDialog .pb-print-btn:disabled{background:var(--ui-panel);color:var(--ui-muted);opacity:.7;cursor:not-allowed}
+#pbPrintDialog .pb-print-btn:focus-visible{outline:2px solid var(--ui-focus);outline-offset:-3px}
+#pbPrintDialog .pb-print-btn .ico{color:inherit;width:18px;height:18px}
+#pbPrintDialog .pb-print-primary:not(:disabled){background:var(--ui-accent-strong);color:var(--ui-on-accent);border-color:var(--ui-accent-strong);font-weight:600}
+#pbPrintDialog .pb-print-primary:hover:not(:disabled){background:var(--ui-toolbar-active-hover);color:var(--ui-ink)}
+#pbPrintDialog .pb-print-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:6px 0}
+#pbPrintDialog .pb-print-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+#pbPrintDialog .pb-print-choice{flex-direction:column;min-height:78px;white-space:normal}
+#pbPrintDialog .pb-print-choice .ico{width:38px;height:38px}
+#pbPrintDialog .pb-print-duplex .pb-print-choice .ico{width:76px;max-width:100%;height:65px}
+#pbPrintDialog .pb-print-duplex .pb-print-choice{min-height:102px}
+#pbPrintDialog .pb-print-wide{width:100%}
+#pbPrintDialog .pb-print-hint{margin:6px 0;color:var(--ui-muted);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+#pbPrintDialog .pb-print-error{color:var(--bad);font-size:11px;min-height:16px}
+#pbPrintDialog .pb-print-preview{min-width:0;min-height:0;display:grid;grid-template-rows:minmax(40px,auto) minmax(48px,1fr) 28px 28px;gap:5px}
+#pbPrintDialog #pbPrintDetails{line-height:1.4;overflow-wrap:anywhere}
+#pbPrintDialog #pbPrintCanvas{position:relative;overflow:hidden;background:var(--ui-editor);min-height:48px;touch-action:none;user-select:none;outline-offset:-2px}
+#pbPrintDialog #pbPrintPaper{position:absolute;background:#fff;box-shadow:0 1px 5px #0006;transform-origin:center}
+#pbPrintDialog #pbPrintPaper svg{display:block;width:100%;height:100%}
+#pbPrintDialog .pb-print-nav{display:flex;min-width:0;gap:4px;align-items:center}
+#pbPrintDialog .pb-print-nav .pb-print-btn{height:28px;flex:none;min-width:32px;padding:3px 6px}
+#pbPrintDialog .pb-print-nav output{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;padding-left:4px}
+#pbPrintDialog .pb-print-footer{flex:none;padding:8px 12px;border-top:1px solid var(--ui-border);display:flex;justify-content:flex-end;gap:10px}
+#pbPrintDialog .pb-print-footer button{min-width:110px;min-height:30px}
+#pbPrintDialog .pb-print-demo-status{margin-right:auto;align-self:center;color:var(--ui-muted);font-size:10px}
+#pbPrintDialog #pbPrintPreviewNotice{position:absolute;inset:0;display:grid;place-items:center;color:var(--ui-muted);text-align:center;padding:12px;pointer-events:none}
+#pbPrintDialog #pbPrintPreviewNotice[hidden],#pbPrintDialog #pbPrintPaper[hidden]{display:none}
+@media(max-width:650px){#pbPrintDialog .pb-print-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(60px,42%) minmax(100px,1fr);gap:7px;padding:8px}#pbPrintDialog .pb-print-settings{border-bottom:1px solid var(--ui-border)}#pbPrintDialog .pb-print-grid.three{grid-template-columns:1fr}#pbPrintDialog .pb-print-grid.three .pb-print-choice{flex-direction:row;min-height:54px}#pbPrintDialog .pb-print-duplex .pb-print-choice .ico{width:52px;height:46px}#pbPrintDialog .pb-print-footer button{min-width:90px}#pbPrintDialog .pb-print-demo-status{display:none}}
 </style><style>
 /* Approved intermediate dock correction: single rails, text-only ears, fixed auxiliary slot. */
 .panel-dock.left-dock:not(.dock-collapsed){padding-right:23px}
@@ -1581,6 +1631,7 @@ body.show-layers #layersPane{display:flex}
 </div><div id="formCreateView" class="form-create-view" hidden></div><div id="formDataView" class="data-import-view" hidden></div></div><div id="otherProps" class="hidden"></div></div><div class="props-footer">HTML návrh v3.26 · korektura 87 · interaktivní prototyp</div></aside><button type="button" class="dock-toggle dock-toggle-right" id="rightDockToggle" data-group-side="right" aria-controls="rightDock" aria-expanded="true" title="Sbalit pravou skupinu panelů: Vlastnosti a pomocné panely" aria-label="Sbalit pravou skupinu panelů"><span id="rightDockGlyph" aria-hidden="true">»</span></button></section></div>
 <footer class="statusbar"><span id="viewModeStatus" hidden>Po stránkách</span><span class="spacer"></span><span id="bottomDirty">Bez změn</span><span class="status-pill" id="activeToolLabel">Formuláře → Vyplnit</span></footer></div>
 <div class="floating-icon-tooltip" id="iconTooltip" role="tooltip" hidden></div><div class="menu-float" id="menuFloat" aria-label="Rozbalovací nabídka" role="navigation"></div><div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="pbPrintDialog" aria-labelledby="pbPrintTitle"><header class="pb-print-title"><strong id="pbPrintTitle">Tisk</strong><span>Vizuální prototyp · bez skutečného tisku</span></header><div class="pb-print-body"><div class="pb-print-settings" id="pbPrintSettings" aria-label="Nastavení tisku"></div><section class="pb-print-preview" aria-label="Tiskový náhled"><div id="pbPrintDetails" aria-live="polite"></div><div id="pbPrintCanvas" tabindex="0" aria-label="Náhled papíru; kolečko zvětšuje náhled"><div id="pbPrintPaper" hidden></div><div id="pbPrintPreviewNotice" hidden></div></div><div class="pb-print-nav" id="pbPrintZoomBar"></div><div class="pb-print-nav" id="pbPrintNav"></div></section></div><footer class="pb-print-footer"><span class="pb-print-demo-status" id="pbPrintDemoStatus" aria-live="polite"></span><button type="button" class="pb-print-btn" id="pbPrintCancel" autofocus>Zrušit</button><button type="button" class="pb-print-btn pb-print-primary" id="pbPrintSubmit" disabled></button></footer></dialog>
 <div class="modal-overlay" id="modal"><div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><h2 id="modalTitle">Formulář není dokončen</h2><p>Souhrn kontroly údajů. Tento HTML prototyp nenahrazuje skutečné ukládání PDF.</p><ul id="modalIssues"></ul><div class="actions"><button class="btn" id="cancelSave">Zrušit</button><button class="btn" id="goIssueModal">Přejít na pole</button><button class="btn primary" id="saveAnyway">Uložit přesto (ukázka)</button></div></div></div>
 <div class="context-menu" id="recentContextMenu" role="menu" aria-label="Kontextová nabídka nedávných dokumentů"></div>
 <div class="settings-overlay" id="settingsOverlay" aria-hidden="true">
@@ -2124,6 +2175,7 @@ function applyViewMode(mode){
  scheduleFitReflow();
 }
 function selectFileAction(id){
+  if(id==='print'){hidePopupMenu();pbOpenPrintDialog();return;}
   const a=fileEntry(id);
   state.fileAction=a.id;
   state.fileExpanded=true;
@@ -2279,15 +2331,8 @@ function renderFileProperties(){
           tip('Tyto volby znázorňují stávající exportní možnosti. Jejich přesný rozsah má Codex ověřit ve zdrojovém kódu.'));
       break;
     case 'print':
-      body+=block('Tiskové nastavení','print',
-        fileSelect('Tiskárna',['Výchozí tiskárna (ukázka)','Microsoft Print to PDF (ukázka)'])+
-        fileSelect('Stránky',['Všechny','Aktuální','Vybrané náhledy','Vlastní rozsah'])+
-        fileInput('Počet kopií','1')+
-        fileSelect('Měřítko',['Skutečná velikost / 100 %','Přizpůsobit tiskové oblasti','Vlastní měřítko']))+
-        block('Tisk obsahu','print',
-          fileChecks(['Tisknout formulářová pole včetně hodnot',true],['Zahrnout pracovní poznámky',false])+
-          fileButtons([['print','Otevřít tisk…','print',true]])+
-          tip('Formulářová pole nejsou pracovní poznámky. Výchozí tisk pracovní poznámky nezahrnuje.'));
+      body+=fileButtons([['print','Otevřít tisk…','print',true]])+
+        tip('Tisk se nastavuje v samostatném dialogu. V HTML jde pouze o vizuální prototyp.');
       break;
     case 'properties':
       body+=block('Dokument','document_properties',
@@ -3437,6 +3482,7 @@ fileInputControl.addEventListener('change',()=>{
   fileInputControl.value='';
 });
 function executeFileAction(op){
+  if(op==='print'){pbOpenPrintDialog();return;}
   if(['open','import','merge_add','insert_pdf','insert_document'].includes(op)){
     fileInputPurpose=op;
     fileInputControl.multiple=op==='merge_add';
@@ -3930,7 +3976,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('click',e=>{
  if(selectedGuideId===null&&!selectedGuideIds.size)return;
  if(e.target.closest('.pdf-user-guide,.pdf-guide-popup,[data-guide-ruler],[data-guide-row],[data-guide-group], [data-guide-action],[data-guide-select], [data-guide-selected-color]'))return;
- if(e.target.closest('#settingsOverlay,.modal-overlay'))return;
+ if(e.target.closest('#settingsOverlay,.modal-overlay,#pbPrintDialog'))return;
  // The legacy canvas capture handler handles page clicks; other UI areas are handled here.
  if(!e.target.closest('#editor'))clearGuideSelectionAndRestore();
 });
@@ -5482,6 +5528,341 @@ $('pbLayerTree').addEventListener('keydown',e=>{
  if(r?.branch&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const want=e.key==='ArrowLeft';if(want!==pbLayerCollapsed.has(r.id))pbSelectLayer(r.id,false,false)}
 });
 pbRenderBookmarks();pbRenderLayers();pbSyncSearchButtons();
+
+
+Object.assign(UI_TRANSLATIONS_EN,{
+  "Náhled před tiskem nelze otevřít.": "Cannot open print preview.",
+  "Vstupní PDF se změnilo. Připravte tisk znovu.": "The source PDF changed. Prepare printing again.",
+  "Na této ploše nelze bezpečně zobrazit tiskové okno.": "The print dialog does not fit this work area.",
+  "Vlastnosti tiskárny…": "Printer properties…",
+  "Rozsah tisku": "Print range",
+  "Aktuální stránka": "Current page",
+  "Vybrané stránky v náhledech": "Selected thumbnails",
+  "Tisknout z rozsahu": "Print from range",
+  "Předchozí strana náhledu": "Previous preview page",
+  "Následující strana náhledu": "Next preview page",
+  "Opakovat": "Retry",
+  "Oddálit náhled": "Zoom preview out",
+  "Přiblížit náhled": "Zoom preview in",
+  "Celý list": "Fit sheet",
+  "Ovládání tiskového okna nelze inicializovat.": "Cannot initialize print dialog controls.",
+  "Náhled nelze inicializovat.": "Cannot initialize preview.",
+  "Načítám seznam tiskáren…": "Loading printers…",
+  "Seznam tiskáren nelze načíst.": "Cannot load printers.",
+  "výchozí": "default",
+  "Seznam tiskáren nelze zobrazit.": "Cannot display printers.",
+  "Žádná nainstalovaná tiskárna.": "No installed printers.",
+  "Výchozí tiskárnu nelze zjistit. Vyberte tiskárnu.": "Cannot identify the default printer. Select a printer.",
+  "Vyberte tiskárnu.": "Select a printer.",
+  "Načítám parametry tiskárny…": "Opening printer…",
+  "Tiskárnu nebo její parametry nelze načíst.": "Cannot open printer or read its settings.",
+  "Nastavení tiskárny nelze použít. Předchozí stav zůstal zachován.": "Cannot apply printer settings. Previous state was kept.",
+  "Uložit PDF": "Save PDF",
+  "Neplatný rozsah stránek.": "Invalid page range.",
+  "Rozsah neobsahuje žádné stránky.": "No pages in the selected range.",
+  "Neplatné měřítko. Zadejte 1–1000 %.": "Invalid scale. Enter 1–1000%.",
+  "Měřítko nelze použít pro vybraný rozsah.": "Cannot apply scale to selected range.",
+  "Načítám tiskový náhled…": "Rendering print preview…",
+  "Náhled se nepodařilo vykreslit.": "Cannot render preview.",
+  "Náhled tiskového umístění a obsahu.": "Preview of print placement and content.",
+  "Ořez: %d z %d stran.": "Clipping: %d of %d pages.",
+  " (i tato)": " (this page too)",
+  " · Chyba náhledu": " · Preview failed",
+  "Pro náhled není dostatek místa.": "Not enough room for the preview.",
+  "Papír": "Paper",
+  "Strana": "Page",
+  "Načítám…": "Loading…",
+  "Náhled nedostupný": "Preview unavailable",
+  "Barevnost a kvalita": "Color and quality",
+  "Barevně": "Color",
+  "Černobíle": "Monochrome",
+  "Rozlišení tiskárny": "Printer resolution",
+  "Tiskárna: %d × %d DPI.": "Printer: %d × %d DPI.",
+  "Cíl rastru strany: %d px (delší strana, max. 4096 px).": "Page raster target: %d px (long edge, max. 4096 px).",
+  "Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.": "Renderer: max. 300 DPI relative to the PDF. Printed DPI depends on scale.",
+  "Náhled šedi je orientační.": "Grayscale preview is approximate.",
+  "Kvalitu nastavte ve vlastnostech.": "Set quality in printer properties.",
+  "Ovladač rozlišení nepřijal. Původní nastavení zůstalo zachováno.": "The driver rejected this resolution. Previous settings were kept.",
+  "Papír a orientace": "Paper and orientation",
+  "Formát papíru": "Paper size",
+  "Zásobník": "Paper source",
+  "Na výšku": "Portrait",
+  "Na šířku": "Landscape",
+  "Ovladač nastavení nepřijal. Původní nastavení zůstalo zachováno.": "The driver rejected this setting. Previous settings were kept.",
+  "Kopie a oboustranný tisk": "Copies and duplex",
+  "Vrátit": "Revert",
+  "Řadit kopie": "Collate copies",
+  "Oboustranný tisk": "Duplex printing",
+  "Jednostranně": "Single-sided",
+  "Dlouhá hrana": "Long edge",
+  "Krátká hrana": "Short edge",
+  "Možnosti nelze načíst. Vraťte počet kopií.": "Cannot read capabilities. Revert the copy count.",
+  "Čekám na možnosti tiskárny. Počet lze vrátit.": "Waiting for printer capabilities. You can revert the count.",
+  "Zadejte počet kopií 1–%d, nebo jej vraťte.": "Enter 1–%d copies or revert the count.",
+  "Potvrďte počet kopií, nebo jej vraťte.": "Apply or revert the copy count.",
+  "Více kopií nelze nastavit přímo.": "Multiple copies cannot be set here.",
+  "Rozložení a měřítko": "Layout and scale",
+  "Přizpůsobit": "Fit",
+  "Vlastní měřítko (%)": "Custom scale (%)",
+  "Zadejte hodnotu od 1 do 1000 %.": "Enter a value from 1 to 1000%.",
+  "Toto měřítko nelze použít pro vybraný rozsah.": "This scale cannot be used for the selected range.",
+  "Ořez: %d z %d stran. Obsah mimo tisknutelnou oblast se nevytiskne.": "Clipping: %d of %d pages. Content outside the printable area will not print.",
+  "Zahrnout do tisku": "Print content",
+  "Formulářová pole včetně hodnot": "Form fields and values",
+  "Tisknutelné komentáře a poznámky": "Printable comments and annotations",
+  "Tisk obsahuje pouze viditelný vzhled podpisů a odkazů, ne jejich funkce. Platí tisková viditelnost anotací. Již zploštěný obsah nelze skrýt.": "Printing preserves only the printable appearance of signatures and links, not their functionality. Annotation print flags apply. Flattened content cannot be hidden.",
+  "Čekám na dokončení dotazu ovladače…": "Waiting for a printer driver query…",
+  "Načítám možnosti tiskárny…": "Loading printer capabilities…",
+  "Možnosti tiskárny načteny.": "Printer capabilities loaded.",
+  "Možnosti nelze načíst. Použijte vlastnosti tiskárny.": "Cannot read capabilities. Use printer properties.",
+  "Výběr cílového PDF se nezdařil.": "Cannot select output PDF.",
+  "Vyberte jiné cílové PDF. Vstupní ani otevřený dokument nelze přepsat.": "Choose another output PDF. Input or open documents cannot be overwritten.",
+  "Přepsat tento výstupní soubor?": "Overwrite this output file?",
+  "Cílový soubor se změnil. Vyberte jej znovu.": "Output changed. Select it again.",
+  "Neplatné pořadí stránek.": "Invalid page order.",
+  "Celý list – změna náhledu, nikoli měřítka tisku": "Fit sheet – changes preview zoom, not print scale",
+  "Vizuální prototyp · bez skutečného tisku": "Visual prototype · no real printing",
+  "Nastavení tisku": "Print settings",
+  "Tiskový náhled": "Print preview",
+  "Náhled papíru; kolečko zvětšuje náhled": "Paper preview; mouse wheel zooms the preview",
+  "Ukázková tiskárna": "Sample printer",
+  "Microsoft Print to PDF (ukázka)": "Microsoft Print to PDF (demo)",
+  "Nedostupné možnosti (ukázka)": "Unavailable capabilities (demo)",
+  "Automaticky": "Automatic",
+  "Zásobník 1": "Tray 1",
+  "Ruční podávání": "Manual feed",
+  "Možnosti tiskárny načteny (ukázka).": "Printer capabilities loaded (demo).",
+  "Obsah přesahuje tisknutelnou oblast.": "Content exceeds the printable area.",
+  "Rozlišení ovladače není dostupné.": "Driver resolution is unavailable.",
+  "Cíl rastru strany: max. 4096 px (delší strana).": "Page raster target: max. 4096 px (long edge).",
+  "Náhled tiskového umístění a obsahu (ukázka).": "Preview of print placement and content (demo).",
+  "Pouze ukázka – žádná tisková úloha.": "Demo only – no print job.",
+  "Ukázka: tisk ani uložení PDF nebyly provedeny.": "Demo: no printing or PDF saving took place.",
+  "Ukázka vlastností – systémový ovladač není připojen.": "Demo properties – no system driver is connected.",
+  "Ukázka: dotaz ovladače není dostupný.": "Demo: driver query unavailable.",
+  "Tisk se nastavuje v samostatném dialogu. V HTML jde pouze o vizuální prototyp.": "Printing is configured in a separate dialog. This HTML is a visual prototype only.",
+  "Otevřít tisk…": "Open print setup…"
+});
+UI_TRANSLATION_PATTERNS.unshift([/^Strana (\d+) \/ (\d+)$/,(_s,a,b)=>`Page ${a} / ${b}`],[/^Tiskárna: (\d+) × (\d+) DPI\.$/,(_s,a,b)=>`Printer: ${a} × ${b} DPI.`],[/^Papír · (.+)$/,(_s,rest)=>'Paper · '+rest]);
+
+// Step 174: illustrative print setup, not a printer driver or PDF renderer.
+const pbPrintDialog=$('pbPrintDialog');
+let pbPrint=null,pbPrintReturnFocus=null,pbPrintWheel=0,pbPrintDrag=null;
+const pbPrintSizes={A4:[210,297],A3:[297,420],Letter:[215.9,279.4]};
+const pbPrintDemoPrinters={
+ demo:{name:'Ukázková tiskárna',papers:['A4','A3','Letter'],sources:['Automaticky','Zásobník 1','Ruční podávání'],copies:99,duplex:true,color:true,resolutions:[300,600]},
+ pdf:{name:'Microsoft Print to PDF (ukázka)',papers:['A4','Letter'],sources:[],copies:1,duplex:false,color:true,resolutions:[600]},
+ failure:{name:'Nedostupné možnosti (ukázka)',papers:[],sources:[],copies:1,duplex:false,color:false,resolutions:[]}
+};
+const pbPrintIco=(icon)=>miniIcon(icon);
+function pbPrintButton(id,caption,icon='',classes='',attr=''){
+ return '<button type="button" class="pb-print-btn '+classes+'" data-print-action="'+id+'" title="'+escapeHTML(caption)+'" aria-label="'+escapeHTML(caption)+'" '+attr+'>'+ (icon?pbPrintIco(icon):'')+(classes.includes('icon-only')?'':'<span>'+escapeHTML(caption)+'</span>')+'</button>';
+}
+const pbPrintOption=(value,label)=>'<option value="'+escapeHTML(String(value))+'">'+escapeHTML(String(label))+'</option>';
+function pbPrintSelect(key,label,values){
+ return '<label><span>'+label+'</span><select data-print-field="'+key+'" aria-label="'+label+'">'+values.map(([value,caption])=>pbPrintOption(value,caption)).join('')+'</select></label>';
+}
+function pbPrintRadio(key,value,label){return '<label class="pb-print-check"><input type="radio" name="pb-print-'+key+'" data-print-field="'+key+'" value="'+value+'"><span>'+label+'</span></label>'}
+function pbPrintCheck(key,label){return '<label class="pb-print-check"><input type="checkbox" data-print-field="'+key+'"><span>'+label+'</span></label>'}
+function pbPrintSection(title,body){return '<fieldset><legend>'+title+'</legend>'+body+'</fieldset>'}
+function pbPrintChoice(key,value,label,icon){return pbPrintButton(key+':'+value,label,icon,'pb-print-choice','aria-pressed="false"')}
+function pbPrintBuild(){
+ const s=pbPrint;
+ $('pbPrintSettings').innerHTML=
+  pbPrintSection('Tiskárna',pbPrintSelect('printer','Tiskárna',Object.entries(pbPrintDemoPrinters).map(([id,c])=>[id,c.name]))+
+   pbPrintButton('properties','Vlastnosti tiskárny…','','pb-print-wide')+'<p class="pb-print-hint" id="pbPrintCapabilities"></p>')+
+  pbPrintSection('Rozsah tisku',pbPrintRadio('scope','all','Všechny stránky')+pbPrintRadio('scope','current','Aktuální stránka')+pbPrintRadio('scope','selected','Vybrané stránky v náhledech')+pbPrintRadio('scope','custom','Vlastní rozsah')+
+   '<label><input data-print-field="range" aria-label="Vlastní rozsah" placeholder="1–5, 8, 12–16"></label><div id="pbPrintRangeError" class="pb-print-error" aria-live="polite"></div>'+
+   pbPrintSelect('parity','Tisknout z rozsahu',[['all','Všechny stránky'],['odd','Pouze liché'],['even','Pouze sudé']]))+
+  pbPrintSection('Papír a orientace',pbPrintSelect('paper','Formát papíru',[])+pbPrintSelect('source','Zásobník',[])+
+   '<div class="pb-print-grid">'+pbPrintChoice('orientation','portrait','Na výšku','print_portrait')+pbPrintChoice('orientation','landscape','Na šířku','print_landscape')+'</div>')+
+  pbPrintSection('Rozložení a měřítko','<div class="pb-print-grid three">'+pbPrintChoice('scale','actual','100 %','zoom_1_1')+pbPrintChoice('scale','fit','Přizpůsobit','fit_page')+pbPrintChoice('scale','custom','Vlastní','print_scale_custom')+'</div>'+
+   '<label><span>Vlastní měřítko (%)</span><input type="number" min="1" max="1000" data-print-field="percent" aria-label="Vlastní měřítko (%)"></label><p class="pb-print-hint" id="pbPrintScaleStatus"></p>')+
+  pbPrintSection('Kopie a oboustranný tisk','<label><span>Počet kopií</span><input type="number" min="1" max="99" data-print-field="draft" aria-label="Počet kopií"></label><div class="pb-print-grid">'+pbPrintButton('applyCopies','Použít')+pbPrintButton('revertCopies','Vrátit')+'</div>'+pbPrintCheck('collate','Řadit kopie')+'<p class="pb-print-hint" id="pbPrintCopiesStatus"></p><legend>Oboustranný tisk</legend><div class="pb-print-grid three pb-print-duplex">'+pbPrintChoice('duplex','simplex','Jednostranně','print_simplex')+pbPrintChoice('duplex','long','Dlouhá hrana','print_duplex_long_portrait')+pbPrintChoice('duplex','short','Krátká hrana','print_duplex_short_portrait')+'</div>')+
+  pbPrintSection('Barevnost a kvalita','<div class="pb-print-grid">'+pbPrintChoice('color','color','Barevně','print_color')+pbPrintChoice('color','mono','Černobíle','print_mono')+'</div>'+pbPrintSelect('dpi','Rozlišení tiskárny',[])+'<div class="pb-print-hint" id="pbPrintQuality"></div>')+
+  pbPrintSection('Zahrnout do tisku',pbPrintCheck('forms','Formulářová pole včetně hodnot')+pbPrintCheck('notes','Tisknutelné komentáře a poznámky')+'<p class="pb-print-hint">Tisk obsahuje pouze viditelný vzhled podpisů a odkazů, ne jejich funkce. Platí tisková viditelnost anotací. Již zploštěný obsah nelze skrýt.</p>');
+ $('pbPrintZoomBar').innerHTML=pbPrintButton('zoomOut','Oddálit náhled','zoom_out','icon-only')+pbPrintButton('zoomIn','Přiblížit náhled','zoom_in','icon-only')+'<output id="pbPrintZoomValue"></output>'+pbPrintButton('fitZoom','Celý list','fit_page');
+ const fit=pbPrintDialog.querySelector('[data-print-action=fitZoom]');fit.title='Celý list – změna náhledu, nikoli měřítka tisku';
+ $('pbPrintNav').innerHTML=pbPrintButton('prev','Předchozí strana náhledu','page_previous','icon-only')+pbPrintButton('next','Následující strana náhledu','page_next','icon-only')+'<output id="pbPrintCount"></output>'+pbPrintButton('retry','Opakovat');
+}
+function pbPrintField(key){return pbPrintDialog.querySelector('[data-print-field="'+key+'"]')}
+function pbPrintAction(key){return pbPrintDialog.querySelector('[data-print-action="'+key+'"]')}
+function pbPrintChoices(key,items,value){
+ const el=pbPrintField(key),html=items.map(([id,label])=>pbPrintOption(id,label)).join('');
+ if(el.dataset.choices!==html){el.innerHTML=html;el.dataset.choices=html}
+ el.value=String(value);
+}
+function pbPrintPages(s){
+ let numbers=[];
+ if(s.scope==='all')numbers=[1,2,3];
+ else if(s.scope==='current')numbers=[s.current];
+ else if(s.scope==='selected')numbers=[...s.selected].sort((a,b)=>a-b);
+ else{
+  const parts=s.range.trim().replace(/[–—]/g,'-').split(',');
+  for(const part of parts){
+   const match=part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+   if(!match)return {error:'Neplatný rozsah stránek.',pages:[]};
+   const a=Number(match[1]),b=Number(match[2]||match[1]);
+   if(a<1||b<a||b>3)return {error:'Neplatný rozsah stránek.',pages:[]};
+   for(let n=a;n<=b;n++)if(!numbers.includes(n))numbers.push(n);
+  }
+  numbers.sort((a,b)=>a-b);
+ }
+ numbers=numbers.filter(n=>s.parity==='all'||(n%2===1)===(s.parity==='odd'));
+ return {error:numbers.length?'':'Rozsah neobsahuje žádné stránky.',pages:numbers};
+}
+function pbPrintGeometry(s){
+ let [w,h]=pbPrintSizes[s.paper]||pbPrintSizes.A4;
+ if(s.orientation==='landscape')[w,h]=[h,w];
+ const scale=s.scale==='fit'?Math.min((w-10)/210,(h-10)/297):s.scale==='actual'?1:Number(s.percent)/100;
+ if(!Number.isFinite(scale)||scale<.01||scale>10)return null;
+ const cw=210*scale,ch=297*scale;
+ return {w,h,scale,cw,ch,x:(w-cw)/2,y:(h-ch)/2,clipped:cw>w-10||ch>h-10};
+}
+function pbPrintDirty(s){const n=Number(s.draft);return String(s.draft).trim()===''||!Number.isInteger(n)||n!==s.copies}
+function pbPrintUpdate(){
+ if(!pbPrint||!pbPrintDialog.open)return;
+ const s=pbPrint,c=pbPrintDemoPrinters[s.printer],failed=s.printer==='failure',pending=pbPrintDirty(s);
+ const result=pbPrintPages(s),g=pbPrintGeometry(s);
+ s.pages=result.pages;s.index=Math.max(0,Math.min(s.index,s.pages.length-1));
+ for(const el of pbPrintDialog.querySelectorAll('[data-print-field]')){
+  const k=el.dataset.printField;
+  if(el.type==='radio')el.checked=el.value===s[k];
+  else if(el.type==='checkbox')el.checked=!!s[k];
+  else if(!['paper','source','dpi'].includes(k)&&el!==document.activeElement)el.value=s[k];
+ }
+ pbPrintChoices('paper',c.papers.map(v=>[v,v+' · '+pbPrintSizes[v].join(' × ')+' mm']),s.paper);
+ pbPrintChoices('source',c.sources.map((v,i)=>[i,v]),s.source);
+ pbPrintChoices('dpi',c.resolutions.map(v=>[v,v+' × '+v+' DPI']),s.dpi);
+ for(const key of ['paper','source','dpi'])pbPrintField(key).disabled=failed||!pbPrintField(key).options.length||(key==='dpi'&&pending);
+ pbPrintField('draft').max=c.copies;pbPrintField('draft').disabled=failed||c.copies<=1;
+ pbPrintField('collate').disabled=failed||pending||s.copies<=1;
+ pbPrintField('percent').disabled=s.scale!=='custom';
+ pbPrintDialog.querySelector('[data-print-field=scope][value=selected]').disabled=!s.selected.length;
+ for(const el of pbPrintDialog.querySelectorAll('[data-print-action]')){
+  const [k,v]=el.dataset.printAction.split(':');if(!v)continue;
+  el.setAttribute('aria-pressed',String(s[k]===v));
+  el.disabled=(k==='orientation'&&failed)||(k==='duplex'&&(failed||pending||v!=='simplex'&&!c.duplex))||(k==='color'&&(failed||pending||!c.color));
+ }
+ for(const v of ['long','short'])pbPrintAction('duplex:'+v).querySelector('use').setAttribute('href','#i-print_duplex_'+v+'_'+s.orientation);
+ pbPrintAction('applyCopies').disabled=failed||!pending||!Number.isInteger(Number(s.draft))||Number(s.draft)<1||Number(s.draft)>c.copies;
+ pbPrintAction('revertCopies').disabled=!pending;
+ $('pbPrintCapabilities').textContent=failed?'Možnosti nelze načíst. Použijte vlastnosti tiskárny.':'Možnosti tiskárny načteny (ukázka).';
+ $('pbPrintCopiesStatus').textContent=pending?'Potvrďte počet kopií, nebo jej vraťte.':c.copies<=1?'Více kopií nelze nastavit přímo.':'';
+ $('pbPrintRangeError').textContent=result.error;
+ $('pbPrintScaleStatus').textContent=!g?'Neplatné měřítko. Zadejte 1–1000 %.':g.clipped?'Obsah přesahuje tisknutelnou oblast.':'';
+ $('pbPrintQuality').replaceChildren();
+ const quality=$('pbPrintQuality');for(const line of [failed?'Rozlišení ovladače není dostupné.':'Tiskárna: '+s.dpi+' × '+s.dpi+' DPI.', 'Cíl rastru strany: max. 4096 px (delší strana).','Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.',s.color==='mono'?'Náhled šedi je orientační.':'']){if(line){const div=document.createElement('div');div.textContent=line;quality.append(div)}}
+ $('pbPrintZoomValue').textContent=s.zoom+' %';
+ $('pbPrintCount').textContent=s.pages.length?'Strana '+(s.index+1)+' / '+s.pages.length:'';
+ pbPrintAction('prev').disabled=s.index<=0;pbPrintAction('next').disabled=s.index+1>=s.pages.length;
+ pbPrintAction('zoomOut').disabled=s.zoom<=100;pbPrintAction('zoomIn').disabled=s.zoom>=300;pbPrintAction('fitZoom').disabled=s.zoom===100;
+ pbPrintAction('retry').disabled=!failed;
+ const submit=$('pbPrintSubmit');submit.disabled=failed||pending||!g||!s.pages.length;
+ const caption=s.printer==='pdf'?'Uložit PDF':'Tisk';
+ if(submit.dataset.caption!==caption){submit.dataset.caption=caption;submit.innerHTML=pbPrintIco(s.printer==='pdf'?'save':'print')+'<span>'+caption+'</span>';submit.title=caption}
+ const details=$('pbPrintDetails');details.replaceChildren();
+ for(const line of [g?'Papír · '+g.w+' × '+g.h+' mm · '+(g.scale*100).toFixed(1)+' %':'',result.error||(!g?'Neplatné měřítko. Zadejte 1–1000 %.':failed?'Náhled nedostupný':g.clipped?'Obsah přesahuje tisknutelnou oblast.':'Náhled tiskového umístění a obsahu (ukázka).')]){if(line){const div=document.createElement('div');div.textContent=line;details.append(div)}}
+ pbPrintDraw();
+}
+function pbPrintDraw(){
+ if(!pbPrint||!pbPrintDialog.open)return;
+ const s=pbPrint,g=pbPrintGeometry(s),canvas=$('pbPrintCanvas'),paper=$('pbPrintPaper'),notice=$('pbPrintPreviewNotice');
+ const show=g&&s.pages.length&&s.printer!=='failure';
+ paper.hidden=!show;notice.hidden=!!show;
+ if(!show){notice.textContent='Náhled nedostupný';return}
+ const fit=Math.min((canvas.clientWidth-24)/g.w,(canvas.clientHeight-24)/g.h);
+ if(!(fit>0)){paper.hidden=true;notice.hidden=false;notice.textContent='Pro náhled není dostatek místa.';$('pbPrintSubmit').disabled=true;return}
+ const z=fit*s.zoom/100,w=g.w*z,h=g.h*z;
+ const limitX=Math.max(0,(w-canvas.clientWidth+24)/2),limitY=Math.max(0,(h-canvas.clientHeight+24)/2);
+ s.panX=Math.min(limitX,Math.max(-limitX,s.panX));s.panY=Math.min(limitY,Math.max(-limitY,s.panY));
+ Object.assign(paper.style,{width:w+'px',height:h+'px',left:(canvas.clientWidth-w)/2+s.panX+'px',top:(canvas.clientHeight-h)/2+s.panY+'px'});
+ const page=s.pages[s.index],ink=s.color==='mono'?'#666':'#753c55';
+ const form=s.forms?'<rect x="17" y="106" width="176" height="27" fill="#faf7f9" stroke="'+ink+'" stroke-width=".8"/><path d="M25 121h84" stroke="#888" stroke-width="2"/>':'';
+ const note=s.notes?'<rect x="142" y="74" width="48" height="19" rx="2" fill="'+(s.color==='mono'?'#ddd':'#ffe6a3')+'" stroke="#777" stroke-width=".6"/><path d="M150 83h30" stroke="#777"/>':'';
+ // Deliberately synthetic paper artwork. No original PDF or document content is accessed.
+ paper.innerHTML='<svg viewBox="0 0 '+g.w+' '+g.h+'" aria-hidden="true"><defs><clipPath id="pbPrintAreaClip"><rect x="5" y="5" width="'+(g.w-10)+'" height="'+(g.h-10)+'"/></clipPath></defs><rect x="5" y="5" width="'+(g.w-10)+'" height="'+(g.h-10)+'" fill="#e1e6ea"/><g clip-path="url(#pbPrintAreaClip)"><g transform="translate('+g.x+' '+g.y+') scale('+g.scale+')"><rect width="210" height="297" fill="#fff"/><path d="M17 25h125v5H17z" fill="'+ink+'"/><path d="M17 39h176M17 50h152M17 59h166M17 70h139M17 145h176M17 154h164M17 167h153M17 178h171M17 189h143" stroke="#b3b3b3" stroke-width="2"/>'+form+note+'<path d="M17 251h176" stroke="#ccc"/><path d="M135 242q9 -13 14 0t21 -7" fill="none" stroke="#777" stroke-width="1"/><text x="17" y="268" font-size="7" fill="#555">PDF Blacksmith · '+page+'</text></g></g><rect x="5" y="5" width="'+(g.w-10)+'" height="'+(g.h-10)+'" fill="none" stroke="#a3aab0" stroke-width=".3" stroke-dasharray="1 1"/></svg>';
+ canvas.style.cursor=s.zoom>100?'grab':'default';
+}
+function pbOpenPrintDialog(){
+ if(pbPrintDialog.open)return;
+ pbPrintReturnFocus=document.activeElement;
+ pbPrint={printer:'demo',scope:'all',range:'',parity:'all',current:state.page,selected:[...selectionUX.pageSelected].filter(n=>n>=1&&n<=3),paper:'A4',source:0,orientation:'portrait',scale:'fit',percent:'100',copies:1,draft:'1',collate:false,duplex:'simplex',color:'color',dpi:600,forms:true,notes:false,pages:[1,2,3],index:0,zoom:100,panX:0,panY:0};
+ pbPrintWheel=0;pbPrintDrag=null;
+ $('pbPrintDemoStatus').textContent='Pouze ukázka – žádná tisková úloha.';
+ pbPrintBuild();pbPrintDialog.showModal();pbPrintUpdate();$('pbPrintCancel').focus();
+}
+function pbPrintClose(){if(pbPrintDialog.open)pbPrintDialog.close()}
+function pbPrintZoom(next,x,y){
+ const s=pbPrint,old=s.zoom;next=Math.max(100,Math.min(300,next));
+ if(next===old)return;
+ if(next===100){s.panX=s.panY=0}
+ else if(Number.isFinite(x)&&Number.isFinite(y)){
+  const canvas=$('pbPrintCanvas'),r=canvas.getBoundingClientRect(),ratio=next/old;
+  const dx=x-r.left-r.width/2,dy=y-r.top-r.height/2;
+  s.panX=dx-(dx-s.panX)*ratio;s.panY=dy-(dy-s.panY)*ratio;
+ }
+ s.zoom=next;pbPrintUpdate();
+}
+pbPrintDialog.addEventListener('input',e=>{
+ const k=e.target.dataset.printField;if(!pbPrint||!['range','percent','draft'].includes(k))return;
+ pbPrint[k]=e.target.value;
+ if(k==='range'){pbPrint.scope='custom';pbPrint.index=0}
+ pbPrintUpdate();
+});
+pbPrintDialog.addEventListener('change',e=>{
+ const el=e.target,k=el.dataset.printField;if(!pbPrint||!k||['range','percent','draft'].includes(k))return;
+ const s=pbPrint;s[k]=el.type==='checkbox'?el.checked:k==='dpi'||k==='source'?Number(el.value):el.value;
+ if(k==='scope'||k==='parity')s.index=0;
+ if(k==='printer'){
+  const c=pbPrintDemoPrinters[s.printer];
+  Object.assign(s,{paper:c.papers[0]||'A4',source:0,copies:1,draft:'1',collate:false,duplex:'simplex',dpi:c.resolutions.at(-1)||600,color:'color',index:0,zoom:100,panX:0,panY:0});
+ }
+ pbPrintUpdate();
+});
+pbPrintDialog.addEventListener('click',e=>{
+ const button=e.target.closest('button');if(!button||button.disabled)return;
+ if(button.id==='pbPrintCancel'){pbPrintClose();return}
+ if(button.id==='pbPrintSubmit'){$('pbPrintDemoStatus').textContent='Ukázka: tisk ani uložení PDF nebyly provedeny.';return}
+ const [key,value]=(button.dataset.printAction||'').split(':');if(!key)return;
+ const s=pbPrint;
+ if(value)s[key]=value;
+ else if(key==='applyCopies'){s.copies=Number(s.draft);s.draft=String(s.copies);if(s.copies===1)s.collate=false}
+ else if(key==='revertCopies'){s.draft=String(s.copies)}
+ else if(key==='prev')s.index--;
+ else if(key==='next')s.index++;
+ else if(key==='zoomOut'){pbPrintZoom(s.zoom-25);return}
+ else if(key==='zoomIn'){pbPrintZoom(s.zoom+25);return}
+ else if(key==='fitZoom'){pbPrintZoom(100);return}
+ else if(key==='properties'){$('pbPrintDemoStatus').textContent='Ukázka vlastností – systémový ovladač není připojen.';return}
+ else if(key==='retry'){$('pbPrintDemoStatus').textContent='Ukázka: dotaz ovladače není dostupný.';return}
+ pbPrintUpdate();
+ // Copy action is explicit; synchronize draft after the focused button click.
+ if(key==='revertCopies'||key==='applyCopies')pbPrintField('draft').value=s.draft;
+});
+pbPrintDialog.addEventListener('keydown',e=>{
+ e.stopPropagation();
+ if(e.key==='Escape'){e.preventDefault();pbPrintClose()}
+ // Enter on a text field must not accidentally submit.
+ if(e.key==='Enter'&&e.target.matches('input:not([type=radio]):not([type=checkbox])'))e.preventDefault();
+});
+pbPrintDialog.addEventListener('cancel',e=>{e.preventDefault();pbPrintClose()});
+pbPrintDialog.addEventListener('close',()=>{pbPrint=null;pbPrintDrag=null;pbPrintReturnFocus?.focus();pbPrintReturnFocus=null});
+$('pbPrintCanvas').addEventListener('wheel',e=>{
+ if(!pbPrint)return;e.preventDefault();e.stopPropagation();
+ pbPrintWheel+=e.deltaMode===1?e.deltaY*16:e.deltaMode===2?e.deltaY*100:e.deltaY;
+ if(Math.abs(pbPrintWheel)>=60){pbPrintZoom(pbPrint.zoom-Math.sign(pbPrintWheel)*25,e.clientX,e.clientY);pbPrintWheel=0}
+},{passive:false});
+$('pbPrintCanvas').addEventListener('pointerdown',e=>{
+ if(!pbPrint||pbPrint.zoom===100||e.button!==0)return;
+ pbPrintDrag={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);e.currentTarget.style.cursor='grabbing';
+});
+$('pbPrintCanvas').addEventListener('pointermove',e=>{
+ if(!pbPrintDrag||!pbPrint||e.pointerId!==pbPrintDrag.id)return;
+ pbPrint.panX+=e.clientX-pbPrintDrag.x;pbPrint.panY+=e.clientY-pbPrintDrag.y;pbPrintDrag.x=e.clientX;pbPrintDrag.y=e.clientY;pbPrintDraw();e.currentTarget.style.cursor='grabbing';
+});
+for(const evt of ['pointerup','pointercancel','lostpointercapture'])$('pbPrintCanvas').addEventListener(evt,()=>{pbPrintDrag=null;pbPrintDraw()});
+new ResizeObserver(()=>{if(pbPrintDialog.open)pbPrintUpdate()}).observe($('pbPrintCanvas'));
 
 selectTool('form_text');switchPage(1);setZoom(100,false);updateFields();updateCommandBarLayout();scheduleFitReflow();renderHistory();updateDockToggles();updateViewAids();syncSelectionControls();applyViewMode(state.viewMode);
 </script></body></html>
