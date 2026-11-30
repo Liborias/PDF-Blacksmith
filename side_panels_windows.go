@@ -156,6 +156,11 @@ func (a *app) scaleSettingsItem(item panelItem) panelItem {
  return item
 }
 
+func (a *app) comparisonLeftGroupOnRail(rail rect) bool {
+ d:=a.scale
+ return a.comparisonVisible() && comparisonGroupEarFits(int(rail.right-rail.left),int(rail.bottom-rail.top),d(12),d(10),d(36),d(40))
+}
+
 func (a *app) layoutSidebars() {
 	d := a.scale
 	toolsVisible := !a.full && a.toolsWidth > 0
@@ -185,6 +190,9 @@ func (a *app) layoutSidebars() {
 	showControl(a.toolsToggle, false)
 	showControl(a.detailsToggle, false)
 	ready := a.view.ready()
+	// In dual view the first local thumbnail rail owns both ear positions;
+	// outer dock geometry and the group command itself remain unchanged.
+	if rail:=a.comparison.panes[0].rail; a.comparisonLeftGroupOnRail(rail) { leftRail=rail }
 	a.layoutRail(leftRail, a.leftPanelsToggle, a.effectiveLeftDock(), ready && !a.comparisonVisible(), uiCollapseLeft, uiExpandLeft, a.thumbnailsToggle)
 	a.layoutRail(rightRail, a.rightPanelsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle, a.historyPanel.toggle)
 

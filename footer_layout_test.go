@@ -47,3 +47,20 @@ func TestStatusOnlyFooter(t *testing.T) {
 		}
 	}
 }
+
+func TestFooterFilenameSlots(t *testing.T) {
+ for _,dpi:=range []int{96,120,144,192} {
+  d:=func(n int)int{return n*dpi/96}
+  for _,name:=range []int{0,60,220,900} {
+   for space:=0;space<=1800;space++ {
+    a:=d(space)
+    p:=fitFooterSlotsWithName(a,d(8),0,d(120),d(172),d(70),d(140),d(400),d(name),d(80))
+    used,count:=0,0
+    for _,w:=range []int{p.name,p.status,p.help,p.dirty,p.tool,p.mode} {if w>0 {used+=w;count++}}
+    used+=max(0,count-1)*d(8)
+    if used>a || p.status<min(a,d(140)) || p.name>d(name) {t.Fatalf("invalid footer: %+v",p)}
+    if a>=d(140)+d(70)+d(120)+d(name)+3*d(8) && p.name!=d(name) {t.Fatalf("filename not fully allocated: %+v",p)}
+   }
+  }
+ }
+}

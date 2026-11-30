@@ -283,11 +283,13 @@ func (a *app) layoutComparison() rect {
 			showControl(p.localMenu,true)
 			pane.top+=int32(d(32))
 		}
-		earHeight:=min(max(d(71),a.captionWidth(a.uiText(uiThumbnails),a.labelFont)+d(28)),max(0,int(p.rail.bottom-p.rail.top)-d(10)))
 		earWidth:=int(p.rail.right-p.rail.left)
+		earTop:=d(10)
+		if i==0 && a.comparisonLeftGroupOnRail(p.rail) { earTop+=d(36) }
+		earHeight:=min(max(d(71),a.captionWidth(a.uiText(uiThumbnails),a.labelFont)+d(28)),max(0,int(p.rail.bottom-p.rail.top)-earTop))
 		earShown:=earWidth>=d(12) && earHeight>=d(40)
 		if earShown {
-			place(p.thumbs,int(p.rail.left),int(p.rail.top)+d(10),earWidth,earHeight)
+			place(p.thumbs,int(p.rail.left),int(p.rail.top)+earTop,earWidth,earHeight)
 			a.setTooltip(p.thumbs,a.uiText(uiThumbnails)+" — "+filepath.Base(a.contentOf(tab).path))
 		}
 		showControl(p.thumbs,earShown)

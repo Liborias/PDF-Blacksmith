@@ -142,3 +142,12 @@ func TestComparisonSearchFooter(t *testing.T) {
   }}
  }
 }
+
+
+func TestComparisonGroupEarFit(t *testing.T) {
+ for _,dpi:=range []int{96,120,144,192} {
+  d:=func(n int)int{return n*dpi/96}
+  h:=d(10)+d(36)+d(40)
+  if !comparisonGroupEarFits(d(12),h,d(12),d(10),d(36),d(40)) || comparisonGroupEarFits(d(12)-1,h,d(12),d(10),d(36),d(40)) || comparisonGroupEarFits(d(12),h-1,d(12),d(10),d(36),d(40)) {t.Fatal("group ear fit boundary")}
+ }
+}

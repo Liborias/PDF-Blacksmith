@@ -151,3 +151,10 @@ func comparisonSearchFooter(width,pad,gap,button,count,edit,page,location,select
  if selection.width>0 {selection.left=left}
  return slots,selection
 }
+
+
+// Align the outer left group control with the first local thumbnail ear
+// when the rail can accommodate both. Otherwise keep its outer fallback.
+func comparisonGroupEarFits(width,height,minWidth,top,groupPitch,minEar int) bool {
+ return width>=minWidth && height>=top+groupPitch+minEar
+}

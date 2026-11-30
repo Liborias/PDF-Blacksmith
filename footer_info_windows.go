@@ -1,9 +1,9 @@
 package main
 
-import ("strconv";"strings")
+import ("path/filepath";"strconv";"strings")
 
 type footerInfoControls struct {
-	mode, dirty, tool uintptr
+	mode, dirty, tool, name uintptr
 	unsaved bool
 }
 
@@ -11,6 +11,7 @@ func (a *app) buildFooterInfo() {
 	for _, handle := range []*uintptr{&a.footerInfo.mode, &a.footerInfo.dirty, &a.footerInfo.tool} {
 		*handle = a.add("STATIC", "", 0, 0, 0, 1, 22, 0x4000, 0, a.normalFont)
 	}
+	a.footerInfo.name = a.add("STATIC", "", 0, 0, 0, 1, 22, 0x4000|0x100|0x80, 0, a.normalFont) // ellipsis, notify, literal ampersands
 }
 
 func (a *app) footerToolCaption() string {
@@ -48,9 +49,10 @@ func (a *app) refreshFooterInfo() {
 		return
 	}
 	v := a.view
-	mode, dirty := "", ""
+	mode, dirty, name, path := "", "", "", ""
 	p.unsaved = v.ready() && (v.changed() || a.inlineDirty())
 	if v.ready() {
+		if v.path != "" { path = v.path; name = filepath.Base(path) }
 		key := uiPageByPage
 		if v.overview {
 			key = uiPageOverview
@@ -65,19 +67,20 @@ func (a *app) refreshFooterInfo() {
 		dirty = a.uiText(key)
 	}
 	for _, entry := range []struct{ handle uintptr; label string }{
-		{p.mode, mode}, {p.dirty, dirty}, {p.tool, a.footerToolCaption()},
+		{p.mode, mode}, {p.dirty, dirty}, {p.tool, a.footerToolCaption()}, {p.name, name},
 	} {
 		if getText(entry.handle) != entry.label {
 			setText(entry.handle, entry.label)
 			invalidate(entry.handle)
 		}
 	}
+	if a.tooltipCaptions[p.name].label != path { a.setTooltip(p.name, path) }
 }
 
 func (a *app) layoutFooterInfo() {
 	p := &a.footerInfo
 	if a.full {
-		for _, handle := range []uintptr{p.mode,p.dirty,p.tool,a.focusHelp,a.status} {
+		for _, handle := range []uintptr{p.mode,p.dirty,p.tool,p.name,a.focusHelp,a.status} {
 			showControl(handle,false)
 		}
 		return
@@ -107,9 +110,11 @@ func (a *app) layoutFooterInfo() {
 	// The active tool can change without a resize; give it a stable slot.
 	tool := 0
 	if a.footerToolCaption() != "" { tool=d(172) }
-	widths := fitFooterSlots(available,d(8),mode,dirty,tool,d(70),d(140),d(400))
+	nameWidth := 0
+	if name := getText(p.name); name != "" { nameWidth = a.captionWidth(name,a.normalFont)+d(10) }
+	widths := fitFooterSlotsWithName(available,d(8),mode,dirty,tool,d(70),d(140),d(400),nameWidth,d(80))
 	for _, entry := range []struct{ handle uintptr; width int }{
-		{a.status,widths.status},{a.focusHelp,widths.help},{p.mode,widths.mode},
+		{p.name,widths.name},{a.status,widths.status},{a.focusHelp,widths.help},{p.mode,widths.mode},
 		{p.dirty,widths.dirty},{p.tool,widths.tool},
 	} {
 		show := entry.width > 0
