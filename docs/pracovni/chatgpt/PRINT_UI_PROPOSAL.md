@@ -44,3 +44,41 @@ Všechny cesty níže: viewBox 0 0 24 24; fill none; stroke currentColor; stroke
 
 ## Korektura ikon 30. 11. 2026 – přednost před původní tabulkou
 Uživatel schválil rozložení a ostatní ikony OK; následně požaduje standardnější černobílý a duplex motiv, obdélníkové piktogramy tam, kde prostor dovolí, a skutečné CMY v barevné ikoně. Nové návrhy ke schválení: Černobíle = půlený kruh (cx12 cy12 r9, levá polovina M12 3 A9 9 0 0 0 12 21 Z), neutrální černá/bílá s kontrastním obrysem; barevně = tři překrývající se kruhy CMY (fixní cyan #00B6E3, magenta #ED008C, yellow #F3D900; překryvy modrá, zelená, červená, tmavý střed), nepřebarvovat paletou. Duplex dlouhá hrana = otevřená kniha s převrácením vodorovně, krátká = kalendář s překlopením přes horní hranu, ilustrace cca 100×76, nikoli povinný 24×24. Pro landscape otočit motiv dle skutečné fyzické hrany. Reference https://support.hp.com/gb-en/document/ish_2486497-2193233-16 (konvence book/tablet); vlastní kresby, ne převzetí cizího atlasu. Obdélníkové a barevné piktogramy řešit samostatným SVG/rendererem či vícebarevnou vrstvou, ne zploštěním do monochromatické masky; role barev pro šipky a UI dle aktivní palety. Původní návrhy těchto čtyř symbolů jsou překonány; finální tvary po vizuálním schválení. Zatím žádná produkční změna ikon.
+
+## Druhá korektura piktogramů — 30. 11. 2026
+Uživatel výslovně schválil motiv dlouhé hrany (otevřená kniha), krátkou hranu chce názornější. Nový návrh krátké hrany: přední list a překlopený list v perspektivě přes společnou horní vodorovnou hranu, výrazná šipka zdola nahoru mimo list. Pro portrait; pro landscape přizpůsobit fyzické hraně. Dlouhou hranu neměnit. Barevné kruhy zachovat CMY a překryvy, přidat bílé kontury. Černobílý půlený kruh s výraznější vnější konturou dle atlasu (1.8 na 24 jednotek, tj. 4.8 na 64); černá/bílá výplň zůstává neutrální, vnější obrys currentColor. Přesná nová pracovní SVG geometrie (čeká na vizuální schválení, ne produkční asset):
+
+### Krátká hrana
+```svg
+<svg viewBox="0 0 100 76" xmlns="http://www.w3.org/2000/svg">
+ <g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M22 30H66V71H22Z M22 30L27 5H61L66 30"/>
+  <path d="M22 30H66" stroke-width="3.2"/>
+  <path d="M30 41h28 M30 48h28 M30 55h28 M30 62h19 M33 12h22 M32 18h24 M31 24h26" stroke-width="1.7" opacity=".65"/>
+  <path d="M73 58C96 43 96 23 73 13 M73 13l8-2 M73 13l3 8"/>
+ </g>
+</svg>
+```
+
+### Barevně
+```svg
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+ <circle cx="23" cy="24" r="17" fill="#00B6E3"/>
+ <circle cx="41" cy="24" r="17" fill="#ED008C"/>
+ <circle cx="32" cy="39.588" r="17" fill="#F3D900"/>
+ <path d="M32 9.578 A17 17 0 0 1 32 38.422 A17 17 0 0 1 32 9.578Z" fill="#3045AE"/>
+ <path d="M39.99 24.583 A17 17 0 0 1 15.01 39.005 A17 17 0 0 1 39.99 24.583Z" fill="#008F4B"/>
+ <path d="M48.99 39.005 A17 17 0 0 1 24.01 24.583 A17 17 0 0 1 48.99 39.005Z" fill="#E83B24"/>
+ <path d="M24.01 24.583 A17 17 0 0 1 39.99 24.583 A17 17 0 0 1 32 38.422 A17 17 0 0 1 24.01 24.583Z" fill="#252525"/>
+ <g fill="none" stroke="#FFFFFF" stroke-width="3.2"><circle cx="23" cy="24" r="17"/><circle cx="41" cy="24" r="17"/><circle cx="32" cy="39.588" r="17"/></g>
+</svg>
+```
+
+### Černobíle
+```svg
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+ <circle cx="32" cy="32" r="24" fill="#FFFFFF"/>
+ <path d="M32 8A24 24 0 0 0 32 56Z" fill="#222222"/>
+ <circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" stroke-width="4.8"/>
+</svg>
+```
