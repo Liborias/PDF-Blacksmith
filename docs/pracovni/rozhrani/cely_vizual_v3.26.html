@@ -1269,6 +1269,23 @@ body[data-app-theme] .form-create-view .p-block,body[data-app-theme] .data-impor
 #pbPrintDialog #pbPrintPreviewNotice{position:absolute;inset:0;display:grid;place-items:center;color:var(--ui-muted);text-align:center;padding:12px;pointer-events:none}
 #pbPrintDialog #pbPrintPreviewNotice[hidden],#pbPrintDialog #pbPrintPaper[hidden]{display:none}
 @media(max-width:650px){#pbPrintDialog .pb-print-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(60px,42%) minmax(100px,1fr);gap:7px;padding:8px}#pbPrintDialog .pb-print-settings{border-bottom:1px solid var(--ui-border)}#pbPrintDialog .pb-print-grid.three{grid-template-columns:1fr}#pbPrintDialog .pb-print-grid.three .pb-print-choice{flex-direction:row;min-height:54px}#pbPrintDialog .pb-print-duplex .pb-print-choice .ico{width:52px;height:46px}#pbPrintDialog .pb-print-footer button{min-width:90px}#pbPrintDialog .pb-print-demo-status{display:none}}
+
+/* Step 183: native export-panel reference; no file processing. */
+[data-export-panel] [hidden]{display:none!important}
+[data-export-panel] .pb-export-primary{width:100%;min-height:42px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--ui-accent-strong);color:var(--ui-on-accent);border-color:var(--ui-accent-strong)}
+[data-export-panel] .pb-export-primary:hover{background:var(--ui-toolbar-active-hover);color:var(--ui-ink)}
+[data-export-panel] .pb-export-primary .ico{color:inherit}
+[data-export-panel] .pb-export-row{display:flex;flex-direction:column;gap:4px;margin:6px 0;min-width:0}
+[data-export-panel] .pb-export-row select,[data-export-panel] .pb-export-row input{width:100%;min-width:0;height:28px;padding:4px 6px;border:1px solid var(--ui-border);border-radius:4px;background:var(--ui-field);color:var(--ui-ink)}
+[data-export-panel] input::placeholder{color:var(--ui-muted);opacity:1}
+[data-export-panel] .pb-export-browse{display:flex;align-items:end;gap:5px}
+[data-export-panel] .pb-export-browse label{flex:1}
+[data-export-panel] .pb-export-browse button{margin-bottom:6px;min-height:28px}
+[data-export-panel] .pb-export-check{display:flex;align-items:center;gap:7px;margin:8px 0;color:var(--ui-ink)}
+[data-export-panel] input[type=checkbox]{accent-color:var(--ui-accent-strong)}
+[data-export-panel] .pb-export-note{color:var(--ui-muted);margin:7px 0;overflow-wrap:anywhere}
+[data-export-panel] .pb-export-warning,[data-export-panel] .pb-export-report{background:var(--ui-field);color:var(--ui-ink);padding:7px;border:1px solid var(--ui-border);border-radius:4px;margin:7px 0;overflow-wrap:anywhere}
+
 </style><style>
 /* Approved intermediate dock correction: single rails, text-only ears, fixed auxiliary slot. */
 .panel-dock.left-dock:not(.dock-collapsed){padding-right:23px}
@@ -2261,6 +2278,169 @@ function renderInsertPreview(){
  const sourceButton=document.querySelector('[data-ui-action="insert-pick"]');if(sourceButton)sourceButton.title='Vybrat zdrojový soubor pro demonstraci (skutečný obsah se nečte)';
 }
 
+const PB_EXPORT_PRESETS=[{"key":"","name":"Vlastní nastavení","desc":"Ruční volba barev, desky K, převodu textu a komprese.","press":false,"mode":""},{"key":"print","name":"PDF pro tisk","desc":"Původní barvy a průhlednost. Obrázky do 300 dpi, bezeztrátová komprese.","press":false,"mode":"rewrite"},{"key":"press","name":"PDF připravené pro tiskárnu","desc":"Procesní barvy do CMYK se zvoleným ICC profilem. Obrázky do 300 dpi.","press":true,"mode":"cmyk"},{"key":"digital-small","name":"Digitální PDF · malá velikost","desc":"sRGB pro obrazovku. Obrázky do 150 dpi a komprese JPEG.","press":false,"mode":"rgb"},{"key":"digital-high","name":"Digitální PDF · vysoká kvalita","desc":"sRGB pro obrazovku. Původní rozlišení obrázků a bezeztrátová komprese.","press":false,"mode":"rgb"},{"key":"export","name":"PDF pro další zpracování","desc":"Kopie se zachováním původních barev, křivek, textu i průhlednosti.","press":false,"mode":"copy"},{"key":"flatten","name":"Zploštěné PDF","desc":"Každá strana jako jeden obraz v sRGB při 300 dpi. Text už nelze označovat.","press":false,"mode":"flatten"},{"key":"pdfx-1a","name":"PDF/X-1a:2003","desc":"Procesní CMYK s výstupním profilem ICC. Průhlednost se zploští při 300 dpi.","press":true,"mode":"cmyk"},{"key":"pdfx-3","name":"PDF/X-3:2003","desc":"Tisková varianta PDF/X-3 v procesním CMYK. Průhlednost se zploští při 300 dpi.","press":true,"mode":"cmyk"},{"key":"pdfx-4","name":"PDF/X-4","desc":"Výstupní profil CMYK pro tisk. Živá průhlednost a vektory se zachovají.","press":true,"mode":"cmyk"}];
+const PB_EXPORT_OPTIONS={"preset":[["","Vlastní nastavení"],["print","PDF pro tisk"],["press","PDF připravené pro tiskárnu"],["digital-small","Digitální PDF · malá velikost"],["digital-high","Digitální PDF · vysoká kvalita"],["export","PDF pro další zpracování"],["flatten","Zploštěné PDF"],["pdfx-1a","PDF/X-1a:2003"],["pdfx-3","PDF/X-3:2003"],["pdfx-4","PDF/X-4"]],"scope":[["all","Všechny strany"],["current","Aktuální strana"],["selected","Vybrané náhledy"],["range","Vlastní výběr"]],"color":[["","Zachovat barvy"],["k","Stupně šedi · DeviceGray"],["rich_black","Složená černá → K100"],["k_cmyk","Pouze K · explicitní CMYK"],["fogra39-300","FOGRA39 · ISO Coated v2 300% (ECI)"],["fogra39","FOGRA39 · ISO Coated v2 (ECI)"],["fogra47","FOGRA47 · PSO Uncoated ISO12647 (ECI)"],["fogra51","FOGRA51 · PSO Coated v3"],["fogra52","FOGRA52 · PSO Uncoated v3"],["fogra54","FOGRA54 · PSO SC-B Paper v3"],["custom","Vlastní výstupní profil ICC"]],"press":[["fogra39-300","FOGRA39 · ISO Coated v2 300% (ECI)"],["fogra39","FOGRA39 · ISO Coated v2 (ECI)"],["fogra47","FOGRA47 · PSO Uncoated ISO12647 (ECI)"],["fogra51","FOGRA51 · PSO Coated v3"],["fogra52","FOGRA52 · PSO Uncoated v3"],["fogra54","FOGRA54 · PSO SC-B Paper v3"],["custom","Vlastní výstupní profil ICC"]],"gray":[["automatic","Automaticky podle dokumentu"],["gamma22","Gray Gamma 2.2"],["gamma18","Gray Gamma 1.8"],["custom","Vlastní ICC Gray…"]],"kOutput":[["fogra39-300","FOGRA39 · ISO Coated v2 300% (ECI)"],["fogra39","FOGRA39 · ISO Coated v2 (ECI)"],["fogra47","FOGRA47 · PSO Uncoated ISO12647 (ECI)"],["fogra51","FOGRA51 · PSO Coated v3"],["fogra52","FOGRA52 · PSO Uncoated v3"],["fogra54","FOGRA54 · PSO SC-B Paper v3"]],"intent":[["-1","Podle PDF"],["0","Perceptuální"],["1","Relativní"],["2","Saturace"],["3","Absolutní"]],"blackPoint":[["-1","Automaticky"],["1","Zapnout"],["0","Vypnout"]],"images":[["0","Beze změny"],["150","150 dpi"],["300","300 dpi"],["600","600 dpi"]],"compression":[["auto","Automatická"],["flate","Bezeztrátová"]],"plate":[["75","75 dpi"],["150","150 dpi"],["300","300 dpi"]],"repair":[["300","300 dpi"],["600","600 dpi"]]};
+const PB_EXPORT_WORDS={"run":"Uložit exportované PDF…","hint":"Vyberte nastavení exportu a uložte výsledek do nového PDF.","preset":"Předvolba PDF","pages":"Strany k exportu","color":"Barevný výstup","processing":"Další zpracování","parameters":"Parametry exportu","gray":"ICC profil převodu na stupně šedi","kOutput":"Výstupní CMYK profil pro K","outline":"Převést text na křivky","decrypt":"Pouze odstranit omezení heslem","raster":"Povolit rastrovou opravu K","range":"Např. 1, 3–5, 8","customICC":"Vlastní výstupní profil ICC","grayICC":"Vlastní ICC Gray…","browse":"Vybrat ICC…","reset":"Obnovit výchozí parametry","notes":"Pracovní poznámky se zatím cíleně neodstraňují.","rewrite":"Převod může změnit formuláře a odkazy.","rich":"K100: křivky jsou neaktivní. Poznámky se nefiltrují.","flatten":"Zploštění: text i interaktivita zaniknou.","transparency":"Průhlednost se zploští; interaktivita není zaručena.","demo":"Pouze vizuální prototyp – žádné PDF se nevytváří.","done":"Ukázka exportu: nastavení zkontrolováno, žádný soubor nebyl vytvořen.","empty":"Vyberte úpravu, výstupní profil nebo rozsah stránek.","badRange":"Neplatný rozsah v ukázkovém dokumentu (3 strany).","badICC":"Vyberte název souboru ICC nebo ICM (ukázka).","chooseSelected":"Vyberte nejprve náhledy stránek.","intent":"Záměr reprodukce","blackPoint":"Černý bod","images":"Obrázky","compression":"Komprese","plate":"Kontrola desek","repair":"Oprava K"};
+const PB_EXPORT_TRANSLATIONS_EN={
+  "Vlastní nastavení": "Custom settings",
+  "Ruční volba barev, desky K, převodu textu a komprese.": "Set colors, K-only output, text conversion, and compression manually.",
+  "PDF pro tisk": "PDF for print",
+  "Původní barvy a průhlednost. Obrázky do 300 dpi, bezeztrátová komprese.": "Original colors and transparency. Images up to 300 dpi with lossless compression.",
+  "PDF připravené pro tiskárnu": "Print-ready PDF",
+  "Procesní barvy do CMYK se zvoleným ICC profilem. Obrázky do 300 dpi.": "Convert process colors to CMYK with the selected ICC profile. Images up to 300 dpi.",
+  "Digitální PDF · malá velikost": "Digital PDF · small size",
+  "sRGB pro obrazovku. Obrázky do 150 dpi a komprese JPEG.": "sRGB for screens. Images up to 150 dpi with JPEG compression.",
+  "Digitální PDF · vysoká kvalita": "Digital PDF · high quality",
+  "sRGB pro obrazovku. Původní rozlišení obrázků a bezeztrátová komprese.": "sRGB for screens. Original image resolution with lossless compression.",
+  "PDF pro další zpracování": "PDF for further processing",
+  "Kopie se zachováním původních barev, křivek, textu i průhlednosti.": "Copy with original colors, outlines, text, and transparency.",
+  "Zploštěné PDF": "Flattened PDF",
+  "Každá strana jako jeden obraz v sRGB při 300 dpi. Text už nelze označovat.": "Each page becomes a 300 dpi sRGB image. Text cannot be selected.",
+  "PDF/X-1a:2003": "PDF/X-1a:2003",
+  "Procesní CMYK s výstupním profilem ICC. Průhlednost se zploští při 300 dpi.": "Process CMYK with an ICC output profile. Transparency is flattened at 300 dpi.",
+  "PDF/X-3:2003": "PDF/X-3:2003",
+  "Tisková varianta PDF/X-3 v procesním CMYK. Průhlednost se zploští při 300 dpi.": "PDF/X-3 print variant in process CMYK. Transparency is flattened at 300 dpi.",
+  "PDF/X-4": "PDF/X-4",
+  "Výstupní profil CMYK pro tisk. Živá průhlednost a vektory se zachovají.": "CMYK output profile for print. Live transparency and vectors are preserved.",
+  "Všechny strany": "All pages",
+  "Aktuální strana": "Current page",
+  "Vybrané náhledy": "Selected thumbnails",
+  "Vlastní výběr": "Custom range",
+  "Zachovat barvy": "Preserve colors",
+  "Stupně šedi · DeviceGray": "Grayscale · DeviceGray",
+  "Složená černá → K100": "Rich black → K100",
+  "Pouze K · explicitní CMYK": "K only · explicit CMYK",
+  "Vlastní výstupní profil ICC": "Custom output ICC profile",
+  "Automaticky podle dokumentu": "Automatic from document",
+  "Gray Gamma 2.2": "Gray Gamma 2.2",
+  "Gray Gamma 1.8": "Gray Gamma 1.8",
+  "Vlastní ICC Gray…": "Custom Gray ICC…",
+  "Podle PDF": "From PDF",
+  "Perceptuální": "Perceptual",
+  "Relativní": "Relative",
+  "Saturace": "Saturation",
+  "Absolutní": "Absolute",
+  "Automaticky": "Automatic",
+  "Zapnout": "On",
+  "Vypnout": "Off",
+  "Beze změny": "Unchanged",
+  "150 dpi": "150 dpi",
+  "300 dpi": "300 dpi",
+  "600 dpi": "600 dpi",
+  "Automatická": "Automatic",
+  "Bezeztrátová": "Lossless",
+  "75 dpi": "75 dpi",
+  "Uložit exportované PDF…": "Save exported PDF…",
+  "Vyberte nastavení exportu a uložte výsledek do nového PDF.": "Choose export settings and save the result to a new PDF.",
+  "Předvolba PDF": "PDF preset",
+  "Strany k exportu": "Pages to export",
+  "Barevný výstup": "Output color",
+  "Další zpracování": "Additional processing",
+  "Parametry exportu": "Export parameters",
+  "ICC profil převodu na stupně šedi": "Grayscale conversion ICC profile",
+  "Výstupní CMYK profil pro K": "CMYK output profile for K",
+  "Převést text na křivky": "Convert text to outlines",
+  "Pouze odstranit omezení heslem": "Only remove password restrictions",
+  "Povolit rastrovou opravu K": "Allow K raster repair",
+  "Např. 1, 3–5, 8": "e.g. 1, 3–5, 8",
+  "Vybrat ICC…": "Choose ICC…",
+  "Obnovit výchozí parametry": "Restore defaults",
+  "Pracovní poznámky se zatím cíleně neodstraňují.": "Working notes are not yet selectively removed.",
+  "Převod může změnit formuláře a odkazy.": "Conversion may change form fields and links.",
+  "K100: křivky jsou neaktivní. Poznámky se nefiltrují.": "K100: outlining is inactive. Notes are not filtered.",
+  "Zploštění: text i interaktivita zaniknou.": "Flattening removes selectable text and interactivity.",
+  "Průhlednost se zploští; interaktivita není zaručena.": "Transparency is flattened; interactivity is not guaranteed.",
+  "Pouze vizuální prototyp – žádné PDF se nevytváří.": "Visual prototype only – no PDF is created.",
+  "Ukázka exportu: nastavení zkontrolováno, žádný soubor nebyl vytvořen.": "Export demo: settings checked; no file was created.",
+  "Vyberte úpravu, výstupní profil nebo rozsah stránek.": "Choose a conversion, output profile, or page range.",
+  "Neplatný rozsah v ukázkovém dokumentu (3 strany).": "Invalid page range in the demo document (3 pages).",
+  "Vyberte název souboru ICC nebo ICM (ukázka).": "Choose an ICC or ICM file name (demo).",
+  "Vyberte nejprve náhledy stránek.": "Select page thumbnails first.",
+  "Záměr reprodukce": "Rendering intent",
+  "Černý bod": "Black point",
+  "Obrázky": "Images",
+  "Komprese": "Compression",
+  "Kontrola desek": "Plate check",
+  "Oprava K": "K repair"
+};
+
+const pbExportDefaults={color:'k',gray:'automatic',kOutput:'fogra51',intent:'-1',blackPoint:'-1',images:'0',compression:'auto',plate:'150',repair:'600'};
+const pbExportState={...pbExportDefaults,preset:'',scope:'all',range:'',press:'fogra39-300',customICC:'',grayICC:'',outline:false,decrypt:false,raster:false,report:''};
+function pbExportContext(s){
+ const p=PB_EXPORT_PRESETS.find(p=>p.key===s.preset),manual=p?.key==='',press=!!p?.press,key=manual?s.color:press?s.press:'';
+ const gray=manual&&['k','k_cmyk'].includes(key),rich=manual&&key==='rich_black',explicitK=manual&&key==='k_cmyk';
+ const outlineAllowed=manual&&!rich,outline=outlineAllowed&&s.outline,rasterAllowed=manual&&key==='k'&&!outline,raster=rasterAllowed&&s.raster;
+ const pdfwrite=manual?!rich&&(gray||outline||!!key):['rewrite','cmyk','rgb'].includes(p?.mode);
+ return {manual,press,color:manual||press,custom:key==='custom',gray,grayCustom:gray&&s.gray==='custom',explicitK,rich,outlineAllowed,outline,rasterAllowed,raster,pdfwrite,flatten:p?.mode==='flatten',decrypt:manual&&!key&&!outline&&s.decrypt,parameters:[manual&&pdfwrite,manual&&pdfwrite,manual&&pdfwrite,manual&&pdfwrite,gray,raster],key};
+}
+function pbExportWarning(s,c){
+ const w=PB_EXPORT_WORDS;
+ return c.flatten?w.flatten:c.rich?w.rich:['pdfx-1a','pdfx-3'].includes(s.preset)?w.transparency:c.pdfwrite?w.rewrite:w.notes;
+}
+function pbExportValidate(s,count,selected){
+ const c=pbExportContext(s),w=PB_EXPORT_WORDS;
+ if(s.scope==='selected'&&!selected)return w.chooseSelected;
+ if(s.scope==='range'){
+  if(!s.range.trim())return w.badRange;
+  for(const part of s.range.trim().replace(/[–—]/g,'-').split(',')){
+   const m=part.trim().match(/^(\d+)\s*(?:-\s*(\d+))?$/);
+   if(!m||+m[1]<1||+(m[2]||m[1])<+m[1]||+(m[2]||m[1])>count)return w.badRange;
+  }
+ }
+ if(c.custom&&!/\.(icc|icm)$/i.test(s.customICC.trim())||c.grayCustom&&!/\.(icc|icm)$/i.test(s.grayICC.trim()))return w.badICC;
+ if(c.manual&&!c.key&&!c.outline&&!c.decrypt&&s.scope==='all')return w.empty;
+ return '';
+}
+function pbExportRender(){
+ const s=pbExportState,w=PB_EXPORT_WORDS,c=pbExportContext(s);
+ const esc=escapeHTML, show=(key,on,content)=>'<div data-export-show="'+key+'"'+(on?'':' hidden')+'>'+content+'</div>';
+ const sel=(key,label)=>'<label class="pb-export-row"><span>'+esc(label)+'</span><select data-export-field="'+key+'">'+PB_EXPORT_OPTIONS[key].map(([value,name])=>'<option value="'+esc(value)+'"'+(String(s[key])===value?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label>';
+ const edit=(key,label,placeholder='')=>'<label class="pb-export-row"><span>'+esc(label)+'</span><input data-export-field="'+key+'" value="'+esc(s[key])+'" placeholder="'+esc(placeholder)+'"></label>';
+ const check=(key,label)=>'<label class="pb-export-check"><input type="checkbox" data-export-field="'+key+'"'+(s[key]?' checked':'')+'><span>'+esc(label)+'</span></label>';
+ const browse=(key,label)=>'<div class="pb-export-browse">'+edit(key,label)+'<button type="button" class="btn" data-export-browse="'+key+'" title="'+esc(w.browse)+'" aria-label="'+esc(w.browse)+'">'+miniIcon('open_folder')+'</button><input type="file" accept=".icc,.icm" data-export-file="'+key+'" hidden></div>';
+ const section=(key,on,title,icon,content)=>show(key,on,block(title,icon,content));
+ const paramKeys=['intent','blackPoint','images','compression','plate','repair'];
+ return '<div data-export-panel><button type="button" class="btn primary pb-export-primary" data-export-run>'+miniIcon('export')+'<span>'+esc(w.run)+'</span></button><div class="pb-export-note">'+esc(w.hint)+'</div>'+
+ block(w.preset,'export',sel('preset',w.preset)+'<p class="pb-export-note" data-export-description>'+esc(PB_EXPORT_PRESETS.find(p=>p.key===s.preset).desc)+'</p><p class="pb-export-warning" data-export-warning>'+esc(pbExportWarning(s,c))+'</p>')+
+ block(w.pages,'page_range',sel('scope',w.pages)+show('range',s.scope==='range',edit('range',w.range,w.range)))+
+ section('color',c.color,w.color,'color_profile',show('manualColor',c.manual,sel('color',w.color))+show('press',c.press,sel('press',w.color))+show('custom',c.custom,browse('customICC',w.customICC))+show('gray',c.gray,sel('gray',w.gray))+show('grayCustom',c.grayCustom,browse('grayICC',w.grayICC))+show('explicitK',c.explicitK,sel('kOutput',w.kOutput)))+
+ section('manual',c.manual,w.processing,'export',show('outlineAllowed',c.outlineAllowed,check('outline',w.outline))+check('decrypt',w.decrypt)+show('rasterAllowed',c.rasterAllowed,check('raster',w.raster)))+
+ section('manual',c.manual,w.parameters,'color_profile',paramKeys.map((key,i)=>show('param'+i,c.parameters[i],sel(key,w[key]))).join('')+'<button type="button" class="btn" data-export-reset>'+miniIcon('undo')+'<span>'+esc(w.reset)+'</span></button>')+
+ '<p class="pb-export-warning">'+esc(w.notes)+'</p><p class="pb-export-note">'+esc(w.demo)+'</p><p class="pb-export-report" role="status" data-export-report'+(s.report?'':' hidden')+'>'+esc(s.report)+'</p></div>';
+}
+function pbExportSync(root){
+ const s=pbExportState,c=pbExportContext(s);
+ const visible={...c,manualColor:c.manual,range:s.scope==='range'};c.parameters.forEach((v,i)=>visible['param'+i]=v);
+ root.querySelectorAll('[data-export-show]').forEach(el=>{el.hidden=!visible[el.dataset.exportShow]});
+ root.querySelectorAll('[data-export-field]').forEach(el=>{const key=el.dataset.exportField;if(el.type==='checkbox')el.checked=!!s[key];else if(el.value!==String(s[key]))el.value=s[key]});
+ root.querySelector('[data-export-description]').textContent=PB_EXPORT_PRESETS.find(p=>p.key===s.preset).desc;
+ root.querySelector('[data-export-warning]').textContent=pbExportWarning(s,c);
+ const report=root.querySelector('[data-export-report]');report.hidden=!s.report;report.textContent=s.report;
+}
+document.addEventListener('input',e=>{
+ const root=e.target.closest('[data-export-panel]'),key=e.target.dataset.exportField;if(!root||!key||e.target.tagName!=='INPUT'||e.target.type==='checkbox')return;
+ pbExportState[key]=e.target.value;pbExportState.report='';const report=root.querySelector('[data-export-report]');report.hidden=true;report.textContent='';
+});
+document.addEventListener('change',e=>{
+ const root=e.target.closest('[data-export-panel]');if(!root)return;
+ const s=pbExportState,key=e.target.dataset.exportField,file=e.target.dataset.exportFile;
+ if(file){if(e.target.files?.length)s[file]=e.target.files[0].name;e.target.value=''}
+ else if(key){
+  s[key]=e.target.type==='checkbox'?e.target.checked:e.target.value;
+  if(key==='outline'&&s.outline)s.decrypt=false;
+  if(key==='color'&&s.color)s.decrypt=false;
+  if(key==='decrypt'&&s.decrypt){s.color='';s.outline=false}
+ }else return;
+ s.report='';pbExportSync(root);
+});
+document.addEventListener('click',e=>{
+ const root=e.target.closest('[data-export-panel]'),b=e.target.closest('button');if(!root||!b)return;
+ const s=pbExportState;
+ if(b.hasAttribute('data-export-reset')){Object.assign(s,pbExportDefaults);s.report='';pbExportSync(root)}
+ else if(b.hasAttribute('data-export-browse'))root.querySelector('[data-export-file="'+b.dataset.exportBrowse+'"]').click();
+ else if(b.hasAttribute('data-export-run')){s.report=pbExportValidate(s,3,selectionUX.pageSelected.size)||PB_EXPORT_WORDS.done;pbExportSync(root)}
+});
+
 function renderFileProperties(){
   const a=fileEntry(state.fileAction);
   let body=a.id==='properties'?'':`<div class="file-props-top">${miniIcon(a.icon)}<div><strong>${escapeHTML(a.label)}</strong></div></div>`;
@@ -2319,16 +2499,7 @@ function renderFileProperties(){
           tip('Vlastní operace sloučení navazuje na existující nástroj Sloučit PDF; nevytváříme druhý nezávislý proces.'));
       break;
     case 'export':
-      body+=block('Výstupní předvolba','export',
-        fileSelect('Účel',['PDF pro tisk','PDF/X-4','PDF/X-1a','Digitální PDF – menší soubor','PDF pro další zpracování','Vlastní předvolba'])+
-        fileSelect('Rozsah stran',['Všechny strany','Aktuální strana','Vybrané náhledy','Vlastní rozsah'])+
-        fileInput('Vlastní rozsah (je-li zvolen)','1–3'))+
-        block('Barvy a grafika','color_profile',
-          fileSelect('Barevný výstup',['Zachovat barvy','CMYK podle ICC','Stupně šedi (ICC)','Pouze K'])+
-          fileSelect('ICC profil',['Výstupní záměr z PDF','FOGRA51','FOGRA39','Vlastní ICC'])+
-          fileChecks(['Zachovat editovatelné vektory a text, pokud to předvolba dovoluje',true],['Zahrnout pracovní poznámky do exportu',false])+
-          fileButtons([['export','Exportovat PDF…','export',true]])+
-          tip('Tyto volby znázorňují stávající exportní možnosti. Jejich přesný rozsah má Codex ověřit ve zdrojovém kódu.'));
+      body+=pbExportRender();
       break;
     case 'print':
       body+='<div data-print-entry>'+fileButtons([['print','Otevřít tisk…','print',true]])+
@@ -5182,12 +5353,12 @@ const PB_PRINT_TRANSLATIONS_EN={
 const PB_PRINT_TRANSLATION_PATTERNS=[[/^Strana (\d+) \/ (\d+)$/,(_s,a,b)=>`Page ${a} / ${b}`],[/^Tiskárna: (\d+) × (\d+) DPI\.$/,(_s,a,b)=>`Printer: ${a} × ${b} DPI.`],[/^Papír · (.+)$/,(_s,rest)=>'Paper · '+rest],[/^Cíl rastru strany: (\d+) px \(delší strana, max\. 4096 px\)\.$/,(_s,n)=>`Page raster target: ${n} px (long edge, max. 4096 px).`]];
 const uiNodeSource = new WeakMap(), uiAttrSource = new WeakMap();
 let uiLanguage='cs',i18nScheduled=false;
-function uiTranslate(source,printScope=false){
+function uiTranslate(source,printScope=false,exportScope=false){
  if(uiLanguage==='cs')return source;
  const match=String(source).match(/^(\s*)([\s\S]*?)(\s*)$/);
  if(!match)return source;
  const [,left,body,right]=match;
- let result=printScope?(PB_PRINT_TRANSLATIONS_EN[body]??UI_TRANSLATIONS_EN[body]):UI_TRANSLATIONS_EN[body];
+ let result=exportScope?(PB_EXPORT_TRANSLATIONS_EN[body]??UI_TRANSLATIONS_EN[body]):printScope?(PB_PRINT_TRANSLATIONS_EN[body]??UI_TRANSLATIONS_EN[body]):UI_TRANSLATIONS_EN[body];
  if(result===undefined){for(const [pattern,fn] of (printScope?[...PB_PRINT_TRANSLATION_PATTERNS,...UI_TRANSLATION_PATTERNS]:UI_TRANSLATION_PATTERNS)){if(pattern.test(body)){result=body.replace(pattern,fn);break;}}}
  return left+(result===undefined?body:result)+right;
 }
@@ -5204,7 +5375,7 @@ function localizeUI(root=document.body){
   const current=root.nodeValue;
   let cache=uiNodeSource.get(root);
   if(!cache||current!==cache.rendered)cache={source:current,rendered:current};
-  const output=uiTranslate(cache.source,!!parent.closest('#pbPrintDialog,[data-print-entry]'));
+  const output=uiTranslate(cache.source,!!parent.closest('#pbPrintDialog,[data-print-entry]'),!!parent.closest('[data-export-panel]'));
   cache.rendered=output;uiNodeSource.set(root,cache);
   if(current!==output)root.nodeValue=output;
   return;
@@ -5218,7 +5389,7 @@ function localizeUI(root=document.body){
    const current=el.getAttribute(attr);
    let cache=uiAttrSource.get(el)||{};let old=cache[attr];
    if(!old||old.rendered!==current)old={source:current,rendered:current};
-   const output=uiTranslate(old.source,!!el.closest('#pbPrintDialog,[data-print-entry]'));
+   const output=uiTranslate(old.source,!!el.closest('#pbPrintDialog,[data-print-entry]'),!!el.closest('[data-export-panel]'));
    old.rendered=output;cache[attr]=old;uiAttrSource.set(el,cache);
    if(current!==output)el.setAttribute(attr,output);
   }
