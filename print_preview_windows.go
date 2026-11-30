@@ -25,6 +25,7 @@ const (
  previewPrintScopeCustom=23
  previewPrintRange=24
  previewPrintParity=25
+ previewPrintProperties=26
 )
 
 type printPreviewDialog struct {
@@ -44,7 +45,8 @@ type printPreviewDialog struct {
  original os.FileInfo
  printers []printerChoice
  printerIndex int
- printerCombo,legacy uintptr
+ printerCombo,legacy,properties uintptr
+ printerMode []byte
  listResult chan printPrinterListResult
  listLoading,opening bool
  setupStatus string
@@ -169,6 +171,8 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
    user32.NewProc("EndDialog").Call(hwnd,previewPrintOK)
   case previewPrintCancel:
    user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
+  case previewPrintProperties:
+   a.editPrintPrinterProperties(d)
   case previewPrintLegacy:
    if d.setup {user32.NewProc("EndDialog").Call(hwnd,previewPrintLegacy)}
   case previewPrintRetry:
@@ -228,7 +232,9 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   // Use native combo: the custom workspace choice registry belongs to
   // permanent controls, not this short-lived modal.
   d.printerCombo=a.add("COMBOBOX","",previewPrintPrinter,12,32,width-24,180,wsTabstop|0x0003|0x00200000,0,a.normalFont)
-  d.legacy=button(a.previewCaption("Další nastavení…","More settings…"),previewPrintLegacy,12,66,width-24)
+  half:=(width-30)/2
+  d.properties=button(a.previewCaption("Vlastnosti tiskárny…","Printer properties…"),previewPrintProperties,12,66,half)
+  d.legacy=button(a.previewCaption("Systémový dialog…","System dialog…"),previewPrintLegacy,18+half,66,width-30-half)
   top=104
   scopeWidth:=width-24
   if width>=530 {scopeWidth=min(275,width/2-24);previewX=scopeWidth+30}
@@ -263,7 +269,7 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
  d.retry=button(a.previewCaption("Opakovat","Retry"),previewPrintRetry,width-104,height-82,92)
  d.print=button(a.uiText(uiPrint),previewPrintOK,width-216,height-40,98)
  d.cancel=button(a.uiText(uiCancel),previewPrintCancel,width-110,height-40,98)
- if d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.legacy==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+ if d.print==0 || d.cancel==0 || d.prev==0 || d.next==0 || d.retry==0 || d.details==0 || d.count==0 || (d.setup && (d.printerCombo==0 || d.legacy==0 || d.properties==0)) {user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  // Default to cancellation, not printing, on accidental Enter.
  sendMessage.Call(d.hwnd,0x0401,previewPrintCancel,0)
  setFocus.Call(d.cancel)
@@ -328,6 +334,7 @@ func (a *app) pollPrintPrinterList(d *printPreviewDialog) {
 
 func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  if !d.setup || d.opening || d.listLoading || index<0 || index>=len(d.printers) {return}
+ if d.printerIndex!=index {d.printerMode=nil}
  d.printerIndex=index
  d.generation++
  d.bitmap=nil
@@ -339,7 +346,13 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  a.refreshPrintPreview(d)
  // Driver DC creation can block for remote queues. Keep the dialog's
  // ownership on this thread; async driver initialization is a later task.
- device,err:=openNamedPrintDevice(d.printers[index].name)
+ name:=d.printers[index].name
+ var err error
+ if len(d.printerMode)==0 {
+  d.printerMode,_,err=printerDocumentMode(d.hwnd,name,nil,false)
+ }
+ var device *printerDevice
+ if err==nil {device,err=openConfiguredPrintDevice(name,d.printerMode)}
  if err==nil {
   d.session,err=preparePrintSession(device.takeDC(),d.req,d.pages,d.original)
   device.close()
@@ -351,6 +364,37 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
   a.refreshPrintPreview(d)
   return
  }
+ a.applyPrintRange(d)
+}
+
+// The current session and raster remain valid until a replacement DC
+// and geometry have both been prepared successfully. A canceled driver
+// dialog or failed replacement leaves them untouched.
+func (a *app) editPrintPrinterProperties(d *printPreviewDialog) {
+ if !d.setup || d.opening || d.session==nil || d.printerIndex<0 || d.printerIndex>=len(d.printers) {return}
+ d.opening=true
+ a.refreshPrintPreview(d)
+ defer func(){d.opening=false;a.refreshPrintPreview(d)}()
+ name:=d.printers[d.printerIndex].name
+ mode,accepted,err:=printerDocumentMode(d.hwnd,name,d.printerMode,true)
+ if err==nil && !accepted {return}
+ var replacement *printSession
+ if err==nil {
+  var device *printerDevice
+  device,err=openConfiguredPrintDevice(name,mode)
+  if err==nil {
+   replacement,err=preparePrintSession(device.takeDC(),d.req,d.pages,d.original)
+   device.close()
+  }
+ }
+ if err!=nil {
+  notice(d.hwnd,a.previewCaption("Nastavení tiskárny nelze použít. Původní nastavení zůstalo zachováno.","Cannot apply printer settings. Previous settings were kept."),0x30)
+  return
+ }
+ old:=d.session
+ d.session=replacement
+ d.printerMode=mode
+ old.close()
  a.applyPrintRange(d)
 }
 
@@ -394,6 +438,7 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  if d.setup {
   setEnabled(d.printerCombo,!d.listLoading && !d.opening && len(d.printers)>0)
   setEnabled(d.legacy,!d.opening)
+  setEnabled(d.properties,!d.opening && s!=nil && !d.listLoading)
   setEnabled(d.cancel,!d.opening)
  }
  if d.rangeError!=nil {
@@ -418,7 +463,7 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  setText(d.count,fmt.Sprintf("%s %d / %d",a.previewCaption("List","Sheet"),d.index+1,len(s.pages)))
  setEnabled(d.prev,d.index>0)
  setEnabled(d.next,d.index+1<len(s.pages))
- setEnabled(d.print,printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running))
+ setEnabled(d.print,!d.opening && printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running))
  setEnabled(d.retry,d.failed && !d.running)
  invalidate(d.hwnd)
 }

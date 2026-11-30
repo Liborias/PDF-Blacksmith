@@ -52,15 +52,24 @@ func (p *printerDevice) close() {
 	}
 }
 
-// A named device uses its driver's current default DEVMODE (nil init
-// data). Explicit driver options will be added in a later step.
+// A nil mode uses the driver's defaults. A non-nil mode is the complete
+// driver-supplied DEVMODE snapshot, never a hand-built structure.
 func openNamedPrintDevice(name string) (*printerDevice, error) {
+ return openConfiguredPrintDevice(name,nil)
+}
+
+func openConfiguredPrintDevice(name string,mode []byte) (*printerDevice,error) {
 	if name == "" { return nil, errInvalidPrinterName }
 	device, err := syscall.UTF16PtrFromString(name)
 	if err != nil { return nil, errInvalidPrinterName }
 	driver := syscall.StringToUTF16Ptr("WINSPOOL")
-	dc, _, _ := gdi32.NewProc("CreateDCW").Call(
-		uintptr(unsafe.Pointer(driver)), uintptr(unsafe.Pointer(device)), 0, 0)
+ var dc uintptr
+ if len(mode)>0 {
+  if !validPrinterMode(mode) {return nil,fmt.Errorf("invalid printer mode")}
+  dc,_,_=gdi32.NewProc("CreateDCW").Call(uintptr(unsafe.Pointer(driver)),uintptr(unsafe.Pointer(device)),0,uintptr(unsafe.Pointer(&mode[0])))
+ } else {
+  dc,_,_=gdi32.NewProc("CreateDCW").Call(uintptr(unsafe.Pointer(driver)),uintptr(unsafe.Pointer(device)),0,0)
+ }
 	if dc == 0 { return nil, fmt.Errorf("CreateDCW: cannot open printer %q", name) }
 	return &printerDevice{name: name, dc: dc}, nil
 }
