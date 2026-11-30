@@ -9,3 +9,5 @@ Retry 124: restore actual reader rotation slice type []int; Go unit tests passed
 EXE 132 – review build after steps 125–131; source base a3f820b9f3396b235e2e73a99a45d5e8d095aefe.
 
 EXE 140 – review build after steps 133–139; source base b6c83af53ec6aecdbc940be789e079f061e6dd41.
+
+EXE 148 – review build after steps 141–147; source base caa8de66ef213860fafd370e56475bdf05e5538e. Full Go unit tests and Windows x64 build; download handoff 149.
