@@ -6563,6 +6563,60 @@
       "en": "Fit sheet – changes preview zoom, not print scale",
       "context": "print dialog",
       "status": "native-ui"
+    },
+    "win32.ExportUI.InvalidSelection": {
+      "cs": "Neplatná kombinace nastavení exportu.",
+      "en": "Invalid combination of export settings.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.SelectGrayFile": {
+      "cs": "Vyberte existující šedý profil ICC nebo ICM.",
+      "en": "Choose an existing grayscale ICC or ICM profile.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.NotesNotFiltered": {
+      "cs": "Pracovní poznámky se zatím cíleně neodstraňují.",
+      "en": "Working notes are not yet selectively removed.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.RewriteWarning": {
+      "cs": "Převod může změnit formuláře a odkazy.",
+      "en": "Conversion may change form fields and links.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.RichWarning": {
+      "cs": "K100: křivky jsou neaktivní. Poznámky se nefiltrují.",
+      "en": "K100: outlining is inactive. Notes are not filtered.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.FlattenWarning": {
+      "cs": "Zploštění: text i interaktivita zaniknou.",
+      "en": "Flattening removes selectable text and interactivity.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.PDFXTransparency": {
+      "cs": "Průhlednost se zploští; interaktivita není zaručena.",
+      "en": "Transparency is flattened; interactivity is not guaranteed.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.ConfirmRewrite": {
+      "cs": "Převod vytvoří novou kopii PDF. Interaktivní formuláře, odkazy a vzhled anotací se mohou změnit. Pracovní poznámky se zatím cíleně nefiltrují.\n\nPokračovat k výběru výstupního souboru?",
+      "en": "Conversion creates a new PDF copy. Interactive form fields, links and annotation appearance may change. Working notes are not yet selectively filtered.\n\nContinue to choose an output file?",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.ConfirmFlatten": {
+      "cs": "Každá stránka se převede na obraz. Text nepůjde označit a interaktivní prvky nebudou funkční. Pracovní poznámky se zatím cíleně nefiltrují.\n\nPokračovat k výběru výstupního souboru?",
+      "en": "Each page becomes an image. Text cannot be selected and interactive elements will not function. Working notes are not yet selectively filtered.\n\nContinue to choose an output file?",
+      "context": "export panel",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

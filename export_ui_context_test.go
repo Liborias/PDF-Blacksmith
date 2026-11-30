@@ -1,0 +1,31 @@
+package main
+
+import "testing"
+
+func TestExportContextPresets(t *testing.T){
+ for _,p:=range []string{"","print","press","digital-small","digital-high","export","flatten","pdfx-1a","pdfx-3","pdfx-4"}{
+  for _,key:=range []string{"","k","rich_black","k_cmyk","fogra51","custom","bad"}{
+   for i:=0;i<8;i++{
+    o,d,r:=i&1!=0,i&2!=0,i&4!=0
+    c:=exportContext(p,key,o,d,r)
+    want:=p==""&&key!="bad"||p!=""&&(key==""||(p=="press"||p=="pdfx-1a"||p=="pdfx-3"||p=="pdfx-4")&&exportCMYKKey(key))
+    if c.valid!=want{t.Fatalf("%s/%s/%d valid %v want %v",p,key,i,c.valid,want)}
+    if !want{continue}
+    if p!=""&&(c.outline||c.decrypt||c.raster||c.parameters!=[6]bool{}){t.Fatal("preset leaked manual flags",p,key,i)}
+    if p==""{
+     if c.outline!=(o&&key!="rich_black")||c.decrypt!=(d&&key==""&&!o)||c.raster!=(r&&key=="k"&&!o){t.Fatal("effective flags",key,i,c)}
+     if c.parameters[4]!=(key=="k"||key=="k_cmyk")||c.parameters[5]!=c.raster{t.Fatal("plate/repair",key,i,c)}
+     for j:=0;j<4;j++{if c.parameters[j]!=c.pdfwrite{t.Fatal("pdfwrite",key,i,c)}}
+    }
+   }
+  }
+ }
+}
+func TestExportContextNoOp(t *testing.T){
+ for _,c:=range []struct{p,k string;o,d,pages,want bool}{
+  {"","",false,false,false,false},{"","",false,false,true,true},
+  {"","",true,false,false,true},{"","",false,true,false,true},
+  {"","rich_black",true,false,false,true},{"","k_cmyk",false,false,false,true},
+  {"export","",false,false,false,true},{"bad","",true,true,true,false},
+ }{if exportContext(c.p,c.k,c.o,c.d,false).actionable(c.k,c.pages)!=c.want{t.Fatal(c)}}
+}

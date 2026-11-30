@@ -789,6 +789,7 @@ func (a *app) layoutPanel() {
 		return
 	}
 	active := a.detailsTab()
+	if active==idExportTab{a.refreshExportContext()}
 	items := a.visiblePropertyItems(active)
 	placed := make(map[uintptr]panelItem, len(items))
 	height := 1
@@ -1118,14 +1119,6 @@ func (a *app) command(id, notification int) {
             if err := saveExportOptions(a.export); err != nil { a.report(err.Error()) }
             a.layoutPanel()
 		case idExportPreset:
-			var warning uiMessage
-			switch a.selectedExportPreset().Key {
-			case "flatten":
-				warning = uiWarnFlattenedText
-			case "pdfx-1a", "pdfx-3":
-				warning = uiWarnFlattenedTransparency
-			}
-			a.setUIMessage(a.exportWarning, warning)
 			a.layoutPanel()
 		case idExportScope:
 			delete(a.thumbnailScopes, a.exportScope)
@@ -1249,6 +1242,7 @@ func (a *app) command(id, notification int) {
 	case idTrustBrowse:
 		a.chooseInput(a.trust, "Kořenové certifikáty\x00*.pem;*.cer;*.crt;*.der")
 	case idOutline:
+		if !a.currentExportContext().outlineAllowed{return}
 		a.setChecked(a.outline, !a.checked(a.outline))
 		if a.checked(a.outline) {
 			a.setChecked(a.decrypt, false)
@@ -1262,14 +1256,17 @@ func (a *app) command(id, notification int) {
 		}
 		a.layoutPanel()
 	case idVisible, idRaster:
+		if id==idRaster&&!a.currentExportContext().rasterAllowed{return}
 		h := a.visible
 		if id == idRaster {
 			h = a.raster
 		}
 		a.setChecked(h, !a.checked(h))
+		if id==idRaster{a.layoutPanel()}
 	case idResetExportOptions:
 		a.applyExportOptions(defaults)
 		a.updateExportOptions()
+		a.layoutPanel()
 	case idRun, idSign, idVerify, idProofApply:
 		a.startAction(id)
 	}
@@ -1327,14 +1324,16 @@ func (a *app) startAction(id int) {
 			return
 		}
 		key := a.profileKey()
+        ctx:=a.currentExportContext()
+        if !ctx.valid{a.reportUI(uiMessage("win32.ExportUI.InvalidSelection"));return}
         if req.Preset == "" {
-            req.Outline, req.Decrypt = a.checked(a.outline), a.checked(a.decrypt)
+            req.Outline, req.Decrypt = ctx.outline,ctx.decrypt
             req.Gray = key == "k"
             req.ColorMode = map[string]string{"k":"gray", "rich_black":"rich_black", "k_cmyk":"k_cmyk"}[key]
             req.GrayProfile = a.export.GrayProfile
             req.GrayCustomICC = strings.Trim(strings.TrimSpace(getText(a.grayCustomICC)), "\"")
             req.KProfile = a.export.KProfile
-            req.AllowRaster = req.Gray && !req.Outline && a.checked(a.raster)
+            req.AllowRaster = ctx.raster
             if key != "k" && key != "rich_black" && key != "k_cmyk" {
                 req.Profile = key
             }
@@ -1343,12 +1342,18 @@ func (a *app) startAction(id int) {
         }
 		if req.Profile == "custom" {
 			req.CustomICC = strings.Trim(strings.TrimSpace(getText(a.customICC)), "\"")
-			if info, err := os.Stat(req.CustomICC); err != nil || !info.Mode().IsRegular() {
+			if !validExportICCFile(req.CustomICC) {
 				a.reportUI(uiSelectCMYKFile)
+				setFocus.Call(a.customICC)
 				return
 			}
 		}
-		if req.Preset == "" && key == "" && !req.Outline && !req.Decrypt && len(req.View.Pages) == 0 {
+		if ctx.gray&&req.GrayProfile=="custom"&&!validExportICCFile(req.GrayCustomICC){
+			a.reportUI(uiMessage("win32.ExportUI.SelectGrayFile"))
+			setFocus.Call(a.grayCustomICC)
+			return
+		}
+		if !ctx.actionable(key,len(req.View.Pages)>0) {
 			a.reportUI(uiSelectExportSettings)
 			return
 		}
@@ -1371,6 +1376,11 @@ func (a *app) startAction(id int) {
 		}
 		if len(req.View.Pages) > 0 {
 			suffix += "-vyber"
+		}
+		if ctx.pdfwrite||ctx.flatten{
+			warning:=uiMessage("win32.ExportUI.ConfirmRewrite")
+			if ctx.flatten{warning=uiMessage("win32.ExportUI.ConfirmFlatten")}
+			if notice(a.window,a.uiText(warning),0x134)!=6{return}
 		}
 	case idSign:
 		req.Action, suffix = "sign", "-podepsano"

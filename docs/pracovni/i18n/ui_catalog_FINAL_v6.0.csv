@@ -1087,3 +1087,20 @@
 "win32.PrintDialog.OutputChangedSelectItAgain","Cílový soubor se změnil. Vyberte jej znovu.","Output changed. Select it again.","print dialog","native-ui"
 "win32.PrintDialog.InvalidPageOrder","Neplatné pořadí stránek.","Invalid page order.","print dialog","native-ui"
 "win32.PrintDialog.FitSheetChangesPreviewZoomNotPrintScale","Celý list – změna náhledu, nikoli měřítka tisku","Fit sheet – changes preview zoom, not print scale","print dialog","native-ui"
+"win32.ExportUI.InvalidSelection","Neplatná kombinace nastavení exportu.","Invalid combination of export settings.","export panel","native-ui"
+"win32.ExportUI.SelectGrayFile","Vyberte existující šedý profil ICC nebo ICM.","Choose an existing grayscale ICC or ICM profile.","export panel","native-ui"
+"win32.ExportUI.NotesNotFiltered","Pracovní poznámky se zatím cíleně neodstraňují.","Working notes are not yet selectively removed.","export panel","native-ui"
+"win32.ExportUI.RewriteWarning","Převod může změnit formuláře a odkazy.","Conversion may change form fields and links.","export panel","native-ui"
+"win32.ExportUI.RichWarning","K100: křivky jsou neaktivní. Poznámky se nefiltrují.","K100: outlining is inactive. Notes are not filtered.","export panel","native-ui"
+"win32.ExportUI.FlattenWarning","Zploštění: text i interaktivita zaniknou.","Flattening removes selectable text and interactivity.","export panel","native-ui"
+"win32.ExportUI.PDFXTransparency","Průhlednost se zploští; interaktivita není zaručena.","Transparency is flattened; interactivity is not guaranteed.","export panel","native-ui"
+"win32.ExportUI.ConfirmRewrite","Převod vytvoří novou kopii PDF. Interaktivní formuláře, odkazy a vzhled anotací se mohou změnit. Pracovní poznámky se zatím cíleně nefiltrují.
+
+Pokračovat k výběru výstupního souboru?","Conversion creates a new PDF copy. Interactive form fields, links and annotation appearance may change. Working notes are not yet selectively filtered.
+
+Continue to choose an output file?","export panel","native-ui"
+"win32.ExportUI.ConfirmFlatten","Každá stránka se převede na obraz. Text nepůjde označit a interaktivní prvky nebudou funkční. Pracovní poznámky se zatím cíleně nefiltrují.
+
+Pokračovat k výběru výstupního souboru?","Each page becomes an image. Text cannot be selected and interactive elements will not function. Working notes are not yet selectively filtered.
+
+Continue to choose an output file?","export panel","native-ui"
