@@ -1234,7 +1234,7 @@ body[data-app-theme] .form-create-view .p-block,body[data-app-theme] .data-impor
 #pbPrintDialog legend{font-weight:600;font-size:12px;padding:0 0 7px}
 #pbPrintDialog label{display:block;margin:5px 0}
 #pbPrintDialog label>span{display:block;margin:0 0 4px}
-#pbPrintDialog select,#pbPrintDialog input:not([type=checkbox]):not([type=radio]){width:100%;height:28px;border:1px solid var(--ui-border);background:var(--ui-input);color:var(--ui-ink);padding:4px 6px;border-radius:4px;min-width:0}
+#pbPrintDialog select,#pbPrintDialog input:not([type=checkbox]):not([type=radio]){width:100%;height:28px;border:1px solid var(--ui-border);background:var(--ui-field);color:var(--ui-ink);padding:4px 6px;border-radius:4px;min-width:0}
 #pbPrintDialog input[type=radio],#pbPrintDialog input[type=checkbox]{accent-color:var(--ui-accent-strong);flex:none;margin:0}
 #pbPrintDialog .pb-print-check{display:flex;align-items:center;gap:8px;min-height:23px}
 #pbPrintDialog .pb-print-check span{margin:0}
@@ -1242,7 +1242,7 @@ body[data-app-theme] .form-create-view .p-block,body[data-app-theme] .data-impor
 #pbPrintDialog .pb-print-btn:hover:not(:disabled){background:var(--ui-hover);border-color:var(--ui-accent)}
 #pbPrintDialog .pb-print-btn[aria-pressed=true]{background:var(--ui-selected);border-color:var(--ui-accent)}
 #pbPrintDialog .pb-print-btn:disabled{background:var(--ui-panel);color:var(--ui-muted);opacity:.7;cursor:not-allowed}
-#pbPrintDialog .pb-print-btn:focus-visible{outline:2px solid var(--ui-focus);outline-offset:-3px}
+#pbPrintDialog .pb-print-btn:focus-visible{outline:2px solid var(--theme-focus);outline-offset:-3px}
 #pbPrintDialog .pb-print-btn .ico{color:inherit;width:18px;height:18px}
 #pbPrintDialog .pb-print-primary:not(:disabled){background:var(--ui-accent-strong);color:var(--ui-on-accent);border-color:var(--ui-accent-strong);font-weight:600}
 #pbPrintDialog .pb-print-primary:hover:not(:disabled){background:var(--ui-toolbar-active-hover);color:var(--ui-ink)}
@@ -2331,8 +2331,8 @@ function renderFileProperties(){
           tip('Tyto volby znázorňují stávající exportní možnosti. Jejich přesný rozsah má Codex ověřit ve zdrojovém kódu.'));
       break;
     case 'print':
-      body+=fileButtons([['print','Otevřít tisk…','print',true]])+
-        tip('Tisk se nastavuje v samostatném dialogu. V HTML jde pouze o vizuální prototyp.');
+      body+='<div data-print-entry>'+fileButtons([['print','Otevřít tisk…','print',true]])+
+        tip('Tisk se nastavuje v samostatném dialogu. V HTML jde pouze o vizuální prototyp.')+'</div>';
       break;
     case 'properties':
       body+=block('Dokument','document_properties',
@@ -3828,7 +3828,7 @@ document.addEventListener('pointerdown',e=>{
 },true);
 // An ordinary click elsewhere closes the right-click context popup.
 document.addEventListener('pointerdown',e=>{
- if(e.target.closest('.pdf-guide-popup,.pdf-user-guide'))return;
+ if(e.target.closest('.pdf-guide-popup,.pdf-user-guide,#pbPrintDialog'))return;
  dismissGuideMenu();
 },true);
 function guidePointerDown(e){
@@ -3916,6 +3916,7 @@ document.addEventListener('pointerup',e=>{if(guideDrag)guidePointerEnd(e);},true
 document.addEventListener('pointercancel',e=>{if(guideDrag)guidePointerEnd(e,true);},true);
 document.addEventListener('keydown',e=>{const ruler=e.target.closest?.('[data-guide-ruler]');if(ruler&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const axis=ruler.dataset.guideRuler;addGuide(axis,guideMaxMm(ruler.closest('.pdf-page'),axis)/2,Number(ruler.closest('.pdf-page').dataset.page));}},true);
 document.addEventListener('keydown',e=>{
+ if(e.target.closest('#pbPrintDialog'))return;
  if(e.key==='Escape'&&guideDrag){guidePointerEnd(e,true);return;}
  const tag=document.activeElement?.tagName||'';
  if((e.key==='Delete'||e.key==='Backspace')&&state.tool==='nav_view'&&state.viewAction==='layout_aids'&&!['INPUT','TEXTAREA','SELECT'].includes(tag)&&!guideDrag){
@@ -4191,7 +4192,7 @@ document.addEventListener('pointermove',e=>{
 },true);
 document.addEventListener('pointerup',clearSnapPreview,true);
 document.addEventListener('pointercancel',clearSnapPreview,true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape')clearSnapPreview()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.closest('#pbPrintDialog'))clearSnapPreview()},true);
 
 function showPopupMenu(btn){
   clearTimeout(popupCloseTimer);
@@ -5054,15 +5055,140 @@ UI_TRANSLATION_PATTERNS.unshift(
  [/^HTML návrh v3\.19 · pouze vizuální prototyp$/,()=>`HTML design v3.25 · visual prototype only`]
 );
 
+const PB_PRINT_TRANSLATIONS_EN={
+  "Náhled před tiskem nelze otevřít.": "Cannot open print preview.",
+  "Vstupní PDF se změnilo. Připravte tisk znovu.": "The source PDF changed. Prepare printing again.",
+  "Na této ploše nelze bezpečně zobrazit tiskové okno.": "The print dialog does not fit this work area.",
+  "Vlastnosti tiskárny…": "Printer properties…",
+  "Rozsah tisku": "Print range",
+  "Aktuální stránka": "Current page",
+  "Vybrané stránky v náhledech": "Selected thumbnails",
+  "Tisknout z rozsahu": "Print from range",
+  "Předchozí strana náhledu": "Previous preview page",
+  "Následující strana náhledu": "Next preview page",
+  "Opakovat": "Retry",
+  "Oddálit náhled": "Zoom preview out",
+  "Přiblížit náhled": "Zoom preview in",
+  "Celý list": "Fit sheet",
+  "Ovládání tiskového okna nelze inicializovat.": "Cannot initialize print dialog controls.",
+  "Náhled nelze inicializovat.": "Cannot initialize preview.",
+  "Načítám seznam tiskáren…": "Loading printers…",
+  "Seznam tiskáren nelze načíst.": "Cannot load printers.",
+  "výchozí": "default",
+  "Seznam tiskáren nelze zobrazit.": "Cannot display printers.",
+  "Žádná nainstalovaná tiskárna.": "No installed printers.",
+  "Výchozí tiskárnu nelze zjistit. Vyberte tiskárnu.": "Cannot identify the default printer. Select a printer.",
+  "Vyberte tiskárnu.": "Select a printer.",
+  "Načítám parametry tiskárny…": "Opening printer…",
+  "Tiskárnu nebo její parametry nelze načíst.": "Cannot open printer or read its settings.",
+  "Nastavení tiskárny nelze použít. Předchozí stav zůstal zachován.": "Cannot apply printer settings. Previous state was kept.",
+  "Uložit PDF": "Save PDF",
+  "Neplatný rozsah stránek.": "Invalid page range.",
+  "Rozsah neobsahuje žádné stránky.": "No pages in the selected range.",
+  "Neplatné měřítko. Zadejte 1–1000 %.": "Invalid scale. Enter 1–1000%.",
+  "Měřítko nelze použít pro vybraný rozsah.": "Cannot apply scale to selected range.",
+  "Načítám tiskový náhled…": "Rendering print preview…",
+  "Náhled se nepodařilo vykreslit.": "Cannot render preview.",
+  "Náhled tiskového umístění a obsahu.": "Preview of print placement and content.",
+  "Ořez: %d z %d stran.": "Clipping: %d of %d pages.",
+  " (i tato)": " (this page too)",
+  " · Chyba náhledu": " · Preview failed",
+  "Pro náhled není dostatek místa.": "Not enough room for the preview.",
+  "Papír": "Paper",
+  "Strana": "Page",
+  "Načítám…": "Loading…",
+  "Náhled nedostupný": "Preview unavailable",
+  "Barevnost a kvalita": "Color and quality",
+  "Barevně": "Color",
+  "Černobíle": "Monochrome",
+  "Rozlišení tiskárny": "Printer resolution",
+  "Tiskárna: %d × %d DPI.": "Printer: %d × %d DPI.",
+  "Cíl rastru strany: %d px (delší strana, max. 4096 px).": "Page raster target: %d px (long edge, max. 4096 px).",
+  "Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.": "Renderer: max. 300 DPI relative to the PDF. Printed DPI depends on scale.",
+  "Náhled šedi je orientační.": "Grayscale preview is approximate.",
+  "Kvalitu nastavte ve vlastnostech.": "Set quality in printer properties.",
+  "Ovladač rozlišení nepřijal. Původní nastavení zůstalo zachováno.": "The driver rejected this resolution. Previous settings were kept.",
+  "Papír a orientace": "Paper and orientation",
+  "Formát papíru": "Paper size",
+  "Zásobník": "Paper tray",
+  "Na výšku": "Portrait",
+  "Na šířku": "Landscape",
+  "Ovladač nastavení nepřijal. Původní nastavení zůstalo zachováno.": "The driver rejected this setting. Previous settings were kept.",
+  "Kopie a oboustranný tisk": "Copies and duplex",
+  "Vrátit": "Revert",
+  "Řadit kopie": "Collate copies",
+  "Oboustranný tisk": "Duplex printing",
+  "Jednostranně": "Single-sided",
+  "Dlouhá hrana": "Long edge",
+  "Krátká hrana": "Short edge",
+  "Možnosti nelze načíst. Vraťte počet kopií.": "Cannot read capabilities. Revert the copy count.",
+  "Čekám na možnosti tiskárny. Počet lze vrátit.": "Waiting for printer capabilities. You can revert the count.",
+  "Zadejte počet kopií 1–%d, nebo jej vraťte.": "Enter 1–%d copies or revert the count.",
+  "Potvrďte počet kopií, nebo jej vraťte.": "Apply or revert the copy count.",
+  "Více kopií nelze nastavit přímo.": "Multiple copies cannot be set here.",
+  "Rozložení a měřítko": "Layout and scale",
+  "Přizpůsobit": "Fit",
+  "Vlastní měřítko (%)": "Custom scale (%)",
+  "Zadejte hodnotu od 1 do 1000 %.": "Enter a value from 1 to 1000%.",
+  "Toto měřítko nelze použít pro vybraný rozsah.": "This scale cannot be used for the selected range.",
+  "Ořez: %d z %d stran. Obsah mimo tisknutelnou oblast se nevytiskne.": "Clipping: %d of %d pages. Content outside the printable area will not print.",
+  "Zahrnout do tisku": "Print content",
+  "Formulářová pole včetně hodnot": "Form fields and values",
+  "Tisknutelné komentáře a poznámky": "Printable comments and annotations",
+  "Tisk obsahuje pouze viditelný vzhled podpisů a odkazů, ne jejich funkce. Platí tisková viditelnost anotací. Již zploštěný obsah nelze skrýt.": "Printing preserves only the printable appearance of signatures and links, not their functionality. Annotation print flags apply. Flattened content cannot be hidden.",
+  "Čekám na dokončení dotazu ovladače…": "Waiting for a printer driver query…",
+  "Načítám možnosti tiskárny…": "Loading printer capabilities…",
+  "Možnosti tiskárny načteny.": "Printer capabilities loaded.",
+  "Možnosti nelze načíst. Použijte vlastnosti tiskárny.": "Cannot read capabilities. Use printer properties.",
+  "Výběr cílového PDF se nezdařil.": "Cannot select output PDF.",
+  "Vyberte jiné cílové PDF. Vstupní ani otevřený dokument nelze přepsat.": "Choose another output PDF. Input or open documents cannot be overwritten.",
+  "Přepsat tento výstupní soubor?": "Overwrite this output file?",
+  "Cílový soubor se změnil. Vyberte jej znovu.": "Output changed. Select it again.",
+  "Neplatné pořadí stránek.": "Invalid page order.",
+  "Celý list – změna náhledu, nikoli měřítka tisku": "Fit sheet – changes preview zoom, not print scale",
+  "Vizuální prototyp · bez skutečného tisku": "Visual prototype · no real printing",
+  "Nastavení tisku": "Print settings",
+  "Tiskový náhled": "Print preview",
+  "Náhled papíru; kolečko zvětšuje náhled": "Paper preview; mouse wheel zooms the preview",
+  "Ukázková tiskárna": "Sample printer",
+  "Microsoft Print to PDF (ukázka)": "Microsoft Print to PDF (demo)",
+  "Nedostupné možnosti (ukázka)": "Unavailable capabilities (demo)",
+  "Automaticky": "Automatic",
+  "Zásobník 1": "Tray 1",
+  "Ruční podávání": "Manual feed",
+  "Možnosti tiskárny načteny (ukázka).": "Printer capabilities loaded (demo).",
+  "Obsah přesahuje tisknutelnou oblast.": "Content exceeds the printable area.",
+  "Rozlišení ovladače není dostupné.": "Driver resolution is unavailable.",
+  "Cíl rastru strany: max. 4096 px (delší strana).": "Page raster target: max. 4096 px (long edge).",
+  "Náhled tiskového umístění a obsahu (ukázka).": "Preview of print placement and content (demo).",
+  "Pouze ukázka – žádná tisková úloha.": "Demo only – no print job.",
+  "Ukázka: tisk ani uložení PDF nebyly provedeny.": "Demo: no printing or PDF saving took place.",
+  "Ukázka vlastností – systémový ovladač není připojen.": "Demo properties – no system driver is connected.",
+  "Ukázka: dotaz ovladače není dostupný.": "Demo: driver query unavailable.",
+  "Tisk se nastavuje v samostatném dialogu. V HTML jde pouze o vizuální prototyp.": "Printing is configured in a separate dialog. This HTML is a visual prototype only.",
+  "Otevřít tisk…": "Open print setup…",
+  "Nedostupná tiskárna (ukázka)": "Unavailable printer (demo)",
+  "Možnosti nedostupné (ukázka)": "Unavailable capabilities (demo)",
+  "Tisk": "Print",
+  "Vlastní": "Custom",
+  "Všechny stránky": "All pages",
+  "Pouze liché": "Odd pages only",
+  "Pouze sudé": "Even pages only",
+  "Vlastní rozsah": "Custom range",
+  "Počet kopií": "Number of copies",
+  "Použít": "Apply",
+  "Zrušit": "Cancel"
+};
+const PB_PRINT_TRANSLATION_PATTERNS=[[/^Strana (\d+) \/ (\d+)$/,(_s,a,b)=>`Page ${a} / ${b}`],[/^Tiskárna: (\d+) × (\d+) DPI\.$/,(_s,a,b)=>`Printer: ${a} × ${b} DPI.`],[/^Papír · (.+)$/,(_s,rest)=>'Paper · '+rest],[/^Cíl rastru strany: (\d+) px \(delší strana, max\. 4096 px\)\.$/,(_s,n)=>`Page raster target: ${n} px (long edge, max. 4096 px).`]];
 const uiNodeSource = new WeakMap(), uiAttrSource = new WeakMap();
 let uiLanguage='cs',i18nScheduled=false;
-function uiTranslate(source){
+function uiTranslate(source,printScope=false){
  if(uiLanguage==='cs')return source;
  const match=String(source).match(/^(\s*)([\s\S]*?)(\s*)$/);
  if(!match)return source;
  const [,left,body,right]=match;
- let result=UI_TRANSLATIONS_EN[body];
- if(result===undefined){for(const [pattern,fn] of UI_TRANSLATION_PATTERNS){if(pattern.test(body)){result=body.replace(pattern,fn);break;}}}
+ let result=printScope?(PB_PRINT_TRANSLATIONS_EN[body]??UI_TRANSLATIONS_EN[body]):UI_TRANSLATIONS_EN[body];
+ if(result===undefined){for(const [pattern,fn] of (printScope?[...PB_PRINT_TRANSLATION_PATTERNS,...UI_TRANSLATION_PATTERNS]:UI_TRANSLATION_PATTERNS)){if(pattern.test(body)){result=body.replace(pattern,fn);break;}}}
  return left+(result===undefined?body:result)+right;
 }
 function canLocalize(el){
@@ -5078,7 +5204,7 @@ function localizeUI(root=document.body){
   const current=root.nodeValue;
   let cache=uiNodeSource.get(root);
   if(!cache||current!==cache.rendered)cache={source:current,rendered:current};
-  const output=uiTranslate(cache.source);
+  const output=uiTranslate(cache.source,!!parent.closest('#pbPrintDialog,[data-print-entry]'));
   cache.rendered=output;uiNodeSource.set(root,cache);
   if(current!==output)root.nodeValue=output;
   return;
@@ -5092,7 +5218,7 @@ function localizeUI(root=document.body){
    const current=el.getAttribute(attr);
    let cache=uiAttrSource.get(el)||{};let old=cache[attr];
    if(!old||old.rendered!==current)old={source:current,rendered:current};
-   const output=uiTranslate(old.source);
+   const output=uiTranslate(old.source,!!el.closest('#pbPrintDialog,[data-print-entry]'));
    old.rendered=output;cache[attr]=old;uiAttrSource.set(el,cache);
    if(current!==output)el.setAttribute(attr,output);
   }
@@ -5530,121 +5656,6 @@ $('pbLayerTree').addEventListener('keydown',e=>{
 pbRenderBookmarks();pbRenderLayers();pbSyncSearchButtons();
 
 
-Object.assign(UI_TRANSLATIONS_EN,{
-  "Náhled před tiskem nelze otevřít.": "Cannot open print preview.",
-  "Vstupní PDF se změnilo. Připravte tisk znovu.": "The source PDF changed. Prepare printing again.",
-  "Na této ploše nelze bezpečně zobrazit tiskové okno.": "The print dialog does not fit this work area.",
-  "Vlastnosti tiskárny…": "Printer properties…",
-  "Rozsah tisku": "Print range",
-  "Aktuální stránka": "Current page",
-  "Vybrané stránky v náhledech": "Selected thumbnails",
-  "Tisknout z rozsahu": "Print from range",
-  "Předchozí strana náhledu": "Previous preview page",
-  "Následující strana náhledu": "Next preview page",
-  "Opakovat": "Retry",
-  "Oddálit náhled": "Zoom preview out",
-  "Přiblížit náhled": "Zoom preview in",
-  "Celý list": "Fit sheet",
-  "Ovládání tiskového okna nelze inicializovat.": "Cannot initialize print dialog controls.",
-  "Náhled nelze inicializovat.": "Cannot initialize preview.",
-  "Načítám seznam tiskáren…": "Loading printers…",
-  "Seznam tiskáren nelze načíst.": "Cannot load printers.",
-  "výchozí": "default",
-  "Seznam tiskáren nelze zobrazit.": "Cannot display printers.",
-  "Žádná nainstalovaná tiskárna.": "No installed printers.",
-  "Výchozí tiskárnu nelze zjistit. Vyberte tiskárnu.": "Cannot identify the default printer. Select a printer.",
-  "Vyberte tiskárnu.": "Select a printer.",
-  "Načítám parametry tiskárny…": "Opening printer…",
-  "Tiskárnu nebo její parametry nelze načíst.": "Cannot open printer or read its settings.",
-  "Nastavení tiskárny nelze použít. Předchozí stav zůstal zachován.": "Cannot apply printer settings. Previous state was kept.",
-  "Uložit PDF": "Save PDF",
-  "Neplatný rozsah stránek.": "Invalid page range.",
-  "Rozsah neobsahuje žádné stránky.": "No pages in the selected range.",
-  "Neplatné měřítko. Zadejte 1–1000 %.": "Invalid scale. Enter 1–1000%.",
-  "Měřítko nelze použít pro vybraný rozsah.": "Cannot apply scale to selected range.",
-  "Načítám tiskový náhled…": "Rendering print preview…",
-  "Náhled se nepodařilo vykreslit.": "Cannot render preview.",
-  "Náhled tiskového umístění a obsahu.": "Preview of print placement and content.",
-  "Ořez: %d z %d stran.": "Clipping: %d of %d pages.",
-  " (i tato)": " (this page too)",
-  " · Chyba náhledu": " · Preview failed",
-  "Pro náhled není dostatek místa.": "Not enough room for the preview.",
-  "Papír": "Paper",
-  "Strana": "Page",
-  "Načítám…": "Loading…",
-  "Náhled nedostupný": "Preview unavailable",
-  "Barevnost a kvalita": "Color and quality",
-  "Barevně": "Color",
-  "Černobíle": "Monochrome",
-  "Rozlišení tiskárny": "Printer resolution",
-  "Tiskárna: %d × %d DPI.": "Printer: %d × %d DPI.",
-  "Cíl rastru strany: %d px (delší strana, max. 4096 px).": "Page raster target: %d px (long edge, max. 4096 px).",
-  "Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.": "Renderer: max. 300 DPI relative to the PDF. Printed DPI depends on scale.",
-  "Náhled šedi je orientační.": "Grayscale preview is approximate.",
-  "Kvalitu nastavte ve vlastnostech.": "Set quality in printer properties.",
-  "Ovladač rozlišení nepřijal. Původní nastavení zůstalo zachováno.": "The driver rejected this resolution. Previous settings were kept.",
-  "Papír a orientace": "Paper and orientation",
-  "Formát papíru": "Paper size",
-  "Zásobník": "Paper source",
-  "Na výšku": "Portrait",
-  "Na šířku": "Landscape",
-  "Ovladač nastavení nepřijal. Původní nastavení zůstalo zachováno.": "The driver rejected this setting. Previous settings were kept.",
-  "Kopie a oboustranný tisk": "Copies and duplex",
-  "Vrátit": "Revert",
-  "Řadit kopie": "Collate copies",
-  "Oboustranný tisk": "Duplex printing",
-  "Jednostranně": "Single-sided",
-  "Dlouhá hrana": "Long edge",
-  "Krátká hrana": "Short edge",
-  "Možnosti nelze načíst. Vraťte počet kopií.": "Cannot read capabilities. Revert the copy count.",
-  "Čekám na možnosti tiskárny. Počet lze vrátit.": "Waiting for printer capabilities. You can revert the count.",
-  "Zadejte počet kopií 1–%d, nebo jej vraťte.": "Enter 1–%d copies or revert the count.",
-  "Potvrďte počet kopií, nebo jej vraťte.": "Apply or revert the copy count.",
-  "Více kopií nelze nastavit přímo.": "Multiple copies cannot be set here.",
-  "Rozložení a měřítko": "Layout and scale",
-  "Přizpůsobit": "Fit",
-  "Vlastní měřítko (%)": "Custom scale (%)",
-  "Zadejte hodnotu od 1 do 1000 %.": "Enter a value from 1 to 1000%.",
-  "Toto měřítko nelze použít pro vybraný rozsah.": "This scale cannot be used for the selected range.",
-  "Ořez: %d z %d stran. Obsah mimo tisknutelnou oblast se nevytiskne.": "Clipping: %d of %d pages. Content outside the printable area will not print.",
-  "Zahrnout do tisku": "Print content",
-  "Formulářová pole včetně hodnot": "Form fields and values",
-  "Tisknutelné komentáře a poznámky": "Printable comments and annotations",
-  "Tisk obsahuje pouze viditelný vzhled podpisů a odkazů, ne jejich funkce. Platí tisková viditelnost anotací. Již zploštěný obsah nelze skrýt.": "Printing preserves only the printable appearance of signatures and links, not their functionality. Annotation print flags apply. Flattened content cannot be hidden.",
-  "Čekám na dokončení dotazu ovladače…": "Waiting for a printer driver query…",
-  "Načítám možnosti tiskárny…": "Loading printer capabilities…",
-  "Možnosti tiskárny načteny.": "Printer capabilities loaded.",
-  "Možnosti nelze načíst. Použijte vlastnosti tiskárny.": "Cannot read capabilities. Use printer properties.",
-  "Výběr cílového PDF se nezdařil.": "Cannot select output PDF.",
-  "Vyberte jiné cílové PDF. Vstupní ani otevřený dokument nelze přepsat.": "Choose another output PDF. Input or open documents cannot be overwritten.",
-  "Přepsat tento výstupní soubor?": "Overwrite this output file?",
-  "Cílový soubor se změnil. Vyberte jej znovu.": "Output changed. Select it again.",
-  "Neplatné pořadí stránek.": "Invalid page order.",
-  "Celý list – změna náhledu, nikoli měřítka tisku": "Fit sheet – changes preview zoom, not print scale",
-  "Vizuální prototyp · bez skutečného tisku": "Visual prototype · no real printing",
-  "Nastavení tisku": "Print settings",
-  "Tiskový náhled": "Print preview",
-  "Náhled papíru; kolečko zvětšuje náhled": "Paper preview; mouse wheel zooms the preview",
-  "Ukázková tiskárna": "Sample printer",
-  "Microsoft Print to PDF (ukázka)": "Microsoft Print to PDF (demo)",
-  "Nedostupné možnosti (ukázka)": "Unavailable capabilities (demo)",
-  "Automaticky": "Automatic",
-  "Zásobník 1": "Tray 1",
-  "Ruční podávání": "Manual feed",
-  "Možnosti tiskárny načteny (ukázka).": "Printer capabilities loaded (demo).",
-  "Obsah přesahuje tisknutelnou oblast.": "Content exceeds the printable area.",
-  "Rozlišení ovladače není dostupné.": "Driver resolution is unavailable.",
-  "Cíl rastru strany: max. 4096 px (delší strana).": "Page raster target: max. 4096 px (long edge).",
-  "Náhled tiskového umístění a obsahu (ukázka).": "Preview of print placement and content (demo).",
-  "Pouze ukázka – žádná tisková úloha.": "Demo only – no print job.",
-  "Ukázka: tisk ani uložení PDF nebyly provedeny.": "Demo: no printing or PDF saving took place.",
-  "Ukázka vlastností – systémový ovladač není připojen.": "Demo properties – no system driver is connected.",
-  "Ukázka: dotaz ovladače není dostupný.": "Demo: driver query unavailable.",
-  "Tisk se nastavuje v samostatném dialogu. V HTML jde pouze o vizuální prototyp.": "Printing is configured in a separate dialog. This HTML is a visual prototype only.",
-  "Otevřít tisk…": "Open print setup…"
-});
-UI_TRANSLATION_PATTERNS.unshift([/^Strana (\d+) \/ (\d+)$/,(_s,a,b)=>`Page ${a} / ${b}`],[/^Tiskárna: (\d+) × (\d+) DPI\.$/,(_s,a,b)=>`Printer: ${a} × ${b} DPI.`],[/^Papír · (.+)$/,(_s,rest)=>'Paper · '+rest]);
-
 // Step 174: illustrative print setup, not a printer driver or PDF renderer.
 const pbPrintDialog=$('pbPrintDialog');
 let pbPrint=null,pbPrintReturnFocus=null,pbPrintWheel=0,pbPrintDrag=null;
@@ -5652,7 +5663,8 @@ const pbPrintSizes={A4:[210,297],A3:[297,420],Letter:[215.9,279.4]};
 const pbPrintDemoPrinters={
  demo:{name:'Ukázková tiskárna',papers:['A4','A3','Letter'],sources:['Automaticky','Zásobník 1','Ruční podávání'],copies:99,duplex:true,color:true,resolutions:[300,600]},
  pdf:{name:'Microsoft Print to PDF (ukázka)',papers:['A4','Letter'],sources:[],copies:1,duplex:false,color:true,resolutions:[600]},
- failure:{name:'Nedostupné možnosti (ukázka)',papers:[],sources:[],copies:1,duplex:false,color:false,resolutions:[]}
+ caps:{name:'Možnosti nedostupné (ukázka)',papers:['A4'],sources:[],copies:1,duplex:false,color:false,resolutions:[600]},
+ failure:{name:'Nedostupná tiskárna (ukázka)',papers:[],sources:[],copies:1,duplex:false,color:false,resolutions:[]}
 };
 const pbPrintIco=(icon)=>miniIcon(icon);
 function pbPrintButton(id,caption,icon='',classes='',attr=''){
@@ -5722,7 +5734,7 @@ function pbPrintGeometry(s){
 function pbPrintDirty(s){const n=Number(s.draft);return String(s.draft).trim()===''||!Number.isInteger(n)||n!==s.copies}
 function pbPrintUpdate(){
  if(!pbPrint||!pbPrintDialog.open)return;
- const s=pbPrint,c=pbPrintDemoPrinters[s.printer],failed=s.printer==='failure',pending=pbPrintDirty(s);
+ const s=pbPrint,c=pbPrintDemoPrinters[s.printer],failed=s.printer==='failure',unavailable=failed||s.printer==='caps',pending=pbPrintDirty(s);
  const result=pbPrintPages(s),g=pbPrintGeometry(s);
  s.pages=result.pages;s.index=Math.max(0,Math.min(s.index,s.pages.length-1));
  for(const el of pbPrintDialog.querySelectorAll('[data-print-field]')){
@@ -5734,29 +5746,29 @@ function pbPrintUpdate(){
  pbPrintChoices('paper',c.papers.map(v=>[v,v+' · '+pbPrintSizes[v].join(' × ')+' mm']),s.paper);
  pbPrintChoices('source',c.sources.map((v,i)=>[i,v]),s.source);
  pbPrintChoices('dpi',c.resolutions.map(v=>[v,v+' × '+v+' DPI']),s.dpi);
- for(const key of ['paper','source','dpi'])pbPrintField(key).disabled=failed||!pbPrintField(key).options.length||(key==='dpi'&&pending);
- pbPrintField('draft').max=c.copies;pbPrintField('draft').disabled=failed||c.copies<=1;
- pbPrintField('collate').disabled=failed||pending||s.copies<=1;
+ for(const key of ['paper','source','dpi'])pbPrintField(key).disabled=unavailable||!pbPrintField(key).options.length||(key==='dpi'&&pending);
+ pbPrintField('draft').max=c.copies;pbPrintField('draft').disabled=unavailable||c.copies<=1;
+ pbPrintField('collate').disabled=unavailable||pending||s.copies<=1;
  pbPrintField('percent').disabled=s.scale!=='custom';
  pbPrintDialog.querySelector('[data-print-field=scope][value=selected]').disabled=!s.selected.length;
  for(const el of pbPrintDialog.querySelectorAll('[data-print-action]')){
   const [k,v]=el.dataset.printAction.split(':');if(!v)continue;
   el.setAttribute('aria-pressed',String(s[k]===v));
-  el.disabled=(k==='orientation'&&failed)||(k==='duplex'&&(failed||pending||v!=='simplex'&&!c.duplex))||(k==='color'&&(failed||pending||!c.color));
+  el.disabled=(k==='orientation'&&unavailable)||(k==='duplex'&&(unavailable||pending||v!=='simplex'&&!c.duplex))||(k==='color'&&(unavailable||pending||!c.color));
  }
  for(const v of ['long','short'])pbPrintAction('duplex:'+v).querySelector('use').setAttribute('href','#i-print_duplex_'+v+'_'+s.orientation);
- pbPrintAction('applyCopies').disabled=failed||!pending||!Number.isInteger(Number(s.draft))||Number(s.draft)<1||Number(s.draft)>c.copies;
+ pbPrintAction('applyCopies').disabled=unavailable||!pending||!Number.isInteger(Number(s.draft))||Number(s.draft)<1||Number(s.draft)>c.copies;
  pbPrintAction('revertCopies').disabled=!pending;
- $('pbPrintCapabilities').textContent=failed?'Možnosti nelze načíst. Použijte vlastnosti tiskárny.':'Možnosti tiskárny načteny (ukázka).';
+ $('pbPrintCapabilities').textContent=failed?'Tiskárnu nebo její nastavení nelze načíst.':unavailable?'Možnosti nelze načíst. Použijte vlastnosti tiskárny.':'Možnosti tiskárny načteny (ukázka).';
  $('pbPrintCopiesStatus').textContent=pending?'Potvrďte počet kopií, nebo jej vraťte.':c.copies<=1?'Více kopií nelze nastavit přímo.':'';
  $('pbPrintRangeError').textContent=result.error;
  $('pbPrintScaleStatus').textContent=!g?'Neplatné měřítko. Zadejte 1–1000 %.':g.clipped?'Obsah přesahuje tisknutelnou oblast.':'';
  $('pbPrintQuality').replaceChildren();
- const quality=$('pbPrintQuality');for(const line of [failed?'Rozlišení ovladače není dostupné.':'Tiskárna: '+s.dpi+' × '+s.dpi+' DPI.', 'Cíl rastru strany: max. 4096 px (delší strana).','Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.',s.color==='mono'?'Náhled šedi je orientační.':'']){if(line){const div=document.createElement('div');div.textContent=line;quality.append(div)}}
+ const quality=$('pbPrintQuality');for(const line of [failed?'Rozlišení ovladače není dostupné.':'Tiskárna: '+s.dpi+' × '+s.dpi+' DPI.', g&&!failed?'Cíl rastru strany: '+Math.ceil(Math.max(400,Math.min(4096,Math.max(g.cw,g.ch)/25.4*Math.min(300,s.dpi))))+' px (delší strana, max. 4096 px).':'','Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.',s.color==='mono'?'Náhled šedi je orientační.':'']){if(line){const div=document.createElement('div');div.textContent=line;quality.append(div)}}
  $('pbPrintZoomValue').textContent=s.zoom+' %';
  $('pbPrintCount').textContent=s.pages.length?'Strana '+(s.index+1)+' / '+s.pages.length:'';
  pbPrintAction('prev').disabled=s.index<=0;pbPrintAction('next').disabled=s.index+1>=s.pages.length;
- pbPrintAction('zoomOut').disabled=s.zoom<=100;pbPrintAction('zoomIn').disabled=s.zoom>=300;pbPrintAction('fitZoom').disabled=s.zoom===100;
+ pbPrintAction('zoomOut').disabled=failed||!g||!s.pages.length||s.zoom<=100;pbPrintAction('zoomIn').disabled=failed||!g||!s.pages.length||s.zoom>=300;pbPrintAction('fitZoom').disabled=failed||!g||!s.pages.length||s.zoom===100;
  pbPrintAction('retry').disabled=!failed;
  const submit=$('pbPrintSubmit');submit.disabled=failed||pending||!g||!s.pages.length;
  const caption=s.printer==='pdf'?'Uložit PDF':'Tisk';
@@ -5768,7 +5780,7 @@ function pbPrintUpdate(){
 function pbPrintDraw(){
  if(!pbPrint||!pbPrintDialog.open)return;
  const s=pbPrint,g=pbPrintGeometry(s),canvas=$('pbPrintCanvas'),paper=$('pbPrintPaper'),notice=$('pbPrintPreviewNotice');
- const show=g&&s.pages.length&&s.printer!=='failure';
+ const show=!!(g&&s.pages.length&&s.printer!=='failure');
  paper.hidden=!show;notice.hidden=!!show;
  if(!show){notice.textContent='Náhled nedostupný';return}
  const fit=Math.min((canvas.clientWidth-24)/g.w,(canvas.clientHeight-24)/g.h);
@@ -5794,6 +5806,7 @@ function pbOpenPrintDialog(){
 }
 function pbPrintClose(){if(pbPrintDialog.open)pbPrintDialog.close()}
 function pbPrintZoom(next,x,y){
+ if(!pbPrint||pbPrint.printer==='failure'||!pbPrint.pages.length||!pbPrintGeometry(pbPrint))return;
  const s=pbPrint,old=s.zoom;next=Math.max(100,Math.min(300,next));
  if(next===old)return;
  if(next===100){s.panX=s.panY=0}
@@ -5854,7 +5867,7 @@ $('pbPrintCanvas').addEventListener('wheel',e=>{
  if(Math.abs(pbPrintWheel)>=60){pbPrintZoom(pbPrint.zoom-Math.sign(pbPrintWheel)*25,e.clientX,e.clientY);pbPrintWheel=0}
 },{passive:false});
 $('pbPrintCanvas').addEventListener('pointerdown',e=>{
- if(!pbPrint||pbPrint.zoom===100||e.button!==0)return;
+ if(!pbPrint||pbPrint.printer==='failure'||!pbPrint.pages.length||!pbPrintGeometry(pbPrint)||pbPrint.zoom===100||e.button!==0)return;
  pbPrintDrag={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);e.currentTarget.style.cursor='grabbing';
 });
 $('pbPrintCanvas').addEventListener('pointermove',e=>{
