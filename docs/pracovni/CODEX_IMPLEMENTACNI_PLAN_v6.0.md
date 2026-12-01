@@ -2,8 +2,39 @@
 
 **Autorita:** [CODEX_MASTER_v6.0.md](CODEX_MASTER_v6.0.md). Novější výslovné přání autora: **nejprve stabilizovat a sjednotit rozhraní aplikace**, nikoliv rozpracovávat F1. Tento plán nahrazuje staré implementační pořadí v „specifikace_Codex_v5.0.md“, „plan_rozsireni_v2.0.md“, „F1_plan_implementace.md“ a iniciačních dodatcích. Je to plán, nikoli automatická autorizace změn.
 
+## Aktuální rozdělení práce a hierarchie Codexu (1. 12. 2026)
+
+Schváleno uživatelem 1. 12. 2026: ChatGPT pokračuje v korekturách UI, tisku, navigace, pravítek/vodítek a ovládání magnetu, nastavení/lokalizaci a poznámkách. Codex má převzít náročnější funkční bloky; může navrhnout a realizovat větší **ucelenou dávku** vzájemně souvisejících dílčích úkolů po jednom konkrétním schválení jejího rozsahu. Uvnitř dávky zachovat kontrolovatelné malé změny, průběžné testy, obnovitelné commity a předání; novou dávku nebo rozšíření rozsahu znovu schválit. Nejde o generální souhlas k libovolné práci. Toto novější pravidlo pro Codex má přednost před starší formulací „jediný malý krok“; schvalovací režim ChatGPT se nemění.
+
+### C0 – převzetí a prevence kolizí (první, audit bez změn)
+- Porovnat skutečné HEAD a diff `chatgpt/ui-review` a `codex/ui-palette-v6`, main, lokální necommitované změny a draft PR #2. Číst aktuální START/HANDOFF na větvi ChatGPT včetně posledních zápisů, nikoli historický snapshot. Navrhnout bezpečný integrační postup s testy, seznam kolizí a obnovitelný bod; žádný merge/rebase/reset/force-push ani změna cizí větve bez výslovného souhlasu.
+- Nepřepisovat již funkční UI ani bezpečný export 194–225: schvalování identity zdroje/cíle, kopie/rozsah/rotace, print a digital-small/high s explicitním filtrem poznámek, privátní staging, ICC/sRGB, postflight, runtime a regresní testy. Legacy a nepodporované kombinace mají zdokumentovaná omezení; neoznačovat za univerzálně bezpečné. Nezačínat projekt od nuly.
+
+### C1 – profesionální typografie (první doporučená implementační dávka)
+- Audit existujícího RichEdit/PDF modelu, vložených/subset fontů a návratového čtení. Rozšířit per-run přeškrtnutí, kapitálky (OpenType, explicitní fallback), horní/dolní index, posun účaří, horizontální šířku znaků oddělenou od šířky rámce, mezery mezi slovy (Tw/CID), smíšené hodnoty a zarovnání do bloku. Per-paragraph odsazení a mezery před/za, zachovat wrap, řádkování a Unicode. Rozdělit do ověřitelných subetap.
+- Navázat na skutečný panel, schválené ikony a specifikaci v HANDOFF kroku 99; neaktivovat ovladač bez roundtrip podpory. Reopen, Undo/Redo, export, geometrie, smíšený výběr, Unicode/fonty, zachování PDF grafu a vizuální testy.
+
+### C2 – pokročilá editace objektů (B1 / fáze 4B)
+- Audit již existujících transformací, ořezů, výběru a historie; doplnit chybějící operace nad raster/vektor/text, Form XObjects a OCG. Přesun, škálování, rotace, zkosení, zrcadlení, vektorové uzly/výplně/kontury, pokročilé tvary a masky; segmentace objektu/pozadí až po schválení modelu/licence. Skupiny, pořadí vykreslení, viditelnost/zámky (pracovní vs exportní), smíšené kopírování/mazání a přenos mezi dokumenty bez ztráty zdrojů, fontů, barev, průhlednosti a widgetů.
+- Nezavádět druhý výběrový engine. Testovat zanořené skupiny, průhlednost, clipping, OCG, editaci a reopen, Undo/Redo a nezávislou čtečku.
+
+### C3 – text na křivky a rekonstrukce textu (B2)
+- Audit existujícího převodu na křivky, doplnit bezpečný převod vybraného textu se zachováním geometrie a barvy. Rekonstrukce z křivek/rastru: analýza → OCR/rozpoznání → návrh fontu a metrik (proklad, řádkování, šířka, odstavce) → náhled → výslovné potvrzení. Sdílet rozpoznávací službu s OCR, zachovat původní grafiku do potvrzení; neslibovat vždy shodný font ani layout.
+
+### C4 – geometrický SnapEngine
+- Až po připravené přesné geometrii, pravítkách/vodítkách a ovládání magnetu; koordinovat s ChatGPT. Cíle: účaří, hrany/středy objektů, uzly, vodítka, mřížka, okraje/střed stránky, rozestupy, rámy a widgety. Tolerance v obrazových px, převod do PDF bodů, CropBox/rotace/DPI, hysteréze, prostorový index a filtrování skrytých/zamčených cílů. Magnet zachová vybrané cíle i při vypnutí. Pracovní vodítka neukládat do tiskového PDF. Testy zoom/rotace, dual, drag a výkon.
+
+### C5 – profesionální předtiskové jádro (B3)
+- Audit hotových barevných převodů, rozšířit Separation/DeviceN/Pantone, ICC přiřazení vs převod, DeviceGray vs složená K100 vs pouze K, přetisk, TAC, skutečné kanálové hodnoty pod kurzorem, výstup tiskových desek.
+- Preflight PDF/X a tiskové diagnostiky (fonty, efektivní DPI, bitmapy, barvy, profily); nepředstírat certifikaci standardu ani simulaci fyzického tisku. Bezpečné rozšíření převodních cest CMYK/ICC/gray/K/PDFX/rich black a zachování chráněných struktur, explicitní note-preservation jen s prokázanou podporou. Zachovat stávající ochrany, žádný tichý fallback. Každý destruktivní zásah zvlášť potvrdit.
+
+### Podmíněné a odložené
+- Render/PDFium, trvalé selhání miniatur a výkon: převzít jen s konkrétním reprodukčním PDF, logy nebo měřením; nepreventivně přepisovat opravené UI/cache. Prioritu může změnit reprodukovaná závada.
+- F1 zůstává pozastaveno do dokončení UI a nového souhlasu; F2/F3 a CSV/XLSX/Google Sheets jsou návrhy vyžadující samostatná schválení. Další koncepty (vizuální diff, měření, batch, cizí formáty) nejsou touto hierarchií schváleny.
+- Číslování C0–C5 je rozdělení odpovědnosti, nikoli nový konkurenční produktový plán ani pořadí kroků ChatGPT. Používat MASTER, finální mapy a HTML v3.26. Po dokončení dávky předat diff, testy, omezení, stav větve a další návrh. EXE pouze na konci uceleného úkolu a po nejméně osmi dokončených číslovaných implementačních krocích od posledního sestavení, dle aktuálního START/HANDOFF; nepřidávat umělé kroky.
+
 ## Řízení etap
-- Každý krok má **vstupní audit → jeden malý diff → testy → výstupní kontrola → schválení dalšího kroku**. Bez výslovného souhlasu žádný commit ani push.
+- Každý dílčí krok má **vstupní audit → malý kontrolovatelný diff → testy → výstupní kontrola**. U Codexu lze více souvisejících kroků zahrnout do jedné předem schválené dávky C1–C5; další dávku schválit zvlášť. Bez schválení rozsahu žádná změna, commit ani push.
 - Zachovat současné produkční Go/Win32 UI a PDFium, nepřepisovat funkční části podle HTML od nuly.
 - Všechny nalezené změny Codexu v rozpracovaném F1 nejprve vypsat; bez resetu a automatického mazání **pozastavit další práci na formulářích**.
 - Přehled hotového vs naplánovaného dokládat konkrétním zdrojovým souborem a testem. HTML v3.26 není důkaz Go implementace.
@@ -15,7 +46,7 @@
 | 0.2 | Matice existujících UI modulů/handlerů a procesů PDF | U každého A/B/D/P, odkaz na soubor, riziko |
 | 0.3 | Srovnání produkčního rozhraní s HTML v3.26 | Seznam konkrétních neshod a požadovaných ovládání |
 | 0.4 | Důsledky rozpracovaných F1 kroků | Co bylo změněno, co funguje a co je nutno ponechat rozpracované |
-| 0.5 | Doporučení nejmenší bezpečné UI úpravy | Jeden konkrétní další úkol, přesné soubory, testy, rollback |
+| 0.5 | Doporučení první bezpečné dávky Codexu dle C0–C5 | Konkrétní rozsah dávky a dílčích kroků, soubory, testy, rollback |
 
 **Výstup teď:** jediná zpráva uživateli bez práce v kódu. Codex se nesmí odvolávat na staré „F1 je první priorita“ pro změnu tohoto pořadí.
 

@@ -8,11 +8,13 @@
 
 > **PŘEDNOST A PRIORITA:** Nejprve implementovat a doladit **rozhraní stávající desktopové aplikace** a jeho základní interakce; **nezahajovat nyní formuláře F1**. Jejich dřívější schválení rozsahu zůstává v platnosti, ale **pořadí realizace** mění explicitní rozhodnutí uživatele z 25. 11. 2026. F2/automatický datový import jsou návrhové, nikoli povolená produkční implementace. Codex před každou etapou předloží analýzu a vyžádá si konkrétní souhlas.
 
+> **Aktualizace 1. 12. 2026 – souběžná práce:** Hierarchie Codexu C0–C5 v [aktuálním implementačním plánu](CODEX_IMPLEMENTACNI_PLAN_v6.0.md#aktuální-rozdělení-práce-a-hierarchie-codexu-1-12-2026) má přednost v přidělení úkolů a organizaci práce. ChatGPT dokončuje UI; Codex po bezpečné inventuře obou větví a výslovném schválení smí provést větší ucelenou dávku souvisejících náročných úkolů, rozdělenou na testovatelné změny. Bez souhlasu neslučovat větve, nerozšiřovat dávku ani nezačínat F1/F2/F3. Ostatní ochrany, produktová specifikace a aktuální build pravidlo zůstávají závazné. Starší text o jednom malém UI kroku je historické pořadí převzetí, nikoli příkaz opakovat hotové UI. První odpověď nyní: audit obou větví, návrh bezpečné integrace a první ucelené dávky C1, bez změn kódu.
+
 ## 0. Autorita tohoto dokumentu a hranice
 
 Tento text **nahrazuje veškeré předchozí kumulativní pracovní instrukce pro účely řízení další implementace** (včetně hlavní specifikace v5.0, plánu v2.0, iniciačních promptů a dodatků UI v3.1–v3.26), pouze pokud jde o **výklad, pořadí, rozhraní a řešení kolizí**. Staré soubory jsou **historický důkaz rozhodnutí**, nikoli samostatné konkurenční zadání. Codex je kvůli běžné implementaci **nemá procházet**. Vznikne-li skutečná nová nejasnost, předloží ji s návrhem řešení; nevybere si svévolně starší variantu.
 
-**Nepřekonatelná omezení:** zachovat existující Go/Win32 a Python/PDFium architekturu i funkce; nevymazat žádné původní akce, upravovat pouze schválenou malou etapu; nepoškodit původní PDF, podpisy, odkazy, anotace ani formulářové widgety. Produkt není webová aplikace: HTML je **vzor vzhledu a interakcí**, nikoli zdrojová implementace a nikoli důkaz funkčnosti PDF.
+**Nepřekonatelná omezení:** zachovat existující Go/Win32 a Python/PDFium architekturu i funkce; nevymazat žádné původní akce, upravovat pouze konkrétně schválenou etapu nebo ucelenou dávku Codexu; nepoškodit původní PDF, podpisy, odkazy, anotace ani formulářové widgety. Produkt není webová aplikace: HTML je **vzor vzhledu a interakcí**, nikoli zdrojová implementace a nikoli důkaz funkčnosti PDF.
 
 **Povinná klasifikace pro každou funkci:**
 - **A — produkčně ověřeno:** skutečně nalezený handler, konkrétní soubor a test Windows.
