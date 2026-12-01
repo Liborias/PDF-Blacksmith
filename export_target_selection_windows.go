@@ -69,8 +69,8 @@ func (a *app) finishExportSelection(reply response) {
   a.reportStatus("Export zrušen.");return
  }
  if !valid(){a.reportStatus("Dokument nebo cíl se změnil. Zvolte export znovu.");return}
- // The existing transform remains unchanged until the backend consumes
- // this snapshot. No claim of pre-publication protection yet.
+ // Preserve the approved public target and original document across retries.
+ p.request.ReplaceDocument=p.key.Original
  p.request.ExportTarget=approval.Snapshot
  p.request.Overwrite=approval.Overwrite
  a.run(p.request)

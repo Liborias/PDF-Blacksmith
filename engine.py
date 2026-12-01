@@ -1309,6 +1309,44 @@ def insert_document_pages(src, request):
     return {**description, "message": message}
 
 
+def guarded_export(src, request):
+    """Only the outer transaction receives public overwrite authorization."""
+    from export_target_guard import TargetChanged
+    from export_target_protocol import verify_export_approval
+    original = Path(request.get("replace_document") or src)
+    protected = (src, original)
+    def recheck():
+        try:
+            if not all(path.is_file() for path in protected):
+                raise TargetChanged("source_unavailable")
+            verify_export_approval(request, protected=protected)
+        except TargetChanged as exc:
+            raise UserError("Cílový soubor se změnil nebo jej nelze bezpečně ověřit. Zvolte export znovu.") from exc
+
+    recheck()
+    # Existing output_file retains no-clobber publication for absent targets.
+    dst = Path(request["output"])
+    with tempfile.TemporaryDirectory(prefix="pdftisk-", dir=dst.parent) as folder:
+        pending = Path(folder) / "vystup.pdf"
+        private = {k: v for k, v in request.items()
+                   if k not in ("export_target", "replace_document", "replace_source")}
+        private.update(output=str(pending), overwrite=False)
+        view = private.get("view", {})
+        if view.keys() & {"rotations", "bookmarks"}:
+            with tempfile.TemporaryDirectory(prefix="pdf-draft-") as draft_folder:
+                draft = Path(draft_folder) / "draft.pdf"
+                save_page_edits(src, {**private, "output": str(draft)})
+                result = transform(draft, private)
+        else:
+            result = transform(src, private)
+        recheck()
+        if request.get("overwrite"):
+            os.replace(pending, dst)
+        else:
+            publish_new_file(pending, dst)
+    return result
+
+
 def dispatch(request, *, raster=False, reader=None):
     if request.get("action") == "export_target_probe":
         from export_target_probe import probe_export_target
@@ -1352,7 +1390,9 @@ def dispatch(request, *, raster=False, reader=None):
     if operation is inspect_document:
         return inspect_document(src, request, raster=raster, reader=reader)
     view = request.get("view", {})
-    if request["action"] in ("transform", "sign") and view.keys() & {"rotations", "bookmarks"}:
+    if request["action"] == "transform":
+        return guarded_export(src, request)
+    if request["action"] == "sign" and view.keys() & {"rotations", "bookmarks"}:
         # Keep draft edits in the same transaction as export or signing.
         with tempfile.TemporaryDirectory(prefix="pdf-draft-") as folder, output_file(src, request) as pending:
             draft = Path(folder) / "draft.pdf"
