@@ -199,7 +199,7 @@ class ExportTransactionTests(unittest.TestCase):
         self.assertEqual(self.src.read_bytes(), before)
 
     def test_note_option_unsupported_route(self):
-        for extra in ({"view":{"rotations":[90]}},
+        for extra in ({"view":{"rotations":[90], "bookmarks":[]}},
                       {"preset":"print"}, {"include_notes":"false"}):
             with self.assertRaises(engine.UserError):
                 engine.dispatch({**self.request(), "include_notes":False, **extra})
@@ -315,3 +315,34 @@ class ExportTransactionTests(unittest.TestCase):
         engine.dispatch({**self.request(), "include_notes":False, "view":{"pages":[1,3]}})
         with p.Pdf.open(self.dst) as pdf:
             self.assertEqual(pdf.pages[0].obj.Annots[0].A.D[0].objgen,pdf.pages[1].obj.objgen)
+
+
+    def test_rotation_copy_preserves_link_and_note_option(self):
+        before = self.note_fixture()
+        for include in (False, True):
+            req = {**self.request(), "include_notes":include,
+                   "view":{"order":[1], "rotations":[90]}}
+            engine.dispatch(req)
+            with pikepdf.Pdf.open(self.dst) as pdf:
+                page = pdf.pages[0]
+                self.assertEqual(int(page.obj.Rotate),90)
+                self.assertEqual([str(a.Subtype) for a in page.obj.Annots],
+                                 ["/Text","/Link"] if include else ["/Link"])
+                self.assertEqual(page.obj.Annots[-1].Dest[0].objgen,page.obj.objgen)
+        self.assertEqual(self.src.read_bytes(),before)
+
+    def test_rotation_signed_copy_blocked_even_keep_notes(self):
+        before = self.note_fixture(signed=True)
+        self.dst.write_bytes(b"old")
+        with self.assertRaises(engine.UserError):
+            engine.dispatch({**self.request(), "include_notes":True,
+                             "view":{"rotations":[90]}})
+        self.assertEqual(self.dst.read_bytes(),b"old")
+        self.assertEqual(self.src.read_bytes(),before)
+
+    def test_rotation_invalid_combinations_blocked(self):
+        for view in ({"rotations":[45]}, {"rotations":[90],"pages":[1]},
+                     {"rotations":[90],"order":[2]}, {"rotations":[90],"bookmarks":[]}):
+            with self.assertRaises(engine.UserError):
+                engine.dispatch({**self.request(), "include_notes":False,"view":view})
+        self.assertFalse(self.dst.exists())

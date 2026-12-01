@@ -1480,6 +1480,51 @@ def filtered_subset_export(snapshot, pending, request, digest):
     return f"Uložena kopie PDF. Počet stran {len(selected)}."
 
 
+def filtered_rotation_export(snapshot, pending, request, digest):
+    """First edited-copy route: rotation only, all pages, no signature removal."""
+    from export_inventory import inventory_export_content, PikeGraph
+    from export_note_filter import NotePlan, check_retained_graph, retained_digest
+    view = request["view"]
+    with pikepdf.Pdf.open(snapshot, password=request.get("pdf_password", ""),
+                           attempt_recovery=False) as pdf:
+        count = len(pdf.pages)
+        rotations = page_rotations(view["rotations"], count)
+        if document_order(view, count) != list(range(1, count+1)):
+            raise UserError("Filtr poznámek zatím nepodporuje změnu pořadí stran.")
+        report = inventory_export_content(pdf)
+        blocked = ("widgets", "fields", "signature_fields", "signature_values",
+                   "ambiguous_annotations", "unknown_annotations", "named_link_targets",
+                   "has_acroform", "has_xfa", "has_attachments", "permission_signature", "encrypted")
+        if (report["issues"] or any(report[k] for k in blocked)
+                or report["protected_annotations"] != report["links"]):
+            raise UserError("Otočení s volbou poznámek zatím nepodporuje tyto struktury PDF.")
+        g = PikeGraph()
+        check_retained_graph(pdf.Root, [p.obj for p in pdf.pages], g,
+                             NotePlan(frozenset(), (), 0, 0), extra_roots=(pdf.trailer,))
+        check_subset_graph(pdf)
+        links = subset_link_contract(pdf, list(range(1, count+1)))
+    with tempfile.TemporaryDirectory(prefix="pdf-rotation-") as folder:
+        full = Path(folder) / "full.pdf"
+        filtered_copy_export(snapshot, full, request, digest)
+        with pikepdf.Pdf.open(full, attempt_recovery=False) as pdf:
+            for page, angle in zip(pdf.pages, rotations):
+                if angle:
+                    page.rotate(angle, relative=True)
+            check_subset_graph(pdf)
+            expected = retained_digest(pdf, PikeGraph())
+            pdf.save(pending, compress_streams=True, recompress_flate=False,
+                     fix_metadata_version=False)
+        with pikepdf.Pdf.open(pending, attempt_recovery=False) as saved:
+            report = inventory_export_content(saved)
+            check_subset_graph(saved)
+            if (saved.check_pdf_syntax() or report["issues"] or len(saved.pages) != count
+                    or subset_link_contract(saved, list(range(1, count+1))) != links
+                    or retained_digest(saved, PikeGraph()) != expected
+                    or (not request["include_notes"] and (report["notes"] or report["note_popups"]))):
+                raise UserError("Otočená kopie neprošla bezpečnostní kontrolou.")
+    return "Uložena otočená kopie PDF."
+
+
 def guarded_export(src, request):
     """Only the outer transaction receives public overwrite authorization."""
     from export_target_guard import TargetChanged, capture_target
@@ -1522,11 +1567,19 @@ def guarded_export(src, request):
         if "include_notes" in request:
             # Explicit opt-in only until the UI and other routes are ready.
             if (type(request["include_notes"]) is not bool or request.get("preset") != "export"
-                    or view.keys() & {"rotations", "bookmarks", "order"}
+                    or "bookmarks" in view
+                    or ("rotations" not in view and "order" in view)
+                    or ("rotations" in view and "pages" in view)
                     or any(request.get(k) for k in ("gray", "outline", "profile", "decrypt", "allow_raster", "clear_signatures"))
                     or request.get("color_mode") not in (None, "", "unchanged")):
-                raise UserError("Volba poznámek je zatím dostupná pouze pro nezměněnou kopii celého PDF.")
-            if "pages" in view:
+                raise UserError("Volba poznámek není pro tuto kombinaci exportu podporována.")
+            if "rotations" in view:
+                from export_note_filter import NoteFilterError
+                try:
+                    result = filtered_rotation_export(snapshot, pending, request, source_states[0].digest)
+                except (NoteFilterError, pikepdf.PdfError) as exc:
+                    raise UserError("Otočená kopie neprošla bezpečnostní kontrolou.") from exc
+            elif "pages" in view:
                 from export_note_filter import NoteFilterError
                 try:
                     result = filtered_subset_export(snapshot, pending, request, source_states[0].digest)
