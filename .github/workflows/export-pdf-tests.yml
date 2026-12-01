@@ -9,6 +9,8 @@ on:
       - 'tests/check_export_inventory.py'
       - 'tests/check_export_note_filter.py'
       - 'export_preflight.py'
+      - 'export_print_stage.py'
+      - 'tests/check_export_print_stage.py'
       - 'tests/check_export_preflight.py'
       - 'export_presets.json'
       - 'export_copy_stage.py'
@@ -71,6 +73,15 @@ jobs:
           set -euo pipefail
           python -m pip install --only-binary=:all: "$(grep '^pikepdf==' requirements-win.txt | tr -d '\r')"
           python -c "import sys, pikepdf; print(sys.version); print('pikepdf:', pikepdf.__version__)"
+      - name: Install Ghostscript for conversion tests
+        shell: pwsh
+        run: |
+          choco install ghostscript --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $gs = Get-ChildItem 'C:\Program Files\gs' -Filter gswin64c.exe -Recurse | Select-Object -First 1
+          if (-not $gs) { throw 'Ghostscript executable missing' }
+          & $gs.FullName --version
+          "BLACKSMITH_TEST_GS=$($gs.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Run real PDF integration tests (no skips)
         run: |
           python - <<'PY'
@@ -82,8 +93,8 @@ jobs:
           if pikepdf.__version__ != pinned:
               raise SystemExit('PDF dependency version mismatch')
           sys.path.insert(0, 'tests')
-          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction'])
+          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage'])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun < 75 or result.skipped or not result.wasSuccessful():
+          if result.testsRun < 78 or result.skipped or not result.wasSuccessful():
               raise SystemExit(1)
           PY
