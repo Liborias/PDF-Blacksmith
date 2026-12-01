@@ -14,6 +14,8 @@ on:
       - 'export_copy_stage.py'
       - 'tests/check_export_copy_stage.py'
       - 'package_runtime.py'
+      - 'export_target_guard.py'
+      - 'tests/check_export_target_guard.py'
       - 'requirements-win.txt'
 permissions:
   contents: read
@@ -48,8 +50,8 @@ jobs:
           if pikepdf.__version__ != pinned:
               raise SystemExit('PDF dependency version mismatch')
           sys.path.insert(0, 'tests')
-          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage'])
+          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard'])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun < 27 or result.skipped or not result.wasSuccessful():
+          if result.testsRun < 33 or result.skipped or not result.wasSuccessful():
               raise SystemExit(1)
           PY
