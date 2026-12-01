@@ -51,15 +51,22 @@ def capture_target(destination):
         digest = sha256()
         with path.open("rb") as f:
             opened = os.fstat(f.fileno())
-            if not regular(opened) or state(opened) != state(before):
-                raise TargetChanged("target_changed")
+            # Windows pathname stat may report cached directory-entry metadata
+            # after rename/hardlink. Use fresh handle metadata for comparison.
+            if not regular(opened) or not opened.st_ino:
+                raise TargetChanged("unsupported_target")
             for block in iter(lambda: f.read(1024 * 1024), b""):
                 digest.update(block)
-            if state(os.fstat(f.fileno())) != state(before):
+            if state(os.fstat(f.fileno())) != state(opened):
                 raise TargetChanged("target_changed")
-        if state(path.lstat()) != state(before) or identity(path.parent.stat()) != identity(parent):
-            raise TargetChanged("target_changed")
-        return TargetSnapshot(str(path), identity(parent), state(before), digest.digest())
+            if not regular(path.lstat()):
+                raise TargetChanged("target_changed")
+            with path.open("rb") as recheck:
+                if state(os.fstat(recheck.fileno())) != state(opened):
+                    raise TargetChanged("target_changed")
+            if not regular(path.lstat()) or identity(path.parent.stat()) != identity(parent):
+                raise TargetChanged("target_changed")
+        return TargetSnapshot(str(path), identity(parent), state(opened), digest.digest())
     except OSError as exc:
         raise TargetChanged("target_unavailable") from exc
 
@@ -74,9 +81,12 @@ def verify_target(destination, approved, *, protected=()):
         target = Path(current.path)
         for source in protected:
             source = Path(source)
-            if target.resolve() == source.resolve() or (
-                    current.file_state is not None and os.path.samefile(target, source)):
+            if target.resolve() == source.resolve():
                 raise TargetChanged("protected_destination")
+            if current.file_state is not None:
+                with source.open("rb") as protected_file:
+                    if identity(os.fstat(protected_file.fileno())) == current.file_state[:2]:
+                        raise TargetChanged("protected_destination")
     except OSError as exc:
         raise TargetChanged("target_unavailable") from exc
     return current
