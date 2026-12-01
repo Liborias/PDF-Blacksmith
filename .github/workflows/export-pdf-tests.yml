@@ -44,6 +44,6 @@ jobs:
           sys.path.insert(0, 'tests')
           suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter'])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun < 14 or result.skipped or not result.wasSuccessful():
+          if result.testsRun < 15 or result.skipped or not result.wasSuccessful():
               raise SystemExit(1)
           PY

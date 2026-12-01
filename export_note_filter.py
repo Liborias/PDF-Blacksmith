@@ -198,9 +198,26 @@ def retained_digest(pdf, g, plan=None):
         if mapping is not None:
             stream = isinstance(obj, p.Stream)
             emit(b"S" if stream else b"D")
+            raw = None
+            empty_flate = False
+            if stream:
+                length = int(mapping.get("/Length", 0))
+                if length < 0 or length > 64 * 1024 * 1024:
+                    raise NoteFilterError("stream_limit")
+                raw = obj.read_raw_bytes()
+                stream_total += len(raw)
+                if len(raw) > 64 * 1024 * 1024 or stream_total > 256 * 1024 * 1024:
+                    raise NoteFilterError("stream_limit")
+                # QPDF drops a redundant FlateDecode on a zero-byte plain
+                # stream when saving. Normalize exactly that case only:
+                # no payload, no DecodeParms, no external data, no other
+                # dictionary attributes. Nonempty streams remain strict.
+                empty_flate = (not raw and
+                               set(map(str, mapping.keys())) <= {"/Length", "/Filter"} and
+                               g.name(mapping.get("/Filter")) == "/FlateDecode")
             for k, v in sorted(mapping.items(), key=lambda pair: str(pair[0])):
                 k = str(k)
-                if stream and k == "/Length":
+                if stream and (k == "/Length" or empty_flate and k == "/Filter"):
                     continue
                 emit(b"K", k.encode())
                 if k == "/Annots" and ref in page_keep:
@@ -212,13 +229,6 @@ def retained_digest(pdf, g, plan=None):
                 else:
                     walk(v, depth + 1)
             if stream:
-                length = int(mapping.get("/Length", 0))
-                if length < 0 or length > 64 * 1024 * 1024:
-                    raise NoteFilterError("stream_limit")
-                raw = obj.read_raw_bytes()
-                stream_total += len(raw)
-                if stream_total > 256 * 1024 * 1024:
-                    raise NoteFilterError("stream_limit")
                 emit(b"B", sha256(raw).digest())
             emit(b"E")
         elif g.array(obj) or isinstance(obj, list):

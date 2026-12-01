@@ -119,50 +119,47 @@ class NoteFilterTests(unittest.TestCase):
                 self.assertEqual(file_digest(copy), before)
                 self.assertEqual(counts, {"notes_removed": 0, "popups_removed": 0})
             self.assertFalse(copy.exists())
-            # Diagnose differences only on this synthetic fixture. Never
-            # log graph tokens from a user's document or the production API.
-            from unittest.mock import patch
-            import export_note_filter as mod
-            import hashlib
-            traces = []
-            original_digest = mod.retained_digest
-
-            def traced_digest(*args, **kwargs):
-                events = []
-                class Recorder:
-                    def __init__(self):
-                        self.inner = hashlib.sha256()
-                    def update(self, payload):
-                        events.append((payload[:1].decode("ascii"),
-                                       payload[9:] if payload[:1] == b"K" else
-                                       hashlib.sha256(payload[9:]).hexdigest()[:12]))
-                        self.inner.update(payload)
-                    def digest(self):
-                        return self.inner.digest()
-                def factory(*args):
-                    return hashlib.sha256(*args) if args else Recorder()
-                with patch.object(mod, "sha256", side_effect=factory):
-                    result = original_digest(*args, **kwargs)
-                traces.append(events)
-                return result
-
-            try:
-                with patch.object(mod, "retained_digest", side_effect=traced_digest):
-                    with stage_export_notes(src) as (out, counts):
-                        self.assertEqual(counts, {"notes_removed": 1, "popups_removed": 1})
-                        with p.Pdf.open(out) as pdf:
-                            self.assertEqual([str(a.Subtype) for a in pdf.pages[0].obj.Annots], ["/Link", "/Widget"])
-                            self.assertEqual(str(pdf.Root.AcroForm.Fields[0].V), "value")
-            except NoteFilterError:
-                if len(traces) == 2:
-                    from difflib import SequenceMatcher
-                    for op, a0, a1, b0, b1 in SequenceMatcher(None, *traces, autojunk=False).get_opcodes():
-                        if op != "equal":
-                            print("Synthetic retained graph diff", op, a0, a1, b0, b1,
-                                  traces[0][max(0, a0-4):a1+4],
-                                  traces[1][max(0, b0-4):b1+4], flush=True)
-                raise
+            with stage_export_notes(src) as (out, counts):
+                self.assertEqual(counts, {"notes_removed": 1, "popups_removed": 1})
+                with p.Pdf.open(out) as pdf:
+                    self.assertEqual([str(a.Subtype) for a in pdf.pages[0].obj.Annots], ["/Link", "/Widget"])
+                    self.assertEqual(str(pdf.Root.AcroForm.Fields[0].V), "value")
             self.assertFalse(out.exists())
+            self.assertEqual(file_digest(src), before)
+
+
+    def test_real_nonempty_stream_preservation(self):
+        try:
+            import pikepdf as p
+        except ImportError:
+            self.skipTest("pikepdf runtime unavailable")
+        from export_inventory import PikeGraph
+        from export_note_filter import retained_digest
+        with tempfile.TemporaryDirectory() as temp:
+            src = Path(temp) / "nonempty.pdf"
+            content = b"q 0 0 0 rg 10 10 30 30 re f Q"
+            with p.Pdf.new() as pdf:
+                page = pdf.add_blank_page()
+                page.obj.Contents = pdf.make_stream(content)
+                note = pdf.make_indirect(p.Dictionary(Type=p.Name.Annot,
+                         Subtype=p.Name.Text, Rect=p.Array([10, 10, 20, 20])))
+                page.obj.Annots = p.Array([note])
+                pdf.save(src)
+            before = file_digest(src)
+            with p.Pdf.open(src) as pdf:
+                raw = pdf.pages[0].obj.Contents.read_raw_bytes()
+                filt = str(pdf.pages[0].obj.Contents.get("/Filter"))
+            with stage_export_notes(src) as (out, counts):
+                self.assertEqual(counts["notes_removed"], 1)
+                with p.Pdf.open(out) as pdf:
+                    stream = pdf.pages[0].obj.Contents
+                    self.assertEqual(stream.read_raw_bytes(), raw)
+                    self.assertEqual(stream.read_bytes(), content)
+                    self.assertEqual(str(stream.get("/Filter")), filt)
+                    g = PikeGraph()
+                    expected = retained_digest(pdf, g)
+                    stream.write(b"q 0 1 0 rg 10 10 30 30 re f Q")
+                    self.assertNotEqual(retained_digest(pdf, g), expected)
             self.assertEqual(file_digest(src), before)
 
 
