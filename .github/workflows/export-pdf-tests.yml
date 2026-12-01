@@ -57,6 +57,9 @@ on:
       - 'comparison_geometry_test.go'
       - 'print_scale_controls_windows.go'
       - 'print_scale_controls.go'
+      - 'print_nup.go'
+      - 'print_nup_test.go'
+      - 'print_preview_geometry.go'
       - 'print_scale_controls_test.go'
       - 'print_setup_layout_windows.go'
       - 'print_preview_windows.go'
@@ -98,7 +101,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale)' ./...
+          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp)' ./...
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail
