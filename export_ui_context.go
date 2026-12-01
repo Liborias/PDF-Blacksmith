@@ -71,14 +71,20 @@ func exportNoteWarning(available,allPages bool) string {
  return "win32.ExportUI.NoteCopyHelp"
 }
 
+// The same explicit no-notes control is shared by guarded rewrite presets.
+func exportRewriteNotesPreset(preset string)bool {
+ switch preset{case "print","digital-small","digital-high":return true}
+ return false
+}
+
 func exportPrintNotesAvailable(preset string,changed,draft,allPages bool) bool {
- return preset=="print"&&!changed&&!draft&&allPages
+ return exportRewriteNotesPreset(preset)&&!changed&&!draft&&allPages
 }
 
 // A nil option deliberately selects the legacy route, not note preservation.
-// A checked but unavailable print filter must be rejected, never silently dropped.
+// A checked but unavailable rewrite filter must be rejected, never silently dropped.
 func exportNoteChoice(preset string,copyAvailable,copyInclude,printAvailable,printRemove bool)(*bool,bool){
- if preset=="print"&&printRemove {
+ if exportRewriteNotesPreset(preset)&&printRemove {
   if !printAvailable{return nil,false}
   include:=false
   return &include,true

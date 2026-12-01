@@ -74,3 +74,23 @@ func TestExportPrintNotesUI(t *testing.T){
  {true,false,false,false,true,false,"PrintNotesUnavailable"},
  }{enabled,warning:=exportPrintNotesUI(v.active,v.ready,v.busy,v.available,v.selected);if enabled!=v.enabled||warning!="win32.ExportUI."+v.warning{t.Fatal(v,enabled,warning)}}
 }
+
+
+func TestExportDigitalNotesChoice(t *testing.T){
+ for _,p:=range []string{"digital-small","digital-high"}{
+  for i:=0;i<8;i++{
+   changed,draft,all:=i&1!=0,i&2!=0,i&4!=0
+   available:=exportPrintNotesAvailable(p,changed,draft,all)
+   if available!=(!changed&&!draft&&all){t.Fatal(p,i,available)}
+   for _,selected:=range []bool{false,true}{
+    opt,ok:=exportNoteChoice(p,true,true,available,selected)
+    if !selected{if !ok||opt!=nil{t.Fatal("legacy route",p,i)};continue}
+    if ok!=available||(opt!=nil)!=available||opt!=nil&&*opt{t.Fatal("guarded route",p,i)}
+   }
+  }
+ }
+ for _,p:=range []string{"","export","press","flatten","pdfx-1a","pdfx-3","pdfx-4","bad"}{
+  if exportRewriteNotesPreset(p)||exportPrintNotesAvailable(p,false,false,true){t.Fatal("unsupported preset",p)}
+  if p!="export"{opt,ok:=exportNoteChoice(p,false,true,false,true);if !ok||opt!=nil{t.Fatal("hidden checkbox leaked",p)}}
+ }
+}

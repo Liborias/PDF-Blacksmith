@@ -35,12 +35,12 @@ func (a *app) refreshExportContext(){
  setEnabled(a.exportIncludeNotes,notesAvailable&&!a.busy)
  printAvailable:=a.exportPrintNoteOptionAvailable(a.selectedExportPreset().Key,comboIndex(a.exportScope)==exportAllPages)
  // Keep the checkbox operable to clear a previously chosen option after edits.
- printEnabled,printWarning:=exportPrintNotesUI(a.selectedExportPreset().Key=="print",a.view.ready(),a.busy,printAvailable,a.checked(a.exportRemovePrintNotes))
+ printEnabled,printWarning:=exportPrintNotesUI(exportRewriteNotesPreset(a.selectedExportPreset().Key),a.view.ready(),a.busy,printAvailable,a.checked(a.exportRemovePrintNotes))
  setEnabled(a.exportRemovePrintNotes,printEnabled)
  warning:=uiMessage("win32.ExportUI.NotesNotFiltered")
  switch{
  case a.selectedExportPreset().Key=="export":warning=uiMessage(exportNoteWarning(notesAvailable,comboIndex(a.exportScope)==exportAllPages))
- case a.selectedExportPreset().Key=="print":
+ case exportRewriteNotesPreset(a.selectedExportPreset().Key):
   warning=uiMessage(printWarning)
  case c.flatten:warning=uiMessage("win32.ExportUI.FlattenWarning")
  case c.rich:warning=uiMessage("win32.ExportUI.RichWarning")
