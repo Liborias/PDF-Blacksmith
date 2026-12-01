@@ -1311,11 +1311,23 @@ def insert_document_pages(src, request):
 
 def guarded_export(src, request):
     """Only the outer transaction receives public overwrite authorization."""
-    from export_target_guard import TargetChanged
+    from export_target_guard import TargetChanged, capture_target
     from export_target_protocol import verify_export_approval
     original = Path(request.get("replace_document") or src)
-    protected = (src, original)
+    protected = tuple(dict.fromkeys((src, original)))
+    try:
+        source_states = tuple(capture_target(path) for path in protected)
+        if any(state.file_state is None for state in source_states):
+            raise TargetChanged("source_unavailable")
+    except TargetChanged as exc:
+        raise UserError("Zdrojové PDF nelze bezpečně ověřit.") from exc
+
     def recheck():
+        try:
+            if tuple(capture_target(path) for path in protected) != source_states:
+                raise TargetChanged("source_changed")
+        except TargetChanged as exc:
+            raise UserError("Zdrojové PDF se mezitím změnilo. Otevřete je znovu.") from exc
         try:
             if not all(path.is_file() for path in protected):
                 raise TargetChanged("source_unavailable")
@@ -1331,14 +1343,20 @@ def guarded_export(src, request):
         private = {k: v for k, v in request.items()
                    if k not in ("export_target", "replace_document", "replace_source")}
         private.update(output=str(pending), overwrite=False)
+        # Use the exact bytes verified at transaction entry, not a live PDF.
+        snapshot = Path(folder) / "source.pdf"
+        shutil.copyfile(src, snapshot)
+        if capture_target(snapshot).digest != source_states[0].digest:
+            raise UserError("Zdrojové PDF se mezitím změnilo. Otevřete je znovu.")
+        recheck()
         view = private.get("view", {})
         if view.keys() & {"rotations", "bookmarks"}:
             with tempfile.TemporaryDirectory(prefix="pdf-draft-") as draft_folder:
                 draft = Path(draft_folder) / "draft.pdf"
-                save_page_edits(src, {**private, "output": str(draft)})
+                save_page_edits(snapshot, {**private, "output": str(draft)})
                 result = transform(draft, private)
         else:
-            result = transform(src, private)
+            result = transform(snapshot, private)
         recheck()
         if request.get("overwrite"):
             os.replace(pending, dst)

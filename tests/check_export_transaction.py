@@ -77,3 +77,52 @@ class ExportTransactionTests(unittest.TestCase):
         with self.assertRaises(engine.UserError):
             engine.dispatch({**req, "clear_signatures": True})
         self.assertEqual(self.dst.read_bytes(), b"changed")
+
+    def test_source_change_during_export(self):
+        self.dst.write_bytes(b"old")
+        req = self.request()
+        actual = engine.transform
+        def mutate(source, private):
+            self.assertNotEqual(source, self.src)
+            result = actual(source, private)
+            self.src.write_bytes(b"external source change")
+            return result
+        with patch.object(engine, "transform", side_effect=mutate):
+            with self.assertRaisesRegex(engine.UserError, "Zdrojové PDF"):
+                engine.dispatch(req)
+        self.assertEqual(self.dst.read_bytes(), b"old")
+        self.assertEqual(self.src.read_bytes(), b"external source change")
+        self.assertFalse(list(self.root.glob("pdftisk-*")))
+
+    def test_original_change_with_draft(self):
+        original = self.root / "original.pdf"
+        original.write_bytes(self.original)
+        req = self.request()
+        req["replace_document"] = str(original)
+        actual = engine.transform
+        def mutate(source, private):
+            result = actual(source, private)
+            original.write_bytes(b"changed")
+            return result
+        with patch.object(engine, "transform", side_effect=mutate):
+            with self.assertRaisesRegex(engine.UserError, "Zdrojové PDF"):
+                engine.dispatch(req)
+        self.assertFalse(self.dst.exists())
+        self.assertEqual(self.src.read_bytes(), self.original)
+
+    def test_new_target_appears_at_publication(self):
+        req = self.request()
+        publish = engine.publish_new_file
+        def race(pending, destination):
+            if destination == self.dst:
+                destination.write_bytes(b"other writer")
+            return publish(pending, destination)
+        with patch.object(engine, "publish_new_file", side_effect=race):
+            with self.assertRaises(FileExistsError):
+                engine.dispatch(req)
+        self.assertEqual(self.dst.read_bytes(), b"other writer")
+
+    def test_save_document_without_export_approval(self):
+        with engine.output_file(self.src, {"action":"save_document", "output":str(self.dst)}) as pending:
+            pending.write_bytes(self.original)
+        self.assertEqual(self.dst.read_bytes(), self.original)
