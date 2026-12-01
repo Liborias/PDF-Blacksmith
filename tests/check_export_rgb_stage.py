@@ -235,3 +235,45 @@ class RGBStageTests(unittest.TestCase):
                 Type=p.Name.Font, Subtype=p.Name.Type3))
             with self.assertRaisesRegex(NoteFilterError, "rgb_postflight_type3_unverified"):
                 check_rgb_resources(pdf)
+
+
+    def test_embedded_rgb_and_cmyk_intent_real_conversion(self):
+        from PIL import ImageCms
+        from export_preflight import validate_rgb_source_intent
+        from print_profiles import source_icc
+        cmyk = Path(self.gs).parent.parent / "iccprofiles" / "default_cmyk.icc"
+        self.assertTrue(cmyk.is_file(), "Pinned Ghostscript CMYK profile is required")
+        srgb = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        for mode, data, n, space in (("RGB",srgb,3,p.Name.DeviceRGB),
+                                      ("CMYK",cmyk.read_bytes(),4,p.Name.DeviceCMYK)):
+            with self.subTest(mode=mode):
+                source = self.root / (mode+"-intent.pdf")
+                with p.Pdf.open(self.source) as pdf:
+                    profile = pdf.make_stream(data,N=n,Alternate=space)
+                    pdf.Root.OutputIntents = p.Array([pdf.make_indirect(p.Dictionary(
+                        Type=p.Name.OutputIntent,S=p.Name.GTS_PDFX,
+                        OutputConditionIdentifier=mode,DestOutputProfile=profile))])
+                    self.assertEqual(validate_rgb_source_intent(pdf), data)
+                    pdf.save(source)
+                digest = file_digest(source)
+                reference_input = self.root / (mode+"-clean.pdf")
+                with p.Pdf.open(source) as pdf:
+                    for page in pdf.pages:
+                        del page.obj.Annots
+                    pdf.save(reference_input)
+                reference_output = self.root / (mode+"-reference.pdf")
+                engine.transform(reference_input, {"action":"transform","preset":"digital-high",
+                    "input":str(reference_input),"output":str(reference_output),"ghostscript":self.gs})
+                actual_transform = engine.transform
+                def convert(src, request):
+                    with p.Pdf.open(src) as pdf:
+                        self.assertEqual(source_icc(pdf, b"RGB " if n==3 else b"CMYK"), data)
+                    return actual_transform(src, request)
+                with patch.object(engine,"transform",side_effect=convert):
+                    with stage_rgb_notes(source,self.request,expected_digest=digest) as (output, counts):
+                        self.assertEqual(counts["notes_removed"],3)
+                        self.assertEqual(self.render(output,mode+"-actual"),
+                                         self.render(reference_output,mode+"-expected"))
+                        with p.Pdf.open(output) as pdf:
+                            self.assertNotIn("/OutputIntents",pdf.Root)
+                self.assertEqual(file_digest(source),digest)

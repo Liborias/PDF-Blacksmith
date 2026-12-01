@@ -280,5 +280,65 @@ class RGBNotePreflightTests(unittest.TestCase):
                     "include_notes":False}, input_unchanged=True)
 
 
+class RGBIntentTests(unittest.TestCase):
+    def request(self):
+        return {"action":"transform", "preset":"digital-high", "include_notes":False}
+
+    def fixture(self, pdf):
+        import pikepdf as p
+        from PIL import ImageCms
+        data = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        profile = pdf.make_stream(data, N=3, Alternate=p.Name.DeviceRGB)
+        intent = pdf.make_indirect(p.Dictionary(Type=p.Name.OutputIntent, S=p.Name.GTS_PDFX,
+                      OutputConditionIdentifier="sRGB", DestOutputProfile=profile))
+        pdf.Root.OutputIntents = p.Array([intent])
+        return intent, data
+
+    def test_single_rgb_intent_and_print_still_blocked(self):
+        import pikepdf as p
+        from export_preflight import preflight_rgb_notes, preflight_print_notes, validate_rgb_source_intent
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            pdf.add_blank_page()
+            intent, data = self.fixture(pdf)
+            self.assertEqual(validate_rgb_source_intent(pdf), data)
+            self.assertEqual(preflight_rgb_notes(pdf,self.request(),
+                input_unchanged=True)[0].status, "validation_required")
+            self.assertEqual(intent.DestOutputProfile.read_bytes(), data)
+            with self.assertRaisesRegex(NoteFilterError, "unsupported_print_catalog"):
+                preflight_print_notes(pdf, {**self.request(),"preset":"print"}, input_unchanged=True)
+
+    def test_invalid_or_multiple_intents_and_hidden_objects(self):
+        import pikepdf as p
+        from export_preflight import preflight_rgb_notes
+        from export_note_filter import NoteFilterError
+        for variant in ("multiple", "bad_header", "bad_tags", "wrong_n", "alternate",
+                        "external", "wrong_kind", "hidden_signature"):
+            with self.subTest(variant=variant), p.Pdf.new() as pdf:
+                page = pdf.add_blank_page()
+                intent, data = self.fixture(pdf)
+                if variant == "multiple":
+                    pdf.Root.OutputIntents.append(intent)
+                elif variant == "bad_header":
+                    intent.DestOutputProfile.write(b"bad")
+                elif variant == "bad_tags":
+                    bad = bytearray(data[:132])
+                    bad[:4] = len(bad).to_bytes(4,"big")
+                    bad[128:132] = b"\x00"*4
+                    intent.DestOutputProfile.write(bytes(bad))
+                elif variant == "wrong_n":
+                    intent.DestOutputProfile.N = 4
+                elif variant == "alternate":
+                    intent.DestOutputProfile.Alternate = p.Name.DeviceCMYK
+                elif variant == "external":
+                    intent.DestOutputProfileRef = p.Dictionary()
+                elif variant == "wrong_kind":
+                    intent.S = p.Name.GTS_PDFA1
+                else:
+                    page.obj.Custom = p.Dictionary(Type=p.Name.Sig, ByteRange=p.Array([0,1,2,3]))
+                with self.assertRaises(NoteFilterError):
+                    preflight_rgb_notes(pdf,self.request(),input_unchanged=True)
+
+
 if __name__ == "__main__":
     unittest.main()

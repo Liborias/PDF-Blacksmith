@@ -127,8 +127,56 @@ def preflight_rgb_notes(pdf, request, *, input_unchanged):
     return _preflight_pdfwrite_notes(pdf, route="rgb")
 
 
+def validate_rgb_source_intent(pdf):
+    """Allow one embedded, usable RGB/CMYK input profile, not external references."""
+    from io import BytesIO
+    import pikepdf as p
+    from PIL import ImageCms
+    from export_note_filter import NoteFilterError
+    from print_profiles import icc_matches, MAX_ICC_BYTES
+
+    intents = pdf.Root.get("/OutputIntents")
+    if not isinstance(intents, p.Array) or len(intents) != 1:
+        raise NoteFilterError("unsupported_rgb_catalog")
+    intent = intents[0]
+    allowed = {"/Type", "/S", "/OutputConditionIdentifier", "/OutputCondition",
+               "/RegistryName", "/Info", "/DestOutputProfile"}
+    if (not isinstance(intent, p.Dictionary) or set(map(str, intent.keys())) - allowed
+            or intent.get("/Type") != p.Name.OutputIntent
+            or intent.get("/S") != p.Name.GTS_PDFX
+            or not isinstance(intent.get("/OutputConditionIdentifier"), p.String)
+            or any(k in intent and not isinstance(intent[k], p.String)
+                   for k in ("/OutputCondition", "/RegistryName", "/Info"))):
+        raise NoteFilterError("unsupported_rgb_source_intent")
+    stream = intent.get("/DestOutputProfile")
+    if (not isinstance(stream, p.Stream)
+            or set(map(str, stream.stream_dict.keys())) - {"/Length", "/Filter", "/N", "/Alternate"}
+            or stream.get("/Filter") not in (None, p.Name.FlateDecode)
+            or not 0 < int(stream.get("/Length", 0)) <= MAX_ICC_BYTES):
+        raise NoteFilterError("unsupported_rgb_source_profile")
+    n = stream.get("/N")
+    if n not in (3, 4):
+        raise NoteFilterError("unsupported_rgb_source_profile")
+    space, mode, alternate = ((b"RGB ", "RGB", p.Name.DeviceRGB) if n == 3 else
+                              (b"CMYK", "CMYK", p.Name.DeviceCMYK))
+    if "/Alternate" in stream and stream.Alternate != alternate:
+        raise NoteFilterError("unsupported_rgb_source_profile")
+    try:
+        data = stream.read_bytes()
+        if (not icc_matches(data, space) or data[20:24] not in (b"XYZ ", b"Lab ")
+                or data[12:16] not in ((b"mntr", b"prtr", b"scnr") if n == 3 else (b"prtr",))):
+            raise NoteFilterError("unsupported_rgb_source_profile")
+        profile = ImageCms.getOpenProfile(BytesIO(data))
+        # Test that LCMS can actually construct an input-to-sRGB transform.
+        ImageCms.buildTransformFromOpenProfiles(profile, ImageCms.createProfile("sRGB"),
+                                                mode, "RGB")
+    except (p.PdfError, OSError, ImageCms.PyCMSError, ValueError) as exc:
+        raise NoteFilterError("unsupported_rgb_source_profile") from exc
+    return data
+
+
 def _preflight_pdfwrite_notes(pdf, *, route):
-    """Shared conservative graph contract; no ICC catalog exception yet."""
+    """Shared graph contract; only RGB has a narrow embedded ICC exception."""
     from export_inventory import inventory_export_content, PikeGraph, MAX_DEPTH, MAX_NODES
     from export_note_filter import NoteFilterError, NotePlan, check_retained_graph, plan_note_filter
     report = inventory_export_content(pdf)
@@ -137,7 +185,11 @@ def _preflight_pdfwrite_notes(pdf, *, route):
     if decision.status != "validation_required":
         raise NoteFilterError(f"{route}_preflight_blocked")
     # Restrict document-level features until they have independent postflight.
-    if set(map(str, pdf.Root.keys())) - {"/Type", "/Pages", "/Lang"}:
+    allowed_catalog = {"/Type", "/Pages", "/Lang"}
+    if route == "rgb" and "/OutputIntents" in pdf.Root:
+        validate_rgb_source_intent(pdf)
+        allowed_catalog.add("/OutputIntents")
+    if set(map(str, pdf.Root.keys())) - allowed_catalog:
         raise NoteFilterError(f"unsupported_{route}_catalog")
     g = PikeGraph()
     pages = [page.obj for page in pdf.pages]
