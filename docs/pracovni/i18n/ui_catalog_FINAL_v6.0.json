@@ -6381,8 +6381,8 @@
       "status": "native-ui"
     },
     "win32.PrintDialog.CopiesAndDuplex": {
-      "cs": "Kopie a oboustranný tisk",
-      "en": "Copies and duplex",
+      "cs": "Kopie a řazení",
+      "en": "Copies and collation",
       "context": "print dialog",
       "status": "native-ui"
     },
@@ -6399,8 +6399,8 @@
       "status": "native-ui"
     },
     "win32.PrintDialog.DuplexPrinting": {
-      "cs": "Oboustranný tisk",
-      "en": "Duplex printing",
+      "cs": "Strany listu",
+      "en": "Print sides",
       "context": "print dialog",
       "status": "native-ui"
     },
@@ -6768,6 +6768,18 @@
       "cs": "ZÁMĚR REPRODUKCE – jak mapovat barvy mimo možnosti cílového profilu.\nPodle PDF: nepřepisuje záměr výslovným parametrem. Perceptuální: přizpůsobuje vztahy barev, vhodné často pro fotografie. Relativní kolorimetrický: zachovává dosažitelné barvy vzhledem k bílé cíle, ostatní přizpůsobí. Sytost: upřednostňuje výrazné barvy, například v grafech. Absolutní kolorimetrický: zohledňuje původní bílou, vhodné např. pro simulaci papíru. Výsledek závisí na ICC profilu.\n\nČERNÝ BOD – kompenzace rozdílné nejtmavší černé zdrojového a cílového profilu. Automaticky: bez výslovného přepsání; zapnout: požaduje kompenzaci, typicky pro zachování kresby stínů; vypnout: bez této kompenzace. Není to převod na černou desku K.\n\nOBRÁZKY – nezměněno: bez požadavku na převzorkování. 150 dpi: menší soubor; 300 dpi: běžný tiskový cíl; 600 dpi: jemné bitmapy, větší soubor. Nižší rozlišení originálu tím nezíská nové detaily. Vektory tím nejsou přímo převzorkovány.\n\nKOMPRESE – automatická: výchozí volba zpracovatele; bezeztrátová (Flate): zachovává obrazová data po případném převodu či převzorkování. Neobnoví ztráty z původního JPEG. Digitální malá předvolba používá JPEG, který je ztrátový.\n\nKONTROLA DESEK – 75/150/300 dpi: rozlišení kontrolního rastru separací, vyšší může zachytit jemnější prvky, ale trvá déle. Neurčuje rozlišení výstupu ani nezaručuje úplnou předtiskovou certifikaci.\n\nOPRAVA K – 300/600 dpi: rozlišení obrazu případně opravených stran; 600 zachovává jemnější detaily za cenu většího souboru. Pouze při povolené rastrové opravě.",
       "en": "RENDERING INTENT – how to map colors outside the target profile's gamut.\nFrom PDF: no explicit intent override. Perceptual: adapts color relationships, often useful for photos. Relative colorimetric: preserves achievable colors relative to target white and maps others. Saturation: favors vivid colors, e.g. charts. Absolute colorimetric: accounts for source white, useful e.g. for paper simulation. Results depend on the ICC profile.\n\nBLACK POINT – compensates for different darkest blacks of source and target profiles. Automatic: no explicit override; on: requests compensation, typically to retain shadow detail; off: no such compensation. This is not a conversion to the K plate.\n\nIMAGES – unchanged: no resampling request. 150 dpi: smaller file; 300 dpi: common print target; 600 dpi: fine bitmaps, larger file. Low-resolution originals gain no new detail. Vectors are not directly resampled.\n\nCOMPRESSION – automatic: processing engine defaults; lossless (Flate): preserves image data after any conversion or resampling. Does not restore losses from original JPEG. The small digital preset uses lossy JPEG.\n\nPLATE CHECK – 75/150/300 dpi: separation verification raster resolution; higher may detect finer elements but takes longer. Does not set output resolution or guarantee full prepress certification.\n\nK REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer detail at the cost of file size. Only when raster repair is allowed.",
       "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ColorUnavailable": {
+      "cs": "Některé volby barevnosti ovladač nenabízí. Zkontrolujte vlastnosti tiskárny.",
+      "en": "The driver does not expose some color options. Check printer properties.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.DuplexUnavailable": {
+      "cs": "Některé volby stran listu nejsou dostupné. Zkontrolujte vlastnosti tiskárny.",
+      "en": "Some print-side options are unavailable. Check printer properties.",
+      "context": "print dialog",
       "status": "native-ui"
     }
   },

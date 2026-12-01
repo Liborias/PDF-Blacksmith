@@ -38,7 +38,7 @@ func TestPrintResolutionInactiveModeFields(t *testing.T){
   binary.LittleEndian.PutUint32(mode[72:],active|printerFieldColor)
   mode[239]=42
   before:=append([]byte(nil),mode...)
-  fields:=printerCapabilityFields(mode,printerResolutionFields|printerFieldColor|printerFieldDuplex)
+  fields:=printerCapabilityFields(mode,printerResolutionFields|printerFieldColor|printerFieldCopies)
   if fields!=printerResolutionFields|printerFieldColor{t.Fatal(active,fields)}
   c:=printerCapabilities{fields:fields,resolutions:[]printerResolution{{300,300},{600,600},{1200,600}}}
   if opts,index:=printResolutionChoices(mode,c);len(opts)!=3||index!=-1{t.Fatal(active,opts,index)}

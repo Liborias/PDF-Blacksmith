@@ -27,12 +27,12 @@ func (a *app) buildPrintColorControls(d *printPreviewDialog,top,width int)(int,b
  top+=90
  a.label(a.uiText(uiMessage("win32.PrintDialog.PrinterResolution")),12,top,width,false)
  c.resolution=a.add("COMBOBOX","",previewPrintResolution,12,top+24,width,180,a.printComboStyle(),0,a.normalFont)
- c.status=a.add("STATIC","",0,12,top+58,width,168,0,0,a.normalFont)
+ c.status=a.add("STATIC","",0,12,top+58,width,230,0,0,a.normalFont)
  for _,hwnd:=range []uintptr{c.color,c.mono,c.resolution,c.status}{if hwnd==0{return top,false}}
  for _,hwnd:=range []uintptr{c.color,c.mono}{comctl32.NewProc("SetWindowSubclass").Call(hwnd,printColorButtonSubclass,1,0)}
  c.ready=true
  a.refreshPrintColorControls(d)
- return top+234,true
+ return top+296,true
 }
 var printColorButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)uintptr{
  if d:=activePrintPreview;d!=nil{
@@ -67,9 +67,9 @@ func (a *app) refreshPrintColorControls(d *printPreviewDialog){
   }
  }
  enabled:=ready&&!d.opening&&!printCopiesPending(d)
- _,known:=printerModeValue(d.printerMode,printerFieldColor)
- setEnabled(c.color,enabled&&known&&q.capabilities.accepts(printerFieldColor,2))
- setEnabled(c.mono,enabled&&known&&q.capabilities.accepts(printerFieldColor,1))
+ writable:=printerModeHasSlot(d.printerMode,printerFieldColor)
+ setEnabled(c.color,enabled&&writable&&q.capabilities.accepts(printerFieldColor,2))
+ setEnabled(c.mono,enabled&&writable&&q.capabilities.accepts(printerFieldColor,1))
  setEnabled(c.resolution,enabled&&len(c.options)>0)
  invalidate(c.color);invalidate(c.mono)
  status:=""
@@ -82,6 +82,13 @@ func (a *app) refreshPrintColorControls(d *printPreviewDialog){
   status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.RendererMax300DPIRelativeToThePDFPrintedDPI"))
   if printerModeMatches(d.printerMode,printerFieldColor,1){status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.GrayscalePreviewIsApproximate"))}
   if ready&&len(c.options)<=1{status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.SetQualityInPrinterProperties"))}
+  switch{
+  case printCopiesPending(d):status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))
+  case q.err!=nil:status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties"))
+  case q.loading():status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.LoadingPrinterCapabilities"))
+  case ready&&(!writable||!q.capabilities.accepts(printerFieldColor,2)||!q.capabilities.accepts(printerFieldColor,1)):
+   status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.ColorUnavailable"))
+  }
  }
  if getText(c.status)!=status{setText(c.status,status)}
 }

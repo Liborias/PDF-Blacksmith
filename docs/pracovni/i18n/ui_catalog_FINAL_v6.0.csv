@@ -1055,10 +1055,10 @@
 "win32.PrintDialog.Portrait","Na výšku","Portrait","print dialog","native-ui"
 "win32.PrintDialog.Landscape","Na šířku","Landscape","print dialog","native-ui"
 "win32.PrintDialog.TheDriverRejectedThisSettingPreviousSettingsWereKept","Ovladač nastavení nepřijal. Původní nastavení zůstalo zachováno.","The driver rejected this setting. Previous settings were kept.","print dialog","native-ui"
-"win32.PrintDialog.CopiesAndDuplex","Kopie a oboustranný tisk","Copies and duplex","print dialog","native-ui"
+"win32.PrintDialog.CopiesAndDuplex","Kopie a řazení","Copies and collation","print dialog","native-ui"
 "win32.PrintDialog.Revert","Vrátit","Revert","print dialog","native-ui"
 "win32.PrintDialog.CollateCopies","Řadit kopie","Collate copies","print dialog","native-ui"
-"win32.PrintDialog.DuplexPrinting","Oboustranný tisk","Duplex printing","print dialog","native-ui"
+"win32.PrintDialog.DuplexPrinting","Strany listu","Print sides","print dialog","native-ui"
 "win32.PrintDialog.SingleSided","Jednostranně","Single-sided","print dialog","native-ui"
 "win32.PrintDialog.LongEdge","Dlouhá hrana","Long edge","print dialog","native-ui"
 "win32.PrintDialog.ShortEdge","Krátká hrana","Short edge","print dialog","native-ui"
@@ -1186,3 +1186,5 @@ COMPRESSION – automatic: processing engine defaults; lossless (Flate): preserv
 PLATE CHECK – 75/150/300 dpi: separation verification raster resolution; higher may detect finer elements but takes longer. Does not set output resolution or guarantee full prepress certification.
 
 K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer detail at the cost of file size. Only when raster repair is allowed.","export contextual help","native-ui"
+"win32.PrintDialog.ColorUnavailable","Některé volby barevnosti ovladač nenabízí. Zkontrolujte vlastnosti tiskárny.","The driver does not expose some color options. Check printer properties.","print dialog","native-ui"
+"win32.PrintDialog.DuplexUnavailable","Některé volby stran listu nejsou dostupné. Zkontrolujte vlastnosti tiskárny.","Some print-side options are unavailable. Check printer properties.","print dialog","native-ui"

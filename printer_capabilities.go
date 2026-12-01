@@ -59,9 +59,12 @@ func printerResolutionWritable(mode []byte,fields uint32)bool {
 func printerCapabilityFields(mode []byte,driverFields uint32)uint32 {
  if !validPrinterMode(mode){return 0}
  fields:=driverFields&binary.LittleEndian.Uint32(mode[72:76])
- // Only resolution has a validated explicit opt-in path here. Other
- // settings retain the existing active-mode field policy.
+ // Resolution, color and duplex can explicitly opt in to a driver-
+ // supported public field even when the current mode omits its bit.
  if printerResolutionWritable(mode,driverFields){fields|=printerResolutionFields}
+ for _,field:=range []uint32{printerFieldColor,printerFieldDuplex}{
+  if driverFields&field!=0&&printerModeHasSlot(mode,field){fields|=field}
+ }
  return fields
 }
 
@@ -90,8 +93,14 @@ func (c printerCapabilities) accepts(field uint32,value int)bool {
 }
 // Candidate only: normalize through DocumentPropertiesW before use.
 func candidatePrinterMode(mode []byte,c printerCapabilities,field uint32,value int)([]byte,error) {
- if _,ok:=printerModeValue(mode,field);!ok || !c.accepts(field,value) {return nil,errPrinterCapability}
+ if !printerModeHasSlot(mode,field)||!c.accepts(field,value){return nil,errPrinterCapability}
+ if field!=printerFieldColor&&field!=printerFieldDuplex{
+  if _,ok:=printerModeValue(mode,field);!ok{return nil,errPrinterCapability}
+ }
  result:=append([]byte(nil),mode...)
+ if field==printerFieldColor||field==printerFieldDuplex{
+  binary.LittleEndian.PutUint32(result[72:76],binary.LittleEndian.Uint32(result[72:76])|field)
+ }
  binary.LittleEndian.PutUint16(result[printerModeFieldOffset(field):],uint16(value))
  if field==printerFieldPaper {
   fields:=binary.LittleEndian.Uint32(result[72:76])

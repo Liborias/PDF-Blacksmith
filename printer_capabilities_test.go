@@ -41,3 +41,31 @@ func TestDecodePrinterCapabilityLists(t *testing.T) {
  r:=decodePrinterResolutions(raw)
  if len(r)!=1||r[0]!=(printerResolution{300,600}) {t.Fatal(r)}
 }
+
+
+func TestPrinterColorDuplexInactiveFields(t *testing.T){
+ for _,active:=range []uint32{0,printerFieldColor,printerFieldDuplex,printerFieldColor|printerFieldDuplex}{
+  mode:=make([]byte,240)
+  binary.LittleEndian.PutUint16(mode[68:],220)
+  binary.LittleEndian.PutUint16(mode[70:],20)
+  binary.LittleEndian.PutUint32(mode[72:],active|printerFieldOrientation)
+  mode[239]=42
+  before:=append([]byte(nil),mode...)
+  fields:=printerCapabilityFields(mode,printerFieldColor|printerFieldDuplex|printerFieldOrientation|printerFieldCopies)
+  if fields!=printerFieldColor|printerFieldDuplex|printerFieldOrientation{t.Fatal(fields)}
+  cap:=printerCapabilities{fields:fields,color:true,duplex:true}
+  for _,v:=range []struct{field uint32;value int}{{printerFieldColor,1},{printerFieldColor,2},{printerFieldDuplex,1},{printerFieldDuplex,2},{printerFieldDuplex,3}}{
+   candidate,err:=candidatePrinterMode(mode,cap,v.field,v.value)
+   if err!=nil{t.Fatal(v,err)}
+   actual,ok:=printerModeValue(candidate,v.field)
+   if !ok||actual!=v.value||!bytes.Equal(mode,before)||!bytes.Equal(candidate[220:],before[220:]){t.Fatal(v,actual,ok)}
+   if binary.LittleEndian.Uint32(candidate[72:])!=active|printerFieldOrientation|v.field{t.Fatal("unrelated field changed")}
+  }
+  cap.color,cap.duplex=false,false
+  for _,v:=range []struct{field uint32;value int}{{printerFieldColor,2},{printerFieldDuplex,2},{printerFieldDuplex,3}}{if _,err:=candidatePrinterMode(mode,cap,v.field,v.value);err==nil{t.Fatal("unsupported",v)}}
+  binary.LittleEndian.PutUint16(mode[68:],92)
+  cap.fields=printerCapabilityFields(mode,printerFieldColor|printerFieldDuplex)
+  if cap.fields!=0{t.Fatal("short header",cap.fields)}
+  if _,err:=candidatePrinterMode(mode,cap,printerFieldColor,1);err==nil{t.Fatal("short write")}
+ }
+}

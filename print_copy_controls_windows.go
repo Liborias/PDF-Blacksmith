@@ -16,7 +16,7 @@ const (
  previewPrintRevertCopies=52
 )
 type printCopyControls struct {
- edit,apply,revert,collate,status uintptr
+ edit,apply,revert,collate,status,duplexStatus uintptr
  duplex [3]uintptr
  hover uintptr
  ready,updating,dirty bool
@@ -51,11 +51,13 @@ func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bo
   if c.duplex[i]==0{return top,false}
   comctl32.NewProc("SetWindowSubclass").Call(c.duplex[i],printDuplexButtonSubclass,1,0)
  }
- if c.edit==0||c.apply==0||c.revert==0||c.collate==0||c.status==0{return top,false}
+  end:=top+184
+ if horizontal{end=top+114}
+ c.duplexStatus=a.add("STATIC","",0,12,end,width,64,0,0,a.normalFont)
+ if c.edit==0||c.apply==0||c.revert==0||c.collate==0||c.status==0||c.duplexStatus==0{return top,false}
  c.ready=true
  a.refreshPrintCopyControls(d)
- if horizontal{return top+114,true}
- return top+184,true
+ return end+72,true
 }
 var printDuplexButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)uintptr{
  if d:=activePrintPreview;d!=nil{
@@ -95,10 +97,10 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  checked:=uintptr(0)
  if d.session!=nil&&printerModeMatches(d.printerMode,printerFieldCollate,1){checked=1}
  sendMessage.Call(c.collate,0x00f1,checked,0)
- _,duplexKnown:=printerModeValue(d.printerMode,printerFieldDuplex)
+ duplexWritable:=printerModeHasSlot(d.printerMode,printerFieldDuplex)
  _,orientationKnown:=printerModeValue(d.printerMode,printerFieldOrientation)
  for i,hwnd:=range c.duplex{
-  setEnabled(hwnd,ready&&!pending&&duplexKnown&&(i==0||orientationKnown)&&q.capabilities.accepts(printerFieldDuplex,i+1))
+  setEnabled(hwnd,ready&&!pending&&duplexWritable&&(i==0||orientationKnown)&&q.capabilities.accepts(printerFieldDuplex,i+1))
   invalidate(hwnd)
  }
  status:=""
@@ -106,6 +108,15 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
   if q.err!=nil{status=a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesRevertTheCopyCount"))} else if !q.ready{status=a.uiText(uiMessage("win32.PrintDialog.WaitingForPrinterCapabilitiesYouCanRevertTheCount"))} else if !valid{status=fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.Enter1ValueCopiesOrRevertTheCount")),limit)} else{status=a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))}
  }else if ready&&limit<=1{status=a.uiText(uiMessage("win32.PrintDialog.MultipleCopiesCannotBeSetHere"))}
  if getText(c.status)!=status{setText(c.status,status)}
+ duplexStatus:=""
+ switch{
+ case pending:duplexStatus=a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))
+ case q.err!=nil:duplexStatus=a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties"))
+ case q.loading():duplexStatus=a.uiText(uiMessage("win32.PrintDialog.LoadingPrinterCapabilities"))
+ case ready&&(!duplexWritable||!orientationKnown||!q.capabilities.accepts(printerFieldDuplex,2)||!q.capabilities.accepts(printerFieldDuplex,3)):
+  duplexStatus=a.uiText(uiMessage("win32.PrintDialog.DuplexUnavailable"))
+ }
+ if getText(c.duplexStatus)!=duplexStatus{setText(c.duplexStatus,duplexStatus)}
 }
 func printCopiesPending(d *printPreviewDialog)bool{return d.setup&&d.copyControls.ready&&d.copyControls.dirty}
 func (a *app) handlePrintCopyCommand(d *printPreviewDialog,id int,code uintptr)bool{
