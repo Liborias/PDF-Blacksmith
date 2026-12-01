@@ -15,3 +15,5 @@ EXE 148 – review build after steps 141–147; source base caa8de66ef213860fafd
 EXE 176 — consolidated Windows x64 review build after 149–175, including completed print UI, audit and WM_INITDIALOG focus correction. Source base 4b3f226748606a0ee9a20d98395df8c8976e0d02. Full Go unit tests and Windows build; verify run and artifact before handoff 177. Next regular milestone 184 only after successful build 176.
 
 EXE 184 — regular Windows x64 review build after 177–183: dark print contrast, shared choice popup toggle, export validation/layout and canonical HTML synchronization. Source base 66ba18d858f1683a635a5540350b6eb28626e936. Full Go unit tests and Windows build; verify run and artifact before handoff 185. Next milestone 192.
+
+EXE 192 — regular Windows x64 review build after 185–191; source base 336b0663c1fecee9a939d79a1b16ec55e9fd3a52. Windows PDF integration run 46589467701 passed (minimum 27 tests, no skips). Experimental export modules remain unconnected and unpackaged; no new user-facing export feature. Full Go tests and Windows build; verify run and artifact in handoff 193. Next milestone 200.
