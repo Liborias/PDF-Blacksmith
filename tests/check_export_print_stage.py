@@ -76,3 +76,40 @@ class PrintStageTests(unittest.TestCase):
                         self.fail("unexpected output")
             convert.assert_not_called()
         self.assertEqual(file_digest(self.source),digest)
+
+
+    def test_source_changed_during_conversion(self):
+        digest=file_digest(self.source)
+        actual=engine.transform
+        def convert(src,request):
+            result=actual(src,request)
+            self.source.write_bytes(b"externally changed")
+            return result
+        with patch.object(engine,"transform",side_effect=convert):
+            with self.assertRaisesRegex(NoteFilterError,"source_changed"):
+                with stage_print_notes(self.source,self.request,expected_digest=digest):
+                    self.fail("unverified result must not be yielded")
+        self.assertEqual(self.source.read_bytes(),b"externally changed")
+
+    def test_corrupt_or_missing_output_is_not_yielded(self):
+        digest=file_digest(self.source)
+        for payload in (None,b"not a PDF"):
+            def convert(src,request):
+                if payload is not None:
+                    Path(request["output"]).write_bytes(payload)
+            with self.subTest(payload=payload), patch.object(engine,"transform",side_effect=convert):
+                with self.assertRaisesRegex(NoteFilterError,"print_postflight_invalid_output"):
+                    with stage_print_notes(self.source,self.request,expected_digest=digest):
+                        self.fail("unverified output")
+        self.assertEqual(file_digest(self.source),digest)
+
+    def test_hidden_signature_in_output_rejected(self):
+        with p.Pdf.open(self.source) as pdf:
+            expected=geometry(pdf)
+            for page in pdf.pages:
+                del page.obj.Annots
+            pdf.pages[0].obj.Custom=p.Dictionary(Type=p.Name.Sig,ByteRange=p.Array([0,1,2,3]))
+            output=self.root/"hidden.pdf"
+            pdf.save(output)
+        with self.assertRaises(NoteFilterError):
+            postflight_print_notes(output,expected)

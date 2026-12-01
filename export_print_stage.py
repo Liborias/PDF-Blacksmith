@@ -6,7 +6,8 @@ import shutil
 import math
 import pikepdf as p
 from export_inventory import inventory_export_content
-from export_note_filter import NoteFilterError, file_digest, stage_export_notes
+from export_note_filter import NoteFilterError, NotePlan, check_retained_graph, file_digest, stage_export_notes
+from export_inventory import PikeGraph
 from export_preflight import preflight_print_notes
 
 def geometry(pdf):
@@ -32,6 +33,8 @@ def postflight_print_notes(output, expected):
                  "protected_annotations","ambiguous_annotations","unknown_annotations",
                  "action_objects","has_acroform","has_attachments","permission_signature")):
             raise NoteFilterError("print_postflight_annotations")
+        check_retained_graph(pdf.Root, [page.obj for page in pdf.pages], PikeGraph(),
+                             NotePlan(frozenset(), (), 0, 0), extra_roots=(pdf.trailer,))
         actual = geometry(pdf)
         if len(actual)!=len(expected):
             raise NoteFilterError("print_postflight_page_count")
@@ -65,7 +68,10 @@ def stage_print_notes(source, request, *, expected_digest):
             transform(clean, {"action":"transform","preset":"print","input":str(clean),
                               "output":str(output),"overwrite":False,
                               "ghostscript":request.get("ghostscript")})
-            postflight_print_notes(output,expected)
+            try:
+                postflight_print_notes(output,expected)
+            except (p.PdfError, OSError) as exc:
+                raise NoteFilterError("print_postflight_invalid_output") from exc
             if file_digest(source)!=expected_digest:
                 raise NoteFilterError("source_changed")
             yield output,counts

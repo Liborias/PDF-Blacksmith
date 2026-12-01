@@ -10,6 +10,7 @@ on:
       - 'tests/check_export_note_filter.py'
       - 'export_preflight.py'
       - 'export_print_stage.py'
+      - 'build.sh'
       - 'tests/check_export_print_stage.py'
       - 'tests/check_export_preflight.py'
       - 'export_presets.json'
@@ -73,15 +74,25 @@ jobs:
           set -euo pipefail
           python -m pip install --only-binary=:all: "$(grep '^pikepdf==' requirements-win.txt | tr -d '\r')"
           python -c "import sys, pikepdf; print(sys.version); print('pikepdf:', pikepdf.__version__)"
-      - name: Install Ghostscript for conversion tests
+      - name: Extract the same pinned Ghostscript as the review build
         shell: pwsh
         run: |
-          choco install ghostscript --yes --no-progress
+          $build = Get-Content build.sh -Raw
+          $url = [regex]::Match($build, 'https://github\.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs[0-9]+/gs[0-9]+w64\.exe').Value
+          $hashLine = ($build -split "`n" | Where-Object { $_ -match 'sha256sum -c' -and $_ -match 'gs_installer' } | Select-Object -First 1)
+          $hash = [regex]::Match($hashLine, '[0-9a-f]{64}').Value
+          if (-not $url -or -not $hash) { throw 'Ghostscript build pin missing' }
+          $installer = Join-Path $env:RUNNER_TEMP 'blacksmith-gs.exe'
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Ghostscript checksum mismatch' }
+          $dest = Join-Path $env:RUNNER_TEMP 'blacksmith-gs'
+          & 'C:\Program Files\7-Zip\7z.exe' x -y "-o$dest" $installer 'bin/gswin64c.exe' 'bin/gsdll64.dll' 'Resource/*' 'lib/*' 'iccprofiles/*'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $gs = Get-ChildItem 'C:\Program Files\gs' -Filter gswin64c.exe -Recurse | Select-Object -First 1
-          if (-not $gs) { throw 'Ghostscript executable missing' }
-          & $gs.FullName --version
-          "BLACKSMITH_TEST_GS=$($gs.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $gs = Join-Path $dest 'bin\gswin64c.exe'
+          if (-not (Test-Path $gs)) { throw 'Ghostscript executable missing' }
+          & $gs --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "BLACKSMITH_TEST_GS=$gs" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Run real PDF integration tests (no skips)
         run: |
           python - <<'PY'
@@ -95,6 +106,6 @@ jobs:
           sys.path.insert(0, 'tests')
           suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage'])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun < 78 or result.skipped or not result.wasSuccessful():
+          if result.testsRun < 81 or result.skipped or not result.wasSuccessful():
               raise SystemExit(1)
           PY
