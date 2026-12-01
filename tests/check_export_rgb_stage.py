@@ -94,3 +94,79 @@ class RGBStageTests(unittest.TestCase):
             with self.assertRaisesRegex(NoteFilterError, "source_changed"):
                 with stage_rgb_notes(self.source, self.request, expected_digest=digest):
                     self.fail("unverified output")
+
+
+    def test_bitmap_presets_nested_rgb_cmyk(self):
+        from PIL import Image
+        from io import BytesIO
+        source = self.root / "bitmaps.pdf"
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page(page_size=(200, 200))
+            images = []
+            for channels, space in ((3, p.Name.DeviceRGB), (4, p.Name.DeviceCMYK)):
+                # Two-tone patches avoid single-color image optimization.
+                row = b"".join((bytes((240, 20, 20) if x < 150 else (220, 40, 40))
+                                if channels == 3 else
+                                bytes((255, 0, 255, 0) if x < 150 else (230, 0, 230, 0)))
+                               for x in range(300))
+                image = pdf.make_stream(row * 300)
+                image.Type = p.Name.XObject
+                image.Subtype = p.Name.Image
+                image.Width = image.Height = 300
+                image.BitsPerComponent = 8
+                image.ColorSpace = space
+                images.append(image)
+            form = pdf.make_stream(b"q 72 0 0 72 0 0 cm /Im Do Q")
+            form.Type = p.Name.XObject
+            form.Subtype = p.Name.Form
+            form.BBox = p.Array([0, 0, 72, 72])
+            form.Resources = p.Dictionary(XObject=p.Dictionary(Im=images[1]))
+            page.obj.Resources = p.Dictionary(XObject=p.Dictionary(Rgb=images[0], Nested=form))
+            page.obj.Contents = pdf.make_stream(
+                b"q 72 0 0 72 10 20 cm /Rgb Do Q q 1 0 0 1 100 20 cm /Nested Do Q")
+            pdf.save(source)
+        digest = file_digest(source)
+        rendered = {}
+        for preset, width, wanted_filter in (("digital-small", 150, "/DCTDecode"),
+                                              ("digital-high", 300, "/FlateDecode")):
+            with self.subTest(preset=preset):
+                with stage_rgb_notes(source, {**self.request, "preset":preset},
+                                     expected_digest=digest) as (output, counts):
+                    self.assertEqual(counts["notes_removed"], 0)
+                    with p.Pdf.open(output) as pdf:
+                        images = [obj for obj in pdf.objects if isinstance(obj, p.Stream)
+                                  and obj.get("/Subtype") == p.Name.Image]
+                        self.assertEqual(len(images), 2)
+                        for image in images:
+                            self.assertEqual((int(image.Width), int(image.Height)), (width, width))
+                            filters = image.get("/Filter")
+                            names = [str(x) for x in filters] if isinstance(filters, p.Array) else [str(filters)]
+                            self.assertIn(wanted_filter, names)
+                    image = Image.open(BytesIO(self.render(output, preset+"-bitmap")[0])).convert("RGB")
+                    red, green = image.getpixel((28, 145)), image.getpixel((118, 145))
+                    self.assertGreater(red[0], max(red[1], red[2]) + 60)
+                    self.assertGreater(green[1], max(green[0], green[2]) + 30)
+                    rendered[preset] = (red, green)
+        for small, high in zip(rendered["digital-small"], rendered["digital-high"]):
+            self.assertLessEqual(max(abs(a-b) for a,b in zip(small, high)), 20)
+        self.assertEqual(file_digest(source), digest)
+
+    def test_nested_cmyk_resource_and_paint_rejected(self):
+        from export_rgb_stage import check_rgb_resources
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            form = pdf.make_stream(b"0 1 1 0 k 0 0 20 20 re f")
+            form.Type = p.Name.XObject
+            form.Subtype = p.Name.Form
+            form.BBox = p.Array([0, 0, 20, 20])
+            form.Resources = p.Dictionary()
+            page.obj.Resources = p.Dictionary(XObject=p.Dictionary(Nested=form))
+            page.obj.Contents = pdf.make_stream(b"/Nested Do")
+            with self.assertRaisesRegex(NoteFilterError, "rgb_postflight_cmyk_paint"):
+                check_rgb_resources(pdf)
+            form.write(b"0 1 0 rg 0 0 20 20 re f")
+            form.Resources.ColorSpace = p.Dictionary(Bad=p.Name.DeviceCMYK)
+            with self.assertRaisesRegex(NoteFilterError, "rgb_postflight_unverified_color_space"):
+                check_rgb_resources(pdf)
+            form.Resources.ColorSpace.Bad = p.Name.DeviceRGB
+            check_rgb_resources(pdf)
