@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"os"
 	"slices"
@@ -9,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1099 {
-		t.Fatalf("got %d canonical entries, want 1099", len(uiTranslations))
+	if len(uiTranslations) != 1107 {
+		t.Fatalf("got %d canonical entries, want 1107", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -200,4 +201,37 @@ func TestPrintDialogLocalization(t *testing.T){
   {"win32.PrintDialog.RendererMax300DPIRelativeToThePDFPrintedDPI","Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.","Renderer: max. 300 DPI relative to the PDF. Printed DPI depends on scale."},
   {"win32.PrintDialog.FitSheetChangesPreviewZoomNotPrintScale","Celý list – změna náhledu, nikoli měřítka tisku","Fit sheet – changes preview zoom, not print scale"},
  }{if uiCzech.text(s.key)!=s.cs||uiEnglish.text(s.key)!=s.en{t.Fatal(s.key)}}
+}
+
+
+// Both canonical representations must stay synchronized when adding UI text.
+func TestUICatalogCSVParity(t *testing.T) {
+ data,err:=os.ReadFile("docs/pracovni/i18n/ui_catalog_FINAL_v6.0.csv")
+ if err!=nil{t.Fatal(err)}
+ rows,err:=csv.NewReader(strings.NewReader(strings.TrimPrefix(string(data),"\uFEFF"))).ReadAll()
+ if err!=nil{t.Fatal(err)}
+ if len(rows)==0||!slices.Equal(rows[0],[]string{"id","cs-CZ","en-US","context","status"}){t.Fatal("unexpected CSV header")}
+ if len(rows)-1!=len(uiTranslations){t.Fatalf("CSV contains %d entries; JSON contains %d",len(rows)-1,len(uiTranslations))}
+ seen:=make(map[uiMessage]bool,len(uiTranslations))
+ for _,r:=range rows[1:]{
+  key:=uiMessage(r[0])
+  if seen[key]{t.Errorf("duplicate CSV key %s",key)}
+  seen[key]=true
+  entry,ok:=uiTranslations[key]
+  // encoding/csv normalizes CRLF even in quoted multiline fields.
+  normalize:=func(s string)string{return strings.ReplaceAll(s,"\r\n","\n")}
+  if !ok||normalize(entry.Czech)!=r[1]||normalize(entry.English)!=r[2]{t.Errorf("missing or divergent CSV entry %s",key)}
+ }
+ for key:=range uiTranslations{if !seen[key]{t.Errorf("missing CSV key %s",key)}}
+}
+
+func TestExportNoteLocalization(t *testing.T){
+ for _,key:=range []uiMessage{
+  "win32.ExportUI.IncludeNotes","win32.ExportUI.NoteCopyHelp","win32.ExportUI.NoteCopyUnavailable",
+  "win32.ExportUI.NoteSubsetHelp","win32.ExportUI.RemovePrintNotes","win32.ExportUI.PrintNotesHelp",
+  "win32.ExportUI.PrintNotesLegacy","win32.ExportUI.PrintNotesUnavailable",
+ }{
+  entry,ok:=uiTranslations[key]
+  if !ok||strings.TrimSpace(entry.Czech)==""||strings.TrimSpace(entry.English)==""{t.Errorf("missing export note translation %s",key)}
+ }
 }
