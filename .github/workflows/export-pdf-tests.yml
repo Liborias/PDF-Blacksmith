@@ -10,6 +10,8 @@ on:
       - 'tests/check_export_note_filter.py'
       - 'export_preflight.py'
       - 'export_print_stage.py'
+      - 'export_rgb_stage.py'
+      - 'tests/check_export_rgb_stage.py'
       - 'build.sh'
       - 'tests/check_export_print_stage.py'
       - 'tests/check_export_preflight.py'
@@ -72,7 +74,7 @@ jobs:
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail
-          python -m pip install --only-binary=:all: "$(grep '^pikepdf==' requirements-win.txt | tr -d '\r')"
+          python -m pip install --only-binary=:all: "$(grep '^pikepdf==' requirements-win.txt | tr -d '\r')" "$(grep '^pillow==' requirements-win.txt | tr -d '\r')"
           python -c "import sys, pikepdf; print(sys.version); print('pikepdf:', pikepdf.__version__)"
       - name: Extract the same pinned Ghostscript as the review build
         shell: pwsh
@@ -104,8 +106,8 @@ jobs:
           if pikepdf.__version__ != pinned:
               raise SystemExit('PDF dependency version mismatch')
           sys.path.insert(0, 'tests')
-          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage'])
+          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage', 'check_export_rgb_stage'])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun < 90 or result.skipped or not result.wasSuccessful():
+          if result.testsRun < 93 or result.skipped or not result.wasSuccessful():
               raise SystemExit(1)
           PY
