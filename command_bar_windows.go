@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+ "fmt"
+ "unsafe"
+)
 
 const (
 	commandBarHeight = 38
@@ -154,7 +157,7 @@ func (a *app) buildCommandBar() {
 		caption := a.commandBarCaption(button)
 		var handle uintptr
 		if button.id == idHeaderPageCount {
-			handle = a.button("— / —", button.id, 0, 0, 1, 0)
+			handle = a.button("— / —", button.id, 0, 0, 1, 0x04000000)
 			watchNavigationHover(handle)
 			setEnabled(handle, false)
 			a.setTooltip(handle, a.uiText(uiGoToPage))
@@ -310,6 +313,18 @@ func (a *app) layoutCommandBar() {
 		}
 	}
 	showControl(a.commandBar.searchEdit, showSearchEdit)
+ // Moving or hiding child controls can leave only a partial update
+ // region. Refresh the whole affected band (including children) after
+ // all positions and separators are final; do not invalidate the PDF.
+ a.redrawCommandBarBand()
+}
+
+func (a *app) redrawCommandBarBand() {
+ if a.window==0{return}
+ left,top,right,bottom,ok:=headerBandDamage(a.width,a.height,a.scale(headerHeight),a.scale(workspaceTop))
+ if !ok{return}
+ bounds:=rect{int32(left),int32(top),int32(right),int32(bottom)}
+ user32.NewProc("RedrawWindow").Call(a.window,uintptr(unsafe.Pointer(&bounds)),0,0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
 }
 
 func (a *app) updateCommandBar() {

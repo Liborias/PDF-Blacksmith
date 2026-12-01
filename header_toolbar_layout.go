@@ -113,3 +113,13 @@ func reserveHeaderSeparators(available, width, maxBoundaries int,
 	p.used += boundaries(p)*width
 	return p
 }
+
+
+// Repaint the full second toolbar band, including exposed old control
+// positions, without expanding the update region into the document area.
+func headerBandDamage(width,height,top,bottom int)(int,int,int,int,bool){
+ top=max(0,top)
+ bottom=min(height,bottom)
+ if width<=0||height<=0||bottom<=top{return 0,0,0,0,false}
+ return 0,top,width,bottom,true
+}

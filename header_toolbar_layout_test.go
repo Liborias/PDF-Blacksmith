@@ -126,3 +126,19 @@ func TestReserveHeaderSeparators(t *testing.T) {
 		}
 	}
 }
+
+
+func TestHeaderBandDamage(t *testing.T){
+ for _,tc:=range []struct{w,h,top,bottom,wantTop,wantBottom int;ok bool}{
+  {1200,800,38,76,38,76,true},
+  {1920,1080,57,114,57,114,true},
+  {800,60,38,76,38,60,true},
+  {800,40,-2,76,0,40,true},
+  {800,38,38,76,0,0,false},
+  {0,800,38,76,0,0,false},
+  {800,0,38,76,0,0,false},
+ }{
+  l,top,r,bottom,ok:=headerBandDamage(tc.w,tc.h,tc.top,tc.bottom)
+  if ok!=tc.ok||l!=0||top!=tc.wantTop||bottom!=tc.wantBottom||ok&&r!=tc.w{t.Fatal(tc,l,top,r,bottom,ok)}
+ }
+}

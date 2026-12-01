@@ -35,6 +35,9 @@ on:
       - 'export_target_selection_windows.go'
       - 'main_windows.go'
       - 'workspace_windows.go'
+      - 'command_bar_windows.go'
+      - 'header_toolbar_layout.go'
+      - 'header_toolbar_layout_test.go'
       - 'tests/check_export_transaction.py'
       - 'export_ui_context.go'
       - 'export_ui_context_test.go'
@@ -70,7 +73,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run '^$' ./...
+          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage)' ./...
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail
