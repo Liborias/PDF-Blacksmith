@@ -1310,6 +1310,13 @@ def insert_document_pages(src, request):
 
 
 def dispatch(request, *, raster=False, reader=None):
+    if request.get("action") == "export_target_probe":
+        from export_target_probe import probe_export_target
+        from export_target_guard import TargetChanged
+        try:
+            return {"export_target": probe_export_target(request)}
+        except TargetChanged as exc:
+            raise UserError("Cílový soubor nelze bezpečně ověřit. Vyberte jej znovu.") from exc
     if request.get("action") == "merge_probe":
         return inspect_merge(request)
     if request.get("action") == "merge":
