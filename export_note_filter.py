@@ -286,14 +286,21 @@ def stage_export_notes(source, *, password="", include_notes=False):
                     if "/Annots" in page and len(indices) != len(page.Annots):
                         page.Annots = p.Array([page.Annots[i] for i in indices])
                 output = Path(temp) / "filtered.pdf"
-                pdf.save(output, compress_streams=False, fix_metadata_version=False)
+                # Preserve the input's existing compressed streams. A
+                # forced uncompressed save can change their raw bytes and
+                # filters even when the annotation removal is correct.
+                pdf.save(output, compress_streams=True, recompress_flate=False,
+                         fix_metadata_version=False)
         if plan.removed:
             with p.Pdf.open(output, attempt_recovery=False) as saved:
                 report = inventory_graph(saved.Root, [page.obj for page in saved.pages],
                                          saved.is_encrypted, g)
-                if (saved.check_pdf_syntax() or report["issues"] or report["notes"] or report["note_popups"] or
-                        retained_digest(saved, g) != expected):
-                    raise NoteFilterError("postflight_mismatch")
+                if saved.check_pdf_syntax():
+                    raise NoteFilterError("postflight_syntax")
+                if report["issues"] or report["notes"] or report["note_popups"]:
+                    raise NoteFilterError("postflight_inventory")
+                if retained_digest(saved, g) != expected:
+                    raise NoteFilterError("postflight_retained_graph")
         if file_digest(source) != before:
             raise NoteFilterError("source_changed")
         yield output, {"notes_removed": plan.notes, "popups_removed": plan.popups}
