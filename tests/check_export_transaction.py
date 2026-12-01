@@ -272,3 +272,46 @@ class ExportTransactionTests(unittest.TestCase):
         with self.assertRaises(engine.UserError):
             engine.dispatch({**self.request(), "include_notes":True, "view":{"pages":[1]}})
         self.assertFalse(self.dst.exists())
+
+
+    def test_subset_hidden_action_not_masked_by_links(self):
+        p = pikepdf
+        with p.Pdf.new() as pdf:
+            first = pdf.add_blank_page()
+            pdf.add_blank_page()
+            first.obj.Annots = p.Array([
+                pdf.make_indirect(p.Dictionary(Type=p.Name.Annot, Subtype=p.Name.Link,
+                    Rect=p.Array([10,10,20,20]), Dest=p.Array([first.obj,p.Name.Fit]))),
+                pdf.make_indirect(p.Dictionary(Type=p.Name.Annot, Subtype=p.Name.Link,
+                    Rect=p.Array([30,30,40,40]), Dest=p.Array([first.obj,p.Name.Fit])))])
+            first.obj.Custom = p.Dictionary(S=p.Name.JavaScript, JS=p.String("void(0)"))
+            pdf.save(self.src)
+        self.dst.write_bytes(b"old")
+        with self.assertRaises(engine.UserError):
+            engine.dispatch({**self.request(), "include_notes":True, "view":{"pages":[1]}})
+        self.assertEqual(self.dst.read_bytes(),b"old")
+
+    def test_subset_hidden_reference_to_removed_page(self):
+        p = pikepdf
+        with p.Pdf.new() as pdf:
+            first = pdf.add_blank_page()
+            second = pdf.add_blank_page()
+            first.obj.Custom = second.obj
+            pdf.save(self.src)
+        with self.assertRaises(engine.UserError):
+            engine.dispatch({**self.request(), "include_notes":False, "view":{"pages":[1]}})
+        self.assertFalse(self.dst.exists())
+
+    def test_subset_goto_action(self):
+        p = pikepdf
+        with p.Pdf.new() as pdf:
+            first = pdf.add_blank_page()
+            pdf.add_blank_page()
+            third = pdf.add_blank_page()
+            first.obj.Annots = p.Array([pdf.make_indirect(p.Dictionary(Type=p.Name.Annot,
+                Subtype=p.Name.Link, Rect=p.Array([10,10,20,20]),
+                A=p.Dictionary(S=p.Name.GoTo, D=p.Array([third.obj,p.Name.Fit]))))])
+            pdf.save(self.src)
+        engine.dispatch({**self.request(), "include_notes":False, "view":{"pages":[1,3]}})
+        with p.Pdf.open(self.dst) as pdf:
+            self.assertEqual(pdf.pages[0].obj.Annots[0].A.D[0].objgen,pdf.pages[1].obj.objgen)

@@ -1374,6 +1374,59 @@ def subset_link_contract(pdf, selected):
     return tuple(result)
 
 
+def check_subset_graph(pdf):
+    """Allow actions only on the exact approved link /A edge, not elsewhere.
+
+    Walk both the catalog and trailer. Check every incoming edge before
+    deduplicating indirect objects; direct actions are checked by context.
+    No action is executed. Unknown page objects and action dictionaries
+    outside approved edges are rejected.
+    """
+    from export_inventory import PikeGraph, ACTION_TYPES, MAX_NODES, MAX_DEPTH
+    g = PikeGraph()
+    pages = {g.key(page.obj) for page in pdf.pages}
+    links = {g.key(a) for page in pdf.pages for a in page.obj.get("/Annots", [])
+             if g.name(a.get("/Subtype")) == "/Link"}
+    pending = [(pdf.trailer, False, 0), (pdf.Root, False, 0)]
+    visited = set()
+    count = 0
+    while pending:
+        obj, action_edge, depth = pending.pop()
+        mapping = g.mapping(obj)
+        array = g.array(obj)
+        if mapping is None and not array:
+            continue
+        ref = g.key(obj)
+        count += 1
+        if count > MAX_NODES or depth > MAX_DEPTH:
+            raise UserError("Strukturu výběru stran nelze bezpečně ověřit.")
+        if mapping is not None:
+            kind = g.name(mapping.get("/Type"))
+            action_kind = g.name(mapping.get("/S"))
+            if kind == "/Page" and ref not in pages:
+                raise UserError("Dokument odkazuje na vynechanou stránku.")
+            if kind == "/Action" or action_kind in ACTION_TYPES:
+                if not action_edge or action_kind not in ("/GoTo", "/URI"):
+                    raise UserError("Dokument obsahuje nepodporovanou skrytou akci.")
+            if any(k in mapping for k in ("/AA", "/OpenAction", "/JavaScript", "/JS", "/Next")):
+                raise UserError("Dokument obsahuje nepodporovanou skrytou akci.")
+            if "/A" in mapping and ref not in links:
+                raise UserError("Dokument obsahuje nepodporovanou skrytou akci.")
+        visit_key = (ref, action_edge)
+        if ref is not None:
+            if visit_key in visited:
+                continue
+            visited.add(visit_key)
+        if mapping is not None:
+            children = [(value, ref in links and str(key) == "/A", depth+1)
+                        for key, value in mapping.items()]
+        else:
+            children = [(value, False, depth+1) for value in obj]
+        if len(pending) + len(children) > MAX_NODES:
+            raise UserError("Strukturu výběru stran nelze bezpečně ověřit.")
+        pending.extend(children)
+
+
 def filtered_subset_export(snapshot, pending, request, digest):
     """Conservative first subset route: no unverified cross-page structures."""
     from export_inventory import inventory_export_content, PikeGraph
@@ -1395,11 +1448,7 @@ def filtered_subset_export(snapshot, pending, request, digest):
         # destinations, structure trees and optional content.
         if set(map(str,pdf.Root.keys())) - {"/Type", "/Pages", "/Lang"}:
             raise UserError("Výběr stran obsahuje zatím nepodporované vlastnosti dokumentu.")
-        # Reject actions outside simple link annotations (including hidden chained actions).
-        allowed_actions = {tuple(a.objgen) for page in pdf.pages for a in page.obj.get("/Annots", [])
-                           if str(a.get("/Subtype")) == "/Link"}
-        if report["action_objects"] > 2 * len(allowed_actions):
-            raise UserError("Dokument obsahuje nepodporované akce.")
+        check_subset_graph(pdf)
         # Validate even omitted links for supported action types; destination
         # existence in the actual selection is checked only on retained pages.
         subset_link_contract(pdf, list(range(1, len(pdf.pages)+1)))
@@ -1417,10 +1466,12 @@ def filtered_subset_export(snapshot, pending, request, digest):
                    for page in pdf.pages for a in page.obj.get("/Annots", [])):
                 raise UserError("Výběr stran s provázanými poznámkami zatím není podporován.")
             apply_page_order(pdf, list(pdf.pages), selected)
+            check_subset_graph(pdf)
             expected = retained_digest(pdf, PikeGraph())
             pdf.save(pending, compress_streams=True, recompress_flate=False, fix_metadata_version=False)
         with pikepdf.Pdf.open(pending, attempt_recovery=False) as saved:
             report = inventory_export_content(saved)
+            check_subset_graph(saved)
             if (saved.check_pdf_syntax() or report["issues"] or len(saved.pages) != len(selected)
                     or subset_link_contract(saved, list(range(1, len(saved.pages)+1))) != expected_links
                     or retained_digest(saved, PikeGraph()) != expected
