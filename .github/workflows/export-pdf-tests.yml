@@ -16,6 +16,10 @@ on:
       - 'package_runtime.py'
       - 'export_target_guard.py'
       - 'tests/check_export_target_guard.py'
+      - 'export_target_protocol.py'
+      - 'export_target_protocol.go'
+      - 'export_target_protocol_test.go'
+      - 'tests/check_export_target_protocol.py'
       - 'requirements-win.txt'
 permissions:
   contents: read
@@ -34,6 +38,12 @@ jobs:
         with:
           python-version: '3.14'
           architecture: x64
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test Go target protocol (isolated)
+        run: go test export_target_protocol.go export_target_protocol_test.go
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail
@@ -50,8 +60,8 @@ jobs:
           if pikepdf.__version__ != pinned:
               raise SystemExit('PDF dependency version mismatch')
           sys.path.insert(0, 'tests')
-          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard'])
+          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol'])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun < 33 or result.skipped or not result.wasSuccessful():
+          if result.testsRun < 38 or result.skipped or not result.wasSuccessful():
               raise SystemExit(1)
           PY
