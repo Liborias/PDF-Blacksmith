@@ -25,6 +25,7 @@ type printTicketOption struct {
 type printTicketInventory map[xml.Name][]printTicketOption
 type printTicketSnapshot struct {
  current,capabilities printTicketInventory
+ nup printNUpEvidence
 }
 
 func decodePrintTicketXML(raw []byte)([]byte,bool,error){

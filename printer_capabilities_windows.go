@@ -64,6 +64,7 @@ func windowsPrinterCapabilities(name string,mode []byte)(printerCapabilities,err
  fields:=query(1,nil)
  if fields==-1 {return c,errPrinterCapability}
  c.fields=printerCapabilityFields(mode,uint32(fields))
+ c.nupModeSupported=uint32(fields)&printerFieldNUp!=0&&printerNUpSlot(mode)
  angle:=query(17,nil)
  c.landscape=angle==90 || angle==270
  c.color=query(32,nil)==1
@@ -82,6 +83,7 @@ func windowsPrinterCapabilities(name string,mode []byte)(printerCapabilities,err
   if n!=count || n<=0 || n>maxEntries {return nil}
   return buf[:int(n)*stride]
  }
+ c.nupCounts=decodePrinterNUpCounts(array(33,4)) // DC_NUP: supported counts only
  if c.fields&printerFieldPaper!=0 {
   ids,names,sizes:=array(2,2),array(16,128),array(3,8)
   if ids!=nil && names!=nil && sizes!=nil {c.papers=decodePrinterMedia(ids,names,sizes,64)}

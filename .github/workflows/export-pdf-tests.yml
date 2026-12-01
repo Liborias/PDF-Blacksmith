@@ -66,6 +66,8 @@ on:
       - 'print_wheel_windows.go'
       - 'print_scale_controls.go'
       - 'print_nup.go'
+      - 'print_nup_driver.go'
+      - 'print_nup_driver_test.go'
       - 'print_nup_test.go'
       - 'print_preview_geometry.go'
       - 'print_scale_controls_test.go'

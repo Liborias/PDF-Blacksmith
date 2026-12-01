@@ -78,6 +78,7 @@ func windowsPrintTicketSnapshot(name string,mode []byte)(printTicketSnapshot,err
  if int32(hr)!=0{return empty,errPrintTicket}
  raw,err:=ticket.boundedBytes();if err!=nil{return empty,err}
  current,err:=parsePrintTicketXML(raw,"PrintTicket");if err!=nil{return empty,err}
+ nup:=newPrintNUpEvidence(name,mode,raw)
  if pos,err:=ticket.seek(0);err!=nil||pos!=0{return empty,errPrintTicket}
  var message uintptr
  hr,_,_=capabilities.Call(provider,uintptr(unsafe.Pointer(ticket)),uintptr(unsafe.Pointer(caps)),uintptr(unsafe.Pointer(&message)))
@@ -85,5 +86,5 @@ func windowsPrintTicketSnapshot(name string,mode []byte)(printTicketSnapshot,err
  if int32(hr)!=0{return empty,errPrintTicket}
  raw,err=caps.boundedBytes();if err!=nil{return empty,err}
  inventory,err:=parsePrintTicketXML(raw,"PrintCapabilities");if err!=nil{return empty,err}
- return printTicketSnapshot{current:current,capabilities:inventory},nil
+ return printTicketSnapshot{current:current,capabilities:inventory,nup:nup},nil
 }

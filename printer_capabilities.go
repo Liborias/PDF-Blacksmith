@@ -26,6 +26,8 @@ type printerCapabilities struct {
  maxCopies int
  papers,bins []printerMediaOption
  resolutions []printerResolution
+ nupModeSupported bool
+ nupCounts []uint32
 }
 
 func printerModeFieldOffset(field uint32) int {
