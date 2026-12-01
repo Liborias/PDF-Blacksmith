@@ -21,12 +21,11 @@ func (a *app) refreshExportContext(){
  setEnabled(a.decrypt,c.valid&&c.manual)
  setEnabled(a.raster,c.valid&&c.rasterAllowed)
  for i,h:=range a.exportOptionControls{setEnabled(h,c.valid&&c.parameters[i])}
- notesAvailable:=exportNotesAvailable(a.selectedExportPreset().Key,comboIndex(a.exportScope)==exportAllPages,a.view.changed(),a.view.draft!="")
+ notesAvailable:=exportNotesAvailable(a.selectedExportPreset().Key,a.view.changed(),a.view.draft!="")
  setEnabled(a.exportIncludeNotes,notesAvailable&&!a.busy)
  warning:=uiMessage("win32.ExportUI.NotesNotFiltered")
  switch{
- case notesAvailable:warning=uiMessage("win32.ExportUI.NoteCopyHelp")
- case a.selectedExportPreset().Key=="export":warning=uiMessage("win32.ExportUI.NoteCopyUnavailable")
+ case a.selectedExportPreset().Key=="export":warning=uiMessage(exportNoteWarning(notesAvailable,comboIndex(a.exportScope)==exportAllPages))
  case c.flatten:warning=uiMessage("win32.ExportUI.FlattenWarning")
  case c.rich:warning=uiMessage("win32.ExportUI.RichWarning")
  case a.selectedExportPreset().Key=="pdfx-1a"||a.selectedExportPreset().Key=="pdfx-3":warning=uiMessage("win32.ExportUI.PDFXTransparency")

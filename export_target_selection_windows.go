@@ -28,7 +28,7 @@ func (a *app) startExportSelection(req request,suffix string) {
   notice(a.window,"Cílové PDF je otevřené. Vyberte jiné umístění.",0x30)
   return
  }
- if req.IncludeNotes!=nil&&!exportNotesAvailable(req.Preset,comboIndex(a.exportScope)==exportAllPages,a.view.changed(),a.view.draft!=""){
+ if req.IncludeNotes!=nil&&!exportNotesAvailable(req.Preset,a.view.changed(),a.view.draft!=""){
   a.reportUI(uiMessage("win32.ExportUI.NoteCopyUnavailable"));return
  }
  if a.view.changed(){a.view.includeEdits(&req)}
@@ -63,6 +63,7 @@ func (a *app) finishExportSelection(reply response) {
  valid:=func()bool{
   if p.ctx.Err()!=nil||a.activeTab!=p.tab||a.view!=p.view||a.exportProbeSerial!=p.key.Generation||
    uint64(a.view.generation)!=p.key.Revision||a.view.path!=p.key.Original||!a.view.sourceUnchanged(){return false}
+  if p.request.IncludeNotes!=nil&&!exportNotesAvailable(p.request.Preset,a.view.changed(),a.view.draft!=""){return false}
   source,_:=a.view.readSource()
   info,_:=os.Stat(p.key.Destination)
   return source==p.key.Source&&a.openedFile(p.key.Destination,info)==nil

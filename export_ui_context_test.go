@@ -32,6 +32,12 @@ func TestExportContextNoOp(t *testing.T){
 
 func TestExportNotesAvailable(t *testing.T){
  for _,v:=range []struct{preset string;all,changed,draft,want bool}{
- {"export",true,false,false,true},{"export",false,false,false,false},{"export",true,true,false,false},{"export",true,false,true,false},{"print",true,false,false,false},{"",true,false,false,false},
- }{if exportNotesAvailable(v.preset,v.all,v.changed,v.draft)!=v.want{t.Fatalf("note availability: %+v",v)}}
+ {"export",true,false,false,true},{"export",false,false,false,true},{"export",true,true,false,false},{"export",true,false,true,false},{"print",true,false,false,false},{"",true,false,false,false},
+ }{if exportNotesAvailable(v.preset,v.changed,v.draft)!=v.want{t.Fatalf("note availability: %+v",v)}}
+}
+
+func TestExportNoteWarning(t *testing.T){
+ for _,v:=range []struct{available,all bool;want string}{
+ {true,true,"win32.ExportUI.NoteCopyHelp"},{true,false,"win32.ExportUI.NoteSubsetHelp"},{false,true,"win32.ExportUI.NoteCopyUnavailable"},{false,false,"win32.ExportUI.NoteCopyUnavailable"},
+ }{if exportNoteWarning(v.available,v.all)!=v.want{t.Fatal(v)}}
 }

@@ -50,7 +50,14 @@ func (c exportUIContext) actionable(key string,hasPages bool)bool{
  return c.valid&&(!c.manual||key!=""||c.outline||c.decrypt||hasPages)
 }
 
-// Only the entire unchanged document is currently supported by the note filter.
-func exportNotesAvailable(preset string,allPages,changed,draft bool)bool {
- return preset=="export"&&allPages&&!changed&&!draft
+// Full and selected-page copies use the same explicit note option.
+// The engine independently validates the selected document graph.
+func exportNotesAvailable(preset string,changed,draft bool)bool {
+ return preset=="export"&&!changed&&!draft
+}
+
+func exportNoteWarning(available,allPages bool) string {
+ if !available{return "win32.ExportUI.NoteCopyUnavailable"}
+ if !allPages{return "win32.ExportUI.NoteSubsetHelp"}
+ return "win32.ExportUI.NoteCopyHelp"
 }
