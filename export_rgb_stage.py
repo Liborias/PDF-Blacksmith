@@ -3,11 +3,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import shutil
+from hashlib import sha256
 import pikepdf as p
 from PIL import ImageCms
 
 from export_note_filter import NoteFilterError, file_digest, stage_export_notes
-from export_preflight import preflight_rgb_notes
+from export_preflight import preflight_rgb_notes, validate_rgb_source_intent, bounded_icc_bytes
 from export_print_stage import geometry, postflight_print_notes
 from print_profiles import icc_matches
 from export_inventory import PikeGraph, MAX_DEPTH, MAX_NODES
@@ -37,7 +38,7 @@ def check_rgb_resources(pdf):
         if kind == "/ICCBased" and len(value) == 2 and isinstance(value[1], p.Stream):
             profile = value[1]
             n = profile.get("/N")
-            if n not in (1, 3) or not icc_matches(profile.read_bytes(), b"RGB " if n == 3 else b"GRAY"):
+            if n not in (1, 3) or not icc_matches(bounded_icc_bytes(profile), b"RGB " if n == 3 else b"GRAY"):
                 raise NoteFilterError("rgb_postflight_unverified_color_space")
             if "/Alternate" in profile:
                 color(profile.Alternate, depth + 1)
@@ -133,6 +134,12 @@ def check_rgb_resources(pdf):
         todo.extend((child, depth + 1) for child in children)
 
 
+def source_profile_identity(pdf):
+    if "/OutputIntents" not in pdf.Root:
+        return None
+    return sha256(validate_rgb_source_intent(pdf)).digest()
+
+
 def postflight_rgb_notes(output, expected):
     # Reuse the established syntax, signature, annotation and geometry checks.
     postflight_print_notes(output, expected)
@@ -148,7 +155,7 @@ def postflight_rgb_notes(output, expected):
                     or not isinstance(cs[1], p.Stream) or cs[1].get("/N") != 3
                     or cs[1].get("/Alternate") != p.Name.DeviceRGB):
                 raise NoteFilterError("rgb_postflight_missing_profile")
-            data = cs[1].read_bytes()
+            data = bounded_icc_bytes(cs[1])
             # LCMS-generated sRGB tag table/payload must match our runtime.
             # Header creation timestamp and profile ID can differ between calls.
             if (not icc_matches(data, b"RGB ") or data[12:24] != reference[12:24]
@@ -175,10 +182,14 @@ def stage_rgb_notes(source, request, *, expected_digest):
                         attempt_recovery=False) as pdf:
             _, plan = preflight_rgb_notes(pdf, request, input_unchanged=True)
             expected = geometry(pdf)
+            profile_identity = source_profile_identity(pdf)
         with stage_export_notes(snapshot, password=request.get("pdf_password", ""),
                                 include_notes=False) as (clean, counts):
             if counts != {"notes_removed": plan.notes, "popups_removed": plan.popups}:
                 raise NoteFilterError("rgb_preflight_mismatch")
+            with p.Pdf.open(clean, attempt_recovery=False) as filtered:
+                if source_profile_identity(filtered) != profile_identity:
+                    raise NoteFilterError("rgb_source_profile_changed")
             output = folder / "converted.pdf"
             transform(clean, {"action": "transform", "preset": request["preset"],
                               "input": str(clean), "output": str(output), "overwrite": False,

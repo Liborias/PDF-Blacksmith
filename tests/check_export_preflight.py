@@ -340,5 +340,26 @@ class RGBIntentTests(unittest.TestCase):
                     preflight_rgb_notes(pdf,self.request(),input_unchanged=True)
 
 
+class BoundedICCStreamTests(unittest.TestCase):
+    def test_limit_and_flate_integrity(self):
+        import zlib
+        from unittest.mock import patch
+        import pikepdf as p
+        from export_preflight import bounded_icc_bytes
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf, patch("print_profiles.MAX_ICC_BYTES", 1024):
+            good = b"x"*1024
+            stream = pdf.make_stream(zlib.compress(good), Filter=p.Name.FlateDecode, N=3)
+            self.assertEqual(bounded_icc_bytes(stream), good)
+            for data in (zlib.compress(b"x"*1025), zlib.compress(good)[:-1],
+                         zlib.compress(good)+b"extra", b"invalid"):
+                stream = pdf.make_stream(data, Filter=p.Name.FlateDecode, N=3)
+                with self.subTest(data=data[:16]), self.assertRaises(NoteFilterError):
+                    bounded_icc_bytes(stream)
+            self.assertEqual(bounded_icc_bytes(pdf.make_stream(good,N=3)),good)
+            with self.assertRaises(NoteFilterError):
+                bounded_icc_bytes(pdf.make_stream(b"x"*1025,N=3))
+
+
 if __name__ == "__main__":
     unittest.main()

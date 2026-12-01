@@ -127,13 +127,42 @@ def preflight_rgb_notes(pdf, request, *, input_unchanged):
     return _preflight_pdfwrite_notes(pdf, route="rgb")
 
 
+def bounded_icc_bytes(stream):
+    """Decode only raw or single Flate ICC streams, with an output byte cap."""
+    import zlib
+    import pikepdf as p
+    from print_profiles import MAX_ICC_BYTES
+    from export_note_filter import NoteFilterError
+    if (not isinstance(stream, p.Stream)
+            or set(map(str, stream.stream_dict.keys())) - {"/Length", "/Filter", "/N", "/Alternate"}
+            or stream.get("/Filter") not in (None, p.Name.FlateDecode)):
+        raise NoteFilterError("unsupported_rgb_source_profile")
+    declared = stream.get("/Length")
+    if declared is not None and (type(declared) is not int or not 0 < declared <= MAX_ICC_BYTES):
+        raise NoteFilterError("unsupported_rgb_source_profile")
+    try:
+        raw = stream.read_raw_bytes()
+        if not 0 < len(raw) <= MAX_ICC_BYTES:
+            raise NoteFilterError("unsupported_rgb_source_profile")
+        if stream.get("/Filter") is None:
+            return raw
+        decoder = zlib.decompressobj()
+        data = decoder.decompress(raw, MAX_ICC_BYTES + 1)
+        if (not 0 < len(data) <= MAX_ICC_BYTES or not decoder.eof
+                or decoder.unconsumed_tail or decoder.unused_data):
+            raise NoteFilterError("unsupported_rgb_source_profile")
+        return data
+    except (zlib.error, p.PdfError, OSError) as exc:
+        raise NoteFilterError("unsupported_rgb_source_profile") from exc
+
+
 def validate_rgb_source_intent(pdf):
     """Allow one embedded, usable RGB/CMYK input profile, not external references."""
     from io import BytesIO
     import pikepdf as p
     from PIL import ImageCms
     from export_note_filter import NoteFilterError
-    from print_profiles import icc_matches, MAX_ICC_BYTES
+    from print_profiles import icc_matches
 
     intents = pdf.Root.get("/OutputIntents")
     if not isinstance(intents, p.Array) or len(intents) != 1:
@@ -149,16 +178,7 @@ def validate_rgb_source_intent(pdf):
                    for k in ("/OutputCondition", "/RegistryName", "/Info"))):
         raise NoteFilterError("unsupported_rgb_source_intent")
     stream = intent.get("/DestOutputProfile")
-    if (not isinstance(stream, p.Stream)
-            or set(map(str, stream.stream_dict.keys())) - {"/Length", "/Filter", "/N", "/Alternate"}
-            or stream.get("/Filter") not in (None, p.Name.FlateDecode)):
-        raise NoteFilterError("unsupported_rgb_source_profile")
-    # QPDF may omit /Length until a newly created stream is serialized.
-    # An existing declared length must still satisfy the limit.
-    declared_length = stream.get("/Length")
-    if declared_length is not None and (type(declared_length) is not int
-            or not 0 < declared_length <= MAX_ICC_BYTES):
-        raise NoteFilterError("unsupported_rgb_source_profile")
+    data = bounded_icc_bytes(stream)
     n = stream.get("/N")
     if n not in (3, 4):
         raise NoteFilterError("unsupported_rgb_source_profile")
@@ -167,10 +187,6 @@ def validate_rgb_source_intent(pdf):
     if "/Alternate" in stream and stream.Alternate != alternate:
         raise NoteFilterError("unsupported_rgb_source_profile")
     try:
-        raw = stream.read_raw_bytes()
-        if not 0 < len(raw) <= MAX_ICC_BYTES:
-            raise NoteFilterError("unsupported_rgb_source_profile")
-        data = stream.read_bytes()
         if (not icc_matches(data, space) or data[20:24] not in (b"XYZ ", b"Lab ")
                 or data[12:16] not in ((b"mntr", b"prtr", b"scnr") if n == 3 else (b"prtr",))):
             raise NoteFilterError("unsupported_rgb_source_profile")

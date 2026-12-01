@@ -277,3 +277,36 @@ class RGBStageTests(unittest.TestCase):
                         with p.Pdf.open(output) as pdf:
                             self.assertNotIn("/OutputIntents",pdf.Root)
                 self.assertEqual(file_digest(source),digest)
+
+
+    def test_source_profile_identity_change_blocks_conversion(self):
+        from contextlib import contextmanager
+        from PIL import ImageCms
+        import export_rgb_stage
+        source = self.root / "profile-source.pdf"
+        with p.Pdf.open(self.source) as pdf:
+            profile = pdf.make_stream(ImageCms.ImageCmsProfile(
+                ImageCms.createProfile("sRGB")).tobytes(), N=3, Alternate=p.Name.DeviceRGB)
+            pdf.Root.OutputIntents = p.Array([pdf.make_indirect(p.Dictionary(
+                Type=p.Name.OutputIntent,S=p.Name.GTS_PDFX,
+                OutputConditionIdentifier="sRGB",DestOutputProfile=profile))])
+            pdf.save(source)
+        digest = file_digest(source)
+        real_stage = export_rgb_stage.stage_export_notes
+
+        @contextmanager
+        def changed_stage(*args, **kwargs):
+            with real_stage(*args, **kwargs) as (clean, counts):
+                changed = self.root / "changed-profile.pdf"
+                with p.Pdf.open(clean) as pdf:
+                    del pdf.Root.OutputIntents
+                    pdf.save(changed)
+                yield changed, counts
+
+        with patch.object(export_rgb_stage, "stage_export_notes", side_effect=changed_stage), \
+                patch.object(engine, "transform") as convert:
+            with self.assertRaisesRegex(NoteFilterError, "rgb_source_profile_changed"):
+                with stage_rgb_notes(source,self.request,expected_digest=digest):
+                    self.fail("unverified profile")
+            convert.assert_not_called()
+        self.assertEqual(file_digest(source),digest)
