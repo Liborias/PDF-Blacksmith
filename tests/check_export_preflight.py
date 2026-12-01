@@ -102,5 +102,89 @@ class PreflightTests(unittest.TestCase):
             self.assertEqual(len(page.obj.Annots), 2)
 
 
+
+class PrintNotePreflightTests(unittest.TestCase):
+    def request(self, **kw):
+        return {"action":"transform", "preset":"print", "include_notes":False, **kw}
+
+    def check(self, pdf, **kw):
+        from export_preflight import preflight_print_notes
+        return preflight_print_notes(pdf, self.request(**kw), input_unchanged=True)
+
+    def test_print_note_plan_read_only(self):
+        import pikepdf as p
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            page.obj.Annots = p.Array([pdf.make_indirect(p.Dictionary(
+                Type=p.Name.Annot, Subtype=p.Name.Text, Rect=p.Array([1,1,20,20])))])
+            decision, plan = self.check(pdf)
+            self.assertEqual(decision.status, "validation_required")
+            self.assertEqual(plan.notes, 1)
+            self.assertEqual(len(page.obj.Annots), 1)
+
+    def test_print_rejects_other_routes_and_options(self):
+        import pikepdf as p
+        from export_note_filter import NoteFilterError
+        from export_preflight import preflight_print_notes
+        with p.Pdf.new() as pdf:
+            pdf.add_blank_page()
+            for kw in ({"include_notes":True}, {"preset":"press"}, {"view":{"pages":[1]}},
+                       {"view":{"rotations":[90]}}, {"clear_signatures":True},
+                       {"profile":"fogra51"}, {"color_mode":"gray"}, {"allow_raster":True}):
+                with self.subTest(kw=kw), self.assertRaises(NoteFilterError):
+                    self.check(pdf, **kw)
+            with self.assertRaises(NoteFilterError):
+                preflight_print_notes(pdf, self.request(), input_unchanged=False)
+
+    def test_print_rejects_hidden_signature_without_notes(self):
+        import pikepdf as p
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            page.obj.Custom = p.Dictionary(Type=p.Name.Sig, ByteRange=p.Array([0,1,2,3]))
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+
+    def test_print_rejects_link_and_unknown_annotation(self):
+        import pikepdf as p
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            for subtype in ("/Link", "/Stamp", "/Unknown"):
+                page.obj.Annots = p.Array([pdf.make_indirect(p.Dictionary(
+                    Type=p.Name.Annot, Subtype=p.Name(subtype), Rect=p.Array([1,1,20,20])))])
+                with self.subTest(subtype=subtype), self.assertRaises(NoteFilterError):
+                    self.check(pdf)
+
+    def test_print_rejects_hidden_graph_and_catalog(self):
+        import pikepdf as p
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            page.obj.Custom = p.Dictionary(Type=p.Name.Annot, Subtype=p.Name.Text)
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+            del page.obj.Custom
+            pdf.Root.Names = p.Dictionary()
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+
+    def test_print_rejects_form_and_encryption(self):
+        import pikepdf as p
+        from io import BytesIO
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            pdf.add_blank_page()
+            pdf.Root.AcroForm = p.Dictionary(Fields=p.Array())
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+            del pdf.Root.AcroForm
+            buf = BytesIO()
+            pdf.save(buf, encryption=p.Encryption(owner="owner", user="user", R=6))
+            buf.seek(0)
+            with p.Pdf.open(buf, password="user") as encrypted:
+                with self.assertRaises(NoteFilterError):
+                    self.check(encrypted)
+
 if __name__ == "__main__":
     unittest.main()

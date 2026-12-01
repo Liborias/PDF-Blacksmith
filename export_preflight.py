@@ -91,3 +91,69 @@ def decide_export(report, *, route, include_notes=False, all_pages_in_order=True
         return result("validation_required", "private_note_stage_required",
                       "retained_graph_postflight_required", filter_notes=True)
     return result("validation_required", "structural_postflight_required")
+
+
+def preflight_print_notes(pdf, request, *, input_unchanged):
+    """Read-only gate for the first print/rewrite note-filter route.
+
+    Success is permission to prepare a private test conversion only, never
+    publication. Caller must independently verify source identity and output.
+    """
+    from export_inventory import inventory_export_content, PikeGraph, MAX_DEPTH, MAX_NODES
+    from export_note_filter import NoteFilterError, NotePlan, check_retained_graph, plan_note_filter
+    if (input_unchanged is not True or request.get("action") != "transform"
+            or request.get("preset") != "print" or request.get("include_notes") is not False
+            or not isinstance(request.get("view", {}), dict)
+            or set(request.get("view", {})) & {"pages", "order", "rotations", "bookmarks"}
+            or any(request.get(k) for k in ("gray", "outline", "profile", "decrypt", "allow_raster", "clear_signatures"))
+            or request.get("color_mode") not in (None, "", "unchanged")):
+        raise NoteFilterError("unsupported_print_options")
+    report = inventory_export_content(pdf)
+    decision = decide_export(report, route="pdfwrite", include_notes=False,
+                             all_pages_in_order=True, input_unchanged=True)
+    if decision.status != "validation_required":
+        raise NoteFilterError("print_preflight_blocked")
+    # Restrict document-level features until they have independent postflight.
+    if set(map(str, pdf.Root.keys())) - {"/Type", "/Pages", "/Lang"}:
+        raise NoteFilterError("unsupported_print_catalog")
+    g = PikeGraph()
+    pages = [page.obj for page in pdf.pages]
+    check_retained_graph(pdf.Root, pages, g, NotePlan(frozenset(), (), 0, 0),
+                         extra_roots=(pdf.trailer,))
+    plan = plan_note_filter(pdf.Root, pages, pdf.is_encrypted, g,
+                            include_notes=False, extra_roots=(pdf.trailer,))
+    # Reject hidden interactive structures and annotations not registered
+    # in the page Annots arrays, including direct annotation dictionaries.
+    known = {g.key(a) for page in pages for a in page.get("/Annots", [])}
+    todo = [(pdf.trailer, 0), (pdf.Root, 0)]
+    seen = set()
+    count = 0
+    forbidden = {"/A", "/AA", "/OpenAction", "/JS", "/JavaScript", "/Next",
+                 "/AcroForm", "/XFA", "/EmbeddedFiles", "/EF", "/AF", "/FS",
+                 "/StructTreeRoot", "/StructParent", "/StructParents", "/OC",
+                 "/OCProperties", "/Dest", "/Dests", "/Outlines"}
+    while todo:
+        obj, depth = todo.pop()
+        mapping = g.mapping(obj)
+        if mapping is None and not g.array(obj):
+            continue
+        ref = g.key(obj)
+        if ref is not None:
+            if ref in seen:
+                continue
+            seen.add(ref)
+        count += 1
+        if depth > MAX_DEPTH or count > MAX_NODES:
+            raise NoteFilterError("inventory_limit")
+        if mapping is not None:
+            if forbidden.intersection(map(str, mapping.keys())):
+                raise NoteFilterError("unsupported_print_graph")
+            if g.name(mapping.get("/Type")) == "/Annot" and (ref is None or ref not in known):
+                raise NoteFilterError("unregistered_annotation")
+            children = list(mapping.values())
+        else:
+            children = list(obj)
+        if len(todo) + len(children) > MAX_NODES:
+            raise NoteFilterError("inventory_limit")
+        todo.extend((child, depth + 1) for child in children)
+    return decision, plan
