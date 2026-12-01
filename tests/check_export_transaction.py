@@ -234,3 +234,41 @@ class ExportTransactionTests(unittest.TestCase):
         with self.assertRaises(engine.UserError):
             engine.dispatch({**self.request(), "include_notes":False, "view":{"pages":[1]}})
         self.assertEqual(self.dst.read_bytes(), b"old")
+
+
+    def test_subset_retains_internal_and_web_links(self):
+        p = pikepdf
+        with p.Pdf.new() as pdf:
+            first = pdf.add_blank_page()
+            pdf.add_blank_page()
+            third = pdf.add_blank_page()
+            first.obj.Annots = p.Array([
+                pdf.make_indirect(p.Dictionary(Type=p.Name.Annot, Subtype=p.Name.Link,
+                    Rect=p.Array([10,10,20,20]), Dest=p.Array([third.obj,p.Name.Fit]))),
+                pdf.make_indirect(p.Dictionary(Type=p.Name.Annot, Subtype=p.Name.Link,
+                    Rect=p.Array([30,30,40,40]), A=p.Dictionary(S=p.Name.URI, URI=p.String("https://example.org/")))),
+                pdf.make_indirect(p.Dictionary(Type=p.Name.Annot, Subtype=p.Name.Text, Rect=p.Array([50,50,60,60])))
+            ])
+            pdf.save(self.src)
+        before = self.src.read_bytes()
+        engine.dispatch({**self.request(), "include_notes":False, "view":{"pages":[1,3]}})
+        with p.Pdf.open(self.dst) as pdf:
+            annots = pdf.pages[0].obj.Annots
+            self.assertEqual(len(annots),2)
+            self.assertEqual(annots[0].Dest[0].objgen,pdf.pages[1].obj.objgen)
+            self.assertEqual(str(annots[1].A.URI),"https://example.org/")
+        self.assertEqual(self.src.read_bytes(),before)
+
+    def test_subset_chained_action_blocked(self):
+        p = pikepdf
+        with p.Pdf.new() as pdf:
+            first = pdf.add_blank_page()
+            pdf.add_blank_page()
+            first.obj.Annots = p.Array([pdf.make_indirect(p.Dictionary(Type=p.Name.Annot,
+                Subtype=p.Name.Link, Rect=p.Array([10,10,20,20]),
+                A=p.Dictionary(S=p.Name.URI, URI=p.String("https://example.org/"),
+                    Next=p.Dictionary(S=p.Name.URI, URI=p.String("https://example.net/")))))])
+            pdf.save(self.src)
+        with self.assertRaises(engine.UserError):
+            engine.dispatch({**self.request(), "include_notes":True, "view":{"pages":[1]}})
+        self.assertFalse(self.dst.exists())

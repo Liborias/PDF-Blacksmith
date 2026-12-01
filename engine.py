@@ -1322,6 +1322,58 @@ def filtered_copy_export(snapshot, pending, request, digest):
     return f"Uložena kopie PDF. Odstraněné poznámky: {counts['notes_removed']}."
 
 
+def subset_link_contract(pdf, selected):
+    """Describe only verified direct destinations and plain HTTP(S) URI actions.
+
+    No link is followed or executed. Reject rather than silently dropping a
+    retained link whose destination or additional behavior is unsupported.
+    """
+    from urllib.parse import urlsplit
+    positions = {tuple(pdf.pages[n-1].obj.objgen): i for i, n in enumerate(selected)}
+    result = []
+    for n in selected:
+        links = []
+        for annot in pdf.pages[n-1].obj.get("/Annots", []):
+            if str(annot.get("/Subtype")) != "/Link":
+                continue
+            if set(map(str, annot.keys())) - {"/Type", "/Subtype", "/Rect", "/Border", "/BS", "/C",
+                                              "/F", "/H", "/P", "/Dest", "/A", "/QuadPoints", "/NM", "/M", "/Contents", "/AP", "/AS"}:
+                raise UserError("Odkaz obsahuje nepodporované vlastnosti.")
+            if "/P" in annot and tuple(annot.P.objgen) != tuple(pdf.pages[n-1].obj.objgen):
+                raise UserError("Odkaz má neplatnou vazbu na stránku.")
+            action = annot.get("/A")
+            dest = annot.get("/Dest")
+            if action is not None:
+                if dest is not None or not isinstance(action, pikepdf.Dictionary):
+                    raise UserError("Odkaz obsahuje nepodporovanou akci.")
+                kind = str(action.get("/S"))
+                if kind == "/GoTo" and set(map(str, action.keys())) <= {"/Type", "/S", "/D"}:
+                    dest = action.get("/D")
+                elif kind == "/URI" and set(map(str, action.keys())) <= {"/Type", "/S", "/URI", "/IsMap"}:
+                    uri = action.get("/URI")
+                    if not isinstance(uri, pikepdf.String):
+                        raise UserError("Odkaz nemá platnou webovou adresu.")
+                    try:
+                        parsed = urlsplit(str(uri))
+                        valid = parsed.scheme.lower() in ("http", "https") and bool(parsed.hostname)
+                    except ValueError:
+                        valid = False
+                    if not valid or bool(action.get("/IsMap", False)):
+                        raise UserError("Typ webového odkazu zatím není podporován.")
+                    links.append(("uri", str(uri)))
+                    continue
+                else:
+                    raise UserError("Odkaz obsahuje nepodporovanou akci.")
+            if not isinstance(dest, pikepdf.Array) or len(dest) < 2:
+                raise UserError("Pojmenovaný nebo neplatný cíl odkazu zatím není podporován.")
+            target = tuple(dest[0].objgen) if getattr(dest[0], "is_indirect", False) else None
+            if target not in positions:
+                raise UserError("Odkaz směřuje na vynechanou stránku. Změňte výběr stran.")
+            links.append(("page", positions[target], tuple(str(v) for v in dest[1:])))
+        result.append(tuple(links))
+    return tuple(result)
+
+
 def filtered_subset_export(snapshot, pending, request, digest):
     """Conservative first subset route: no unverified cross-page structures."""
     from export_inventory import inventory_export_content, PikeGraph
@@ -1332,16 +1384,26 @@ def filtered_subset_export(snapshot, pending, request, digest):
         if selected == list(range(1, len(pdf.pages)+1)):
             return filtered_copy_export(snapshot, pending, request, digest)
         report = inventory_export_content(pdf)
-        blocked = ("widgets", "fields", "links", "ambiguous_annotations", "unknown_annotations",
-                   "protected_annotations", "action_objects", "named_link_targets", "signature_values",
+        blocked = ("widgets", "fields", "ambiguous_annotations", "unknown_annotations",
+                   "named_link_targets", "signature_values",
                    "has_acroform", "has_xfa", "has_attachments", "permission_signature", "encrypted")
-        if report["issues"] or any(report[k] for k in blocked):
+        if (report["issues"] or any(report[k] for k in blocked)
+                or report["protected_annotations"] != report["links"]):
             raise UserError("Výběr stran s těmito vazbami zatím nelze bezpečně exportovat s volbou poznámek.")
         # Restrict the catalog and page dictionaries until more structures have
         # their own projection/postflight. In particular reject outlines,
         # destinations, structure trees and optional content.
         if set(map(str,pdf.Root.keys())) - {"/Type", "/Pages", "/Lang"}:
             raise UserError("Výběr stran obsahuje zatím nepodporované vlastnosti dokumentu.")
+        # Reject actions outside simple link annotations (including hidden chained actions).
+        allowed_actions = {tuple(a.objgen) for page in pdf.pages for a in page.obj.get("/Annots", [])
+                           if str(a.get("/Subtype")) == "/Link"}
+        if report["action_objects"] > 2 * len(allowed_actions):
+            raise UserError("Dokument obsahuje nepodporované akce.")
+        # Validate even omitted links for supported action types; destination
+        # existence in the actual selection is checked only on retained pages.
+        subset_link_contract(pdf, list(range(1, len(pdf.pages)+1)))
+        expected_links = subset_link_contract(pdf, selected)
         g = PikeGraph()
         check_retained_graph(pdf.Root, [p.obj for p in pdf.pages], g,
                              NotePlan(frozenset(), (), 0, 0), extra_roots=(pdf.trailer,))
@@ -1360,6 +1422,7 @@ def filtered_subset_export(snapshot, pending, request, digest):
         with pikepdf.Pdf.open(pending, attempt_recovery=False) as saved:
             report = inventory_export_content(saved)
             if (saved.check_pdf_syntax() or report["issues"] or len(saved.pages) != len(selected)
+                    or subset_link_contract(saved, list(range(1, len(saved.pages)+1))) != expected_links
                     or retained_digest(saved, PikeGraph()) != expected
                     or (not request["include_notes"] and (report["notes"] or report["note_popups"]))):
                 raise UserError("Výsledek výběru stran neprošel bezpečnostní kontrolou.")
