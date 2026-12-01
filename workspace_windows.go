@@ -276,11 +276,7 @@ func (a *app) buildExportPanel() {
 		{a.runButton, "i-export", uiIconHelpExportRun},
 	})
 	a.beginPropertySection(uiExportPreset, 122, uiExportPresetHelp).detail = func() string {
-		preset := a.selectedExportPreset()
-		if key := exportPresetMessages[preset.Key].description; key != "" {
-			return a.uiText(key)
-		}
-		return preset.Description
+		return a.uiText(uiMessage("win32.ExportHelp.PresetDetail"))
 	}
 	formats := make([]string, 0, len(a.exportPresets))
 	formatMessages := make([]uiMessage, 0, len(a.exportPresets))
@@ -290,17 +286,18 @@ func (a *app) buildExportPanel() {
 	}
 	a.exportFormat = a.comboWithMessages(idExportPreset, 16, 150, 298, formats, formatMessages)
 	a.exportWarning = a.readout(16, 184, 298, 96)
-	a.beginPropertySection(uiExportPages, 290, uiExportPagesHelp)
+	a.beginPropertySection(uiExportPages, 290, uiExportPagesHelp).detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.PagesDetail")) }
 	a.exportScope = a.uiCombo(idExportScope, 16, 318, 298, pageScopeNames)
 	a.exportRange = a.edit(16, 352, 298, false)
 	a.bindUICue(a.exportRange, uiRangeExample) // EM_SETCUEBANNER
-	a.bindUIHelp(a.exportScope, uiExportPagesHelp)
-	a.bindUIHelp(a.exportRange, uiRangeExample)
+	a.bindUIHelp(a.exportScope, uiMessage("win32.ExportHelp.Pages"))
+	a.bindUIHelp(a.exportRange, uiMessage("win32.ExportHelp.Range"))
 	a.exportIncludeNotes = a.uiButton(uiMessage("win32.ExportUI.IncludeNotes"), idExportIncludeNotes, 16, 382, 298, bsAutoCheck)
 	a.bindUIHelp(a.exportIncludeNotes, uiMessage("win32.ExportUI.NoteCopyHelp"))
 	a.exportRemovePrintNotes = a.uiButton(uiMessage("win32.ExportUI.RemovePrintNotes"), idExportRemovePrintNotes, 16, 382, 298, bsAutoCheck)
 	a.bindUIHelp(a.exportRemovePrintNotes, uiMessage("win32.ExportUI.PrintNotesHelp"))
 	color := a.beginPropertySection(uiOutputColor, 392, uiOutputColorHelp)
+	color.detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.ColorDetail")) }
 	a.exportColorLabel, a.exportColorHelp = color.header, color.help
 	names := make([]string, 0, len(a.profileChoices))
 	for _, p := range a.profileChoices {
@@ -339,12 +336,12 @@ func (a *app) buildExportPanel() {
     a.kOutputProfile = a.combo(idKOutputProfile, 16, 722, 298, names[4:len(names)-1])
     kIndex := slices.IndexFunc(a.profileChoices[4:], func(choice profileChoice) bool {return choice.Key == a.export.KProfile})
     chooseCombo(a.kOutputProfile, max(0, kIndex))
-    a.beginPropertySection(uiMessage("win32.ExportUI.Processing"),764,uiMessage("win32.ExportUI.ProcessingHelp"))
+    a.beginPropertySection(uiMessage("win32.ExportUI.Processing"),764,uiMessage("win32.ExportUI.ProcessingHelp")).detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.ProcessingDetail")) }
     a.outline = a.uiButton(uiConvertTextOutlines, idOutline, 16, 792, 298, bsAutoCheck)
 	a.decrypt = a.uiButton(uiRemovePasswordRestrictions, idDecrypt, 16, 828, 298, bsAutoCheck)
     a.raster = a.button("", idRaster, 16, 864, 298, bsAutoCheck)
 	a.setUIMessage(a.raster, uiAllowKRaster, a.export.RepairDPI)
-	a.beginPropertySection(uiExportParameters, 908, uiExportParametersHelp)
+	a.beginPropertySection(uiExportParameters, 908, uiExportParametersHelp).detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.ParametersDetail")) }
 	labels := []uiMessage{uiRenderingIntent, uiBlackPoint, uiImages, uiCompression, uiPlateCheck, uiKRepair}
 	choices := [][]uiMessage{
 		{uiFromPDF, uiPerceptual, uiRelative, uiSaturation, uiAbsolute},
@@ -354,10 +351,13 @@ func (a *app) buildExportPanel() {
 		{uiResolution75, uiResolution150, uiResolution300},
 		{uiResolution300, uiResolution600},
 	}
+	parameterHelp := []string{"Intent","BlackPoint","Images","Compression","Proof","Repair"}
 	for index, label := range labels {
 		x,y,w:=exportParameterRow(index)
 		a.exportOptionLabels[index]=a.uiLabel(label,x,y,w,false)
 		a.exportOptionControls[index]=a.uiCombo(idExportOption,x,y+22,w,choices[index])
+		a.bindUIHelp(a.exportOptionControls[index],uiMessage("win32.ExportHelp."+parameterHelp[index]))
+		a.bindUIHelp(a.exportOptionLabels[index],uiMessage("win32.ExportHelp."+parameterHelp[index]))
 	}
 	reset := a.uiTextIconButton(uiResetExport, idResetExportOptions, 16, 1280, 34)
 	a.addPropertyIconHelpRow(1318, uiIconHelpExportReset, []propertyIconHelpItem{
@@ -365,6 +365,12 @@ func (a *app) buildExportPanel() {
 	})
 	a.addingSection=0
 	a.exportReport = a.readout(16, 1380, 298, 160)
+	for _, item := range []struct{handle uintptr; help string}{
+		{a.exportFormat,"Preset"},{a.profiles,"Color"},{a.pressProfiles,"PressICC"},
+		{a.customICC,"ICCPath"},{a.grayProfileLabel,"GrayICC"},{a.grayProfileCombo,"GrayICC"},
+		{a.grayCustomICC,"ICCPath"},{a.kOutputLabel,"KICC"},{a.kOutputProfile,"KICC"},
+		{a.outline,"Outline"},{a.decrypt,"Decrypt"},{a.raster,"Raster"},
+	} { a.bindUIHelp(item.handle,uiMessage("win32.ExportHelp."+item.help)) }
 	a.applyExportOptions(a.export)
 }
 

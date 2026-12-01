@@ -1114,3 +1114,75 @@ Continue to choose an output file?","export panel","native-ui"
 "win32.ExportUI.PrintNotesHelp","Poznámky se odstraní před převodem. Složitý nebo nepodporovaný obsah může export zastavit. Originál zůstane nezměněný.","Notes are removed before conversion. Complex or unsupported content may stop export. The source remains unchanged.","export panel","native-ui"
 "win32.ExportUI.PrintNotesLegacy","Běžný převod bez této ochrany: zachování editovatelných poznámek, formulářů a odkazů není zaručeno.","Standard conversion without this protection: preservation of editable notes, forms and links is not guaranteed.","export panel","native-ui"
 "win32.ExportUI.PrintNotesUnavailable","Export bez poznámek zatím podporuje jen celý nezměněný dokument. Změňte rozsah nebo zrušte tuto volbu.","Export without notes currently supports only whole unedited documents. Change the range or clear this option.","export panel","native-ui"
+"win32.ExportHelp.Preset","Zvolte účel výstupního PDF. Předvolba určuje barvy, kompresi a způsob zpracování.","Choose the purpose of the output PDF. The preset determines colors, compression and processing.","export contextual help","native-ui"
+"win32.ExportHelp.Pages","Určuje, které stránky se uloží do nové kopie PDF.","Determines which pages are saved to the new PDF copy.","export contextual help","native-ui"
+"win32.ExportHelp.Range","Zadejte čísla stran a rozsahy, například 1, 3–5. Číslování vychází z aktuálního pořadí stran.","Enter page numbers and ranges, for example 1, 3–5. Numbers refer to the current page order.","export contextual help","native-ui"
+"win32.ExportHelp.Color","Určuje, zda se původní barvy zachovají, převedou na šedou, pouze K, nebo do CMYK.","Determines whether original colors are preserved, converted to gray, K only, or CMYK.","export contextual help","native-ui"
+"win32.ExportHelp.PressICC","ICC profil popisuje cílové tiskové podmínky, například druh papíru a tiskový proces.","An ICC profile describes target printing conditions, such as paper and printing process.","export contextual help","native-ui"
+"win32.ExportHelp.ICCPath","Cesta k vlastnímu souboru ICC/ICM. Použijte profil odpovídající výstupnímu zařízení.","Path to a custom ICC/ICM file. Use a profile matching the output device.","export contextual help","native-ui"
+"win32.ExportHelp.GrayICC","Profil ovlivňuje, jak světlé či tmavé budou odstíny šedi při barevném převodu.","The profile affects how light or dark gray tones become during color conversion.","export contextual help","native-ui"
+"win32.ExportHelp.KICC","Výstupní CMYK profil pro výslovné použití jen černé desky K.","Output CMYK profile for explicit use of the black K plate only.","export contextual help","native-ui"
+"win32.ExportHelp.Outline","Převede text na vektorové obrysy. Vzhled má zůstat zachován, text však ztrácí editovatelnost.","Converts text to vector outlines. Appearance is intended to be preserved, but text loses editability.","export contextual help","native-ui"
+"win32.ExportHelp.Decrypt","Uloží novou kopii bez původního šifrování; vyžaduje oprávněný přístup k dokumentu.","Saves a new copy without original encryption; requires authorized access to the document.","export contextual help","native-ui"
+"win32.ExportHelp.Raster","Při neúspěšné kontrole K dovolí rastrovou opravu dotčených stran. Text a vektory na nich se změní na obraz.","If K verification fails, allows raster repair of affected pages. Their text and vectors become an image.","export contextual help","native-ui"
+"win32.ExportHelp.Intent","Určuje, jak převod přizpůsobí barvy, které se do cílového barevného prostoru nevejdou.","Determines how conversion adapts colors outside the target color space.","export contextual help","native-ui"
+"win32.ExportHelp.BlackPoint","Kompenzace černého bodu upravuje převod tmavých odstínů mezi profily, aby se omezila ztráta kresby ve stínech.","Black point compensation adjusts dark tones between profiles to reduce loss of shadow detail.","export contextual help","native-ui"
+"win32.ExportHelp.Images","Cílové rozlišení bitmap. Nižší hodnota obvykle zmenší soubor; vektorový text tím není přímo převzorkován.","Target bitmap resolution. Lower values generally reduce file size; vector text is not directly resampled.","export contextual help","native-ui"
+"win32.ExportHelp.Compression","Způsob ukládání obrazových dat. Bezeztrátová komprese nevnáší další ztráty sama o sobě.","How image data is encoded. Lossless compression does not itself introduce further loss.","export contextual help","native-ui"
+"win32.ExportHelp.Proof","Rozlišení kontroly separací. Nemění rozlišení exportovaných obrázků.","Resolution of separation verification. Does not change exported image resolution.","export contextual help","native-ui"
+"win32.ExportHelp.Repair","Rozlišení případné rastrové opravy K, ne celého běžného exportu.","Resolution of optional K raster repair, not of the entire normal export.","export contextual help","native-ui"
+"win32.ExportHelp.PresetDetail","Vlastní nastavení – vybíráte jednotlivé parametry ručně.
+PDF pro tisk – původní barevné prostory, obrázky do 300 dpi a bezeztrátová komprese.
+PDF připravené pro tiskárnu – převod procesních barev do zvoleného CMYK profilu; použijte profil podle tiskárny.
+Digitální PDF – malá velikost: sRGB, obrázky do 150 dpi a JPEG; vhodné k prohlížení, může ztratit detaily. Vysoká kvalita: sRGB, původní rozlišení a bezeztrátová komprese.
+PDF pro další zpracování – kopie bez běžného barevného přepisu, s volbou poznámek v podporovaných případech.
+Zploštěné PDF – obraz každé strany při 300 dpi; text nelze vybírat ani upravovat jako text.
+PDF/X-1a, X-3 a X-4 – tiskové předvolby; X-1a/X-3 zde zplošťují průhlednost, X-4 ji má zachovat. Předvolba sama není zárukou úplného souladu se standardem. Převody mohou změnit interaktivní obsah; sledujte upozornění.","Custom settings – choose individual parameters manually.
+PDF for print – original color spaces, images up to 300 dpi, lossless compression.
+Press-ready PDF – converts process colors to the selected CMYK profile; use the profile specified by the printer.
+Digital PDF – small: sRGB, images up to 150 dpi and JPEG; suitable for viewing, may lose detail. High quality: sRGB, original resolution and lossless compression.
+PDF for further processing – copy without ordinary color rewriting, with note controls in supported cases.
+Flattened PDF – each page becomes an image at 300 dpi; text is no longer selectable or editable as text.
+PDF/X-1a, X-3 and X-4 – print presets; X-1a/X-3 here flatten transparency, X-4 is intended to preserve it. A preset alone does not guarantee full standard conformance. Conversions may change interactive content; heed warnings.","export contextual help","native-ui"
+"win32.ExportHelp.PagesDetail","Všechny strany – celý dokument. Vybrané strany – výběr v miniaturách. Vlastní rozsah – zadejte čísla a intervaly, např. 1, 3-5. Čísla odpovídají aktuálnímu pořadí dokumentu.
+Zahrnout poznámky / Exportovat bez poznámek – dostupnost a význam závisí na předvolbě a rozpracovaných změnách. U běžného převodu bez výslovného filtru není zachování editovatelných poznámek zaručeno.","All pages – the entire document. Selected pages – thumbnail selection. Custom range – enter numbers and intervals, e.g. 1, 3-5. Numbers follow the current document order.
+Include notes / Export without notes – availability and meaning depend on the preset and pending edits. Ordinary conversion without the explicit filter does not guarantee preservation of editable notes.","export contextual help","native-ui"
+"win32.ExportHelp.ColorDetail","Zachovat barvy – nepožaduje barevný převod.
+DeviceGray – převádí barvy na jedinou šedotónovou složku. Tiskový výstup závisí také na zpracování tiskárnou.
+Oprava složené černé – selektivní oprava podporované černé; nepřevádí celý dokument na šedou.
+Pouze K v DeviceCMYK – explicitně C=0, M=0, Y=0, proměnná K; výstupní CMYK profil popisuje tiskové podmínky.
+CMYK ICC (FOGRA aj.) – vybírejte podle papíru a pokynů tiskárny; vlastní ICC/ICM musí být vhodný pro daný výstup.
+Šedý profil: automaticky – použije dostupný vhodný profil nebo výchozí řešení; Gamma 2.2 / 1.8 – rozdílné tónové křivky, nikoli síla toneru; vlastní – vyberte šedý ICC. Kontrola desek může nepodporovaný výstup zastavit.","Preserve colors – no requested color conversion.
+DeviceGray – converts colors to one grayscale component. Printed output also depends on the printer workflow.
+Rich black repair – selective repair of supported black content; does not convert the entire document to grayscale.
+K only in DeviceCMYK – explicit C=0, M=0, Y=0 and variable K; output CMYK profile describes print conditions.
+CMYK ICC (FOGRA etc.) – select according to paper and printer instructions; custom ICC/ICM must suit the output.
+Gray profile: automatic – uses a suitable available profile or default; Gamma 2.2 / 1.8 – different tonal curves, not toner strength; custom – choose a gray ICC. Plate verification may reject unsupported output.","export contextual help","native-ui"
+"win32.ExportHelp.ProcessingDetail","Text na křivky – obrysy písmen místo editovatelného textu. Může omezit hledání, kopírování a přístupnost.
+Pouze odstranit omezení heslem – vytvoří nešifrovanou kopii bez běžného převodu barev; nemění originál. Použijte jen u dokumentu, k němuž máte oprávnění.
+Rastrová oprava K – pouze v podporovaném režimu, pokud kontrola odhalí nežádoucí desky. Dotčené strany se převádějí na obraz, což omezuje další editaci. Bez povolení se při takové chybě výstup neuloží. Některé kombinace voleb jsou nepřípustné.","Text to outlines – glyph outlines instead of editable text. May limit searching, copying and accessibility.
+Only remove password restrictions – creates an unencrypted copy without ordinary color conversion; does not change the original. Use only for documents you are authorized to access.
+K raster repair – only in the supported mode if verification detects unwanted plates. Affected pages become images, limiting further editing. Without permission, output is not saved on such a failure. Some combinations are incompatible.","export contextual help","native-ui"
+"win32.ExportHelp.ParametersDetail","ZÁMĚR REPRODUKCE – jak mapovat barvy mimo možnosti cílového profilu.
+Podle PDF: nepřepisuje záměr výslovným parametrem. Perceptuální: přizpůsobuje vztahy barev, vhodné často pro fotografie. Relativní kolorimetrický: zachovává dosažitelné barvy vzhledem k bílé cíle, ostatní přizpůsobí. Sytost: upřednostňuje výrazné barvy, například v grafech. Absolutní kolorimetrický: zohledňuje původní bílou, vhodné např. pro simulaci papíru. Výsledek závisí na ICC profilu.
+
+ČERNÝ BOD – kompenzace rozdílné nejtmavší černé zdrojového a cílového profilu. Automaticky: bez výslovného přepsání; zapnout: požaduje kompenzaci, typicky pro zachování kresby stínů; vypnout: bez této kompenzace. Není to převod na černou desku K.
+
+OBRÁZKY – nezměněno: bez požadavku na převzorkování. 150 dpi: menší soubor; 300 dpi: běžný tiskový cíl; 600 dpi: jemné bitmapy, větší soubor. Nižší rozlišení originálu tím nezíská nové detaily. Vektory tím nejsou přímo převzorkovány.
+
+KOMPRESE – automatická: výchozí volba zpracovatele; bezeztrátová (Flate): zachovává obrazová data po případném převodu či převzorkování. Neobnoví ztráty z původního JPEG. Digitální malá předvolba používá JPEG, který je ztrátový.
+
+KONTROLA DESEK – 75/150/300 dpi: rozlišení kontrolního rastru separací, vyšší může zachytit jemnější prvky, ale trvá déle. Neurčuje rozlišení výstupu ani nezaručuje úplnou předtiskovou certifikaci.
+
+OPRAVA K – 300/600 dpi: rozlišení obrazu případně opravených stran; 600 zachovává jemnější detaily za cenu většího souboru. Pouze při povolené rastrové opravě.","RENDERING INTENT – how to map colors outside the target profile's gamut.
+From PDF: no explicit intent override. Perceptual: adapts color relationships, often useful for photos. Relative colorimetric: preserves achievable colors relative to target white and maps others. Saturation: favors vivid colors, e.g. charts. Absolute colorimetric: accounts for source white, useful e.g. for paper simulation. Results depend on the ICC profile.
+
+BLACK POINT – compensates for different darkest blacks of source and target profiles. Automatic: no explicit override; on: requests compensation, typically to retain shadow detail; off: no such compensation. This is not a conversion to the K plate.
+
+IMAGES – unchanged: no resampling request. 150 dpi: smaller file; 300 dpi: common print target; 600 dpi: fine bitmaps, larger file. Low-resolution originals gain no new detail. Vectors are not directly resampled.
+
+COMPRESSION – automatic: processing engine defaults; lossless (Flate): preserves image data after any conversion or resampling. Does not restore losses from original JPEG. The small digital preset uses lossy JPEG.
+
+PLATE CHECK – 75/150/300 dpi: separation verification raster resolution; higher may detect finer elements but takes longer. Does not set output resolution or guarantee full prepress certification.
+
+K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer detail at the cost of file size. Only when raster repair is allowed.","export contextual help","native-ui"

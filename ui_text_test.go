@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1107 {
-		t.Fatalf("got %d canonical entries, want 1107", len(uiTranslations))
+	if len(uiTranslations) != 1129 {
+		t.Fatalf("got %d canonical entries, want 1129", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -233,5 +233,13 @@ func TestExportNoteLocalization(t *testing.T){
  }{
   entry,ok:=uiTranslations[key]
   if !ok||strings.TrimSpace(entry.Czech)==""||strings.TrimSpace(entry.English)==""{t.Errorf("missing export note translation %s",key)}
+ }
+}
+
+func TestExportContextHelpLocalization(t *testing.T){
+ for _,name:=range []string{"Preset","Pages","Range","Color","PressICC","ICCPath","GrayICC","KICC","Outline","Decrypt","Raster","Intent","BlackPoint","Images","Compression","Proof","Repair","PresetDetail","PagesDetail","ColorDetail","ProcessingDetail","ParametersDetail"}{
+  k:=uiMessage("win32.ExportHelp."+name)
+  e,ok:=uiTranslations[k]
+  if !ok||strings.TrimSpace(e.Czech)==""||strings.TrimSpace(e.English)==""{t.Errorf("missing help %s",k)}
  }
 }
