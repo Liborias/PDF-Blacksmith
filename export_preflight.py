@@ -151,8 +151,13 @@ def validate_rgb_source_intent(pdf):
     stream = intent.get("/DestOutputProfile")
     if (not isinstance(stream, p.Stream)
             or set(map(str, stream.stream_dict.keys())) - {"/Length", "/Filter", "/N", "/Alternate"}
-            or stream.get("/Filter") not in (None, p.Name.FlateDecode)
-            or not 0 < int(stream.get("/Length", 0)) <= MAX_ICC_BYTES):
+            or stream.get("/Filter") not in (None, p.Name.FlateDecode)):
+        raise NoteFilterError("unsupported_rgb_source_profile")
+    # QPDF may omit /Length until a newly created stream is serialized.
+    # An existing declared length must still satisfy the limit.
+    declared_length = stream.get("/Length")
+    if declared_length is not None and (type(declared_length) is not int
+            or not 0 < declared_length <= MAX_ICC_BYTES):
         raise NoteFilterError("unsupported_rgb_source_profile")
     n = stream.get("/N")
     if n not in (3, 4):
@@ -162,6 +167,9 @@ def validate_rgb_source_intent(pdf):
     if "/Alternate" in stream and stream.Alternate != alternate:
         raise NoteFilterError("unsupported_rgb_source_profile")
     try:
+        raw = stream.read_raw_bytes()
+        if not 0 < len(raw) <= MAX_ICC_BYTES:
+            raise NoteFilterError("unsupported_rgb_source_profile")
         data = stream.read_bytes()
         if (not icc_matches(data, space) or data[20:24] not in (b"XYZ ", b"Lab ")
                 or data[12:16] not in ((b"mntr", b"prtr", b"scnr") if n == 3 else (b"prtr",))):
