@@ -10,10 +10,12 @@ const (
  previewPrintScaleActual=35
  previewPrintScaleCustom=36
  previewPrintScalePercent=37
+ previewPrintScaleUp=53
+ previewPrintScaleDown=54
 )
 type printScaleControls struct {
  buttons [3]uintptr // indexed by printScaleMode
- label,percent,status uintptr
+ label,percent,status,up,down uintptr
  compactDelta,fullHeight int
  downstream []printScaleChildPosition
  layoutReady,expanded bool
@@ -44,9 +46,11 @@ func (a *app) buildPrintScaleControls(d *printPreviewDialog,top,width int)(int,b
  if horizontal{top+=82}else{top+=150}
  c.label=a.label(a.uiText(uiMessage("win32.PrintDialog.CustomScale")),12,top,width,true)
  c.compactDelta=a.scale(top+58)-a.scale(top)
- c.percent=a.add("EDIT","100",previewPrintScalePercent,12,top+24,width,28,wsTabstop|esAutoHscroll,wsExEdge,a.normalFont)
+ c.percent=a.add("EDIT","100",previewPrintScalePercent,12,top+24,width-68,28,wsTabstop|esAutoHscroll,wsExEdge,a.normalFont)
+ c.up=a.add("BUTTON","▲",previewPrintScaleUp,12+width-64,top+24,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.down=a.add("BUTTON","▼",previewPrintScaleDown,12+width-30,top+24,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
  c.status=a.add("STATIC","",0,12,top+58,width,48,0,0,a.normalFont)
- if c.label==0||c.percent==0||c.status==0{return top,false}
+ if c.label==0||c.percent==0||c.status==0||c.up==0||c.down==0{return top,false}
  c.ready=true
  a.refreshPrintScaleControls(d)
  return top+112,true
@@ -99,8 +103,10 @@ func (a *app) refreshPrintScaleControls(d *printPreviewDialog){
  for _,hwnd:=range c.buttons{setEnabled(hwnd,!d.opening);invalidate(hwnd)}
  custom:=d.scaleSettings.mode==printScaleCustom
  showControl(c.label,custom)
- showControl(c.percent,custom)
- setEnabled(c.percent,!d.opening&&custom)
+ for _,h:=range []uintptr{c.percent,c.up,c.down}{
+  showControl(h,custom)
+  setEnabled(h,!d.opening&&custom)
+ }
  a.relayoutPrintScaleControls(d,custom)
  status:=""
  if d.scaleSettings.mode==printScaleCustom&&d.scaleSettings.percent==0 {
@@ -115,11 +121,21 @@ func (a *app) refreshPrintScaleControls(d *printPreviewDialog){
 func (a *app) handlePrintScaleCommand(d *printPreviewDialog,id int,code uintptr)bool{
  c:=&d.scaleControls
  if !c.ready{return false}
+ focusPercent:=false
  switch{
  case id>=previewPrintScaleFit&&id<=previewPrintScaleCustom&&code==0:
   mode:=printScaleMode(id-previewPrintScaleFit)
-  if d.scaleSettings.mode==mode{return true}
+  if d.scaleSettings.mode==mode{
+   if mode==printScaleCustom{setFocus.Call(c.percent);sendMessage.Call(c.percent,0x00b1,0,^uintptr(0))}
+   return true
+  }
   d.scaleSettings.mode=mode
+  focusPercent=mode==printScaleCustom
+ case (id==previewPrintScaleUp||id==previewPrintScaleDown)&&code==0:
+  if d.scaleSettings.mode!=printScaleCustom||d.opening{return true}
+  step:=1;if id==previewPrintScaleDown{step=-1}
+  setText(c.percent,stepPrintScalePercent(getText(c.percent),step))
+  return true
  case id==previewPrintScalePercent&&code==0x0300:
   if d.scaleSettings.mode!=printScaleCustom{return true}
  default:return false
@@ -130,5 +146,6 @@ func (a *app) handlePrintScaleCommand(d *printPreviewDialog,id int,code uintptr)
   d.scaleSettings.percent=value
  }
  a.applyPrintRange(d)
+ if focusPercent{setFocus.Call(c.percent);sendMessage.Call(c.percent,0x00b1,0,^uintptr(0))}
  return true
 }

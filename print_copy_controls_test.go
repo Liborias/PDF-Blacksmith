@@ -24,3 +24,10 @@ func TestPrintCopyDraftAgainstConfirmedMode(t *testing.T){
   {"",2,true,true},{"2",2,false,true},{"32768",2,true,true},
  }{if got:=printCopyDraftPending(c.raw,c.actual,c.known);got!=c.want{t.Fatal(c,got)}}
 }
+
+
+func TestPrintCopyStep(t *testing.T){
+ for _,c:=range []struct{raw string;confirmed,limit,step,want int;ok bool}{
+  {"2",1,12,1,3,true},{"1",1,12,-1,1,true},{"12",1,12,1,12,true},{"",4,12,1,5,true},{"",0,0,1,0,false},
+ }{if got,ok:=stepPrintCopies(c.raw,c.confirmed,c.limit,c.step);got!=c.want||ok!=c.ok{t.Fatal(c,got,ok)}}
+}

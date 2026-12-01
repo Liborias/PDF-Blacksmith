@@ -2,6 +2,7 @@ package main
 
 import (
  "errors"
+ "math"
  "strconv"
  "strings"
 )
@@ -37,4 +38,14 @@ func printClippedPageCount(m printPaperMetrics,placements []printPlacement)int{
 func printScaleLayoutOffset(custom bool,delta int)int{
  if custom{return 0}
  return max(0,delta)
+}
+
+
+// Arrow steps are percentage points, not a rescaling multiplier.
+func stepPrintScalePercent(raw string,step int)string{
+ v,err:=parsePrintScalePercent(raw)
+ if err!=nil{v=100}
+ v=max(1,min(1000,v+float64(step)))
+ v=math.Round(v*1000000)/1000000
+ return strconv.FormatFloat(v,'f',-1,64)
 }

@@ -1188,3 +1188,5 @@ PLATE CHECK – 75/150/300 dpi: separation verification raster resolution; highe
 K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer detail at the cost of file size. Only when raster repair is allowed.","export contextual help","native-ui"
 "win32.PrintDialog.ColorUnavailable","Některé volby barevnosti ovladač nenabízí. Zkontrolujte vlastnosti tiskárny.","The driver does not expose some color options. Check printer properties.","print dialog","native-ui"
 "win32.PrintDialog.DuplexUnavailable","Některé volby stran listu nejsou dostupné. Zkontrolujte vlastnosti tiskárny.","Some print-side options are unavailable. Check printer properties.","print dialog","native-ui"
+"win32.PrintDialog.IncreaseValue","Zvýšit hodnotu","Increase value","print dialog","native-ui"
+"win32.PrintDialog.DecreaseValue","Snížit hodnotu","Decrease value","print dialog","native-ui"

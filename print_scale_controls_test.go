@@ -26,3 +26,10 @@ func TestPrintScaleLayoutOffset(t *testing.T){
  }
  if printScaleLayoutOffset(false,-1)!=0{t.Fatal("negative offset")}
 }
+
+
+func TestPrintScaleStep(t *testing.T){
+ for _,c:=range []struct{raw string;step int;want string}{{"100",1,"101"},{"100",-1,"99"},{"75,5",1,"76.5"},{"1",-1,"1"},{"1000",1,"1000"},{"",1,"101"}}{
+  if got:=stepPrintScalePercent(c.raw,c.step);got!=c.want{t.Fatal(c,got)}
+ }
+}

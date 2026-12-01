@@ -29,3 +29,12 @@ func printCopyDraftPending(raw string,actual int,known bool)bool {
  value,valid:=parsePrintCopies(raw,32767)
  return !known||!valid||value!=actual
 }
+
+
+func stepPrintCopies(raw string,confirmed,limit,step int)(int,bool){
+ limit=min(32767,limit)
+ if limit<1{return 0,false}
+ value,ok:=parsePrintCopies(raw,limit)
+ if !ok{value=max(1,min(limit,confirmed))}
+ return max(1,min(limit,value+step)),true
+}

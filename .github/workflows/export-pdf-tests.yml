@@ -43,6 +43,8 @@ on:
       - 'print_copy_controls.go'
       - 'print_copy_controls_test.go'
       - 'print_copy_controls_windows.go'
+      - 'print_dialog_presentation_windows.go'
+      - 'print_paper_controls.go'
       - 'printer_capabilities_windows.go'
       - 'print_color_controls.go'
       - 'print_color_controls_test.go'
@@ -101,7 +103,7 @@ jobs:
       - name: Test export UI context
         run: go test export_ui_context.go export_ui_context_test.go
       - name: Test printer resolution capabilities
-        run: go test printer_mode.go printer_capabilities.go printer_capabilities_test.go print_color_controls.go print_color_controls_test.go print_copy_controls.go print_copy_controls_test.go
+        run: go test printer_mode.go printer_capabilities.go printer_capabilities_test.go print_color_controls.go print_color_controls_test.go print_copy_controls.go print_copy_controls_test.go print_paper_controls.go
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"

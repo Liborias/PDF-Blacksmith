@@ -19,7 +19,7 @@ func (a *app) printDialogActionSymbol(d *printPreviewDialog,handle uintptr)(stri
  case d.print:
   if d.printerIndex>=0&&d.printerIndex<len(d.printers)&&isMicrosoftPDFPrinter(d.printers[d.printerIndex].name){return "i-save",false,true}
   return "i-print",false,true
- case d.retry,d.properties,d.copyControls.apply,d.copyControls.revert:return "",false,true
+ case d.retry,d.properties,d.copyControls.apply,d.copyControls.revert,d.scaleControls.up,d.scaleControls.down,d.copyControls.up,d.copyControls.down:return "",false,true
  }
  return "",false,false
 }
@@ -71,7 +71,7 @@ var printDialogHoverSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wP
  r,_,_:=defSubclass.Call(hwnd,uintptr(msg),wParam,lParam);return r
 })
 func (a *app) installPrintDialogPresentation(d *printPreviewDialog){
- actions:=[]uintptr{d.prev,d.next,d.zoomControls.minus,d.zoomControls.plus,d.zoomControls.fit,d.print,d.retry,d.properties,d.copyControls.apply,d.copyControls.revert}
+ actions:=[]uintptr{d.prev,d.next,d.zoomControls.minus,d.zoomControls.plus,d.zoomControls.fit,d.print,d.retry,d.properties,d.copyControls.apply,d.copyControls.revert,d.scaleControls.up,d.scaleControls.down,d.copyControls.up,d.copyControls.down}
  for _,hwnd:=range actions{
   if hwnd==0{continue}
   comctl32.NewProc("SetWindowSubclass").Call(hwnd,printDialogHoverSubclass,173,0)
@@ -83,6 +83,8 @@ func (a *app) installPrintDialogPresentation(d *printPreviewDialog){
  }
  for _,hwnd:=range d.scaleControls.buttons{a.setPrintDialogTooltip(d,hwnd,getText(hwnd))}
  for _,hwnd:=range d.copyControls.duplex{a.setPrintDialogTooltip(d,hwnd,getText(hwnd))}
+ for _,hwnd:=range []uintptr{d.scaleControls.up,d.copyControls.up}{a.setPrintDialogTooltip(d,hwnd,a.uiText(uiMessage("win32.PrintDialog.IncreaseValue")))}
+ for _,hwnd:=range []uintptr{d.scaleControls.down,d.copyControls.down}{a.setPrintDialogTooltip(d,hwnd,a.uiText(uiMessage("win32.PrintDialog.DecreaseValue")))}
 }
 func (a *app) setPrintDialogTooltip(d *printPreviewDialog,handle uintptr,label string){
  if handle==0||label==""{return}

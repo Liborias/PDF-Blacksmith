@@ -14,9 +14,11 @@ const (
  previewPrintLongEdge=42
  previewPrintShortEdge=43
  previewPrintRevertCopies=52
+ previewPrintCopiesUp=55
+ previewPrintCopiesDown=56
 )
 type printCopyControls struct {
- edit,apply,revert,collate,status,duplexStatus uintptr
+ edit,apply,revert,collate,status,duplexStatus,up,down uintptr
  duplex [3]uintptr
  hover uintptr
  ready,updating,dirty bool
@@ -29,7 +31,9 @@ func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bo
  top+=26
  a.label(a.uiText(uiMessage("ui.pocet.kopii.bae0620ea7")),12,top,width,false)
  half:=(width-8)/2
- c.edit=a.add("EDIT","",previewPrintCopies,12,top+24,width,28,wsTabstop|esAutoHscroll|0x2000,wsExEdge,a.normalFont)
+ c.edit=a.add("EDIT","",previewPrintCopies,12,top+24,width-68,28,wsTabstop|esAutoHscroll|0x2000,wsExEdge,a.normalFont)
+ c.up=a.add("BUTTON","▲",previewPrintCopiesUp,12+width-64,top+24,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.down=a.add("BUTTON","▼",previewPrintCopiesDown,12+width-30,top+24,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
  c.apply=a.add("BUTTON",a.uiText(uiMessage("ui.pouzit.190439bbc3")),previewPrintApplyCopies,12,top+60,half,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
  c.revert=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Revert")),previewPrintRevertCopies,20+half,top+60,width-half-8,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
  c.collate=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.CollateCopies")),previewPrintCollate,12,top+96,width,26,wsTabstop|bsAutoCheck,0,a.normalFont)
@@ -54,7 +58,7 @@ func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bo
   end:=top+184
  if horizontal{end=top+114}
  c.duplexStatus=a.add("STATIC","",0,12,end,width,64,0,0,a.normalFont)
- if c.edit==0||c.apply==0||c.revert==0||c.collate==0||c.status==0||c.duplexStatus==0{return top,false}
+ if c.edit==0||c.apply==0||c.revert==0||c.collate==0||c.status==0||c.duplexStatus==0||c.up==0||c.down==0{return top,false}
  c.ready=true
  a.refreshPrintCopyControls(d)
  return end+72,true
@@ -90,6 +94,8 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  pending:=c.dirty&&printCopyDraftPending(getText(c.edit),actual,known)
  if c.dirty&&!pending{c.dirty=false}
  setEnabled(c.edit,ready&&limit>1)
+ setEnabled(c.up,ready&&limit>1)
+ setEnabled(c.down,ready&&limit>1)
  setEnabled(c.apply,ready&&pending&&valid)
  // Never strand a dirty draft when the driver query fails or changes.
  setEnabled(c.revert,pending&&!d.opening&&d.session!=nil)
@@ -123,6 +129,13 @@ func (a *app) handlePrintCopyCommand(d *printPreviewDialog,id int,code uintptr)b
  c:=&d.copyControls
  if !c.ready{return false}
  switch{
+ case (id==previewPrintCopiesUp||id==previewPrintCopiesDown)&&code==0:
+  if d.opening||d.session==nil||!d.capabilityQueue.ready{return true}
+  limit:=printCopyLimit(d.printerMode,d.capabilityQueue.capabilities)
+  actual,_:=printerModeValue(d.printerMode,printerFieldCopies)
+  step:=1;if id==previewPrintCopiesDown{step=-1}
+  if value,ok:=stepPrintCopies(getText(c.edit),actual,limit,step);ok{setText(c.edit,strconv.Itoa(value))}
+  return true
  case id==previewPrintCopies&&code==0x0300:
   if c.updating{return true}
   c.dirty=true;a.refreshPrintPreview(d);return true

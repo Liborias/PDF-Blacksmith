@@ -6781,6 +6781,18 @@
       "en": "Some print-side options are unavailable. Check printer properties.",
       "context": "print dialog",
       "status": "native-ui"
+    },
+    "win32.PrintDialog.IncreaseValue": {
+      "cs": "Zvýšit hodnotu",
+      "en": "Increase value",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.DecreaseValue": {
+      "cs": "Snížit hodnotu",
+      "en": "Decrease value",
+      "context": "print dialog",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

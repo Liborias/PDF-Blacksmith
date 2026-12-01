@@ -63,6 +63,7 @@ func printerCapabilityFields(mode []byte,driverFields uint32)uint32 {
  // supported public field even when the current mode omits its bit.
  if printerResolutionWritable(mode,driverFields){fields|=printerResolutionFields}
  for _,field:=range []uint32{printerFieldColor,printerFieldDuplex}{
+  fields &^= field
   if driverFields&field!=0&&printerModeHasSlot(mode,field){fields|=field}
  }
  return fields
