@@ -16,8 +16,8 @@ from export_inventory import PikeGraph, MAX_DEPTH, MAX_NODES
 def check_rgb_resources(pdf):
     """Conservative scan of reachable explicit color definitions and CMYK paint.
 
-    This is not a full interpreter: inline images, arbitrary aliases and
-    pattern/shading semantics require additional validation.
+    This is not a full interpreter: unverified inline images and Type3
+    fonts are rejected, and named spaces require a local definition.
     """
     g = PikeGraph()
     seen = set()
@@ -48,6 +48,51 @@ def check_rgb_resources(pdf):
         elif kind not in ("/CalRGB", "/CalGray") or len(value) != 2:
             raise NoteFilterError("rgb_postflight_unverified_color_space")
 
+    def resources(mapping, *, page):
+        # Page resources are inheritable; Form/Pattern scopes are local.
+        # Missing local resources cannot authorize an arbitrary alias.
+        visited = set()
+        for _ in range(MAX_DEPTH + 1):
+            if "/Resources" in mapping:
+                value = mapping.get("/Resources")
+                if not isinstance(value, p.Dictionary):
+                    raise NoteFilterError("rgb_postflight_invalid_resources")
+                return value
+            if not page or "/Parent" not in mapping:
+                return p.Dictionary()
+            mapping = mapping.get("/Parent")
+            if not isinstance(mapping, p.Dictionary):
+                raise NoteFilterError("rgb_postflight_invalid_resources")
+            ref = g.key(mapping)
+            if ref is not None:
+                if ref in visited:
+                    raise NoteFilterError("rgb_postflight_color_limit")
+                visited.add(ref)
+        raise NoteFilterError("rgb_postflight_color_limit")
+
+    def check_content(obj, mapping, *, page):
+        scope = resources(mapping, page=page)
+        spaces = scope.get("/ColorSpace", p.Dictionary())
+        if not isinstance(spaces, p.Dictionary):
+            raise NoteFilterError("rgb_postflight_invalid_resources")
+        for instruction in p.parse_content_stream(obj):
+            operator = str(instruction.operator)
+            if operator in ("k", "K"):
+                raise NoteFilterError("rgb_postflight_cmyk_paint")
+            if operator in ("INLINE IMAGE", "BI", "ID", "EI") or getattr(instruction, "iimage", None) is not None:
+                raise NoteFilterError("rgb_postflight_inline_image_unverified")
+            if operator in ("cs", "CS"):
+                args = instruction.operands
+                if len(args) != 1 or not isinstance(args[0], p.Name):
+                    raise NoteFilterError("rgb_postflight_unverified_color_operand")
+                name = str(args[0])
+                if name in ("/DeviceRGB", "/DeviceGray", "/Pattern"):
+                    color(args[0])
+                elif name in ("/DeviceCMYK", "/Separation", "/DeviceN") or name not in spaces:
+                    raise NoteFilterError("rgb_postflight_unverified_color_operand")
+                else:
+                    color(spaces[name])
+
     while todo:
         obj, depth = todo.pop()
         mapping = g.mapping(obj)
@@ -71,11 +116,15 @@ def check_rgb_resources(pdf):
                     color(spaces)
             if mapping.get("/S") == p.Name.Transparency and "/CS" in mapping:
                 color(mapping.get("/CS"))
-            if (mapping.get("/Type") == p.Name.Page or
-                    (isinstance(obj, p.Stream) and mapping.get("/Subtype") == p.Name.Form)):
-                for instruction in p.parse_content_stream(obj):
-                    if str(instruction.operator) in ("k", "K"):
-                        raise NoteFilterError("rgb_postflight_cmyk_paint")
+            if mapping.get("/Subtype") == p.Name.Type3:
+                raise NoteFilterError("rgb_postflight_type3_unverified")
+            is_page = mapping.get("/Type") == p.Name.Page
+            is_form = isinstance(obj, p.Stream) and mapping.get("/Subtype") == p.Name.Form
+            is_pattern = mapping.get("/PatternType") == 1
+            if is_pattern and not isinstance(obj, p.Stream):
+                raise NoteFilterError("rgb_postflight_invalid_pattern")
+            if is_page or is_form or is_pattern:
+                check_content(obj, mapping, page=is_page)
             children = list(mapping.values())
         else:
             children = list(obj)

@@ -170,3 +170,68 @@ class RGBStageTests(unittest.TestCase):
                 check_rgb_resources(pdf)
             form.Resources.ColorSpace.Bad = p.Name.DeviceRGB
             check_rgb_resources(pdf)
+
+
+    def test_explicit_and_unresolved_color_operands(self):
+        from export_rgb_stage import check_rgb_resources
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            page.obj.Resources = p.Dictionary(ColorSpace=p.Dictionary(Local=p.Name.DeviceRGB))
+            for content in (b"/DeviceRGB cs 1 0 0 sc", b"/Local CS 1 0 0 SC"):
+                page.obj.Contents = pdf.make_stream(content)
+                check_rgb_resources(pdf)
+            for content in (b"/DeviceCMYK cs", b"/DeviceCMYK CS",
+                            b"/Missing cs", b"/Separation CS", b"42 cs"):
+                page.obj.Contents = pdf.make_stream(content)
+                with self.subTest(content=content), self.assertRaisesRegex(
+                        NoteFilterError, "rgb_postflight_unverified_color_operand"):
+                    check_rgb_resources(pdf)
+
+    def test_form_alias_scope_is_not_global(self):
+        from export_rgb_stage import check_rgb_resources
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            form = pdf.make_stream(b"/Local cs 0 1 0 sc")
+            form.Type = p.Name.XObject
+            form.Subtype = p.Name.Form
+            form.BBox = p.Array([0,0,20,20])
+            form.Resources = p.Dictionary()
+            page.obj.Resources = p.Dictionary(ColorSpace=p.Dictionary(Local=p.Name.DeviceRGB),
+                                              XObject=p.Dictionary(Fm=form))
+            page.obj.Contents = pdf.make_stream(b"/Fm Do")
+            with self.assertRaisesRegex(NoteFilterError, "rgb_postflight_unverified_color_operand"):
+                check_rgb_resources(pdf)
+            form.Resources.ColorSpace = p.Dictionary(Local=p.Name.DeviceRGB)
+            check_rgb_resources(pdf)
+
+    def test_inline_image_is_conservatively_rejected(self):
+        from export_rgb_stage import check_rgb_resources
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            page.obj.Contents = pdf.make_stream(
+                b"q BI /W 1 /H 1 /BPC 8 /CS /RGB ID abc EI Q")
+            with self.assertRaisesRegex(NoteFilterError, "rgb_postflight_inline_image_unverified"):
+                check_rgb_resources(pdf)
+
+    def test_tiling_pattern_and_type3(self):
+        from export_rgb_stage import check_rgb_resources
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            pattern = pdf.make_stream(b"0 1 1 0 k 0 0 10 10 re f")
+            pattern.Type = p.Name.Pattern
+            pattern.PatternType = 1
+            pattern.PaintType = 1
+            pattern.TilingType = 1
+            pattern.BBox = p.Array([0,0,10,10])
+            pattern.XStep = pattern.YStep = 10
+            pattern.Resources = p.Dictionary()
+            page.obj.Resources = p.Dictionary(Pattern=p.Dictionary(Pat=pattern))
+            page.obj.Contents = pdf.make_stream(b"/Pattern cs /Pat scn 0 0 20 20 re f")
+            with self.assertRaisesRegex(NoteFilterError, "rgb_postflight_cmyk_paint"):
+                check_rgb_resources(pdf)
+            pattern.write(b"0 1 0 rg 0 0 10 10 re f")
+            check_rgb_resources(pdf)
+            page.obj.Resources.Font = p.Dictionary(F=p.Dictionary(
+                Type=p.Name.Font, Subtype=p.Name.Type3))
+            with self.assertRaisesRegex(NoteFilterError, "rgb_postflight_type3_unverified"):
+                check_rgb_resources(pdf)
