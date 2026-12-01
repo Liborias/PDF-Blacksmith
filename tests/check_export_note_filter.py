@@ -119,11 +119,49 @@ class NoteFilterTests(unittest.TestCase):
                 self.assertEqual(file_digest(copy), before)
                 self.assertEqual(counts, {"notes_removed": 0, "popups_removed": 0})
             self.assertFalse(copy.exists())
-            with stage_export_notes(src) as (out, counts):
-                self.assertEqual(counts, {"notes_removed": 1, "popups_removed": 1})
-                with p.Pdf.open(out) as pdf:
-                    self.assertEqual([str(a.Subtype) for a in pdf.pages[0].obj.Annots], ["/Link", "/Widget"])
-                    self.assertEqual(str(pdf.Root.AcroForm.Fields[0].V), "value")
+            # Diagnose differences only on this synthetic fixture. Never
+            # log graph tokens from a user's document or the production API.
+            from unittest.mock import patch
+            import export_note_filter as mod
+            import hashlib
+            traces = []
+            original_digest = mod.retained_digest
+
+            def traced_digest(*args, **kwargs):
+                events = []
+                class Recorder:
+                    def __init__(self):
+                        self.inner = hashlib.sha256()
+                    def update(self, payload):
+                        events.append((payload[:1].decode("ascii"),
+                                       payload[9:] if payload[:1] == b"K" else
+                                       hashlib.sha256(payload[9:]).hexdigest()[:12]))
+                        self.inner.update(payload)
+                    def digest(self):
+                        return self.inner.digest()
+                def factory(*args):
+                    return hashlib.sha256(*args) if args else Recorder()
+                with patch.object(mod, "sha256", side_effect=factory):
+                    result = original_digest(*args, **kwargs)
+                traces.append(events)
+                return result
+
+            try:
+                with patch.object(mod, "retained_digest", side_effect=traced_digest):
+                    with stage_export_notes(src) as (out, counts):
+                        self.assertEqual(counts, {"notes_removed": 1, "popups_removed": 1})
+                        with p.Pdf.open(out) as pdf:
+                            self.assertEqual([str(a.Subtype) for a in pdf.pages[0].obj.Annots], ["/Link", "/Widget"])
+                            self.assertEqual(str(pdf.Root.AcroForm.Fields[0].V), "value")
+            except NoteFilterError:
+                if len(traces) == 2:
+                    from difflib import SequenceMatcher
+                    for op, a0, a1, b0, b1 in SequenceMatcher(None, *traces, autojunk=False).get_opcodes():
+                        if op != "equal":
+                            print("Synthetic retained graph diff", op, a0, a1, b0, b1,
+                                  traces[0][max(0, a0-4):a1+4],
+                                  traces[1][max(0, b0-4):b1+4], flush=True)
+                raise
             self.assertFalse(out.exists())
             self.assertEqual(file_digest(src), before)
 
