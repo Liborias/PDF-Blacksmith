@@ -1309,6 +1309,19 @@ def insert_document_pages(src, request):
     return {**description, "message": message}
 
 
+def filtered_copy_export(snapshot, pending, request, digest):
+    from export_copy_stage import stage_full_copy
+    from export_note_filter import NoteFilterError
+    try:
+        with stage_full_copy(snapshot, expected_digest=digest,
+                             include_notes=request["include_notes"],
+                             password=request.get("pdf_password", "")) as (output, counts):
+            shutil.copyfile(output, pending)
+    except (NoteFilterError, pikepdf.PdfError) as exc:
+        raise UserError("Poznámky nelze bezpečně zpracovat. Zkuste kopii se zachováním poznámek.") from exc
+    return f"Uložena kopie PDF. Odstraněné poznámky: {counts['notes_removed']}."
+
+
 def guarded_export(src, request):
     """Only the outer transaction receives public overwrite authorization."""
     from export_target_guard import TargetChanged, capture_target
@@ -1348,7 +1361,15 @@ def guarded_export(src, request):
             raise UserError("Zdrojové PDF se mezitím změnilo. Otevřete je znovu.")
         recheck()
         view = private.get("view", {})
-        if view.keys() & {"rotations", "bookmarks"}:
+        if "include_notes" in request:
+            # Explicit opt-in only until the UI and other routes are ready.
+            if (type(request["include_notes"]) is not bool or request.get("preset") != "export"
+                    or view.keys() & {"rotations", "bookmarks", "pages", "order"}
+                    or any(request.get(k) for k in ("gray", "outline", "profile", "decrypt", "allow_raster", "clear_signatures"))
+                    or request.get("color_mode") not in (None, "", "unchanged")):
+                raise UserError("Volba poznámek je zatím dostupná pouze pro nezměněnou kopii celého PDF.")
+            result = filtered_copy_export(snapshot, pending, request, source_states[0].digest)
+        elif view.keys() & {"rotations", "bookmarks"}:
             with tempfile.TemporaryDirectory(prefix="pdf-draft-") as draft_folder:
                 draft = Path(draft_folder) / "draft.pdf"
                 save_page_edits(snapshot, {**private, "output": str(draft)})

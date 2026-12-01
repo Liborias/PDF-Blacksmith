@@ -161,3 +161,46 @@ class ExportTransactionTests(unittest.TestCase):
         engine.dispatch({"action":"transform", "input":str(self.src), "output":str(self.dst),
                          "preset":"export", **result})
         self.assertEqual(self.dst.read_bytes(), self.original)
+
+
+    def note_fixture(self, signed=False):
+        p = pikepdf
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            note = pdf.make_indirect(p.Dictionary(Type=p.Name.Annot, Subtype=p.Name.Text,
+                Rect=p.Array([10,10,20,20])))
+            link = pdf.make_indirect(p.Dictionary(Type=p.Name.Annot, Subtype=p.Name.Link,
+                Rect=p.Array([20,20,30,30]), Dest=p.Array([page.obj,p.Name.Fit])))
+            page.obj.Annots = p.Array([note,link])
+            if signed:
+                pdf.Root.Custom = pdf.make_indirect(p.Dictionary(Type=p.Name.Sig,
+                    ByteRange=p.Array([0,1,2,3])))
+            pdf.save(self.src)
+        return self.src.read_bytes()
+
+    def test_explicit_note_filter(self):
+        before = self.note_fixture()
+        engine.dispatch({**self.request(), "include_notes":False})
+        with pikepdf.Pdf.open(self.dst) as pdf:
+            self.assertEqual([str(a.Subtype) for a in pdf.pages[0].obj.Annots], ["/Link"])
+        self.assertEqual(self.src.read_bytes(), before)
+
+    def test_explicit_keep_notes_byte_copy(self):
+        before = self.note_fixture(signed=True)
+        engine.dispatch({**self.request(), "include_notes":True})
+        self.assertEqual(self.dst.read_bytes(), before)
+
+    def test_signed_note_filter_blocked(self):
+        before = self.note_fixture(signed=True)
+        self.dst.write_bytes(b"old")
+        with self.assertRaises(engine.UserError):
+            engine.dispatch({**self.request(), "include_notes":False})
+        self.assertEqual(self.dst.read_bytes(), b"old")
+        self.assertEqual(self.src.read_bytes(), before)
+
+    def test_note_option_unsupported_route(self):
+        for extra in ({"view":{"pages":[1]}}, {"view":{"rotations":[90]}},
+                      {"preset":"print"}, {"include_notes":"false"}):
+            with self.assertRaises(engine.UserError):
+                engine.dispatch({**self.request(), "include_notes":False, **extra})
+        self.assertFalse(self.dst.exists())
