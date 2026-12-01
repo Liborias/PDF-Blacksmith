@@ -1322,6 +1322,50 @@ def filtered_copy_export(snapshot, pending, request, digest):
     return f"Uložena kopie PDF. Odstraněné poznámky: {counts['notes_removed']}."
 
 
+def filtered_subset_export(snapshot, pending, request, digest):
+    """Conservative first subset route: no unverified cross-page structures."""
+    from export_inventory import inventory_export_content, PikeGraph
+    from export_note_filter import NoteFilterError, check_retained_graph, NotePlan, file_digest, retained_digest
+    password = request.get("pdf_password", "")
+    with pikepdf.Pdf.open(snapshot, password=password, attempt_recovery=False) as pdf:
+        selected = selected_pages(request["view"], len(pdf.pages))
+        if selected == list(range(1, len(pdf.pages)+1)):
+            return filtered_copy_export(snapshot, pending, request, digest)
+        report = inventory_export_content(pdf)
+        blocked = ("widgets", "fields", "links", "ambiguous_annotations", "unknown_annotations",
+                   "protected_annotations", "action_objects", "named_link_targets", "signature_values",
+                   "has_acroform", "has_xfa", "has_attachments", "permission_signature", "encrypted")
+        if report["issues"] or any(report[k] for k in blocked):
+            raise UserError("Výběr stran s těmito vazbami zatím nelze bezpečně exportovat s volbou poznámek.")
+        # Restrict the catalog and page dictionaries until more structures have
+        # their own projection/postflight. In particular reject outlines,
+        # destinations, structure trees and optional content.
+        if set(map(str,pdf.Root.keys())) - {"/Type", "/Pages", "/Lang"}:
+            raise UserError("Výběr stran obsahuje zatím nepodporované vlastnosti dokumentu.")
+        g = PikeGraph()
+        check_retained_graph(pdf.Root, [p.obj for p in pdf.pages], g,
+                             NotePlan(frozenset(), (), 0, 0), extra_roots=(pdf.trailer,))
+        # Filter first; do not sever annotation relationships before validation.
+    with tempfile.TemporaryDirectory(prefix="pdf-subset-") as folder:
+        full = Path(folder) / "full.pdf"
+        filtered_copy_export(snapshot, full, request, digest)
+        with pikepdf.Pdf.open(full, attempt_recovery=False) as pdf:
+            # Cross-page reply/popups with keep-notes are not yet supported.
+            if any("/IRT" in a or "/Popup" in a or "/Parent" in a
+                   for page in pdf.pages for a in page.obj.get("/Annots", [])):
+                raise UserError("Výběr stran s provázanými poznámkami zatím není podporován.")
+            apply_page_order(pdf, list(pdf.pages), selected)
+            expected = retained_digest(pdf, PikeGraph())
+            pdf.save(pending, compress_streams=True, recompress_flate=False, fix_metadata_version=False)
+        with pikepdf.Pdf.open(pending, attempt_recovery=False) as saved:
+            report = inventory_export_content(saved)
+            if (saved.check_pdf_syntax() or report["issues"] or len(saved.pages) != len(selected)
+                    or retained_digest(saved, PikeGraph()) != expected
+                    or (not request["include_notes"] and (report["notes"] or report["note_popups"]))):
+                raise UserError("Výsledek výběru stran neprošel bezpečnostní kontrolou.")
+    return f"Uložena kopie PDF. Počet stran {len(selected)}."
+
+
 def guarded_export(src, request):
     """Only the outer transaction receives public overwrite authorization."""
     from export_target_guard import TargetChanged, capture_target
@@ -1364,11 +1408,18 @@ def guarded_export(src, request):
         if "include_notes" in request:
             # Explicit opt-in only until the UI and other routes are ready.
             if (type(request["include_notes"]) is not bool or request.get("preset") != "export"
-                    or view.keys() & {"rotations", "bookmarks", "pages", "order"}
+                    or view.keys() & {"rotations", "bookmarks", "order"}
                     or any(request.get(k) for k in ("gray", "outline", "profile", "decrypt", "allow_raster", "clear_signatures"))
                     or request.get("color_mode") not in (None, "", "unchanged")):
                 raise UserError("Volba poznámek je zatím dostupná pouze pro nezměněnou kopii celého PDF.")
-            result = filtered_copy_export(snapshot, pending, request, source_states[0].digest)
+            if "pages" in view:
+                from export_note_filter import NoteFilterError
+                try:
+                    result = filtered_subset_export(snapshot, pending, request, source_states[0].digest)
+                except (NoteFilterError, pikepdf.PdfError) as exc:
+                    raise UserError("Výběr stran neprošel bezpečnostní kontrolou.") from exc
+            else:
+                result = filtered_copy_export(snapshot, pending, request, source_states[0].digest)
         elif view.keys() & {"rotations", "bookmarks"}:
             with tempfile.TemporaryDirectory(prefix="pdf-draft-") as draft_folder:
                 draft = Path(draft_folder) / "draft.pdf"

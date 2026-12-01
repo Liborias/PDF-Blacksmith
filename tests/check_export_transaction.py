@@ -199,8 +199,38 @@ class ExportTransactionTests(unittest.TestCase):
         self.assertEqual(self.src.read_bytes(), before)
 
     def test_note_option_unsupported_route(self):
-        for extra in ({"view":{"pages":[1]}}, {"view":{"rotations":[90]}},
+        for extra in ({"view":{"rotations":[90]}},
                       {"preset":"print"}, {"include_notes":"false"}):
             with self.assertRaises(engine.UserError):
                 engine.dispatch({**self.request(), "include_notes":False, **extra})
         self.assertFalse(self.dst.exists())
+
+
+    def test_subset_notes_and_page_order(self):
+        p = pikepdf
+        with p.Pdf.new() as pdf:
+            for width in (200, 300, 400):
+                page = pdf.add_blank_page(page_size=(width, 500))
+                page.obj.Annots = p.Array([pdf.make_indirect(p.Dictionary(
+                    Type=p.Name.Annot, Subtype=p.Name.Text, Rect=p.Array([10,10,20,20])))])
+            pdf.save(self.src)
+        before = self.src.read_bytes()
+        for include in (False, True):
+            engine.dispatch({**self.request(), "include_notes":include, "view":{"pages":[3,1]}})
+            with p.Pdf.open(self.dst) as pdf:
+                self.assertEqual([int(pg.obj.MediaBox[2]) for pg in pdf.pages], [200,400])
+                self.assertEqual(sum(len(pg.obj.get("/Annots",[])) for pg in pdf.pages), 2 if include else 0)
+        self.assertEqual(self.src.read_bytes(), before)
+
+    def test_subset_link_to_removed_page_blocked(self):
+        p = pikepdf
+        with p.Pdf.new() as pdf:
+            first = pdf.add_blank_page()
+            second = pdf.add_blank_page()
+            first.obj.Annots = p.Array([pdf.make_indirect(p.Dictionary(Type=p.Name.Annot,
+                Subtype=p.Name.Link, Rect=p.Array([10,10,20,20]), Dest=p.Array([second.obj,p.Name.Fit])))])
+            pdf.save(self.src)
+        self.dst.write_bytes(b"old")
+        with self.assertRaises(engine.UserError):
+            engine.dispatch({**self.request(), "include_notes":False, "view":{"pages":[1]}})
+        self.assertEqual(self.dst.read_bytes(), b"old")
