@@ -99,8 +99,7 @@ def preflight_print_notes(pdf, request, *, input_unchanged):
     Success is permission to prepare a private test conversion only, never
     publication. Caller must independently verify source identity and output.
     """
-    from export_inventory import inventory_export_content, PikeGraph, MAX_DEPTH, MAX_NODES
-    from export_note_filter import NoteFilterError, NotePlan, check_retained_graph, plan_note_filter
+    from export_note_filter import NoteFilterError
     if (input_unchanged is not True or request.get("action") != "transform"
             or request.get("preset") != "print" or request.get("include_notes") is not False
             or not isinstance(request.get("view", {}), dict)
@@ -108,14 +107,38 @@ def preflight_print_notes(pdf, request, *, input_unchanged):
             or any(request.get(k) for k in ("gray", "outline", "profile", "decrypt", "allow_raster", "clear_signatures"))
             or request.get("color_mode") not in (None, "", "unchanged")):
         raise NoteFilterError("unsupported_print_options")
+    return _preflight_pdfwrite_notes(pdf, route="print")
+
+
+def preflight_rgb_notes(pdf, request, *, input_unchanged):
+    """Isolated read-only gate; not authorization to convert or publish."""
+    from export_note_filter import NoteFilterError
+    if (input_unchanged is not True or not isinstance(request, dict)
+            or request.get("action") != "transform"
+            or request.get("preset") not in ("digital-small", "digital-high")
+            or request.get("include_notes") is not False
+            or not isinstance(request.get("view", {}), dict)
+            or request.get("view", {})
+            or any(request.get(k) for k in ("gray", "outline", "profile", "decrypt",
+                "allow_raster", "clear_signatures", "custom_icc", "gray_custom_icc",
+                "k_profile", "gray_profile", "export"))
+            or request.get("color_mode") not in (None, "", "unchanged")):
+        raise NoteFilterError("unsupported_rgb_options")
+    return _preflight_pdfwrite_notes(pdf, route="rgb")
+
+
+def _preflight_pdfwrite_notes(pdf, *, route):
+    """Shared conservative graph contract; no ICC catalog exception yet."""
+    from export_inventory import inventory_export_content, PikeGraph, MAX_DEPTH, MAX_NODES
+    from export_note_filter import NoteFilterError, NotePlan, check_retained_graph, plan_note_filter
     report = inventory_export_content(pdf)
     decision = decide_export(report, route="pdfwrite", include_notes=False,
                              all_pages_in_order=True, input_unchanged=True)
     if decision.status != "validation_required":
-        raise NoteFilterError("print_preflight_blocked")
+        raise NoteFilterError(f"{route}_preflight_blocked")
     # Restrict document-level features until they have independent postflight.
     if set(map(str, pdf.Root.keys())) - {"/Type", "/Pages", "/Lang"}:
-        raise NoteFilterError("unsupported_print_catalog")
+        raise NoteFilterError(f"unsupported_{route}_catalog")
     g = PikeGraph()
     pages = [page.obj for page in pdf.pages]
     check_retained_graph(pdf.Root, pages, g, NotePlan(frozenset(), (), 0, 0),
@@ -147,7 +170,7 @@ def preflight_print_notes(pdf, request, *, input_unchanged):
             raise NoteFilterError("inventory_limit")
         if mapping is not None:
             if forbidden.intersection(map(str, mapping.keys())):
-                raise NoteFilterError("unsupported_print_graph")
+                raise NoteFilterError(f"unsupported_{route}_graph")
             if g.name(mapping.get("/Type")) == "/Annot" and (ref is None or ref not in known):
                 raise NoteFilterError("unregistered_annotation")
             children = list(mapping.values())

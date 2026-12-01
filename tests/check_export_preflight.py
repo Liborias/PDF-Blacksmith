@@ -186,5 +186,99 @@ class PrintNotePreflightTests(unittest.TestCase):
                 with self.assertRaises(NoteFilterError):
                     self.check(encrypted)
 
+class RGBNotePreflightTests(unittest.TestCase):
+    def check(self, pdf, *, unchanged=True, **kw):
+        from export_preflight import preflight_rgb_notes
+        request = {"action": "transform", "preset": "digital-small",
+                   "include_notes": False, **kw}
+        return preflight_rgb_notes(pdf, request, input_unchanged=unchanged)
+
+    def test_rgb_both_presets_read_only(self):
+        import pikepdf as p
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            page.obj.Contents = pdf.make_stream(b"0 1 1 0 k 0 0 50 50 re f")
+            page.obj.Annots = p.Array([pdf.make_indirect(p.Dictionary(
+                Type=p.Name.Annot, Subtype=p.Name.Text, Rect=p.Array([1,1,20,20])))])
+            for preset in ("digital-small", "digital-high"):
+                decision, plan = self.check(pdf, preset=preset)
+                self.assertEqual(decision.status, "validation_required")
+                self.assertTrue(decision.filter_notes)
+                self.assertEqual(plan.notes, 1)
+            self.assertEqual(len(page.obj.Annots), 1)
+            self.assertEqual(page.obj.Contents.read_bytes(), b"0 1 1 0 k 0 0 50 50 re f")
+
+    def test_rgb_rejects_noncanonical_requests(self):
+        import pikepdf as p
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            pdf.add_blank_page()
+            for kw in ({"unchanged": False}, {"include_notes": True},
+                       {"include_notes": None}, {"include_notes": 0},
+                       {"preset": "print"}, {"preset": "flatten"},
+                       {"action": "save"}, {"view": {"pages": [1]}},
+                       {"view": {"order": []}}, {"view": {"unknown": 1}},
+                       {"view": None}, {"color_mode": "gray"},
+                       {"outline": True}, {"profile": "fogra51"},
+                       {"custom_icc": "custom.icc"}, {"export": {"image_dpi": 300}},
+                       {"clear_signatures": True}, {"decrypt": True},
+                       {"allow_raster": True}):
+                with self.subTest(kw=kw), self.assertRaises(NoteFilterError):
+                    self.check(pdf, **kw)
+
+    def test_rgb_rejects_output_intent_even_without_notes(self):
+        import pikepdf as p
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            pdf.add_blank_page()
+            pdf.Root.OutputIntents = p.Array()
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+
+    def test_rgb_rejects_links_forms_and_hidden_signature(self):
+        import pikepdf as p
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            page.obj.Annots = p.Array([pdf.make_indirect(p.Dictionary(
+                Type=p.Name.Annot, Subtype=p.Name.Link, Rect=p.Array([1,1,20,20]),
+                Dest=p.Array([page.obj, p.Name.Fit])))])
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+            del page.obj.Annots
+            pdf.Root.AcroForm = p.Dictionary(Fields=p.Array())
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+            del pdf.Root.AcroForm
+            page.obj.Custom = p.Dictionary(Type=p.Name.Sig, ByteRange=p.Array([0,1,2,3]))
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+
+    def test_rgb_rejects_hidden_action_and_annotation(self):
+        import pikepdf as p
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            page.obj.Custom = p.Dictionary(AA=p.Dictionary())
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+            page.obj.Custom = p.Dictionary(Type=p.Name.Annot, Subtype=p.Name.Text)
+            with self.assertRaises(NoteFilterError):
+                self.check(pdf)
+
+    def test_rgb_and_print_keep_distinct_route_errors(self):
+        import pikepdf as p
+        from export_preflight import preflight_print_notes
+        from export_note_filter import NoteFilterError
+        with p.Pdf.new() as pdf:
+            pdf.add_blank_page()
+            pdf.Root.OutputIntents = p.Array()
+            with self.assertRaisesRegex(NoteFilterError, "unsupported_rgb_catalog"):
+                self.check(pdf)
+            with self.assertRaisesRegex(NoteFilterError, "unsupported_print_catalog"):
+                preflight_print_notes(pdf, {"action":"transform", "preset":"print",
+                    "include_notes":False}, input_unchanged=True)
+
+
 if __name__ == "__main__":
     unittest.main()
