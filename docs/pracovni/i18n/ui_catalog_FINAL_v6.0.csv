@@ -1106,3 +1106,6 @@ Pokračovat k výběru výstupního souboru?","Each page becomes an image. Text 
 Continue to choose an output file?","export panel","native-ui"
 "win32.ExportUI.Processing","Další zpracování","Additional processing","export panel","native-ui"
 "win32.ExportUI.ProcessingHelp","Volitelné úpravy výstupní kopie. Nabídka závisí na zvoleném barevném převodu.","Optional changes to the output copy. Available options depend on the selected color conversion.","export panel","native-ui"
+"win32.ExportUI.IncludeNotes","Zahrnout poznámky","Include notes","export panel","native-ui"
+"win32.ExportUI.NoteCopyHelp","Bez zaškrtnutí se podporované poznámky odstraní. Původní PDF zůstane nezměněné.","If unchecked, supported notes are removed. The source PDF remains unchanged.","export panel","native-ui"
+"win32.ExportUI.NoteCopyUnavailable","Filtr poznámek je dostupný jen pro nezměněné PDF se všemi stranami. Jinak se poznámky cíleně neodstraňují.","Note filtering is available only for an unchanged PDF with all pages. Otherwise notes are not selectively removed.","export panel","native-ui"

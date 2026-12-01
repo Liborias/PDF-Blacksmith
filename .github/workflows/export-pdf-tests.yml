@@ -31,6 +31,11 @@ on:
       - 'main_windows.go'
       - 'workspace_windows.go'
       - 'tests/check_export_transaction.py'
+      - 'export_ui_context.go'
+      - 'export_ui_context_test.go'
+      - 'export_ui_context_windows.go'
+      - 'export_panel_layout_windows.go'
+      - 'docs/pracovni/i18n/ui_catalog_FINAL_v6.0.json'
       - 'requirements-win.txt'
 permissions:
   contents: read
@@ -55,6 +60,8 @@ jobs:
           cache: false
       - name: Test Go target protocol (isolated)
         run: go test export_target_protocol.go export_target_protocol_test.go export_target_worker.go export_target_worker_test.go
+      - name: Test export UI context
+        run: go test export_ui_context.go export_ui_context_test.go
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"

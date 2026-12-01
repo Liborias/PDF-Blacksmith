@@ -29,3 +29,9 @@ func TestExportContextNoOp(t *testing.T){
   {"export","",false,false,false,true},{"bad","",true,true,true,false},
  }{if exportContext(c.p,c.k,c.o,c.d,false).actionable(c.k,c.pages)!=c.want{t.Fatal(c)}}
 }
+
+func TestExportNotesAvailable(t *testing.T){
+ for _,v:=range []struct{preset string;all,changed,draft,want bool}{
+ {"export",true,false,false,true},{"export",false,false,false,false},{"export",true,true,false,false},{"export",true,false,true,false},{"print",true,false,false,false},{"",true,false,false,false},
+ }{if exportNotesAvailable(v.preset,v.all,v.changed,v.draft)!=v.want{t.Fatalf("note availability: %+v",v)}}
+}

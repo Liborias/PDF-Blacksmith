@@ -63,6 +63,7 @@ const (
 	idRecentFiles
 	idRecentList
 	idRecentMore
+	idExportIncludeNotes
 )
 
 const (
@@ -294,6 +295,8 @@ func (a *app) buildExportPanel() {
 	a.bindUICue(a.exportRange, uiRangeExample) // EM_SETCUEBANNER
 	a.bindUIHelp(a.exportScope, uiExportPagesHelp)
 	a.bindUIHelp(a.exportRange, uiRangeExample)
+	a.exportIncludeNotes = a.uiButton(uiMessage("win32.ExportUI.IncludeNotes"), idExportIncludeNotes, 16, 382, 298, bsAutoCheck)
+	a.bindUIHelp(a.exportIncludeNotes, uiMessage("win32.ExportUI.NoteCopyHelp"))
 	color := a.beginPropertySection(uiOutputColor, 392, uiOutputColorHelp)
 	a.exportColorLabel, a.exportColorHelp = color.header, color.help
 	names := make([]string, 0, len(a.profileChoices))
@@ -1321,6 +1324,10 @@ func (a *app) startAction(id int) {
 			setFocus.Call(a.grayCustomICC)
 			a.revealFocusedControl()
 			return
+		}
+		if exportNotesAvailable(req.Preset,comboIndex(a.exportScope)==exportAllPages,a.view.changed(),a.view.draft!="") {
+			include:=a.checked(a.exportIncludeNotes)
+			req.IncludeNotes=&include
 		}
 		if !ctx.actionable(key,len(req.View.Pages)>0) {
 			a.reportUI(uiSelectExportSettings)

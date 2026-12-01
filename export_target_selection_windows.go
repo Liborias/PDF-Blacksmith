@@ -28,6 +28,9 @@ func (a *app) startExportSelection(req request,suffix string) {
   notice(a.window,"Cílové PDF je otevřené. Vyberte jiné umístění.",0x30)
   return
  }
+ if req.IncludeNotes!=nil&&!exportNotesAvailable(req.Preset,comboIndex(a.exportScope)==exportAllPages,a.view.changed(),a.view.draft!=""){
+  a.reportUI(uiMessage("win32.ExportUI.NoteCopyUnavailable"));return
+ }
  if a.view.changed(){a.view.includeEdits(&req)}
  a.exportProbeSerial++
  key:=exportProbeKey{Generation:a.exportProbeSerial,Document:base,Revision:uint64(a.view.generation),Source:req.Input,Original:base,Destination:req.Output}

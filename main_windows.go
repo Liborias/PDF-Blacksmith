@@ -188,7 +188,7 @@ type app struct {
 	resultsToggle                                                  uintptr
 	leftPanelsToggle, rightPanelsToggle                            uintptr
 	recent                                                         recentPanel
-	exportScope, exportRange                                       uintptr
+	exportScope, exportRange, exportIncludeNotes                                       uintptr
 	splitScope, splitRange, splitButton, splitReport               uintptr
 	exportFormat, exportWarning, exportColorLabel, exportColorHelp uintptr
 	profiles, pressProfiles, customICC, customBrowse               uintptr

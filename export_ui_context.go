@@ -49,3 +49,8 @@ func exportCMYKKey(key string)bool{
 func (c exportUIContext) actionable(key string,hasPages bool)bool{
  return c.valid&&(!c.manual||key!=""||c.outline||c.decrypt||hasPages)
 }
+
+// Only the entire unchanged document is currently supported by the note filter.
+func exportNotesAvailable(preset string,allPages,changed,draft bool)bool {
+ return preset=="export"&&allPages&&!changed&&!draft
+}

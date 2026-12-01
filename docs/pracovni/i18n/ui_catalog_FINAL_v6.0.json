@@ -10,6 +10,9 @@
   "fallback_locale": "cs-CZ",
   "integration_notes": "Preserve old IDs. Added keys for form inspector and all appearance settings. Production should use semantic stable IDs and message formatting, not runtime source-text matching.",
   "entries": {
+    "win32.ExportUI.IncludeNotes": {"cs":"Zahrnout poznámky","en":"Include notes","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.NoteCopyHelp": {"cs":"Bez zaškrtnutí se podporované poznámky odstraní. Původní PDF zůstane nezměněné.","en":"If unchecked, supported notes are removed. The source PDF remains unchanged.","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.NoteCopyUnavailable": {"cs":"Filtr poznámek je dostupný jen pro nezměněné PDF se všemi stranami. Jinak se poznámky cíleně neodstraňují.","en":"Note filtering is available only for an unchanged PDF with all pages. Otherwise notes are not selectively removed.","context":"export panel","status":"native-ui"},
     "ui.soubor.5ee136c77a": {
       "cs": "Soubor",
       "en": "File",
