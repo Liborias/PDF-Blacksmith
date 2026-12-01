@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 // Derived from export_presets.json and engine.transform. Only the UI
 // selects effective flags; stored manual settings remain untouched.
 type exportUIContext struct {
@@ -52,8 +54,15 @@ func (c exportUIContext) actionable(key string,hasPages bool)bool{
 
 // Full and selected-page copies use the same explicit note option.
 // The engine independently validates the selected document graph.
-func exportNotesAvailable(preset string,changed,draft bool)bool {
- return preset=="export"&&!changed&&!draft
+func exportNotesAvailable(preset string,changed,draft,rotationOnly,allPages bool)bool {
+ return preset=="export"&&!draft&&(!changed||rotationOnly&&allPages)
+}
+
+// Rotations are relative to the source PDF, so accept only a zero saved baseline.
+func exportRotationOnly(order,savedOrder,rotations,savedRotations []int,bookmarksEqual,draft bool)bool {
+ if draft||!bookmarksEqual||len(order)==0||len(order)!=len(rotations)||len(rotations)!=len(savedRotations)||!slices.Equal(order,savedOrder)||slices.Equal(rotations,savedRotations){return false}
+ for i,n:=range order {if n!=i+1||savedRotations[i]!=0{return false};switch rotations[i]{case 0,90,180,270:default:return false}}
+ return true
 }
 
 func exportNoteWarning(available,allPages bool) string {

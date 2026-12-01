@@ -7,6 +7,7 @@ import (
  "os"
  "path/filepath"
  "strings"
+ "slices"
 )
 
 type pendingExportProbe struct {
@@ -18,9 +19,20 @@ type pendingExportProbe struct {
  ctx context.Context
 }
 
+func (a *app) validNoteExportRequest(req request)bool {
+ if req.View==nil||!a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0){return false}
+ if a.view.exportRotationOnly(){return slices.Equal(req.View.Order,a.view.order)&&slices.Equal(req.View.Rotations,a.view.rotations)&&len(req.View.Bookmarks)==0}
+ return len(req.View.Order)==0&&len(req.View.Rotations)==0&&len(req.View.Bookmarks)==0
+}
+
 func (a *app) startExportSelection(req request,suffix string) {
  if a.busy || a.activeTab==nil || !a.view.ready(){return}
  base:=a.view.path
+ // Freeze the explicit rotation plan before the modal target selector.
+ if req.IncludeNotes!=nil {
+  if !a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0){a.reportUI(uiMessage("win32.ExportUI.NoteCopyUnavailable"));return}
+  if a.view.exportRotationOnly(){req.View.Order=slices.Clone(a.view.order);req.View.Rotations=slices.Clone(a.view.rotations)}
+ }
  req.Output=a.fileDialog(pdfFilter,strings.TrimSuffix(base,filepath.Ext(base))+suffix+".pdf","pdf",true)
  if req.Output=="" {return}
  info,_:=os.Stat(req.Output)
@@ -28,10 +40,10 @@ func (a *app) startExportSelection(req request,suffix string) {
   notice(a.window,"Cílové PDF je otevřené. Vyberte jiné umístění.",0x30)
   return
  }
- if req.IncludeNotes!=nil&&!exportNotesAvailable(req.Preset,a.view.changed(),a.view.draft!=""){
+ if req.IncludeNotes!=nil&&!a.validNoteExportRequest(req){
   a.reportUI(uiMessage("win32.ExportUI.NoteCopyUnavailable"));return
  }
- if a.view.changed(){a.view.includeEdits(&req)}
+ if req.IncludeNotes==nil&&a.view.changed(){a.view.includeEdits(&req)}
  a.exportProbeSerial++
  key:=exportProbeKey{Generation:a.exportProbeSerial,Document:base,Revision:uint64(a.view.generation),Source:req.Input,Original:base,Destination:req.Output}
  ctx,cancel:=context.WithCancel(context.Background())
@@ -63,7 +75,7 @@ func (a *app) finishExportSelection(reply response) {
  valid:=func()bool{
   if p.ctx.Err()!=nil||a.activeTab!=p.tab||a.view!=p.view||a.exportProbeSerial!=p.key.Generation||
    uint64(a.view.generation)!=p.key.Revision||a.view.path!=p.key.Original||!a.view.sourceUnchanged(){return false}
-  if p.request.IncludeNotes!=nil&&!exportNotesAvailable(p.request.Preset,a.view.changed(),a.view.draft!=""){return false}
+  if p.request.IncludeNotes!=nil&&!a.validNoteExportRequest(p.request){return false}
   source,_:=a.view.readSource()
   info,_:=os.Stat(p.key.Destination)
   return source==p.key.Source&&a.openedFile(p.key.Destination,info)==nil

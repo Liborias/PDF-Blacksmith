@@ -33,11 +33,22 @@ func TestExportContextNoOp(t *testing.T){
 func TestExportNotesAvailable(t *testing.T){
  for _,v:=range []struct{preset string;all,changed,draft,want bool}{
  {"export",true,false,false,true},{"export",false,false,false,true},{"export",true,true,false,false},{"export",true,false,true,false},{"print",true,false,false,false},{"",true,false,false,false},
- }{if exportNotesAvailable(v.preset,v.changed,v.draft)!=v.want{t.Fatalf("note availability: %+v",v)}}
+ }{if exportNotesAvailable(v.preset,v.changed,v.draft,false,v.all)!=v.want{t.Fatalf("note availability: %+v",v)}}
 }
 
 func TestExportNoteWarning(t *testing.T){
  for _,v:=range []struct{available,all bool;want string}{
  {true,true,"win32.ExportUI.NoteCopyHelp"},{true,false,"win32.ExportUI.NoteSubsetHelp"},{false,true,"win32.ExportUI.NoteCopyUnavailable"},{false,false,"win32.ExportUI.NoteCopyUnavailable"},
  }{if exportNoteWarning(v.available,v.all)!=v.want{t.Fatal(v)}}
+}
+
+func TestExportRotationOnly(t *testing.T){
+ order,zero,rot:=[]int{1,2},[]int{0,0},[]int{90,0}
+ if !exportRotationOnly(order,order,rot,zero,true,false){t.Fatal("valid rotation")}
+ for _,v:=range []struct{o,so,r,sr []int; bookmarks,draft bool}{
+ {order,order,rot,zero,false,false},{order,order,rot,zero,true,true},
+ {[]int{2,1},order,rot,zero,true,false},{order,order,rot,[]int{180,0},true,false},
+ {order,order,zero,zero,true,false},{order,order,[]int{45,0},zero,true,false},
+ }{if exportRotationOnly(v.o,v.so,v.r,v.sr,v.bookmarks,v.draft){t.Fatal(v)}}
+ if !exportNotesAvailable("export",true,false,true,true)||exportNotesAvailable("export",true,false,true,false)||exportNotesAvailable("export",true,true,true,true){t.Fatal("rotation scope")}
 }

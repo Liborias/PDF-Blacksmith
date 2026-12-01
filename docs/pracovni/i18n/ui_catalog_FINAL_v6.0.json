@@ -13,7 +13,7 @@
     "win32.ExportUI.NoteSubsetHelp": {"cs":"Výběr stran se před uložením ověří. Nepodporované vazby nebo formuláře export zastaví.","en":"Selected pages are validated before saving. Unsupported links or forms stop the export.","context":"export panel","status":"native-ui"},
     "win32.ExportUI.IncludeNotes": {"cs":"Zahrnout poznámky","en":"Include notes","context":"export panel","status":"native-ui"},
     "win32.ExportUI.NoteCopyHelp": {"cs":"Bez zaškrtnutí se podporované poznámky odstraní. Původní PDF zůstane nezměněné.","en":"If unchecked, supported notes are removed. The source PDF remains unchanged.","context":"export panel","status":"native-ui"},
-    "win32.ExportUI.NoteCopyUnavailable": {"cs":"Filtr poznámek zatím není dostupný pro rozpracované PDF. Poznámky se cíleně neodstraňují.","en":"Note filtering is not yet available for edited PDFs. Notes are not selectively removed.","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.NoteCopyUnavailable": {"cs":"Filtr podporuje nezměněné PDF nebo celý dokument s pouhým otočením stran. Jiné rozpracované změny zatím nelze filtrovat.","en":"Note filtering supports unedited PDFs or whole documents with rotation-only edits. Other pending edits cannot yet be filtered.","context":"export panel","status":"native-ui"},
     "ui.soubor.5ee136c77a": {
       "cs": "Soubor",
       "en": "File",

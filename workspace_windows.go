@@ -1325,7 +1325,7 @@ func (a *app) startAction(id int) {
 			a.revealFocusedControl()
 			return
 		}
-		if exportNotesAvailable(req.Preset,a.view.changed(),a.view.draft!="") {
+		if a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0) {
 			include:=a.checked(a.exportIncludeNotes)
 			req.IncludeNotes=&include
 		}
