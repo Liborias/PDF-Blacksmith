@@ -1,5 +1,6 @@
 """Exercise actual engine subprocess and the existing runtime packager."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -29,7 +30,7 @@ class ExportProbeEngineTests(unittest.TestCase):
                            check=True, capture_output=True, timeout=60)
             with ZipFile(project / "runtime.zip") as archive:
                 self.assertIsNone(archive.testzip())
-                for name in ("engine.py", "export_target_guard.py", "export_target_protocol.py", "export_target_probe.py", "python314._pth"):
+                for name in ("engine.py", "export_target_guard.py", "export_target_protocol.py", "export_target_probe.py", "export_print_stage.py", "python314._pth"):
                     self.assertIn(name, archive.namelist())
                 extracted = root / "extracted"
                 archive.extractall(extracted)
@@ -54,3 +55,29 @@ class ExportProbeEngineTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"existing")
             self.assertEqual(call(source)["status"], "error")
             self.assertEqual(source.read_bytes(), original)
+
+            # The packaged engine must accept the explicit print-note route
+            # through the actual JSON protocol, with the original approvals.
+            with p.Pdf.open(source) as pdf:
+                page=pdf.pages[0]
+                page.obj.Annots=p.Array([pdf.make_indirect(p.Dictionary(
+                    Type=p.Name.Annot,Subtype=p.Name.Text,Rect=p.Array([10,10,20,20])))])
+                revised=root/"revised.pdf"
+                pdf.save(revised)
+            shutil.copyfile(revised,source)
+            original=source.read_bytes()
+            target.unlink()
+            approval=call(target)["view"]
+            payload={"action":"transform","preset":"print","include_notes":False,
+                     "input":str(source),"output":str(target),"overwrite":False,
+                     "ghostscript":os.environ["BLACKSMITH_TEST_GS"],
+                     "export_target":approval["export_target"],
+                     "export_sources":approval["export_sources"]}
+            proc=subprocess.run([sys.executable,str(extracted/"engine.py")],
+                input=json.dumps(payload).encode(),capture_output=True,check=True,timeout=90,cwd=extracted)
+            reply=json.loads(proc.stdout)
+            self.assertEqual(reply["status"],"ok",reply)
+            with p.Pdf.open(target) as pdf:
+                self.assertEqual(len(pdf.pages),1)
+                self.assertFalse(pdf.pages[0].obj.get("/Annots",[]))
+            self.assertEqual(source.read_bytes(),original)

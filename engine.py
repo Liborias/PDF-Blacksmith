@@ -1564,7 +1564,20 @@ def guarded_export(src, request):
             raise UserError("Zdrojové PDF se mezitím změnilo. Otevřete je znovu.")
         recheck()
         view = private.get("view", {})
-        if "include_notes" in request:
+        if "include_notes" in request and request.get("preset") == "print":
+            from export_print_stage import stage_print_notes
+            from export_note_filter import NoteFilterError
+            # A different input path can be an edited draft, even with no view edits.
+            if src != original or request.get("include_notes") is not False:
+                raise UserError("Export pro tisk bez poznámek zatím podporuje jen celý nezměněný dokument.")
+            try:
+                with stage_print_notes(snapshot, private, expected_digest=source_states[0].digest,
+                                       include_message=True) as (output, counts, message):
+                    shutil.copyfile(output, pending)
+                result = message + f"\nOdstraněné poznámky: {counts['notes_removed']}."
+            except (NoteFilterError, pikepdf.PdfError) as exc:
+                raise UserError("PDF pro tisk bez poznámek neprošlo bezpečnostní kontrolou. Výstup nebyl uložen.") from exc
+        elif "include_notes" in request:
             # Explicit opt-in only until the UI and other routes are ready.
             if (type(request["include_notes"]) is not bool or request.get("preset") != "export"
                     or "bookmarks" in view

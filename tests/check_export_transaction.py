@@ -200,7 +200,7 @@ class ExportTransactionTests(unittest.TestCase):
 
     def test_note_option_unsupported_route(self):
         for extra in ({"view":{"rotations":[90], "bookmarks":[]}},
-                      {"preset":"print"}, {"include_notes":"false"}):
+                      {"preset":"press"}, {"include_notes":"false"}):
             with self.assertRaises(engine.UserError):
                 engine.dispatch({**self.request(), "include_notes":False, **extra})
         self.assertFalse(self.dst.exists())

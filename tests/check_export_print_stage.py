@@ -113,3 +113,55 @@ class PrintStageTests(unittest.TestCase):
             pdf.save(output)
         with self.assertRaises(NoteFilterError):
             postflight_print_notes(output,expected)
+
+
+    def transaction(self, target, original=None):
+        from export_target_protocol import capture_export_approval, capture_source_approval
+        original=original or self.source
+        approval=capture_export_approval(target,protected=(self.source,original))
+        return {**self.request,"input":str(self.source),"output":str(target),
+                "replace_document":str(original),"export_target":approval,
+                "overwrite":approval["state"] is not None,
+                "export_sources":capture_source_approval(str(self.source),str(original))}
+
+    def test_guarded_print_conversion(self):
+        target=self.root/"target.pdf"
+        digest=file_digest(self.source)
+        for existing in (False,True):
+            if existing:
+                target.write_bytes(b"old")
+            result=engine.dispatch(self.transaction(target))
+            self.assertIn("Odstraněné poznámky: 2",result)
+            with p.Pdf.open(target) as pdf:
+                self.assertEqual(len(pdf.pages),2)
+                self.assertTrue(all(not page.obj.get("/Annots",[]) for page in pdf.pages))
+        self.assertEqual(file_digest(self.source),digest)
+
+    def test_guarded_print_rejects_draft_and_unsupported_combinations(self):
+        target=self.root/"target.pdf"
+        target.write_bytes(b"old")
+        original=self.root/"original.pdf"
+        original.write_bytes(self.source.read_bytes())
+        with patch.object(engine,"transform") as convert:
+            for request in (self.transaction(target,original),
+                            {**self.transaction(target),"include_notes":True},
+                            {**self.transaction(target),"view":{"pages":[1]}},
+                            {**self.transaction(target),"clear_signatures":True}):
+                with self.assertRaises(engine.UserError):
+                    engine.dispatch(request)
+            convert.assert_not_called()
+        self.assertEqual(target.read_bytes(),b"old")
+
+    def test_guarded_print_rejects_target_change_during_conversion(self):
+        target=self.root/"target.pdf"
+        target.write_bytes(b"old")
+        request=self.transaction(target)
+        actual=engine.transform
+        def convert(src,req):
+            result=actual(src,req)
+            target.write_bytes(b"external")
+            return result
+        with patch.object(engine,"transform",side_effect=convert):
+            with self.assertRaises(engine.UserError):
+                engine.dispatch(request)
+        self.assertEqual(target.read_bytes(),b"external")

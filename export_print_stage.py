@@ -1,4 +1,4 @@
-"""Private experimental print conversion; no public destination or dispatch."""
+"""Private print conversion; publication belongs to the outer transaction."""
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -43,8 +43,8 @@ def postflight_print_notes(output, expected):
                 raise NoteFilterError("print_postflight_geometry")
 
 @contextmanager
-def stage_print_notes(source, request, *, expected_digest):
-    """Test adapter: engine.transform runs only on filtered private bytes."""
+def stage_print_notes(source, request, *, expected_digest, include_message=False):
+    """engine.transform runs only on filtered private bytes."""
     from engine import transform
     source = Path(source)
     if type(expected_digest) is not bytes or len(expected_digest)!=32:
@@ -65,7 +65,7 @@ def stage_print_notes(source, request, *, expected_digest):
                 raise NoteFilterError("print_preflight_mismatch")
             output=folder/"converted.pdf"
             # Whitelist the effective print preset; no external output/options.
-            transform(clean, {"action":"transform","preset":"print","input":str(clean),
+            message = transform(clean, {"action":"transform","preset":"print","input":str(clean),
                               "output":str(output),"overwrite":False,
                               "ghostscript":request.get("ghostscript")})
             try:
@@ -74,6 +74,6 @@ def stage_print_notes(source, request, *, expected_digest):
                 raise NoteFilterError("print_postflight_invalid_output") from exc
             if file_digest(source)!=expected_digest:
                 raise NoteFilterError("source_changed")
-            yield output,counts
+            yield (output, counts, message) if include_message else (output, counts)
         if file_digest(source)!=expected_digest:
             raise NoteFilterError("source_changed")
