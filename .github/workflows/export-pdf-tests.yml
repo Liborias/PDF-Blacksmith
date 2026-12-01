@@ -52,6 +52,14 @@ on:
       - 'docs/pracovni/i18n/ui_catalog_FINAL_v6.0.csv'
       - 'ui_text_test.go'
       - 'print_pictogram.go'
+      - 'comparison_windows.go'
+      - 'comparison_geometry.go'
+      - 'comparison_geometry_test.go'
+      - 'print_scale_controls_windows.go'
+      - 'print_scale_controls.go'
+      - 'print_scale_controls_test.go'
+      - 'print_setup_layout_windows.go'
+      - 'print_preview_windows.go'
       - 'print_ticket.go'
       - 'print_ticket_windows_amd64.go'
       - 'print_ticket_test.go'
@@ -90,7 +98,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket)' ./...
+          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale)' ./...
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail

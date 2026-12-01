@@ -30,3 +30,11 @@ func printClippedPageCount(m printPaperMetrics,placements []printPlacement)int{
  for _,p:=range placements{if printPlacementClipped(m,p){count++}}
  return count
 }
+
+
+// Keep validation/clipping status visible; only the custom field's row
+// is removed. All positions are in the same scaled pixel coordinates.
+func printScaleLayoutOffset(custom bool,delta int)int{
+ if custom{return 0}
+ return max(0,delta)
+}

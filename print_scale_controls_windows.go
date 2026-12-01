@@ -13,7 +13,10 @@ const (
 )
 type printScaleControls struct {
  buttons [3]uintptr // indexed by printScaleMode
- percent,status uintptr
+ label,percent,status uintptr
+ compactDelta,fullHeight int
+ downstream []printScaleChildPosition
+ layoutReady,expanded bool
  hover uintptr
  ready bool
 }
@@ -39,10 +42,11 @@ func (a *app) buildPrintScaleControls(d *printPreviewDialog,top,width int)(int,b
   comctl32.NewProc("SetWindowSubclass").Call(c.buttons[mode],printScaleButtonSubclass,1,0)
  }
  if horizontal{top+=82}else{top+=150}
- a.label(a.uiText(uiMessage("win32.PrintDialog.CustomScale")),12,top,width,true)
+ c.label=a.label(a.uiText(uiMessage("win32.PrintDialog.CustomScale")),12,top,width,true)
+ c.compactDelta=a.scale(top+58)-a.scale(top)
  c.percent=a.add("EDIT","100",previewPrintScalePercent,12,top+24,width,28,wsTabstop|esAutoHscroll,wsExEdge,a.normalFont)
  c.status=a.add("STATIC","",0,12,top+58,width,48,0,0,a.normalFont)
- if c.percent==0||c.status==0{return top,false}
+ if c.label==0||c.percent==0||c.status==0{return top,false}
  c.ready=true
  a.refreshPrintScaleControls(d)
  return top+112,true
@@ -93,7 +97,11 @@ func (a *app) refreshPrintScaleControls(d *printPreviewDialog){
  c:=&d.scaleControls
  if !c.ready{return}
  for _,hwnd:=range c.buttons{setEnabled(hwnd,!d.opening);invalidate(hwnd)}
- setEnabled(c.percent,!d.opening&&d.scaleSettings.mode==printScaleCustom)
+ custom:=d.scaleSettings.mode==printScaleCustom
+ showControl(c.label,custom)
+ showControl(c.percent,custom)
+ setEnabled(c.percent,!d.opening&&custom)
+ a.relayoutPrintScaleControls(d,custom)
  status:=""
  if d.scaleSettings.mode==printScaleCustom&&d.scaleSettings.percent==0 {
   status=a.uiText(uiMessage("win32.PrintDialog.EnterAValueFrom1To1000"))

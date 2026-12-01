@@ -1,5 +1,11 @@
 package main
 
+import (
+ "fmt"
+ "path"
+ "strings"
+)
+
 // Comparison columns are local to the document viewport; none of these
 // coordinates belong to the outer Tools/Properties docks.
 type comparisonColumn struct {
@@ -157,4 +163,27 @@ func comparisonSearchFooter(width,pad,gap,button,count,edit,page,location,select
 // when the rail can accommodate both. Otherwise keep its outer fallback.
 func comparisonGroupEarFits(width,height,minWidth,top,groupPitch,minEar int) bool {
  return width>=minWidth && height>=top+groupPitch+minEar
+}
+
+
+// Menu labels are presentation only: the selected index still identifies
+// the original tab. Windows paths are handled identically in all Go tests.
+func comparisonDocumentLabels(paths []string) []string {
+ labels:=make([]string,len(paths))
+ counts:=make(map[string]int)
+ for i,p:=range paths{
+  labels[i]=path.Base(strings.ReplaceAll(p,"\\","/"))
+  counts[strings.ToLower(labels[i])]++
+ }
+ used:=make(map[string]int)
+ for i,p:=range paths{
+  if counts[strings.ToLower(labels[i])]>1{
+   dir:=path.Dir(strings.ReplaceAll(p,"\\","/"))
+   labels[i]+=" · "+dir
+  }
+  key:=strings.ToLower(labels[i])
+  used[key]++
+  if used[key]>1{labels[i]+=fmt.Sprintf(" (%d)",used[key])}
+ }
+ return labels
 }

@@ -322,7 +322,7 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   nextTop,ok=a.buildPrintContentControls(d,nextTop,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   a.controlParent=d.hwnd
-  a.finishPrintSettingsViewport(d,nextTop)
+  if !a.finishPrintSettingsViewport(d,nextTop){user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
  }
  addRect:=func(kind,text string,id int,r printLayoutRect,style,font uintptr)uintptr {
   return a.add(kind,text,id,r.x,r.y,r.w,r.h,style,0,font)

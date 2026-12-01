@@ -151,3 +151,12 @@ func TestComparisonGroupEarFit(t *testing.T) {
   if !comparisonGroupEarFits(d(12),h,d(12),d(10),d(36),d(40)) || comparisonGroupEarFits(d(12)-1,h,d(12),d(10),d(36),d(40)) || comparisonGroupEarFits(d(12),h-1,d(12),d(10),d(36),d(40)) {t.Fatal("group ear fit boundary")}
  }
 }
+
+
+func TestComparisonDocumentLabels(t *testing.T){
+ paths:=[]string{`C:\Users\Libor\Downloads\PDF32000_2008.pdf`,`G:\.shortcut-targets-by-id\long\Průvodce.pdf`,`C:\A\same.pdf`,`D:\B\SAME.pdf`,`D:\B\SAME.pdf`}
+ want:=[]string{"PDF32000_2008.pdf","Průvodce.pdf","same.pdf · C:/A","SAME.pdf · D:/B","SAME.pdf · D:/B (2)"}
+ got:=comparisonDocumentLabels(paths)
+ if len(got)!=len(want){t.Fatal(got)}
+ for i:=range want{if got[i]!=want[i]{t.Fatal(i,got[i],want[i])}}
+}

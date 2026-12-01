@@ -18,3 +18,11 @@ func TestPrintClippedPageCount(t *testing.T){
  placements,ok=planPrintPages(m,pages)
  if !ok||printClippedPageCount(m,placements)!=0{t.Fatal("fit clipped")}
 }
+
+
+func TestPrintScaleLayoutOffset(t *testing.T){
+ for _,delta:=range []int{58,73,87,116}{
+  if printScaleLayoutOffset(true,delta)!=0||printScaleLayoutOffset(false,delta)!=delta{t.Fatal(delta)}
+ }
+ if printScaleLayoutOffset(false,-1)!=0{t.Fatal("negative offset")}
+}

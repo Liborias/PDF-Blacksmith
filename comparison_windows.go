@@ -118,21 +118,25 @@ func (a *app) chooseComparison() {
 		return
 	}
 	var tabs []*documentTab
-	var items []popupItem
+	var paths []string
 	for _, tab := range a.tabs {
 		if tab != a.activeTab {
 			tabs = append(tabs, tab)
-			items = append(items, popupItem{label: a.contentOf(tab).path})
+			paths = append(paths, a.contentOf(tab).path)
 		}
+	}
+	var items []popupItem
+	for _, label := range comparisonDocumentLabels(paths) {
+		items = append(items, popupItem{label: label})
 	}
 	if len(tabs) == 0 {
 		return
 	}
 	selected := 0
 	if len(tabs) > 1 {
-		selected = a.trackPopup(c.button, 480, items)
+		selected = a.trackPopup(c.button, 300, items)
 	}
-	if selected >= 0 {
+	if selected >= 0 && selected < len(tabs) {
 		c.right = newComparisonRightDock(a.rightDock,a.rightAux.panel)
 		if a.mode==idSearchTab && !c.right.collapsed {c.right.reveal(auxiliaryResults)}
 		c.tabs = [2]*documentTab{a.activeTab, tabs[selected]}

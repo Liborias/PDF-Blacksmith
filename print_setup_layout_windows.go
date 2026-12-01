@@ -59,10 +59,61 @@ func (a *app) scrollPrintSettings(d *printPreviewDialog,position int) {
  if d.settingsBar!=nil {d.settingsBar.update(d.settingsTotal,d.settingsVisible,position,true)}
 }
 
-func (a *app) finishPrintSettingsViewport(d *printPreviewDialog,height int) {
+type printScaleChildPosition struct {handle uintptr;x,y int}
+
+// Capture only direct children in the settings content. Keep original
+// positions, including static labels. Moving with SWP_NOSIZE preserves
+// the native combo drop height and all original control state.
+func (a *app) capturePrintScaleLayout(d *printPreviewDialog,height int)bool{
+ c:=&d.scaleControls
+ if !c.ready||d.settingsContent==0{return false}
+ getRect:=user32.NewProc("GetWindowRect")
+ mapPoints:=user32.NewProc("MapWindowPoints")
+ getWindow:=user32.NewProc("GetWindow")
+ bounds:=func(h uintptr)(rect,bool){
+  var b rect
+  if ok,_,_:=getRect.Call(h,uintptr(unsafe.Pointer(&b)));ok==0{return b,false}
+  mapPoints.Call(0,d.settingsContent,uintptr(unsafe.Pointer(&b)),2)
+  return b,true
+ }
+ status,ok:=bounds(c.status);if !ok{return false}
+ c.downstream=nil
+ h,_,_:=getWindow.Call(d.settingsContent,5) // GW_CHILD
+ for count:=0;h!=0;count++{
+  if count>=512{return false}
+  b,ok:=bounds(h);if !ok{return false}
+  if b.top>=status.top{c.downstream=append(c.downstream,printScaleChildPosition{h,int(b.left),int(b.top)})}
+  h,_,_=getWindow.Call(h,2) // GW_HWNDNEXT
+ }
+ c.fullHeight=a.scale(height)
+ c.layoutReady=true
+ c.expanded=true // all captured positions describe the expanded layout
+ return true
+}
+
+func (a *app) relayoutPrintScaleControls(d *printPreviewDialog,custom bool){
+ c:=&d.scaleControls
+ if !c.layoutReady||c.expanded==custom{return}
+ offset:=printScaleLayoutOffset(custom,c.compactDelta)
+ move:=user32.NewProc("SetWindowPos")
+ for _,p:=range c.downstream{
+  move.Call(p.handle,0,uintptr(p.x),uintptr(p.y-offset),0,0,0x15) // NOSIZE | NOZORDER | NOACTIVATE
+ }
+ c.expanded=custom
+ d.settingsTotal=c.fullHeight-offset
+ d.settingsOffset=clampPrintSettingsScroll(d.settingsTotal,d.settingsVisible,d.settingsOffset)
+ place(d.settingsContent,0,-d.settingsOffset,a.scale(d.settingsWidth),max(d.settingsVisible,d.settingsTotal))
+ if d.settingsBar!=nil{d.settingsBar.update(d.settingsTotal,d.settingsVisible,d.settingsOffset,true)}
+ user32.NewProc("RedrawWindow").Call(d.settingsViewport,0,0,0x0085)
+}
+
+func (a *app) finishPrintSettingsViewport(d *printPreviewDialog,height int) bool {
  d.settingsTotal=a.scale(height)
  place(d.settingsContent,0,0,a.scale(d.settingsWidth),max(d.settingsVisible,d.settingsTotal))
+ if !a.capturePrintScaleLayout(d,height){return false}
+ a.relayoutPrintScaleControls(d,d.scaleSettings.mode==printScaleCustom)
  a.scrollPrintSettings(d,0)
+ return true
 }
 
 // Do not fight manual scrolling while a control retains focus. Reveal
