@@ -8,9 +8,7 @@ func confirmedPrintResolution(mode []byte)(printerResolution,bool){
  return printerResolution{x,y},xok&&yok&&x>0&&y>0
 }
 func printResolutionChoices(mode []byte,c printerCapabilities)([]printerResolution,int){
- if _,ok:=printerModeValue(mode,printerFieldQuality);!ok{return nil,-1}
- if _,ok:=printerModeValue(mode,printerFieldYResolution);!ok{return nil,-1}
- if c.fields&(printerFieldQuality|printerFieldYResolution)!=(printerFieldQuality|printerFieldYResolution){return nil,-1}
+ if !printerResolutionWritable(mode,c.fields){return nil,-1}
  actual,known:=confirmedPrintResolution(mode)
  options:=make([]printerResolution,0,len(c.resolutions))
  selected:=-1

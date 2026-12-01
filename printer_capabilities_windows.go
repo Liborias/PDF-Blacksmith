@@ -63,7 +63,7 @@ func windowsPrinterCapabilities(name string,mode []byte)(printerCapabilities,err
  }
  fields:=query(1,nil)
  if fields==-1 {return c,errPrinterCapability}
- c.fields=uint32(fields)&binary.LittleEndian.Uint32(mode[72:76])
+ c.fields=printerCapabilityFields(mode,uint32(fields))
  angle:=query(17,nil)
  c.landscape=angle==90 || angle==270
  c.color=query(32,nil)==1

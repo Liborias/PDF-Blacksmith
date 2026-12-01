@@ -42,6 +42,29 @@ func printerModeFieldOffset(field uint32) int {
  }
  return -1
 }
+// A field can be supported by the driver even if the current mode does
+// not set its bit. Never write beyond the public DEVMODE portion.
+func printerModeHasSlot(mode []byte,field uint32)bool {
+ if !validPrinterMode(mode){return false}
+ offset:=printerModeFieldOffset(field)
+ return offset>=0&&offset+2<=int(binary.LittleEndian.Uint16(mode[68:70]))
+}
+
+const printerResolutionFields=printerFieldQuality|printerFieldYResolution
+
+func printerResolutionWritable(mode []byte,fields uint32)bool {
+ return fields&printerResolutionFields==printerResolutionFields&&printerModeHasSlot(mode,printerFieldQuality)&&printerModeHasSlot(mode,printerFieldYResolution)
+}
+
+func printerCapabilityFields(mode []byte,driverFields uint32)uint32 {
+ if !validPrinterMode(mode){return 0}
+ fields:=driverFields&binary.LittleEndian.Uint32(mode[72:76])
+ // Only resolution has a validated explicit opt-in path here. Other
+ // settings retain the existing active-mode field policy.
+ if printerResolutionWritable(mode,driverFields){fields|=printerResolutionFields}
+ return fields
+}
+
 func printerModeValue(mode []byte,field uint32)(int,bool) {
  if !validPrinterMode(mode) {return 0,false}
  offset:=printerModeFieldOffset(field)
@@ -78,13 +101,12 @@ func candidatePrinterMode(mode []byte,c printerCapabilities,field uint32,value i
  return result,nil
 }
 func candidatePrinterResolution(mode []byte,c printerCapabilities,res printerResolution)([]byte,error) {
- if c.fields&(printerFieldQuality|printerFieldYResolution)!=(printerFieldQuality|printerFieldYResolution) {return nil,errPrinterCapability}
- if _,ok:=printerModeValue(mode,printerFieldQuality);!ok {return nil,errPrinterCapability}
- if _,ok:=printerModeValue(mode,printerFieldYResolution);!ok {return nil,errPrinterCapability}
+ if !printerResolutionWritable(mode,c.fields){return nil,errPrinterCapability}
  supported:=false
  for _,r:=range c.resolutions {if r==res {supported=true;break}}
  if !supported || res.x<=0 || res.y<=0 || res.x>32767 || res.y>32767 {return nil,errPrinterCapability}
  result:=append([]byte(nil),mode...)
+ binary.LittleEndian.PutUint32(result[72:76],binary.LittleEndian.Uint32(result[72:76])|printerResolutionFields)
  binary.LittleEndian.PutUint16(result[90:],uint16(res.x))
  binary.LittleEndian.PutUint16(result[96:],uint16(res.y))
  return result,nil

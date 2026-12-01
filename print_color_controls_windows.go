@@ -81,7 +81,7 @@ func (a *app) refreshPrintColorControls(d *printPreviewDialog){
   }
   status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.RendererMax300DPIRelativeToThePDFPrintedDPI"))
   if printerModeMatches(d.printerMode,printerFieldColor,1){status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.GrayscalePreviewIsApproximate"))}
-  if ready&&len(c.options)==0{status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.SetQualityInPrinterProperties"))}
+  if ready&&len(c.options)<=1{status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.SetQualityInPrinterProperties"))}
  }
  if getText(c.status)!=status{setText(c.status,status)}
 }
