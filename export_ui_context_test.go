@@ -62,3 +62,15 @@ func TestExportPrintNotesChoice(t *testing.T){
  {"export",true,true,false,true,true,true,true},{"export",true,false,false,true,true,true,false},{"press",false,false,false,true,true,false,false},
  }{opt,ok:=exportNoteChoice(v.preset,v.copyAvailable,v.copyInclude,v.printAvailable,v.printRemove);if ok!=v.ok||(opt!=nil)!=v.has||opt!=nil&&*opt!=v.include{t.Fatal(v)}}
 }
+
+func TestExportPrintNotesUI(t *testing.T){
+ for _,v:=range []struct{active,ready,busy,available,selected,enabled bool;warning string}{
+ {true,true,false,true,false,true,"PrintNotesLegacy"},
+ {true,true,false,true,true,true,"PrintNotesHelp"},
+ {true,true,false,false,true,true,"PrintNotesUnavailable"},
+ {true,true,false,false,false,false,"PrintNotesUnavailable"},
+ {true,true,true,true,true,false,"PrintNotesHelp"},
+ {false,true,false,true,true,false,"PrintNotesHelp"},
+ {true,false,false,false,true,false,"PrintNotesUnavailable"},
+ }{enabled,warning:=exportPrintNotesUI(v.active,v.ready,v.busy,v.available,v.selected);if enabled!=v.enabled||warning!="win32.ExportUI."+v.warning{t.Fatal(v,enabled,warning)}}
+}

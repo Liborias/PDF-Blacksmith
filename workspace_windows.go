@@ -994,6 +994,9 @@ func (a *app) clearDocumentControls() {
 	setText(a.exportReport, "")
 	chooseCombo(a.exportScope, exportAllPages)
 	setText(a.exportRange, "")
+	// Export-note choices belong to the current document, not another tab.
+	a.setChecked(a.exportIncludeNotes, false)
+	a.setChecked(a.exportRemovePrintNotes, false)
 	chooseCombo(a.splitScope, exportAllPages)
 	setText(a.splitRange, "")
 	setText(a.splitReport, "")
@@ -1210,6 +1213,9 @@ func (a *app) command(id, notification int) {
 		a.chooseInput(a.cert, "Osobní certifikát PKCS#12\x00*.p12;*.pfx")
 	case idTrustBrowse:
 		a.chooseInput(a.trust, "Kořenové certifikáty\x00*.pem;*.cer;*.crt;*.der")
+	case idExportIncludeNotes, idExportRemovePrintNotes:
+		// BS_AUTOCHECKBOX already updates its native check state.
+		if !a.busy {a.refreshExportContext()}
 	case idOutline:
 		if !a.currentExportContext().outlineAllowed{return}
 		a.setChecked(a.outline, !a.checked(a.outline))
@@ -1425,6 +1431,7 @@ func (a *app) updateActions() {
 	a.updateTextActions()
 	a.updateObjectActions()
 	a.updateHistoryButtons()
+	if a.detailsTab()==idExportTab {a.refreshExportContext()}
 	for _, button := range []uintptr{a.runButton, a.signButton, a.verifyButton, a.scanButton, a.splitButton, a.proofApply, a.ocr.start} {
 		setEnabled(button, ready)
 	}

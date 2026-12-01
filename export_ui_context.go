@@ -86,3 +86,10 @@ func exportNoteChoice(preset string,copyAvailable,copyInclude,printAvailable,pri
  if preset=="export"&&copyAvailable{return &copyInclude,true}
  return nil,true
 }
+
+func exportPrintNotesUI(active,ready,busy,available,selected bool)(enabled bool,warning string){
+ enabled=active&&ready&&!busy&&(available||selected)
+ warning="win32.ExportUI.PrintNotesLegacy"
+ if !ready||!available{warning="win32.ExportUI.PrintNotesUnavailable"}else if selected{warning="win32.ExportUI.PrintNotesHelp"}
+ return
+}

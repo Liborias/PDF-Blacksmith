@@ -20,10 +20,10 @@ func (v *documentView) exportRotationOnly()bool {
  return exportRotationOnly(v.order,v.savedOrder,v.rotations,v.savedRotations,slices.Equal(v.bookmarks,v.savedBookmarks),v.draft!="")
 }
 func (a *app) exportNoteOptionAvailable(preset string,allPages bool)bool {
- return exportNotesAvailable(preset,a.view.changed(),a.view.draft!="",a.view.exportRotationOnly(),allPages)
+ return a.view.ready()&&exportNotesAvailable(preset,a.view.changed(),a.view.draft!="",a.view.exportRotationOnly(),allPages)
 }
 func (a *app) exportPrintNoteOptionAvailable(preset string,allPages bool)bool {
- return exportPrintNotesAvailable(preset,a.view.changed(),a.view.draft!="",allPages)
+ return a.view.ready()&&exportPrintNotesAvailable(preset,a.view.changed(),a.view.draft!="",allPages)
 }
 func (a *app) refreshExportContext(){
  c:=a.currentExportContext()
@@ -35,12 +35,13 @@ func (a *app) refreshExportContext(){
  setEnabled(a.exportIncludeNotes,notesAvailable&&!a.busy)
  printAvailable:=a.exportPrintNoteOptionAvailable(a.selectedExportPreset().Key,comboIndex(a.exportScope)==exportAllPages)
  // Keep the checkbox operable to clear a previously chosen option after edits.
- setEnabled(a.exportRemovePrintNotes,!a.busy&&(printAvailable||a.checked(a.exportRemovePrintNotes)))
+ printEnabled,printWarning:=exportPrintNotesUI(a.selectedExportPreset().Key=="print",a.view.ready(),a.busy,printAvailable,a.checked(a.exportRemovePrintNotes))
+ setEnabled(a.exportRemovePrintNotes,printEnabled)
  warning:=uiMessage("win32.ExportUI.NotesNotFiltered")
  switch{
  case a.selectedExportPreset().Key=="export":warning=uiMessage(exportNoteWarning(notesAvailable,comboIndex(a.exportScope)==exportAllPages))
  case a.selectedExportPreset().Key=="print":
-  if !printAvailable {warning=uiMessage("win32.ExportUI.PrintNotesUnavailable")}else if a.checked(a.exportRemovePrintNotes){warning=uiMessage("win32.ExportUI.PrintNotesHelp")}else{warning=uiMessage("win32.ExportUI.PrintNotesLegacy")}
+  warning=uiMessage(printWarning)
  case c.flatten:warning=uiMessage("win32.ExportUI.FlattenWarning")
  case c.rich:warning=uiMessage("win32.ExportUI.RichWarning")
  case a.selectedExportPreset().Key=="pdfx-1a"||a.selectedExportPreset().Key=="pdfx-3":warning=uiMessage("win32.ExportUI.PDFXTransparency")
