@@ -30,7 +30,7 @@ class ExportProbeEngineTests(unittest.TestCase):
                            check=True, capture_output=True, timeout=60)
             with ZipFile(project / "runtime.zip") as archive:
                 self.assertIsNone(archive.testzip())
-                for name in ("engine.py", "export_target_guard.py", "export_target_protocol.py", "export_target_probe.py", "export_print_stage.py", "python314._pth"):
+                for name in ("engine.py", "export_target_guard.py", "export_target_protocol.py", "export_target_probe.py", "export_print_stage.py", "export_rgb_stage.py", "python314._pth"):
                     self.assertIn(name, archive.namelist())
                 extracted = root / "extracted"
                 archive.extractall(extracted)
@@ -81,3 +81,21 @@ class ExportProbeEngineTests(unittest.TestCase):
                 self.assertEqual(len(pdf.pages),1)
                 self.assertFalse(pdf.pages[0].obj.get("/Annots",[]))
             self.assertEqual(source.read_bytes(),original)
+
+
+            # Both digital presets through the packaged JSON transaction.
+            for preset in ("digital-small", "digital-high"):
+                target.unlink()
+                approval=call(target)["view"]
+                payload.update(preset=preset, export_target=approval["export_target"],
+                               export_sources=approval["export_sources"])
+                proc=subprocess.run([sys.executable,str(extracted/"engine.py")],
+                    input=json.dumps(payload).encode(),capture_output=True,check=True,timeout=90,cwd=extracted)
+                reply=json.loads(proc.stdout)
+                self.assertEqual(reply["status"],"ok",reply)
+                self.assertIn("Odstraněné poznámky: 1",reply["message"])
+                with p.Pdf.open(target) as pdf:
+                    self.assertEqual(len(pdf.pages),1)
+                    self.assertFalse(pdf.pages[0].obj.get("/Annots",[]))
+                    self.assertIn("/DefaultRGB",pdf.pages[0].obj.Resources.ColorSpace)
+                self.assertEqual(source.read_bytes(),original)

@@ -165,7 +165,7 @@ def postflight_rgb_notes(output, expected):
 
 
 @contextmanager
-def stage_rgb_notes(source, request, *, expected_digest):
+def stage_rgb_notes(source, request, *, expected_digest, include_message=False):
     from engine import transform
     source = Path(source)
     if type(expected_digest) is not bytes or len(expected_digest) != 32:
@@ -191,7 +191,7 @@ def stage_rgb_notes(source, request, *, expected_digest):
                 if source_profile_identity(filtered) != profile_identity:
                     raise NoteFilterError("rgb_source_profile_changed")
             output = folder / "converted.pdf"
-            transform(clean, {"action": "transform", "preset": request["preset"],
+            message = transform(clean, {"action": "transform", "preset": request["preset"],
                               "input": str(clean), "output": str(output), "overwrite": False,
                               "ghostscript": request.get("ghostscript")})
             try:
@@ -200,6 +200,6 @@ def stage_rgb_notes(source, request, *, expected_digest):
                 raise NoteFilterError("rgb_postflight_invalid_output") from exc
             if file_digest(source) != expected_digest:
                 raise NoteFilterError("source_changed")
-            yield output, counts
+            yield (output, counts, message) if include_message else (output, counts)
         if file_digest(source) != expected_digest:
             raise NoteFilterError("source_changed")

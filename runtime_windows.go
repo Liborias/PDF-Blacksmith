@@ -171,7 +171,7 @@ func appRuntime() (string, error) {
 }
 
 func runtimeReady(path string) bool {
-	for _, name := range []string{"ready", "python.exe", "engine.py", "bookmarks.py", "reader_search.py", "ocr.py", "text_edit.py", "text_block.py", "block_fonts.py", "system_fonts.py", "color_conversion.py", "export_settings.py", "export_presets.json", "export_target_guard.py", "export_target_protocol.py", "export_target_probe.py", "export_copy_stage.py", "export_inventory.py", "export_preflight.py", "export_note_filter.py", "export_print_stage.py", "pdfx.py",
+	for _, name := range []string{"ready", "python.exe", "engine.py", "bookmarks.py", "reader_search.py", "ocr.py", "text_edit.py", "text_block.py", "block_fonts.py", "system_fonts.py", "color_conversion.py", "export_settings.py", "export_presets.json", "export_target_guard.py", "export_target_protocol.py", "export_target_probe.py", "export_copy_stage.py", "export_inventory.py", "export_preflight.py", "export_note_filter.py", "export_print_stage.py", "export_rgb_stage.py", "pdfx.py",
 		filepath.Join("text-fonts", "LiberationSans-Regular.ttf"),
 		filepath.Join("packages", "fontTools", "ttLib", "__init__.py"),
 		filepath.Join("tessdata", "ces.traineddata"), filepath.Join("tessdata", "eng.traineddata"),

@@ -310,3 +310,61 @@ class RGBStageTests(unittest.TestCase):
                     self.fail("unverified profile")
             convert.assert_not_called()
         self.assertEqual(file_digest(source),digest)
+
+
+    def transaction(self, target, original=None, **options):
+        from export_target_protocol import capture_export_approval, capture_source_approval
+        original = original or self.source
+        approval = capture_export_approval(target, protected=(self.source,original))
+        return {**self.request, "input":str(self.source), "output":str(target),
+                "replace_document":str(original), "export_target":approval,
+                "overwrite":approval["state"] is not None,
+                "export_sources":capture_source_approval(str(self.source),str(original)),
+                **options}
+
+    def test_guarded_rgb_new_and_existing_targets(self):
+        target = self.root / "target.pdf"
+        digest = file_digest(self.source)
+        for preset in ("digital-small", "digital-high"):
+            with self.subTest(preset=preset):
+                reply = engine.dispatch(self.transaction(target,preset=preset))
+                self.assertIn("Odstraněné poznámky: 3",reply)
+                with p.Pdf.open(target) as pdf:
+                    self.assertEqual(len(pdf.pages),3)
+                    self.assertTrue(all(not page.obj.get("/Annots",[]) for page in pdf.pages))
+                    self.assertIn("/DefaultRGB",pdf.pages[0].obj.Resources.ColorSpace)
+        self.assertEqual(file_digest(self.source),digest)
+
+    def test_guarded_rgb_rejects_draft_and_options_without_fallback(self):
+        target = self.root / "target.pdf"
+        target.write_bytes(b"old")
+        original = self.root / "original.pdf"
+        original.write_bytes(self.source.read_bytes())
+        with patch.object(engine,"transform") as convert:
+            for request in (self.transaction(target,original),
+                            self.transaction(target,include_notes=True),
+                            self.transaction(target,view={"pages":[1]}),
+                            self.transaction(target,color_mode="gray")):
+                with self.assertRaises(engine.UserError):
+                    engine.dispatch(request)
+            convert.assert_not_called()
+        self.assertEqual(target.read_bytes(),b"old")
+
+    def test_guarded_rgb_target_change_and_legacy(self):
+        target = self.root / "target.pdf"
+        target.write_bytes(b"old")
+        request = self.transaction(target)
+        actual = engine.transform
+        def convert(src, req):
+            result = actual(src,req)
+            target.write_bytes(b"external")
+            return result
+        with patch.object(engine,"transform",side_effect=convert):
+            with self.assertRaises(engine.UserError):
+                engine.dispatch(request)
+        self.assertEqual(target.read_bytes(),b"external")
+        legacy = self.transaction(target)
+        del legacy["include_notes"]
+        with patch("export_rgb_stage.stage_rgb_notes") as guarded:
+            engine.dispatch(legacy)
+            guarded.assert_not_called()
