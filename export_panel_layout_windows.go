@@ -11,6 +11,7 @@ func (a *app) exportPanelItemLayout(index int,item panelItem)(panelItem,bool){
  case a.exportScope:return item,true
  case a.exportRange:return item,comboIndex(a.exportScope)==exportPageRanges
  case a.exportIncludeNotes:return item,a.selectedExportPreset().Key=="export"
+ case a.exportRemovePrintNotes:return item,a.selectedExportPreset().Key=="print"
  case a.exportColorLabel,a.exportColorHelp:return item,v.color
  case a.profiles:return item,v.manual
  case a.pressProfiles:return item,v.press

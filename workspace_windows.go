@@ -64,6 +64,7 @@ const (
 	idRecentList
 	idRecentMore
 	idExportIncludeNotes
+	idExportRemovePrintNotes
 )
 
 const (
@@ -297,6 +298,8 @@ func (a *app) buildExportPanel() {
 	a.bindUIHelp(a.exportRange, uiRangeExample)
 	a.exportIncludeNotes = a.uiButton(uiMessage("win32.ExportUI.IncludeNotes"), idExportIncludeNotes, 16, 382, 298, bsAutoCheck)
 	a.bindUIHelp(a.exportIncludeNotes, uiMessage("win32.ExportUI.NoteCopyHelp"))
+	a.exportRemovePrintNotes = a.uiButton(uiMessage("win32.ExportUI.RemovePrintNotes"), idExportRemovePrintNotes, 16, 382, 298, bsAutoCheck)
+	a.bindUIHelp(a.exportRemovePrintNotes, uiMessage("win32.ExportUI.PrintNotesHelp"))
 	color := a.beginPropertySection(uiOutputColor, 392, uiOutputColorHelp)
 	a.exportColorLabel, a.exportColorHelp = color.header, color.help
 	names := make([]string, 0, len(a.profileChoices))
@@ -1325,10 +1328,10 @@ func (a *app) startAction(id int) {
 			a.revealFocusedControl()
 			return
 		}
-		if a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0) {
-			include:=a.checked(a.exportIncludeNotes)
-			req.IncludeNotes=&include
-		}
+		allPages:=len(req.View.Pages)==0
+		noteOption,notesOK:=exportNoteChoice(req.Preset,a.exportNoteOptionAvailable(req.Preset,allPages),a.checked(a.exportIncludeNotes),a.exportPrintNoteOptionAvailable(req.Preset,allPages),a.checked(a.exportRemovePrintNotes))
+		if !notesOK {a.reportUI(uiMessage("win32.ExportUI.PrintNotesUnavailable"));return}
+		req.IncludeNotes=noteOption
 		if !ctx.actionable(key,len(req.View.Pages)>0) {
 			a.reportUI(uiSelectExportSettings)
 			return

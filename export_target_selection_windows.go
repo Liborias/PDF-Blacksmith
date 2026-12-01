@@ -20,7 +20,9 @@ type pendingExportProbe struct {
 }
 
 func (a *app) validNoteExportRequest(req request)bool {
- if req.View==nil||!a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0){return false}
+ if req.View==nil||req.IncludeNotes==nil{return false}
+ if req.Preset=="print"{return !*req.IncludeNotes&&a.exportPrintNoteOptionAvailable(req.Preset,len(req.View.Pages)==0)&&len(req.View.Order)==0&&len(req.View.Rotations)==0&&len(req.View.Bookmarks)==0}
+ if !a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0){return false}
  if a.view.exportRotationOnly(){return slices.Equal(req.View.Order,a.view.order)&&slices.Equal(req.View.Rotations,a.view.rotations)&&len(req.View.Bookmarks)==0}
  return len(req.View.Order)==0&&len(req.View.Rotations)==0&&len(req.View.Bookmarks)==0
 }
@@ -30,8 +32,11 @@ func (a *app) startExportSelection(req request,suffix string) {
  base:=a.view.path
  // Freeze the explicit rotation plan before the modal target selector.
  if req.IncludeNotes!=nil {
-  if !a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0){a.reportUI(uiMessage("win32.ExportUI.NoteCopyUnavailable"));return}
-  if a.view.exportRotationOnly(){req.View.Order=slices.Clone(a.view.order);req.View.Rotations=slices.Clone(a.view.rotations)}
+  if req.View==nil{ return }
+  if req.Preset=="print" {
+   if !a.validNoteExportRequest(req){a.reportUI(uiMessage("win32.ExportUI.PrintNotesUnavailable"));return}
+  }else if !a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0){a.reportUI(uiMessage("win32.ExportUI.NoteCopyUnavailable"));return}
+  if req.Preset=="export"&&a.view.exportRotationOnly(){req.View.Order=slices.Clone(a.view.order);req.View.Rotations=slices.Clone(a.view.rotations)}
  }
  req.Output=a.fileDialog(pdfFilter,strings.TrimSuffix(base,filepath.Ext(base))+suffix+".pdf","pdf",true)
  if req.Output=="" {return}
@@ -41,7 +46,7 @@ func (a *app) startExportSelection(req request,suffix string) {
   return
  }
  if req.IncludeNotes!=nil&&!a.validNoteExportRequest(req){
-  a.reportUI(uiMessage("win32.ExportUI.NoteCopyUnavailable"));return
+  if req.Preset=="print"{a.reportUI(uiMessage("win32.ExportUI.PrintNotesUnavailable"))}else{a.reportUI(uiMessage("win32.ExportUI.NoteCopyUnavailable"))};return
  }
  if req.IncludeNotes==nil&&a.view.changed(){a.view.includeEdits(&req)}
  a.exportProbeSerial++

@@ -52,3 +52,13 @@ func TestExportRotationOnly(t *testing.T){
  }{if exportRotationOnly(v.o,v.so,v.r,v.sr,v.bookmarks,v.draft){t.Fatal(v)}}
  if !exportNotesAvailable("export",true,false,true,true)||exportNotesAvailable("export",true,false,true,false)||exportNotesAvailable("export",true,true,true,true){t.Fatal("rotation scope")}
 }
+
+func TestExportPrintNotesChoice(t *testing.T){
+ for _,v:=range []struct{preset string;changed,draft,all,want bool}{
+ {"print",false,false,true,true},{"print",true,false,true,false},{"print",false,true,true,false},{"print",false,false,false,false},{"export",false,false,true,false},
+ }{if exportPrintNotesAvailable(v.preset,v.changed,v.draft,v.all)!=v.want{t.Fatal(v)}}
+ for _,v:=range []struct{preset string;copyAvailable,copyInclude,printAvailable,printRemove,ok,has,include bool}{
+ {"print",false,true,true,true,true,true,false},{"print",false,false,true,false,true,false,false},{"print",false,false,false,true,false,false,false},
+ {"export",true,true,false,true,true,true,true},{"export",true,false,false,true,true,true,false},{"press",false,false,false,true,true,false,false},
+ }{opt,ok:=exportNoteChoice(v.preset,v.copyAvailable,v.copyInclude,v.printAvailable,v.printRemove);if ok!=v.ok||(opt!=nil)!=v.has||opt!=nil&&*opt!=v.include{t.Fatal(v)}}
+}

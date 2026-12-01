@@ -70,3 +70,19 @@ func exportNoteWarning(available,allPages bool) string {
  if !allPages{return "win32.ExportUI.NoteSubsetHelp"}
  return "win32.ExportUI.NoteCopyHelp"
 }
+
+func exportPrintNotesAvailable(preset string,changed,draft,allPages bool) bool {
+ return preset=="print"&&!changed&&!draft&&allPages
+}
+
+// A nil option deliberately selects the legacy route, not note preservation.
+// A checked but unavailable print filter must be rejected, never silently dropped.
+func exportNoteChoice(preset string,copyAvailable,copyInclude,printAvailable,printRemove bool)(*bool,bool){
+ if preset=="print"&&printRemove {
+  if !printAvailable{return nil,false}
+  include:=false
+  return &include,true
+ }
+ if preset=="export"&&copyAvailable{return &copyInclude,true}
+ return nil,true
+}
