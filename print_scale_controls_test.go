@@ -33,3 +33,20 @@ func TestPrintScaleStep(t *testing.T){
   if got:=stepPrintScalePercent(c.raw,c.step);got!=c.want{t.Fatal(c,got)}
  }
 }
+
+
+func TestPrintScalePresets(t *testing.T){
+ if len(printScalePresets)!=14{t.Fatal("unexpected presets")}
+ for i,v:=range printScalePresets{
+  if i>0&&v<=printScalePresets[i-1]{t.Fatal("unordered or duplicate",v)}
+  for _,comma:=range []bool{false,true}{
+   s,ok:=printScalePresetText(i+1,comma)
+   parsed,err:=parsePrintScalePercent(s)
+   if !ok||err!=nil||parsed!=v||printScalePresetIndex(s)!=i+1{t.Fatal(i,s,parsed,err)}
+  }
+ }
+ for _,raw:=range []string{"","97.5","1000","100%","0","NaN"}{if printScalePresetIndex(raw)!=0{t.Fatal(raw)}}
+ for _,i:=range []int{-1,0,len(printScalePresets)+1}{if _,ok:=printScalePresetText(i,false);ok{t.Fatal(i)}}
+ if s,_:=printScalePresetText(3,true);s!="70,7"{t.Fatal(s)}
+ if s,_:=printScalePresetText(10,false);s!="141.4"{t.Fatal(s)}
+}

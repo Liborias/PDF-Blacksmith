@@ -15,7 +15,7 @@ func (a *app) printComboStyle()uintptr{
  return style
 }
 func isPrintComboID(id uint32)bool{
- switch id{case previewPrintPrinter,previewPrintParity,previewPrintPaper,previewPrintSource,previewPrintResolution:return true}
+ switch id{case previewPrintPrinter,previewPrintParity,previewPrintPaper,previewPrintSource,previewPrintResolution,previewPrintScalePreset:return true}
  return false
 }
 func (a *app) measurePrintCombo(param uintptr)bool{
@@ -162,7 +162,7 @@ func (a *app) installPrintDarkControls(d *printPreviewDialog)bool{
  // honors WM_CTLCOLORLISTBOX. Native frame/arrow remains OS-controlled.
  empty:=wideString("")
  theme:=syscall.NewLazyDLL("uxtheme.dll").NewProc("SetWindowTheme")
- for _,h:=range []uintptr{d.printerCombo,d.parityCombo,d.paperControls.paper,d.paperControls.source,d.colorControls.resolution}{
+ for _,h:=range []uintptr{d.printerCombo,d.parityCombo,d.paperControls.paper,d.paperControls.source,d.colorControls.resolution,d.scaleControls.preset}{
   if h==0{continue}
   theme.Call(h,uintptr(unsafe.Pointer(empty)),uintptr(unsafe.Pointer(empty)))
   // Apply item heights explicitly as some drivers/Windows versions

@@ -6793,6 +6793,18 @@
       "en": "Decrease value",
       "context": "print dialog",
       "status": "native-ui"
+    },
+    "win32.PrintDialog.ScalePresetCustom": {
+      "cs": "Vlastní hodnota",
+      "en": "Custom value",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ScalePresetHelp": {
+      "cs": "Vyberte běžné měřítko tisku. 70,7 % přibližně odpovídá A3 → A4, 141,4 % A4 → A3. Ruční zadání umožňuje 1–1000 %.",
+      "en": "Choose a common print scale. 70.7% roughly corresponds to A3 → A4, 141.4% to A4 → A3. Manual entry allows 1–1000%.",
+      "context": "print dialog",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

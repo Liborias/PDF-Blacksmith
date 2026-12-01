@@ -49,3 +49,23 @@ func stepPrintScalePercent(raw string,step int)string{
  v=math.Round(v*1000000)/1000000
  return strconv.FormatFloat(v,'f',-1,64)
 }
+
+
+// Common manual reproduction ratios; the decimal ISO A-series ratios
+// are rounded linear approximations, not an automatic fit-to-paper mode.
+// Index zero in the combo is a non-actionable "custom value" entry.
+var printScalePresets = [...]float64{25,50,70.7,75,90,95,100,110,125,141.4,150,200,300,400}
+
+func printScalePresetIndex(raw string)int{
+ v,err:=parsePrintScalePercent(raw)
+ if err!=nil{return 0}
+ for i,p:=range printScalePresets{if v==p{return i+1}}
+ return 0
+}
+
+func printScalePresetText(index int,decimalComma bool)(string,bool){
+ if index<1||index>len(printScalePresets){return "",false}
+ s:=strconv.FormatFloat(printScalePresets[index-1],'f',-1,64)
+ if decimalComma{s=strings.ReplaceAll(s,".",",")}
+ return s,true
+}

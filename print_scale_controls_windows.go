@@ -3,6 +3,7 @@ package main
 import (
  "fmt"
  "syscall"
+ "unsafe"
 )
 
 const (
@@ -12,10 +13,11 @@ const (
  previewPrintScalePercent=37
  previewPrintScaleUp=53
  previewPrintScaleDown=54
+ previewPrintScalePreset=57
 )
 type printScaleControls struct {
  buttons [3]uintptr // indexed by printScaleMode
- label,percent,status,up,down uintptr
+ label,percent,status,up,down,preset uintptr
  compactDelta,fullHeight int
  downstream []printScaleChildPosition
  layoutReady,expanded bool
@@ -45,15 +47,22 @@ func (a *app) buildPrintScaleControls(d *printPreviewDialog,top,width int)(int,b
  }
  if horizontal{top+=82}else{top+=150}
  c.label=a.label(a.uiText(uiMessage("win32.PrintDialog.CustomScale")),12,top,width,true)
- c.compactDelta=a.scale(top+58)-a.scale(top)
- c.percent=a.add("EDIT","100",previewPrintScalePercent,12,top+24,width-68,28,wsTabstop|esAutoHscroll,wsExEdge,a.normalFont)
- c.up=a.add("BUTTON","▲",previewPrintScaleUp,12+width-64,top+24,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
- c.down=a.add("BUTTON","▼",previewPrintScaleDown,12+width-30,top+24,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
- c.status=a.add("STATIC","",0,12,top+58,width,48,0,0,a.normalFont)
- if c.label==0||c.percent==0||c.status==0||c.up==0||c.down==0{return top,false}
+ c.compactDelta=a.scale(top+92)-a.scale(top)
+ c.preset=a.add("COMBOBOX","",previewPrintScalePreset,12,top+24,width,220,a.printComboStyle(),0,a.normalFont)
+ c.percent=a.add("EDIT","100",previewPrintScalePercent,12,top+58,width-68,28,wsTabstop|esAutoHscroll,wsExEdge,a.normalFont)
+ c.up=a.add("BUTTON","▲",previewPrintScaleUp,12+width-64,top+58,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.down=a.add("BUTTON","▼",previewPrintScaleDown,12+width-30,top+58,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.status=a.add("STATIC","",0,12,top+92,width,48,0,0,a.normalFont)
+ if c.label==0||c.percent==0||c.status==0||c.up==0||c.down==0||c.preset==0{return top,false}
+ for i:=0;i<=len(printScalePresets);i++{
+  label:=a.uiText(uiMessage("win32.PrintDialog.ScalePresetCustom"))
+  if text,ok:=printScalePresetText(i,a.uiLocale!=uiEnglish);ok{label=text+" %"}
+  idx,_,_:=sendMessage.Call(c.preset,0x0143,0,uintptr(unsafe.Pointer(wideString(label))))
+  if int32(idx)!=int32(i){return top,false}
+ }
  c.ready=true
  a.refreshPrintScaleControls(d)
- return top+112,true
+ return top+146,true
 }
 var printScaleButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)uintptr{
  if d:=activePrintPreview;d!=nil{
@@ -103,11 +112,17 @@ func (a *app) refreshPrintScaleControls(d *printPreviewDialog){
  for _,hwnd:=range c.buttons{setEnabled(hwnd,!d.opening);invalidate(hwnd)}
  custom:=d.scaleSettings.mode==printScaleCustom
  showControl(c.label,custom)
- for _,h:=range []uintptr{c.percent,c.up,c.down}{
+ for _,h:=range []uintptr{c.percent,c.up,c.down,c.preset}{
   showControl(h,custom)
   setEnabled(h,!d.opening&&custom)
  }
  a.relayoutPrintScaleControls(d,custom)
+ // Do not touch the native selection while its popup is open.
+ if dropped,_,_:=sendMessage.Call(c.preset,0x0157,0,0);dropped==0{
+  want:=printScalePresetIndex(getText(c.percent))
+  current,_,_:=sendMessage.Call(c.preset,0x0147,0,0)
+  if int32(current)!=int32(want){sendMessage.Call(c.preset,0x014e,uintptr(want),0)}
+ }
  status:=""
  if d.scaleSettings.mode==printScaleCustom&&d.scaleSettings.percent==0 {
   status=a.uiText(uiMessage("win32.PrintDialog.EnterAValueFrom1To1000"))
@@ -135,6 +150,16 @@ func (a *app) handlePrintScaleCommand(d *printPreviewDialog,id int,code uintptr)
   if d.scaleSettings.mode!=printScaleCustom||d.opening{return true}
   step:=1;if id==previewPrintScaleDown{step=-1}
   setText(c.percent,stepPrintScalePercent(getText(c.percent),step))
+  return true
+ case id==previewPrintScalePreset&&(code==1||code==8): // CBN_SELCHANGE / CBN_CLOSEUP
+  if d.scaleSettings.mode!=printScaleCustom||d.opening{return true}
+  if code==8{a.refreshPrintScaleControls(d);return true}
+  i,_,_:=sendMessage.Call(c.preset,0x0147,0,0)
+  if raw,ok:=printScalePresetText(int(int32(i)),a.uiLocale!=uiEnglish);ok{
+   setText(c.percent,raw) // same EN_CHANGE path as typing and stepping
+  }else if int32(i)==0{
+   setFocus.Call(c.percent);sendMessage.Call(c.percent,0x00b1,0,^uintptr(0))
+  }
   return true
  case id==previewPrintScalePercent&&code==0x0300:
   if d.scaleSettings.mode!=printScaleCustom{return true}
