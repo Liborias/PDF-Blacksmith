@@ -246,3 +246,10 @@ Uživatelem schváleno „ok“. Deset symbolů v jediném referenčním HTML v3
 | `i-print_scale_custom` | Vlastní měřítko | Schválený SVG + samostatný renderer |
 
 Aktuální JSON registr má 166 položek; původní historický soupis výše se nemění.
+
+## Doplněk kroku 230 (1. 12. 2026) — kvalita tisku
+| Symbol | Význam | Stav |
+|---|---|---|
+| `i-print_eco` | Eko tisk – tenká kontura listu | Schválený jednobarevný symbol, renderer připraven; ovladač zatím nenapojen |
+| `i-print_standard` | Standardní tisk – plný list s výřezy žilek | Schválený jednobarevný symbol, renderer připraven; ovladač zatím nenapojen |
+Barva obou ikon: currentColor (bílá ve tmavém, kontrastní ink ve světlém režimu; disabled dle palety), bez akcentu a bez zelené. Rozlišovat tvarem, nikoli barvou. Stávající CMY a duplex ikony neměnit.

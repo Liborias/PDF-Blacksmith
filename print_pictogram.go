@@ -15,7 +15,7 @@ func printPictogramDuplexSymbol(landscape bool,duplex int) string {
 }
 
 func printPictogramDimensions(symbol string)(float64,float64,bool) {
- if symbol=="i-print_color"||symbol=="i-print_mono" {return 64,64,true}
+ if symbol=="i-print_color"||symbol=="i-print_mono"||symbol=="i-print_eco"||symbol=="i-print_standard" {return 64,64,true}
  shape,ok:=printPictogramShapes[symbol]
  return shape.width,shape.height,ok
 }
@@ -31,6 +31,9 @@ func pictogramLineDistance(x,y float64,l printPictogramLine)float64 {
  return math.Hypot(x-l.x1-t*dx,y-l.y1-t*dy)
 }
 func printPictogramSample(symbol string,x,y float64,ink,accent,bg color.RGBA)color.RGBA {
+ if symbol=="i-print_eco"||symbol=="i-print_standard" {
+  return printLeafSample(symbol=="i-print_standard",x,y,ink,bg)
+ }
  white:=color.RGBA{255,255,255,255}
  black:=color.RGBA{34,34,34,255}
  if symbol=="i-print_mono" {
@@ -89,4 +92,26 @@ func rasterPrintPictogram(symbol string,width,height int,ink,accent,bg color.RGB
   pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]=byte(b/16),byte(g/16),byte(r/16),255
  }}
  return pixels
+}
+
+
+// Single-ink leaf silhouettes; the solid version uses cutout veins.
+// Geometry follows the approved SVG symbols (cubic curves flattened).
+var printLeafOutline=[][2]float64{{16,48},{14.69003,44.81764},{13.74942,41.77025},{13.16211,38.85742},{12.91204,36.0787},{12.98315,33.43367},{13.35938,30.92188},{14.02467,28.5429},{14.96296,26.2963},{16.1582,24.18164},{17.59433,22.1985},{19.25528,20.34643},{21.125,18.625},{23.18743,17.03378},{25.4265,15.57234},{27.82617,14.24023},{30.37037,13.03704},{33.04304,11.96231},{35.82813,11.01563},{38.70956,10.19654},{41.6713,9.50463},{44.69727,8.93945},{47.77141,8.50058},{50.87768,8.18757},{54,8},{54.04716,10.86292},{53.93981,13.69502},{53.67969,16.48633},{53.26852,19.22685},{52.70804,21.90661},{52,24.51563},{51.14612,27.04391},{50.14815,29.48148},{49.00781,31.81836},{47.72685,34.04456},{46.307,36.1501},{44.75,38.125},{43.05758,39.95927},{41.23148,41.64294},{39.27344,43.16602},{37.18519,44.51852},{34.96846,45.69047},{32.625,46.67188},{30.15654,47.45276},{27.56481,48.02315},{24.85156,48.37305},{22.01852,48.49248},{19.06742,48.37146}}
+
+func printLeafSample(solid bool,x,y float64,ink,bg color.RGBA)color.RGBA {
+ inside,edge:=false,false
+ for i,a:=range printLeafOutline{
+  b:=printLeafOutline[(i+1)%len(printLeafOutline)]
+  if (a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]{inside=!inside}
+  if pictogramLineDistance(x,y,printPictogramLine{x1:a[0],y1:a[1],x2:b[0],y2:b[1]})<=1{edge=true}
+ }
+ stroke:=func(x1,y1,x2,y2,width float64)bool{
+  return pictogramLineDistance(x,y,printPictogramLine{x1:x1,y1:y1,x2:x2,y2:y2})<=width/2
+ }
+ if solid{
+  if stroke(9,56,16,48,3){return ink}
+  if (inside||edge)&&!(stroke(16,48,40,23,2)||stroke(22,42,20,28,2)||stroke(32,32,44,32,2)){return ink}
+ }else if edge||stroke(9,56,40,23,1.8)||stroke(22,42,20,28,1.8)||stroke(32,32,44,32,1.8){return ink}
+ return bg
 }

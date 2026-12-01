@@ -51,6 +51,10 @@ on:
       - 'docs/pracovni/i18n/ui_catalog_FINAL_v6.0.json'
       - 'docs/pracovni/i18n/ui_catalog_FINAL_v6.0.csv'
       - 'ui_text_test.go'
+      - 'print_pictogram.go'
+      - 'print_pictogram_test.go'
+      - 'docs/pracovni/mapa_ikon_FINAL_v6.0.json'
+      - 'docs/pracovni/rozhrani/cely_vizual_v3.26.html'
       - 'requirements-win.txt'
 permissions:
   contents: read
@@ -82,7 +86,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization)' ./...
+          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|PrintLeafPictograms|PrintPictogram)' ./...
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail

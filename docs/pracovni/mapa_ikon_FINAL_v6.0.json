@@ -1365,6 +1365,26 @@
       "externalSource": null,
       "renderer": "print_pictogram",
       "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-print_eco",
+      "category": "Tisk",
+      "label": "Eko tisk",
+      "status": "USER_APPROVED_v6.0_STEP230_PRINT_RENDERER_PENDING_DRIVER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 64 64"
+    },
+    {
+      "symbol": "i-print_standard",
+      "category": "Tisk",
+      "label": "Standardní tisk",
+      "status": "USER_APPROVED_v6.0_STEP230_PRINT_RENDERER_PENDING_DRIVER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 64 64"
     }
   ],
   "known_missing_html_symbols": [
