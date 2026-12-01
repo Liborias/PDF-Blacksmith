@@ -106,6 +106,8 @@ type profileChoice struct {
 }
 
 type app struct {
+ exportProbe *pendingExportProbe
+ exportProbeSerial uint64
 	window, instance, normalFont, titleFont, labelFont             uintptr
 	dpi, width, height                                             int
 	displayDPI                                                     int

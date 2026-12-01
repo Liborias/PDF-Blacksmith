@@ -27,6 +27,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+ ExportTarget json.RawMessage `json:"export_target,omitempty"`
 	Action          string         `json:"action"`
 	Input           string         `json:"input"`
 	Output          string         `json:"output,omitempty"`

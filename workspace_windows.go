@@ -1362,6 +1362,10 @@ func (a *app) startAction(id int) {
 	case idVerify:
 		req.Action, req.Trust = "verify", getText(a.trust)
 	}
+	if req.Action == "transform" {
+		a.startExportSelection(req, suffix)
+		return
+	}
 	if req.Action != "verify" {
 		if !a.chooseOutput(&req, suffix) {
 			return
@@ -1516,6 +1520,10 @@ func (a *app) launchJob(operation func() response) {
 
 func (a *app) finish(result response) {
 	req := a.pending
+	if req.Action == "export_target_probe" && a.exportProbe != nil {
+		a.finishExportSelection(result)
+		return
+	}
 	if a.cancelTextJob != nil {
 		a.cancelTextJob()
 		a.cancelTextJob = nil
@@ -1683,6 +1691,11 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
+ if msg.message==0x0100 && msg.wParam==0x1b && a.exportProbe!=nil {
+  a.exportProbe.cancel()
+  a.reportStatus("Kontrola cílového souboru zrušena.")
+  return true
+ }
 	if a.view!=nil && a.view.proofPlateInput(msg) {return true}
 	// Some keyboard/wheel messages are consumed before the child subclass.
 	if msg.message==0x0100 || msg.message==0x0104 || msg.message==0x020a || msg.message==0x020e ||
