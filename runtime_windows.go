@@ -28,6 +28,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 
 type request struct {
  ExportTarget json.RawMessage `json:"export_target,omitempty"`
+ ExportSources json.RawMessage `json:"export_sources,omitempty"`
 	Action          string         `json:"action"`
 	Input           string         `json:"input"`
 	Output          string         `json:"output,omitempty"`
@@ -103,6 +104,7 @@ type plateInfo struct {
 
 type viewResponse struct {
 	ExportTarget json.RawMessage `json:"export_target,omitempty"`
+ ExportSources json.RawMessage `json:"export_sources,omitempty"`
 	Inventory    *pageInventory         `json:"inventory,omitempty"`
 	TextPage     *textPage              `json:"text_page,omitempty"`
 	ObjectPage   *objectPage            `json:"object_page,omitempty"`

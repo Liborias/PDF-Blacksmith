@@ -36,14 +36,17 @@ func (a *app) startExportSelection(req request,suffix string) {
  if !a.beginJob(probe,"Ověřuji cílový soubor… (Esc: zrušit)"){cancel();return}
  a.exportProbe=&pendingExportProbe{request:req,key:key,tab:a.activeTab,view:a.view,cancel:cancel,ctx:ctx}
  a.launchJob(func()response{
+  var sources json.RawMessage
   result:=<-startExportTargetProbe(ctx,key,func(ctx context.Context,k exportProbeKey)(json.RawMessage,error){
    reply:=runOperationContext(ctx,probe)
    if reply.Status!="ok"||reply.View==nil{return nil,errors.New("Cílový soubor nelze bezpečně ověřit.")}
+   if len(reply.View.ExportSources)==0{return nil,errors.New("Chybí identita zdrojového PDF.")}
+   sources=append(json.RawMessage(nil),reply.View.ExportSources...)
    return reply.View.ExportTarget,nil
   })
   approval,err:=result.approvalFor(key)
   if err!=nil{return operationError(err.Error())}
-  return response{Status:"ok",View:&viewResponse{ExportTarget:approval.Snapshot}}
+  return response{Status:"ok",View:&viewResponse{ExportTarget:approval.Snapshot,ExportSources:sources}}
  })
 }
 
@@ -72,6 +75,7 @@ func (a *app) finishExportSelection(reply response) {
  // Preserve the approved public target and original document across retries.
  p.request.ReplaceDocument=p.key.Original
  p.request.ExportTarget=approval.Snapshot
+ p.request.ExportSources=reply.View.ExportSources
  p.request.Overwrite=approval.Overwrite
  a.run(p.request)
 }

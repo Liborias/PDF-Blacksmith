@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 import pikepdf
 import engine
-from export_target_protocol import capture_export_approval
+from export_target_protocol import capture_export_approval, capture_source_approval
 
 
 class ExportTransactionTests(unittest.TestCase):
@@ -23,7 +23,8 @@ class ExportTransactionTests(unittest.TestCase):
         snapshot = capture_export_approval(self.dst, protected=(self.src,))
         return {"action": "transform", "input": str(self.src), "output": str(self.dst),
                 "preset": "export", "overwrite": snapshot["state"] is not None,
-                "export_target": snapshot, "replace_document": str(self.src)}
+                "export_target": snapshot, "replace_document": str(self.src),
+                "export_sources": capture_source_approval(str(self.src), str(self.src))}
 
     def test_real_copy_new_and_existing(self):
         for existing in (False, True):
@@ -99,6 +100,7 @@ class ExportTransactionTests(unittest.TestCase):
         original.write_bytes(self.original)
         req = self.request()
         req["replace_document"] = str(original)
+        req["export_sources"] = capture_source_approval(str(self.src), str(original))
         actual = engine.transform
         def mutate(source, private):
             result = actual(source, private)
@@ -125,4 +127,37 @@ class ExportTransactionTests(unittest.TestCase):
     def test_save_document_without_export_approval(self):
         with engine.output_file(self.src, {"action":"save_document", "output":str(self.dst)}) as pending:
             pending.write_bytes(self.original)
+        self.assertEqual(self.dst.read_bytes(), self.original)
+
+
+    def test_source_change_after_confirmation(self):
+        req = self.request()
+        self.src.write_bytes(b"changed before execution")
+        with self.assertRaises(engine.UserError):
+            engine.dispatch(req)
+        self.assertFalse(self.dst.exists())
+
+    def test_source_change_before_signature_retry(self):
+        req = self.request()
+        with patch.object(engine, "transform", side_effect=engine.SignedPDF("signed")):
+            with self.assertRaises(engine.SignedPDF):
+                engine.dispatch(req)
+        self.src.write_bytes(b"changed before retry")
+        with self.assertRaises(engine.UserError):
+            engine.dispatch({**req, "clear_signatures": True})
+        self.assertFalse(self.dst.exists())
+
+    def test_missing_source_approval(self):
+        req = self.request()
+        del req["export_sources"]
+        with self.assertRaises(engine.UserError):
+            engine.dispatch(req)
+        self.assertFalse(self.dst.exists())
+
+    def test_probe_returns_source_approval(self):
+        result = engine.dispatch({"action":"export_target_probe", "input":str(self.src),
+                                  "output":str(self.dst), "replace_document":str(self.src)})
+        self.assertEqual(len(result["export_sources"]), 1)
+        engine.dispatch({"action":"transform", "input":str(self.src), "output":str(self.dst),
+                         "preset":"export", **result})
         self.assertEqual(self.dst.read_bytes(), self.original)

@@ -19,3 +19,15 @@ def probe_export_target(request):
     if not Path(source).is_file() or not Path(original).is_file():
         raise TargetChanged("source_unavailable")
     return capture_export_approval(output, protected=(source, original))
+
+
+def probe_export_transaction(request):
+    """Capture source identity before confirmation, then recheck after target probe."""
+    from export_target_protocol import capture_source_approval, approved_source_states
+    source = request.get("input")
+    original = request.get("replace_document") or source
+    # Reuse the established request validation before reading source identities.
+    target = probe_export_target(request)
+    sources = capture_source_approval(source, original)
+    approved_source_states(source, original, sources)
+    return {"export_target": target, "export_sources": sources}

@@ -65,3 +65,23 @@ def verify_export_approval(request, *, protected=()):
     if not isinstance(output, str) or not output or request.get("replace_source"):
         raise TargetChanged("invalid_target_action")
     return verify_target(output, snapshot, protected=protected)
+
+
+def capture_source_approval(source, original):
+    paths = tuple(dict.fromkeys((source, original)))
+    snapshots = [capture_target(path) for path in paths]
+    if any(s.file_state is None for s in snapshots):
+        raise TargetChanged("source_unavailable")
+    return [snapshot_payload(s) for s in snapshots]
+
+
+def approved_source_states(source, original, payload):
+    paths = tuple(dict.fromkeys((source, original)))
+    if not isinstance(payload, list) or len(payload) != len(paths):
+        raise TargetChanged("invalid_source_snapshot")
+    states = tuple(parse_snapshot(item) for item in payload)
+    for path, state in zip(paths, states):
+        if state.file_state is None:
+            raise TargetChanged("invalid_source_snapshot")
+        verify_target(path, state)
+    return states

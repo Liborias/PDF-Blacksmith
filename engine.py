@@ -1312,13 +1312,11 @@ def insert_document_pages(src, request):
 def guarded_export(src, request):
     """Only the outer transaction receives public overwrite authorization."""
     from export_target_guard import TargetChanged, capture_target
-    from export_target_protocol import verify_export_approval
+    from export_target_protocol import verify_export_approval, approved_source_states
     original = Path(request.get("replace_document") or src)
     protected = tuple(dict.fromkeys((src, original)))
     try:
-        source_states = tuple(capture_target(path) for path in protected)
-        if any(state.file_state is None for state in source_states):
-            raise TargetChanged("source_unavailable")
+        source_states = approved_source_states(*[str(path) for path in (src, original)], request.get("export_sources"))
     except TargetChanged as exc:
         raise UserError("Zdrojové PDF nelze bezpečně ověřit.") from exc
 
@@ -1341,7 +1339,7 @@ def guarded_export(src, request):
     with tempfile.TemporaryDirectory(prefix="pdftisk-", dir=dst.parent) as folder:
         pending = Path(folder) / "vystup.pdf"
         private = {k: v for k, v in request.items()
-                   if k not in ("export_target", "replace_document", "replace_source")}
+                   if k not in ("export_target", "export_sources", "replace_document", "replace_source")}
         private.update(output=str(pending), overwrite=False)
         # Use the exact bytes verified at transaction entry, not a live PDF.
         snapshot = Path(folder) / "source.pdf"
@@ -1367,10 +1365,10 @@ def guarded_export(src, request):
 
 def dispatch(request, *, raster=False, reader=None):
     if request.get("action") == "export_target_probe":
-        from export_target_probe import probe_export_target
+        from export_target_probe import probe_export_transaction
         from export_target_guard import TargetChanged
         try:
-            return {"export_target": probe_export_target(request)}
+            return probe_export_transaction(request)
         except TargetChanged as exc:
             raise UserError("Cílový soubor nelze bezpečně ověřit. Vyberte jej znovu.") from exc
     if request.get("action") == "merge_probe":
