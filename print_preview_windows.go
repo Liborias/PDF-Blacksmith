@@ -8,6 +8,7 @@ import (
  "os"
  "errors"
  "syscall"
+ "sync/atomic"
  "unsafe"
 )
 
@@ -36,6 +37,7 @@ type printPreviewDialog struct {
  result chan printPreviewResult
  running bool
  generation uint64
+ previewGeneration atomic.Uint64
  bitmap *printBitmap
  failed bool
  setup bool
@@ -89,7 +91,7 @@ type printPrinterListResult struct {
 
 type printPreviewResult struct {
  generation uint64
- bitmap *printBitmap
+ bitmaps []*printBitmap
 }
 
 // A native modal dialog runs on the existing UI thread. Only this call
@@ -120,7 +122,7 @@ func (a *app) runPrintPreview(d *printPreviewDialog) uintptr {
  d.engine=&readerEngine{background:true}
  d.result=make(chan printPreviewResult,1)
  activePrintPreview=d
- defer func(){d.engine.close();activePrintPreview=nil}()
+ defer func(){d.previewGeneration.Add(1);d.engine.close();activePrintPreview=nil}()
  template:=struct{
  style,exStyle uint32
  count uint16
@@ -413,6 +415,7 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  d.printerIndex=index
  a.resetPrintCapabilities(d)
  d.generation++
+ d.previewGeneration.Store(d.generation)
  d.bitmap=nil
  d.clippedPages=0
  d.failed=false
@@ -474,6 +477,7 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
   sendMessage.Call(handle,0x00f1,checked,0)
  }
  d.generation++
+ d.previewGeneration.Store(d.generation)
  d.bitmap=nil
  d.clippedPages=0
  if d.session!=nil {d.failed=false}
@@ -488,15 +492,17 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
   page:=d.pages[i];pages=append(pages,page)
   dimensions=append(dimensions,[2]float64{page.size.width,page.size.height})
  }
- placements,ok:=planPrintPagesScaled(d.session.metrics,dimensions,d.scaleSettings)
- if !ok {d.rangeError=errPrintScaleGeometry;a.refreshPrintPreview(d);return}
- d.session.pages,d.session.placements=pages,placements
+ plan,ok:=planPrintNUp(d.session.metrics,dimensions,d.scaleSettings,1)
+ placements,projected:=printPlanPlacements(plan,len(pages))
+ if !ok||!projected {d.rangeError=errPrintScaleGeometry;a.refreshPrintPreview(d);return}
+ d.session.pages,d.session.placements,d.session.sidePlan=pages,placements,plan
  d.clippedPages=printClippedPageCount(d.session.metrics,placements)
  a.updatePrintPreview(d)
 }
 
 func (a *app) updatePrintPreview(d *printPreviewDialog) {
  d.generation++
+ d.previewGeneration.Store(d.generation)
  d.bitmap=nil
  d.failed=false
  a.refreshPrintPreview(d)
@@ -599,26 +605,31 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
 // No HWND or printer DC is accessed by the worker, even after modal close.
 func (a *app) schedulePrintPreview(d *printPreviewDialog) {
  if d.running || d.session==nil || d.rangeError!=nil {return}
+ cells,reqs,ok:=d.session.previewSideRequests(d.index)
+ // The UI and spool still support only the established one-up route.
+ // Do not publish a multi-cell preview before both paths are wired.
+ if !ok||len(cells)!=1{d.failed=true;a.refreshPrintPreview(d);return}
  d.running=true
  generation:=d.generation
- req:=d.session.pageRequest(d.index)
- req.View.Pixels=printPreviewRasterTarget(req.View.Pixels)
+ token:=&d.previewGeneration
  original:=d.session.original
  engine,out:=d.engine,d.result
  mono:=d.setup&&printerModeMatches(d.printerMode,printerFieldColor,1)
  go func(){
   result:=printPreviewResult{generation:generation}
-  if unchanged(req.Input,original) {
+  current:=func()bool{return token.Load()==generation&&unchanged(reqs[0].Input,original)}
+  bitmaps,ok:=renderPrintPreviewBatch(cells,current,func(cell printPreviewCellRequest)(*printBitmap,int,int,bool){
+   req:=reqs[cell.index-cells[0].index]
    response:=engine.run(req)
-   if response.Status=="ok" && response.View!=nil && unchanged(req.Input,original) {
-    // Reject oversized PNG dimensions before allocating the decoded bitmap.
-    cfg,err:=png.DecodeConfig(bytes.NewReader(response.View.Image))
-    if err==nil && validPrintPreviewBitmap(cfg.Width,cfg.Height) {
-     bitmap,err:=decodePrintBitmap(response.View.Image)
-     if err==nil && bitmap!=nil && validPrintPreviewBitmap(bitmap.width,bitmap.height) && len(bitmap.pixels)==bitmap.width*bitmap.height*4 {if mono{simulatePrintMonochrome(bitmap.pixels)};result.bitmap=bitmap}
-    }
-   }
-  }
+   if response.Status!="ok"||response.View==nil||!current(){return nil,0,0,false}
+   cfg,err:=png.DecodeConfig(bytes.NewReader(response.View.Image))
+   if err!=nil||!validPrintPreviewBitmap(cfg.Width,cfg.Height)||cfg.Width>cell.pixels||cfg.Height>cell.pixels{return nil,0,0,false}
+   bitmap,err:=decodePrintBitmap(response.View.Image)
+   if err!=nil||bitmap==nil||bitmap.width!=cfg.Width||bitmap.height!=cfg.Height||len(bitmap.pixels)!=bitmap.width*bitmap.height*4{return nil,0,0,false}
+   if mono{simulatePrintMonochrome(bitmap.pixels)}
+   return bitmap,bitmap.width,bitmap.height,true
+  })
+  if ok{result.bitmaps=bitmaps}
   out<-result
  }()
 }
@@ -628,7 +639,8 @@ func (a *app) pollPrintPreview(d *printPreviewDialog) {
  case result:=<-d.result:
   d.running=false
   if result.generation!=d.generation {a.schedulePrintPreview(d);a.refreshPrintPreview(d);return}
-  d.bitmap=result.bitmap
+  d.bitmap=nil
+  if len(result.bitmaps)==1{d.bitmap=result.bitmaps[0]}
   d.failed=d.bitmap==nil
   a.refreshPrintPreview(d)
  default:

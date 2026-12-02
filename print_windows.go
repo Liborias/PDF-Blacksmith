@@ -29,6 +29,7 @@ type printSession struct {
  metrics printPaperMetrics
  pages []printPage
  placements []printPlacement
+ sidePlan printNUpPlan
  output *printOutputTarget
 }
 
@@ -43,6 +44,18 @@ func (s *printSession) pageRequest(index int) request {
  view.Page,view.Rotation,view.Pixels=page.number,page.rotation,s.placements[index].rasterPixels
  req.View=&view
  return req
+}
+
+// Preview work receives only copied requests, never the session or DC.
+func (s *printSession) previewSideRequests(index int)([]printPreviewCellRequest,[]request,bool){
+ cells,ok:=planPrintPreviewSide(s.sidePlan,index,len(s.pages))
+ if !ok{return nil,nil,false}
+ reqs:=make([]request,len(cells))
+ for i,cell:=range cells{
+  reqs[i]=s.pageRequest(cell.index)
+  reqs[i].View.Pixels=cell.pixels
+ }
+ return cells,reqs,true
 }
 
 func (a *app) printDocument() {
@@ -95,8 +108,9 @@ func preparePrintSession(dc uintptr, req request, pages []printPage, original os
  s.pages=append([]printPage(nil),pages...)
  dimensions:=make([][2]float64,len(s.pages))
  for i,page:=range s.pages {dimensions[i]=[2]float64{page.size.width,page.size.height}}
- placements,ok:=planPrintPages(s.metrics,dimensions)
- if !ok {s.close();return nil,fmt.Errorf("Tiskárna nebo dokument nevrátily platné rozměry pro tisk.")}
+ plan,ok:=planPrintNUp(s.metrics,dimensions,printScaleSettings{},1)
+ placements,projected:=printPlanPlacements(plan,len(s.pages))
+ if !ok||!projected {s.close();return nil,fmt.Errorf("Tiskárna nebo dokument nevrátily platné rozměry pro tisk.")}
  if !unchanged(req.Input,original) {s.close();return nil,fmt.Errorf("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
  // Copy the mutable view fields; the print request does not need export
  // settings, which otherwise point into the live app's controls.
@@ -104,7 +118,7 @@ func preparePrintSession(dc uintptr, req request, pages []printPage, original os
  req.View=&view
  req.Export=nil
  s.req=req
- s.placements=placements
+ s.placements,s.sidePlan=placements,plan
  return s,nil
 }
 
@@ -113,7 +127,7 @@ func spoolPDF(s *printSession) response {
  defer runtime.UnlockOSThread()
  defer s.close()
  dc,req,pages,original:=s.dc,s.req,s.pages,s.original
- if dc==0 || len(pages)==0 || len(s.placements)!=len(pages) {return operationError("Tisková relace není platná.")}
+ if dc==0 || len(pages)==0 || len(s.placements)!=len(pages) || s.sidePlan.columns!=1 || s.sidePlan.rows!=1 || len(s.sidePlan.sides)!=len(pages) {return operationError("Tisková relace není platná.")}
  if !unchanged(req.Input,original) {return operationError("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
  // Do not silently diverge from the geometry accepted by the user.
  if printerPaperMetrics(dc)!=s.metrics {return operationError("Parametry tiskárny se změnily. Připravte tisk znovu.")}
