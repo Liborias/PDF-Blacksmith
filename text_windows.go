@@ -49,6 +49,7 @@ type textPanel struct {
 	font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
 	baselineShift                                     uintptr
+	charScale, charScalePresets                       uintptr
 	inkButton, strike uintptr
 	superscript, subscript, smallCaps                 uintptr
 	actionMask uint8
@@ -76,6 +77,8 @@ const (
 	idTextSubscript   = 1794
 	idTextSmallCaps   = 1795
 	idTextBaselineHelp = 1796
+	idTextCharScaleHelp = 1797
+	idTextCharScalePresets = 1798
 )
 const idTextMetricHelpFirst = 1880
 const (
@@ -200,14 +203,25 @@ func (a *app) buildTextPanel() {
 	a.bindUIHelp(p.baselineShift, uiTextBaselineShiftHelp)
 	a.bindUIHelp(baselineHelp, uiTextBaselineShiftHelp)
 	watchNavigationHover(baselineHelp)
+	charScaleHelp := a.uiTextIconButton(uiTextCharScale, idTextCharScaleHelp, 16, 952, 23)
+	a.uiLabel(uiTextCharScale, 45, 952, 160, false)
+	p.charScale = a.edit(218, 947, 64, false)
+	p.charScalePresets = a.uiTextIconButton(uiTextCharScalePresets, idTextCharScalePresets, 285, 947, 23)
+	a.bindUIHelp(p.charScale, uiTextCharScaleHelp)
+	a.bindUIHelp(charScaleHelp, uiTextCharScaleHelp)
+	watchNavigationHover(charScaleHelp)
+	watchNavigationHover(p.charScalePresets)
 	a.addPropertyIconHelpRow(866, uiTextAdvancedScope, []propertyIconHelpItem{
 		{p.smallCaps, "", uiTextSmallCapsHelp},
 		{p.superscript, "", uiTextSuperscriptHelp},
 		{p.subscript, "", uiTextSubscriptHelp},
 		{baselineHelp, "i-baseline_up", uiTextBaselineShiftHelp},
 		{p.baselineShift, "", uiTextBaselineShiftHelp},
+		{charScaleHelp, "i-font_width", uiTextCharScaleHelp},
+		{p.charScale, "", uiTextCharScaleHelp},
+		{p.charScalePresets, "", uiTextCharScalePresets},
 	})
-	pending := a.add("STATIC", "", 0, 16, 954, 298, 70, 0, 0, a.normalFont)
+	pending := a.add("STATIC", "", 0, 16, 990, 298, 70, 0, 0, a.normalFont)
 	a.bindUILabel(pending, uiTextAdvancedPending)
 	// All typography controls share the existing owner-draw hover state.
 	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.undo, p.ocr} {
@@ -257,7 +271,7 @@ func (a *app) clearTextSelection() {
 	p.pick = textSelection{}
 	a.view.nativeText.next = textSelection{}
 	a.view.nativeText.flight = textSelection{}
-	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.report} {
+	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.report} {
 		setText(control, "")
 	}
 	for _, option := range []uintptr{p.bold, p.italic, p.underline, p.strike, p.smallCaps} {
@@ -282,7 +296,7 @@ func (a *app) updateTextActions() {
 	if p.inline.handle != 0 {
 		sendMessage.Call(p.inline.handle, 0x00cf, uintptr(boolFlag(!edit)), 0)
 	}
-	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.baselineShift,
+	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.charScalePresets,
 		p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton} {
 		setEnabled(h, edit)
 	}
@@ -330,7 +344,10 @@ func (a *app) textCommand(id, notification int) bool {
 		return false
 	}
 	if id==idTextChooseInk { a.chooseTextInk(); return true }
-	if id == idTextBaselineHelp { a.refreshPropertyIconHelp(); return true }
+	if id == idTextBaselineHelp || id == idTextCharScaleHelp {
+		a.refreshPropertyIconHelp()
+		return true
+	}
 	if id>=idTextMetricHelpFirst && id<idTextMetricHelpFirst+3 { a.refreshPropertyIconHelp(); return true }
 	if a.typographyCommand(id) {
 		return true
@@ -506,6 +523,10 @@ func (a *app) startTextEdit() {
 	_, trackingOK := a.inlineMetric(p.tracking, inlineTracking, -72, 72, e.initialStyle.tracking)
 	if _, ok := a.inlineMetric(p.baselineShift, inlineBaseline, -baselineShiftLimit, baselineShiftLimit, 0); !ok {
 		a.reportUI(uiTextInvalidBaselineShift)
+		return
+	}
+	if _, ok := a.inlineMetric(p.charScale, inlineCharScale, minCharScale, maxCharScale, 100); !ok {
+		a.reportUI(uiTextInvalidCharScale)
 		return
 	}
 	if style.size <= 0 || e.fixedWidth && style.width <= 0 || style.leading <= 0 || !trackingOK {

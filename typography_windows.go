@@ -20,7 +20,57 @@ var typographicSizes = []float64{6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24,
 const mixedTextNumber = "—"
 const baselineShiftLimit = 20
 
+const (
+	minCharScale        = 50
+	maxCharScale        = 200
+	inlineScaleStyleBase = 19000
+)
+
+type inlineScaleSpan struct {
+	start, end int
+	value      float64
+}
+
+func inlineScaleFromFormat(format inlineCharFormat) float64 {
+	value := float64(-int(format.style)-inlineScaleStyleBase) / 20
+	if format.mask&inlineCharScale != 0 && value >= minCharScale && value <= maxCharScale {
+		return value
+	}
+	return 100
+}
+
+// RichEdit's character style handle carries a private percentage, which
+// keeps it on the text through native editing and Undo without using spacing.
+// EM_GETCHARFORMAT does not detect mixed style handles. Cache the exact spans
+// until the next format or text edit and restore the caller's selection.
+func (a *app) inlineScaleSpans(length int) []inlineScaleSpan {
+	e := &a.textTool.inline
+	if !e.hasCharScale {
+		return []inlineScaleSpan{{0, length, 100}}
+	}
+	if e.charScales != nil {
+		return e.charScales
+	}
+	start, end := inlineSelection(e.handle)
+	defer selectInline(e.handle, start, end)
+	for at := 0; at < length; at++ {
+		selectInline(e.handle, at, at+1)
+		value := inlineScaleFromFormat(readInlineFormat(e.handle))
+		n := len(e.charScales)
+		if n > 0 && e.charScales[n-1].value == value {
+			e.charScales[n-1].end = at + 1
+		} else {
+			e.charScales = append(e.charScales, inlineScaleSpan{at, at+1, value})
+		}
+	}
+	return e.charScales
+}
+
 func (a *app) typographyCommand(id int) bool {
+	if id == idTextCharScalePresets {
+		a.pickCharScalePreset()
+		return true
+	}
 	if id < idTextSmaller || id > idTextTracking {
 		return false
 	}
@@ -61,6 +111,22 @@ func (a *app) typographyCommand(id int) bool {
 	return true
 }
 
+func (a *app) pickCharScalePreset() {
+	p := &a.textTool
+	if frame := a.inlineCurrent(); frame == nil || !frame.editable || a.busy {
+		return
+	}
+	presets := [...]float64{50, 75, 90, 100, 110, 125, 150, 200}
+	var entries []popupItem
+	for _, scale := range presets {
+		entries = append(entries, popupItem{label: formatTextNumber(scale) + " %"})
+	}
+	if index := a.trackPopup(p.charScalePresets, 144, entries); index >= 0 {
+		setText(p.charScale, formatTextNumber(presets[index]))
+	}
+	a.focusInlineEditor()
+}
+
 func (a *app) syncInlineControls(edited uintptr) {
 	p, e := &a.textTool, &a.textTool.inline
 	if a.inlineCurrent() == nil || !e.visible || e.loading || e.layoutPosted || a.busy {
@@ -70,7 +136,8 @@ func (a *app) syncInlineControls(edited uintptr) {
 	defer func() { e.loading = false }()
 	start, end := inlineSelection(e.handle)
 	// Without a character selection the Typography commands address the active frame.
-	wholeFrame := start == end && a.inlineValue() != ""
+	content := a.inlineValue()
+	wholeFrame := start == end && content != ""
 	if wholeFrame {
 		sendMessage.Call(e.handle, 0x000b, 0, 0) // WM_SETREDRAW
 		selectInline(e.handle, 0, -1)
@@ -88,6 +155,29 @@ func (a *app) syncInlineControls(edited uintptr) {
 		sendMessage.Call(e.handle, 0x000b, 1, 0)
 	}
 	e.mixedFormat = inlineBaseMask &^ format.mask
+	width := inlineScaleFromFormat(format)
+	if e.hasCharScale && content != "" {
+		length := len(utf16.Encode([]rune(content)))
+		left, right := start, end
+		if wholeFrame {
+			left, right = 0, length
+		}
+		sendMessage.Call(e.handle, 0x000b, 0, 0)
+		spans := a.inlineScaleSpans(length)
+		sendMessage.Call(e.handle, 0x000b, 1, 0)
+		first := true
+		for _, span := range spans {
+			if span.start >= right || span.end <= left {
+				continue
+			}
+			if first {
+				width, first = span.value, false
+			} else if span.value != width {
+				e.mixedFormat |= inlineCharScale
+				break
+			}
+		}
+	}
 	choice := a.choices[p.font]
 	if e.mixedFormat&inlineFace != 0 {
 		if choice.placeholder == "" {
@@ -110,6 +200,7 @@ func (a *app) syncInlineControls(edited uintptr) {
 		{p.size, inlineSize, float64(format.height) / 20},
 		{p.tracking, inlineTracking, float64(format.spacing) / 20},
 		{p.baselineShift, inlineBaseline, float64(format.offset) / 20},
+		{p.charScale, inlineCharScale, width},
 	} {
 		if field.control != edited {
 			value := formatTextNumber(field.value)

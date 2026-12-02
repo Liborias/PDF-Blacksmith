@@ -23,6 +23,8 @@ type inlineTextEditor struct {
 	active                int
 	original              string
 	initialStyle          inlineTextStyle
+	hasCharScale          bool
+	charScales            []inlineScaleSpan
 	sourceBounds, bounds  searchRect
 	firstBaseline         float64
 	leftLimit, rightLimit float64
@@ -272,6 +274,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	}
 	frame := &e.frames[index]
 	e.active, e.loading, e.fixedWidth, e.pixels = index, true, false, 0
+	e.hasCharScale, e.charScales = false, nil
 	e.mixedFormat = 0
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
@@ -290,14 +293,15 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	sendMessage.Call(e.handle, 0x00cf, 0, 0)
 	setText(e.handle, multiline(e.original))
 	for _, run := range runs {
-		a.setInlineCharacters(run.Start, run.End, run, inlineBaseMask, true)
+		e.hasCharScale = e.hasCharScale || run.HorizontalScale != 0 && run.HorizontalScale != 100
+		a.setInlineCharacters(run.Start, run.End, run, inlineBaseMask|inlineCharScale, true)
 	}
 	a.formatInlineParagraph(e.initialStyle)
 	sendMessage.Call(e.handle, 0x00b1, 0, 0)
 	sendMessage.Call(e.handle, 0x00cf, uintptr(boolFlag(!frame.editable)), 0) // EM_SETREADONLY
 	if frame.newBounds != nil {
 		style := inlineTextRun{Font: e.initialStyle.font, Size: e.initialStyle.size, Color: uint32(e.foreground)}
-		a.formatEmptyTextFrame(style, inlineBaseMask)
+		a.formatEmptyTextFrame(style, inlineBaseMask|inlineCharScale)
 	}
 	sendMessage.Call(e.handle, 0x00cd, 0, 0) // EM_EMPTYUNDOBUFFER
 	sendMessage.Call(e.handle, 0x00b9, 0, 0) // EM_SETMODIFY
@@ -345,6 +349,11 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 	setText(p.leading, formatTextNumber(leading))
 	setText(p.tracking, formatTextNumber(first.Tracking))
 	setText(p.baselineShift, formatTextNumber(first.BaselineShift))
+	width := first.HorizontalScale
+	if width == 0 {
+		width = 100
+	}
+	setText(p.charScale, formatTextNumber(width))
 	setText(p.width, formatTextNumber(max(1, e.sourceBounds[2]-e.sourceBounds[0])))
 	p.alignment = 0
 	a.setChecked(p.bold, first.Bold)
@@ -357,7 +366,11 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 		anchor := pdfPointToText(saved.Origin, p.model.Boxes[p.pick.box], p.rotation)
 		x, y := anchor[0]*p.dim[0], anchor[1]*p.dim[1]
 		if x >= 0 && y >= 0 && saved.Width >= 1 && x+saved.Width <= p.dim[0]+.003 {
-			e.sourceBounds[0], e.sourceBounds[1], e.sourceBounds[2] = x, y, x+saved.Width
+			right := x + saved.Width
+			if !saved.FixedWidth {
+				right = max(right, e.sourceBounds[2])
+			}
+			e.sourceBounds[0], e.sourceBounds[1], e.sourceBounds[2] = x, y, right
 			e.fixedWidth = saved.FixedWidth
 			p.alignment = min(max(saved.Alignment, 0), len(textAlignments)-1)
 			setText(p.leading, formatTextNumber(saved.Leading))
@@ -534,7 +547,10 @@ func (a *app) inlineControlChange(handle uintptr) {
 		return
 	}
 	switch handle {
-	case e.handle, p.size, p.leading, p.tracking, p.width, p.baselineShift:
+	case e.handle, p.size, p.leading, p.tracking, p.width, p.baselineShift, p.charScale:
+		if handle == e.handle {
+			e.charScales = nil
+		}
 		if a.activeTab != nil { invalidate(a.activeTab.button) }
 		a.refreshFooterInfo()
 		if handle == p.width {

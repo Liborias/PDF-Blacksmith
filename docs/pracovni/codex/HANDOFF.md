@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 2. prosince 2026 · C1.5 Šířka znaků
+
+Schválená dávka navazuje na posun účaří v commitu `5496396`. **Text → Pokročilá typografie → Šířka znaků (%)** přijímá hodnoty od 50 do 200 %. Šipka nabízí předvolby. Hodnota 100 % obnoví základní šířku. Prázdný výběr znamená celý aktivní rámeček a u smíšeného výběru se zobrazuje pomlčka. V přímé editaci nese hodnotu nativní styl znaků. Přesná kresba se zobrazí po potvrzení úpravy.
+
+Zapisovač PDF používá `Tz`. Zalamování, podtržení a přeškrtnutí vycházejí ze skutečných šířek. Geometrie pevného rámečku a proklad zůstávají samostatné hodnoty. Při dalším otevření se podporované měřítko čte ze skutečného stavu PDF včetně form XObjectů. Při obnově vloženého písma se stejný faktor nepropisuje do křivek fontu podruhé.
+
+Kontrola PDF zahrnuje zúžení na 75 %, rozšíření na 150 %, návrat vybraného úseku na 100 %, proklad při otočeném rámečku, zalamování ve stejném pevném rámečku a odmítnutí hodnoty mimo rozsah. Poppler nezávisle potvrdil poměr vykreslených šířek. V okně aplikace ve Wine prošlo zadání vlastní hodnoty, výběr předvolby klávesnicí, smíšený výběr, Zpět a Znovu, znovuotevření v samostatné instanci a obnovení 100 % u jednoho znaku. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 jsou mezery mezi slovy. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
 ## 2. prosince 2026 · C1.4 Posun účaří
 
 Schválená dávka navazuje na kapitálky v commitu `8dd0f98`. **Text → Pokročilá typografie → Posun účaří (pt)** používá původní symbol `i-baseline_up` z HTML v3.26. Rozsah je −20 až +20 pt. Kladná hodnota znaky zvedá, záporná je snižuje a nula ruší ruční posun. Smíšená hodnota se ukazuje jako pomlčka. Stejně jako u dalších voleb prázdný výběr znamená celý aktivní rámeček.

@@ -15,6 +15,7 @@ const (
 	inlineColor    = 0x40000000
 	inlineTracking = 0x00200000
 	inlineBaseline = 0x10000000 // CFM_OFFSET
+	inlineCharScale = 0x00080000 // CFM_STYLE
 	inlineBold     = 1
 	inlineItalic   = 2
 	inlineLine     = 4
@@ -48,6 +49,7 @@ type inlineTextRun struct {
 	Script    textScript `json:"script,omitempty"`
 	SmallCaps bool       `json:"small_caps,omitempty"`
 	BaselineShift float64 `json:"baseline_shift,omitempty"`
+	HorizontalScale float64 `json:"horizontal_scale,omitempty"`
 }
 
 func (a *app) inlineValue() string {
@@ -76,7 +78,8 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 			Tracking: source.Tracking,
 			Color:    uint32(paletteColor{source.Fill[0], source.Fill[1], source.Fill[2]}.win()),
 			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline,
-			Strike: source.Strike, Script: source.Script, SmallCaps: source.SmallCaps, BaselineShift: source.BaselineShift}
+			Strike: source.Strike, Script: source.Script, SmallCaps: source.SmallCaps,
+			BaselineShift: source.BaselineShift, HorizontalScale: source.HorizontalScale}
 		if source.Block != nil {
 			style.Tracking = source.Block.Tracking
 		}
@@ -265,6 +268,9 @@ func inlineCharacterFormat(style inlineTextRun, mask uint32) inlineCharFormat {
 	if format.offset != 0 {
 		format.effects |= inlineBaseline // Also enables the offset in Wine's RichEdit renderer.
 	}
+	if style.HorizontalScale != 0 && style.HorizontalScale != 100 {
+		format.style = int16(-inlineScaleStyleBase - int(math.Round(style.HorizontalScale*20)))
+	}
 	switch style.Script {
 	case scriptSuper:
 		format.effects |= inlineSuper
@@ -308,6 +314,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 	style := a.inlineStyle()
 	var edited uintptr
 	var baselineShift float64
+	var horizontalScale float64
 	switch mask {
 	case inlineSize:
 		edited = a.textTool.size
@@ -326,11 +333,21 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		if !ok {
 			return
 		}
+	case inlineCharScale:
+		edited = a.textTool.charScale
+		var ok bool
+		horizontalScale, ok = readTextNumber(edited, minCharScale, maxCharScale)
+		if !ok {
+			return
+		}
+		e.hasCharScale = e.hasCharScale || horizontalScale != 100
+		e.charScales = nil
 	}
 	start, end := inlineSelection(e.handle)
 	change := inlineTextRun{Font: style.font, Size: style.size, Tracking: style.tracking,
 		Bold: style.bold, Italic: style.italic, Underline: style.underline,
-		Strike: a.checked(a.textTool.strike), SmallCaps: a.checked(a.textTool.smallCaps), BaselineShift: baselineShift}
+		Strike: a.checked(a.textTool.strike), SmallCaps: a.checked(a.textTool.smallCaps),
+		BaselineShift: baselineShift, HorizontalScale: horizontalScale}
 	if a.checked(a.textTool.superscript) {
 		change.Script = scriptSuper
 	} else if a.checked(a.textTool.subscript) {
@@ -375,21 +392,27 @@ func (a *app) inlineRuns(content string) []inlineTextRun {
 	selection := document.selection()
 	defer selection.release()
 	var runs []inlineTextRun
-	visitInlineFormats(e.handle, 0, length, inlineBaseMask, selection, func(left, right int, format inlineCharFormat) {
-		style := inlineTextRun{Font: syscall.UTF16ToString(format.face[:]), Size: float64(format.height) / 20,
-			Color: format.color & 0xffffff, Tracking: float64(format.spacing) / 20,
-			Bold: format.effects&inlineBold != 0, Italic: format.effects&inlineItalic != 0,
-			Underline: format.effects&inlineLine != 0, Strike: format.effects&inlineStrike != 0,
-			Script: inlineScriptValue(format), SmallCaps: format.effects&inlineSmallCaps != 0,
-			BaselineShift: float64(format.offset) / 20}
-		if style.Font == "" {
-			style.Font = e.initialStyle.font
-		}
-		if style.Size <= 0 {
-			style.Size = e.initialStyle.size
-		}
-		runs = appendInlineRun(runs, style, left, right)
-	})
+	spans := a.inlineScaleSpans(length)
+	for _, span := range spans {
+		visitInlineFormats(e.handle, span.start, span.end, inlineBaseMask, selection, func(left, right int, format inlineCharFormat) {
+			style := inlineTextRun{Font: syscall.UTF16ToString(format.face[:]), Size: float64(format.height) / 20,
+				Color: format.color & 0xffffff, Tracking: float64(format.spacing) / 20,
+				Bold: format.effects&inlineBold != 0, Italic: format.effects&inlineItalic != 0,
+				Underline: format.effects&inlineLine != 0, Strike: format.effects&inlineStrike != 0,
+				Script: inlineScriptValue(format), SmallCaps: format.effects&inlineSmallCaps != 0,
+				BaselineShift: float64(format.offset) / 20, HorizontalScale: span.value}
+			if span.value == 100 {
+				style.HorizontalScale = 0
+			}
+			if style.Font == "" {
+				style.Font = e.initialStyle.font
+			}
+			if style.Size <= 0 {
+				style.Size = e.initialStyle.size
+			}
+			runs = appendInlineRun(runs, style, left, right)
+		})
+	}
 	return runs
 }
 
@@ -438,6 +461,8 @@ func (a *app) finishInlineLayout(control uintptr) {
 		a.changeInlineCharacters(inlineTracking)
 	case p.baselineShift:
 		a.changeInlineCharacters(inlineBaseline)
+	case p.charScale:
+		a.changeInlineCharacters(inlineCharScale)
 	case e.handle:
 		a.syncInlineControls(0)
 		if a.inlineCurrent().newBounds != nil {

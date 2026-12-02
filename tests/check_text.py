@@ -174,6 +174,7 @@ def check_block(folder, fonts):
     end = start + len("editable words")
     assert run["token"] == 0 and run["editable"] and run["block_token"] > 0
     assert abs(run["tracking"] - 0.243) < 0.00001
+    assert run["horizontal_scale"] == 81
     original_bytes = original.read_bytes()
     selection = [{"token": run["block_token"], "glyphs": list(range(start, end))}]
     output = folder / "laid-out.pdf"
@@ -655,6 +656,80 @@ def check_baseline_shift(folder, fonts):
         raise AssertionError("Invalid baseline shift was written.")
 
 
+def check_character_width(folder, fonts):
+    from block_fonts import block_face
+
+    source, target, revised, invalid = (folder / f"char-width-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "MM MM MM"
+    style = dict(font="Liberation Sans", size=20, tracking=1.5, color=0)
+    runs = [dict(style, start=0, end=3, horizontal_scale=75, underline=True),
+            dict(style, start=3, end=6, horizontal_scale=150, baseline_shift=3),
+            dict(style, start=6, end=8)]
+    block = dict(text=content, align="left", width=160, height=140, leading=1.2,
+                 tracking=1.5, baseline_offset=18, origin=[180, 95], rotation=90, wrap=True,
+                 runs=runs)
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return desc, [run for run in desc["objects"] if run["block"]]
+
+    nominal_advance = block_face("Liberation Sans", {}, fonts).widths["M"] * .02
+    desc, spans = frame(target)
+    assert len(spans) == 3 and all(run["editable"] for run in spans)
+    assert {run["block"]["width"] for run in spans} == {160}
+    aliases = {run["face"] for run in spans}
+    assert len(aliases) == 1
+    alias = aliases.pop()
+    assert alias in desc["fonts"]
+    for run, scale in zip(spans, (75, 150, 100)):
+        assert run.get("horizontal_scale", 100) == scale
+        assert run["text"] == "MM" and run["size"] == 20
+        assert abs(run["tracking"] - 1.5) < .001
+        # With the frame turned by 90°, advance goes along the PDF Y axis.
+        first, second = run["glyphs"][:2]
+        assert abs(second["origin"][1] - first["origin"][1] - nominal_advance*scale/100 - 1.5) < .001
+    assert spans[0]["underline"] and spans[1]["baseline_shift"] == 3
+
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in spans]
+    changed = [dict(run, font=alias) for run in runs]
+    changed[1]["horizontal_scale"] = 100
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 20, "block": {**block, "selection": selection, "runs": changed}}})
+    _, reopened = frame(revised)
+    assert reopened[0]["glyphs"] == spans[0]["glyphs"]
+    assert reopened[1]["baseline_shift"] == 3 and "horizontal_scale" not in reopened[1]
+    first, second = reopened[1]["glyphs"][:2]
+    assert abs(second["origin"][1] - first["origin"][1] - nominal_advance - 1.5) < .001
+    assert source.read_bytes() == original
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+        assert {75, 100} <= {float(args[0]) for args, op in pdf.parse_content_stream(document.pages[0]) if str(op) == "Tz"}
+        assert all(run.get("horizontal_scale", 100) != 150 for run in reopened)
+
+    for scale, expected in ((75, [3, 1]), (150, [1, 1, 1, 1])):
+        wrapped = folder / f"char-width-wrap-{scale}.pdf"
+        dispatch({**request, "output": str(wrapped), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "width": 45, "text": "MMMM",
+                "runs": [dict(style, start=0, end=4, horizontal_scale=scale)]}}})
+        _, wrapped_runs = frame(wrapped)
+        assert [len(run["text"]) for run in wrapped_runs] == expected
+
+    changed[0] = dict(style, start=0, end=3, horizontal_scale=200.05)
+    try:
+        dispatch({**request, "output": str(invalid), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "runs": changed}}})
+    except UserError:
+        assert not invalid.exists()
+    else:
+        raise AssertionError("Invalid character scale was written.")
+
+
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
     from fontTools.ttLib import TTFont
@@ -762,6 +837,7 @@ if __name__ == "__main__":
         check_scripts(Path(tmp), fonts)
         check_small_caps(Path(tmp), fonts)
         check_baseline_shift(Path(tmp), fonts)
+        check_character_width(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

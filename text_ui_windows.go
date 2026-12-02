@@ -81,6 +81,9 @@ var typographyAtlasIcons = map[int]string{
 func (a *app) drawTextIcon(item *buttonDraw) bool {
 	id := int(item.controlID)
 	paths, symbol := textIcons[id], selectionIcons[id]
+	if id == idTextCharScalePresets {
+		paths = textIcons[idTextWidths]
+	}
 	if approved := a.propertyIconSymbol(item.handle); approved != "" {
 		symbol = approved
 	}

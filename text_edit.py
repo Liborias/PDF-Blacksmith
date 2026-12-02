@@ -241,7 +241,7 @@ def source_widths(font, step, codes):
 
 
 def glyph_advances(entry, style, font, glyphs, matrix, code_text):
-    source, size, tracking, spacing, _ = style
+    source, size, tracking, spacing, *_ = style
     step = code_size(source)
     if not step or not glyphs or size <= 0:
         return None
@@ -332,7 +332,7 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
     def visit(operators, resources, parents, outer, initial_color, root_form=0, inherited=(100., 0.), initial_mode=0):
         nonlocal serial, forms
         states = positions(operators, resources)
-        parameters = {} if move_context is not None else None
+        parameters = {}
         block_states = positions(operators, resources, include_dependent=True,
                                  paint_parameters=parameters, inherited=inherited)
         form_calls = {i for i, op in enumerate(operators, 1) if str(op.operator) == "Do"}
@@ -345,10 +345,10 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
             else:
                 token = index
             mapping[index] = token
-            sources[token] = (operators, index, styles[index], index in states, outer, not parents)
+            sources[token] = (operators, index, (*styles[index], parameters[index][0]), index in states, outer, not parents)
             if form_roots is not None:
                 form_roots[token] = root_form
-            if parameters is not None:
+            if move_context is not None:
                 ctm, line = block_states[index]
                 move_context[token] = compose(outer, compose(ctm, line)), parameters[index], root_form, compose(outer, ctm)
         edited_strikes, strike_skip, translated_rects, skip, selected_marks = {}, set(), {}, set(), set()
@@ -410,7 +410,7 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                         child, child_resources, update, child_paints = visit(
                             child_ops, child_resources, (*parents, form.objgen),
                             child_matrix, styles[index][4], root_form or index,
-                            parameters[index] if parameters is not None else inherited, render_mode)
+                            parameters[index], render_mode)
                         if update and (paint_only is None or child_paints):
                             clone = document.make_stream(pdf.unparse_content_stream(child))
                             for key, value in form.stream_dict.items():
@@ -493,9 +493,9 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
     return output, sources
 
 
-def source_stretch(matrix):
+def source_stretch(matrix, horizontal_scale=100.):
     vertical = hypot(matrix[2], matrix[3])
-    horizontal = hypot(matrix[0], matrix[1])
+    horizontal = hypot(matrix[0], matrix[1]) * 100/horizontal_scale
     return round(max(.25, min(4., horizontal/vertical)), 4) if vertical > .0001 else 1.
 
 
@@ -564,9 +564,12 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
             advance, glyph_indices, whole, root = [], [], False, False
             face = ""
             tracking = 0.0
+            horizontal_scale = 100.0
             operator_list, index = (), 0
             if token:
                 operator_list, index, style, whole, outer, root = sources[token]
+                if 50 <= style[5] <= 200:
+                    horizontal_scale = style[5]
                 if not root:
                     matrix = compose(outer, matrix)
                 spacing = style[2] * hypot(*matrix[:2])
@@ -584,7 +587,7 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                     advance, glyph_indices = glyph_advances(operator_list[index-1], style, font, characters,
                                                              matrix, codes) or ([], [])
                     if font_catalog is not None and len(font_catalog) < 16:
-                        stretch = source_stretch(matrix)
+                        stretch = source_stretch(matrix, horizontal_scale)
                         font_key = key, stretch
                         if font_key not in embedded:
                             embedded[font_key] = embedded_truetype(source, codes, stretch)
@@ -608,6 +611,8 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 size=size, tracking=tracking, bold=bold, italic=italic,
                                 underline=bool(token and has_underline(operator_list, index)),
                                 strike=bool(token and strike_marks(operator_list, index))))
+            if horizontal_scale != 100:
+                objects[-1]["horizontal_scale"] = horizontal_scale
             script, rise = metadata.get("PBScript"), metadata.get("PBScriptRise", 0)/1000
             shift = metadata.get("PBBaselineShift", 0)/1000
             if 0 < abs(shift) <= 20:

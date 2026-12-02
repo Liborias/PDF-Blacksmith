@@ -5554,6 +5554,30 @@
       "context": "validation",
       "status": "native-ui"
     },
+    "win32.text.CharScale": {
+      "cs": "Šířka znaků (%)",
+      "en": "Character width (%)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.CharScaleHelp": {
+      "cs": "Zúží nebo rozšíří vybrané znaky v rozsahu 50 až 200 %. Výslednou šířku uvidíte po potvrzení úpravy.",
+      "en": "Condense or expand the selected characters from 50 to 200%. The result appears after confirming the edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.CharScalePresets": {
+      "cs": "Předvolby šířky znaků",
+      "en": "Character width presets",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidCharScale": {
+      "cs": "Zadejte šířku znaků v rozsahu 50 až 200 %.",
+      "en": "Enter a character width between 50 and 200%.",
+      "context": "validation",
+      "status": "native-ui"
+    },
     "win32.text.AdvancedPending": {
       "cs": "Připravujeme: mezery mezi slovy a odsazení odstavců.",
       "en": "Planned: word spacing and paragraph indents.",

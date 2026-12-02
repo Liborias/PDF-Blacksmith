@@ -86,6 +86,7 @@ class RichStyle(NamedTuple):
     script: int
     small_caps: bool
     baseline_shift: float
+    horizontal_scale: float
 
     @property
     def painted_size(self):
@@ -124,8 +125,9 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         if type(small_caps) is not bool:
             raise TextError("Textový úsek obsahuje neplatné nastavení kapitálek.")
         shift = numeric(run.get("baseline_shift", 0), -20, 20, "Posun účaří musí být mezi −20 a +20 body.")
+        scale = numeric(run.get("horizontal_scale", 100), 50, 200, "Šířka znaků musí být mezi 50 a 200 %.")
         layout_style = RichStyle(key, span_size, tracking, bool(run.get("underline")),
-                                 bool(run.get("strike")), ink, script, small_caps, round(shift, 3))
+                                 bool(run.get("strike")), ink, script, small_caps, round(shift, 3), scale)
         value = content[start:end].replace("\t", "    ")
         style_keys.setdefault(key, set()).update((" " if char.isspace() else char, small_caps)
                                                  for char in value if char != "\n")
@@ -162,10 +164,11 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         style = letters[index]
         glyphs = fonts[style.font][2]
         painted_size = style.painted_size
+        factor = style.horizontal_scale/100
         for letter in ("    " if char == "\t" else char):
             letter = " " if letter.isspace() else letter
             glyph = glyphs[letter, style.small_caps]
-            rows[-1].append((letter, style, glyph.width*glyph.scale*painted_size/1000+style.tracking))
+            rows[-1].append((letter, style, glyph.width*glyph.scale*painted_size*factor/1000+style.tracking))
     lines = list(rich_lines(rows, width, block.get("wrap", False)))
     if len(lines) > 256:
         raise TextError("Zmenšete počet řádků v bloku.")
@@ -211,6 +214,7 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         for style, spans in groupby(line, key=lambda glyph: glyph[1]):
             key, span_size, tracking, ink = style.font, style.painted_size, style.tracking, style.ink
             rise = style.rise
+            factor = style.horizontal_scale/100
             _, bold, italic = key
             faces, assigned, glyphs, references = fonts[key]
             span = list(spans)
@@ -246,10 +250,11 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                                   for op in paint if str(op.operator) in stroke)
                     result.append(instruction("w", actual_size*.035))
                 result.extend((instruction("BT"), instruction("Tr", 2 if face.fake_bold else 0),
-                               instruction("Tc", tracking), instruction("Tf", name, actual_size),
+                               instruction("Tz", style.horizontal_scale),
+                               instruction("Tc", tracking/factor), instruction("Tf", name, actual_size),
                                instruction("Tm", 1, 0, .21 if face.fake_italic else 0, 1, x, -baseline),
                                instruction("Ts", rise),
-                               encoded_fragment(piece, cids, extra, actual_size), instruction("ET")))
+                               encoded_fragment(piece, cids, extra/factor, actual_size), instruction("ET")))
                 stroke_x = x + (.21*rise if face.fake_italic else 0)
                 ink_baseline = -baseline+rise
                 if style.underline:
@@ -409,7 +414,7 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
         operators, index, style, independent, _, root = sources[token]
         source = style[0]
         if embedded is not None and requested and source is not None:
-            key = source.objgen, source_stretch(run["matrix"])
+            key = source.objgen, source_stretch(run["matrix"], run.get("horizontal_scale", 100))
             if key not in examined:
                 examined.add(key)
                 if face := embedded_truetype(source, unicode_codes(source), key[1]):

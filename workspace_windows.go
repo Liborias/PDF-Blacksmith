@@ -1808,7 +1808,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if msg.wParam == 0x0d && a.mode == idTextTab && a.textTool.inline.visible && !a.busy {
 		p := &a.textTool
 		switch msg.window {
-		case p.size, p.width, p.leading, p.tracking, p.baselineShift:
+		case p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale:
 			a.focusInlineEditor()
 			return true
 		}

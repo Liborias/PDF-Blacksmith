@@ -31,6 +31,7 @@ func (a *app) doInlineHistory(command documentCommand) {
 		message = 0x00c7 // EM_UNDO
 	}
 	sendMessage.Call(e.handle, message, 0, 0)
+	e.charScales = nil
 	format := inlineParaFormat{size: uint32(unsafe.Sizeof(inlineParaFormat{}))}
 	sendMessage.Call(e.handle, 0x043d, 0, uintptr(unsafe.Pointer(&format))) // EM_GETPARAFORMAT
 	e.loading = true
