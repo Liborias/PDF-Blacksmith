@@ -214,6 +214,108 @@ def screen_region_args(page, box, rotation, region):
             "-c", f"<< /PageOffset [{dx:.12f} {dy:.12f}] >> setpagedevice"]
 
 
+# Only ordinary comment/markup annotations are working notes. Preserve
+# links, signatures, redaction appearances, rich media and unknown kinds.
+PRINT_NOTE_SUBTYPES = frozenset({
+    "/Text", "/FreeText", "/Line", "/Square", "/Circle", "/Polygon",
+    "/PolyLine", "/Highlight", "/Underline", "/Squiggly", "/StrikeOut",
+    "/Stamp", "/Caret", "/Ink", "/FileAttachment", "/Sound",
+})
+
+
+def print_content_options(req):
+    options = req.get("print_content", {})
+    if not isinstance(options, dict):
+        raise ProofError("Nastavení obsahu tisku je neplatné.")
+    forms = options.get("forms", True)
+    notes = options.get("notes", False)
+    if type(forms) is not bool or type(notes) is not bool:
+        raise ProofError("Nastavení obsahu tisku je neplatné.")
+    return forms, notes
+
+
+def print_widget_field_type(widget):
+    import pikepdf
+
+    # Field type can be inherited through several parents. Fail closed
+    # for unknown/cyclic fields rather than accidentally hiding a signature.
+    field = widget
+    seen = set()
+    for _ in range(64):
+        if not isinstance(field, pikepdf.Dictionary):
+            break
+        if field.is_indirect:
+            if field.objgen in seen:
+                break
+            seen.add(field.objgen)
+        if "/FT" in field:
+            return str(field.FT)
+        field = field.get("/Parent")
+    return None
+
+
+def is_print_note(annot):
+    import pikepdf
+
+    if not isinstance(annot, pikepdf.Dictionary):
+        return False
+    subtype = str(annot.get("/Subtype", ""))
+    if subtype in PRINT_NOTE_SUBTYPES:
+        return True
+    if subtype == "/Popup":
+        parent = annot.get("/Parent")
+        return (isinstance(parent, pikepdf.Dictionary)
+                and str(parent.get("/Subtype", "")) in PRINT_NOTE_SUBTYPES)
+    return False
+
+
+def stage_print_content(pdf, src, folder, stage, page_number, req):
+    """Filter ONLY a freshly opened, disposable print-page PDF snapshot.
+
+    Preserve field trees and values, /AP, signatures and links. Normal PDF
+    annotation visibility/Print flags still apply. Never save to src.
+    """
+    import pikepdf
+
+    forms, notes = print_content_options(req)
+    acroform = pdf.Root.get("/AcroForm")
+    if (not forms and isinstance(acroform, pikepdf.Dictionary)
+            and "/XFA" in acroform):
+        raise ProofError("Skrytí formulářových polí XFA při tisku není podporováno.")
+    if forms and notes:
+        return render_source(pdf, src, folder, stage)
+    page = pdf.pages[page_number - 1]
+    annots = page.obj.get("/Annots")
+    if annots is None:
+        return render_source(pdf, src, folder, stage)
+    if not isinstance(annots, pikepdf.Array):
+        raise ProofError("Anotace stránky nelze bezpečně připravit k tisku.")
+    kept = []
+    for annot in annots:
+        if not notes and is_print_note(annot):
+            continue
+        if (not forms and isinstance(annot, pikepdf.Dictionary)
+                and str(annot.get("/Subtype", "")) == "/Widget"):
+            field_type = print_widget_field_type(annot)
+            if field_type in ("/Tx", "/Btn", "/Ch"):
+                continue
+            if field_type != "/Sig":
+                raise ProofError("Neznámý typ formulářového pole nelze bezpečně skrýt.")
+        kept.append(annot)
+    if len(kept) == len(annots):
+        return render_source(pdf, src, folder, stage)
+    # The source document is opened independently for each print request.
+    # Restore even the in-memory page array after saving a private temporary
+    # render input, and keep the original file bytes untouched.
+    destination = folder / "tisk-obsah.pdf"
+    try:
+        page.obj.Annots = pikepdf.Array(kept)
+        pdf.save(destination, encryption=False, fix_metadata_version=False)
+    finally:
+        page.obj.Annots = annots
+    return destination.name
+
+
 def screen_page(pdf, src, req, exe, gs, stage, *, printed=False, thumbnail=False):
     page, rotation = page_options(pdf, req)
     box, args = box_options(req)
@@ -225,7 +327,8 @@ def screen_page(pdf, src, req, exe, gs, stage, *, printed=False, thumbnail=False
         resolution = [f"-r{dpi}"]
     with TemporaryDirectory(prefix="pdf-view-") as name:
         folder = Path(name)
-        source = render_source(pdf, src, folder, stage)
+        source = (stage_print_content(pdf, src, folder, stage, page, req) if printed
+                  else render_source(pdf, src, folder, stage))
         gs(exe, folder, ["-q", "-sDEVICE=png16m", f"-dPrinted={'true' if printed else 'false'}", "-dGraphicsAlphaBits=4",
                          "-dTextAlphaBits=4", f"-sPageList={page}",
                          "-sOutputFile=obraz.png", *args, *resolution, "-f", source])
@@ -308,12 +411,24 @@ def composite_plates(snapshot, selected, size):
     return Image.merge("CMYK", channels)
 
 
-def render_proof_selection(snapshot, selection, hidden, rotation):
+def render_proof_selection(snapshot, selection, hidden, rotation, display="color"):
     names = [plate["name"] for plate in snapshot.overview["plates"]]
     enabled = ([name for name in names if name not in hidden] if selection is None
                else [name for name in names if name in selection])
     with snapshot.open_raster(None) as full:
-        if not enabled:
+        if display == "composite":
+            image = proof_image(full, snapshot.profile)
+        elif display == "gray":
+            # Use actual separation rasters, not luminance of the ink color.
+            # Multiple selected plates show the darkest selected tone.
+            image = Image.new("L", full.size, 255)
+            for name in enabled:
+                with snapshot.open_raster(name) as gray:
+                    if gray.size != full.size or gray.mode != "L":
+                        raise ProofError("Tiskové desky nemají shodný rozměr nebo formát.")
+                    image = ImageChops.darker(image, gray)
+            image = image.convert("RGB")
+        elif not enabled:
             image = Image.new("RGB", full.size, "white")
         elif len(enabled) == len(names):
             image = proof_image(full, snapshot.profile)
@@ -329,6 +444,9 @@ def render_proof_selection(snapshot, selection, hidden, rotation):
 def page_proof(pdf, src, req, exe, gs, stage):
     page, rotation = page_options(pdf, req)
     selected = req.get("plates")
+    display = req.get("proof_display", "color")
+    if display not in ("composite", "gray", "color"):
+        raise ProofError("Neplatný režim náhledu desek.")
     hidden = req.get("hide_plates", [])
     if not isinstance(hidden, list) or any(not isinstance(name, str) for name in hidden):
         raise ProofError("Výběr tiskových desek je neplatný.")
@@ -341,7 +459,7 @@ def page_proof(pdf, src, req, exe, gs, stage):
            file_status.st_mtime_ns, exe, page, box, profile_key)
     if key in _proof_cache:
         _proof_cache.move_to_end(key)
-        return render_proof_selection(_proof_cache[key][0], selected, hidden, rotation)
+        return render_proof_selection(_proof_cache[key][0], selected, hidden, rotation, display)
     with TemporaryDirectory(prefix="pdf-proof-") as name:
         folder = Path(name)
         source = render_source(pdf, src, folder, stage)
@@ -352,6 +470,10 @@ def page_proof(pdf, src, req, exe, gs, stage):
         names = sorted((name for name in group if name is not None), key=plate_order)
         overview = dict(pages=len(pdf.pages), dpi=dpi, plates=[stat(group[name], name) for name in names],
                         output_intent=output_intent(pdf), simulation=label)
+        for plate in overview["plates"]:
+            weights = spot_colors.get(plate["name"])
+            if weights is not None and len(weights) == 4:
+                plate["preview_cmyk"] = list(weights)
         cost = sum(path.stat().st_size for path in group.values()) + len(profile or b"")
         if cost <= PROOF_CACHE_LIMIT:
             while len(_proof_cache) >= 2 or sum(entry[1] for entry in _proof_cache.values()) + cost > PROOF_CACHE_LIMIT:
@@ -360,7 +482,7 @@ def page_proof(pdf, src, req, exe, gs, stage):
         snapshot = ProofSnapshot(profile, spot_colors, group, overview)
         if cost <= PROOF_CACHE_LIMIT:
             _proof_cache[key] = snapshot, cost
-        return render_proof_selection(snapshot, selected, hidden, rotation)
+        return render_proof_selection(snapshot, selected, hidden, rotation, display)
 
 
 def scan_plates(pdf, src, req, exe, gs, stage):

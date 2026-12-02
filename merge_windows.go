@@ -61,31 +61,48 @@ func (a *app) buildMergePanel() {
 	m := &a.merge
 	m.active = -1
 	a.beginPropertySection(uiMergeSources, 16, uiMergeSourcesHelp)
-	m.add = a.uiButton(uiAddFiles, idMergeAdd, 16, 42, 298, 0)
-	m.addOpen = a.uiButton(uiAddOpenPDF, idMergeAddOpen, 16, 80, 145, 0)
-	m.addSelected = a.uiButton(uiAddSelectedPages, idMergeAddSelected, 169, 80, 145, 0)
+	m.add = a.uiTextIconButton(uiAddFiles, idMergeAdd, 16, 42, 34)
+	m.addOpen = a.uiTextIconButton(uiAddOpenPDF, idMergeAddOpen, 56, 42, 34)
+	m.addSelected = a.uiTextIconButton(uiAddSelectedPages, idMergeAddSelected, 96, 42, 34)
+	a.addPropertyIconHelpRow(80, uiMergeSourcesHelp, []propertyIconHelpItem{
+		{m.add, "i-open_folder", uiIconHelpMergeAdd},
+		{m.addOpen, "i-open_document", uiIconHelpMergeOpen},
+		{m.addSelected, "i-nav_thumbnails", uiIconHelpMergeSelected},
+	})
 	const listStyle = 0x0001 | 0x0010 | 0x0040 | 0x0100
-	m.list = a.add("LISTBOX", "", idMergeList, 16, 122, 298, 96, wsTabstop|listStyle, 0, a.normalFont)
+	m.list = a.add("LISTBOX", "", idMergeList, 16, 136, 298, 96, wsTabstop|listStyle, 0, a.normalFont)
 	a.bindUILabel(m.list, uiFilesToMerge)
 	sendMessage.Call(m.list, 0x01a0, 0, uintptr(a.scale(24))) // LB_SETITEMHEIGHT
 	a.addScrollPane(m.list, a.scale(24), true)
-	m.up = a.uiButton(uiMoveUp, idMergeUp, 16, 224, 94, 0)
-	m.down = a.uiButton(uiMoveDown, idMergeDown, 118, 224, 94, 0)
-	m.remove = a.uiButton(uiRemove, idMergeRemove, 220, 224, 94, 0)
+	m.up = a.uiTextIconButton(uiMoveUp, idMergeUp, 16, 240, 34)
+	m.down = a.uiTextIconButton(uiMoveDown, idMergeDown, 56, 240, 34)
+	m.remove = a.uiTextIconButton(uiRemove, idMergeRemove, 96, 240, 34)
+	a.addPropertyIconHelpRow(278, uiIconHelpMergeOrder, []propertyIconHelpItem{
+		{m.up, "i-move_up", uiIconHelpMergeUp},
+		{m.down, "i-move_down", uiIconHelpMergeDown},
+		{m.remove, "i-delete", uiIconHelpMergeRemove},
+	})
 	section := a.addingSection
 	a.addingSection = 0
-	m.sourceStatus = a.add("STATIC", "", 0, 16, 266, 298, 22, 0x4000, 0, a.normalFont)
+	m.sourceStatus = a.add("STATIC", "", 0, 16, 334, 298, 22, 0x4000, 0, a.normalFont)
 	a.setUIMessage(m.sourceStatus, uiPagesToAdd)
 	a.addingSection = section
-	m.pageRange = a.edit(16, 292, 298, false)
+	m.pageRange = a.edit(16, 360, 298, false)
 	a.bindUICue(m.pageRange, uiMergeRangeExample)
-	a.uiLabel(uiMergeInputPassword, 16, 335, 298, false)
-	m.password = a.edit(16, 359, 145, true)
-	m.inspect = a.uiButton(uiInspectPageCount, idMergeInspect, 169, 357, 145, 0)
-	a.beginPropertySection(uiMergeOutput, 404, uiMergeOutputHelp)
-	m.run = a.uiButton(uiSaveMerged, idMergeRun, 16, 432, 298, 0)
+	a.bindUIHelp(m.pageRange, uiMergeRangeExample)
+	a.uiLabel(uiMergeInputPassword, 16, 402, 298, false)
+	m.password = a.edit(16, 426, 250, true)
+	m.inspect = a.uiTextIconButton(uiInspectPageCount, idMergeInspect, 280, 424, 34)
+	a.addPropertyIconHelpRow(462, uiIconHelpMergeInspectDefault, []propertyIconHelpItem{
+		{m.inspect, "i-search", uiIconHelpMergeInspect},
+	})
+	a.beginPropertySection(uiMergeOutput, 522, uiMergeOutputHelp)
+	m.run = a.uiTextIconButton(uiSaveMerged, idMergeRun, 16, 548, 298)
 	a.primaryButtons[m.run] = true
-	m.report = a.readout(16, 475, 298, 122)
+	a.addPropertyIconHelpRow(586, uiMergeOutputHelp, []propertyIconHelpItem{
+		{m.run, "i-save_copy", uiIconHelpMergeSave},
+	})
+	m.report = a.readout(16, 640, 298, 122)
 }
 
 func (a *app) updateMergeActions() {

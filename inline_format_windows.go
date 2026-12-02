@@ -368,3 +368,25 @@ func (a *app) finishInlineLayout(control uintptr) {
 	a.updateHistoryButtons()
 	a.view.invalidateCanvas()
 }
+
+// Apply ink through the same RichEdit selection and serialized run path as
+// existing character formatting. Preserve all unrelated character attributes.
+func (a *app) changeInlineInk(ink uint32) {
+ e:=&a.textTool.inline
+ frame:=a.inlineCurrent()
+ if frame==nil || !frame.editable || a.busy {return}
+ start,end:=inlineSelection(e.handle)
+ change:=inlineTextRun{Color:ink&0xffffff}
+ e.loading=true
+ sendMessage.Call(e.handle,0x0458,0,0)
+ switch {
+ case start!=end: a.setInlineCharacters(0,0,change,inlineColor,false)
+ case a.inlineValue()!="": a.setInlineCharacters(0,-1,change,inlineColor,true);selectInline(e.handle,start,end)
+ case frame.newBounds!=nil: a.formatEmptyTextFrame(change,inlineColor)
+ default: a.setInlineCharacters(0,0,change,inlineColor,false)
+ }
+ sendMessage.Call(e.handle,0x0458,0,0)
+ e.loading=false
+ a.syncInlineControls(0)
+ a.updateHistoryButtons()
+}

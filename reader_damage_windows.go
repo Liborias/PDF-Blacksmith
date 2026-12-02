@@ -44,7 +44,7 @@ func (a *app) swapLocalVersion(next documentContent, pages []int, damage *pageDa
 		}
 		invalidate(v.pageList)
 	}
-	setText(v.search.input, query)
+	v.setSearchInputs(query)
 	v.updateDocumentInfo()
 	a.updateActions()
 	v.changedViewport()

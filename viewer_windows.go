@@ -40,6 +40,8 @@ const (
 	idReaderMoveTo
 	idReaderDeletePages
 	idReaderScanSelection
+	idReaderProofDisplay
+	idReaderIsolatePlate
 )
 
 const (
@@ -107,6 +109,22 @@ func plateCaption(name string) string {
 	}
 }
 
+// Process swatches are stable identifiers, not a proof of printed color.
+// Spot swatches are shown only when Ghostscript supplies a real equivalent.
+func proofPlateSwatch(plate plateInfo) (paletteColor, bool) {
+	switch plate.Name {
+	case "Cyan": return paletteColor{0,183,209}, true
+	case "Magenta": return paletteColor{204,56,148}, true
+	case "Yellow": return paletteColor{223,197,55}, true
+	case "Black": return paletteColor{22,22,22}, true
+	}
+	c:=plate.PreviewCMYK
+	if len(c)!=4 { return paletteColor{},false }
+	for _,n:=range c { if n<0 || n>32760 { return paletteColor{},false } }
+	channel:=func(n int) uint8 { return uint8(math.Round(255*(1-float64(n)/32760)*(1-float64(c[3])/32760))) }
+	return paletteColor{channel(c[0]),channel(c[1]),channel(c[2])},true
+}
+
 func coverageText(plate plateInfo) string {
 	if plate.Active && plate.Coverage < 0.01 {
 		return "<0,01 %"
@@ -147,17 +165,44 @@ func (v *documentView) drawListRow(item *buttonDraw) bool {
 		}
 		plate := v.plates[index]
 		label = plateRow(plate)
+		action:=v.proofSoloRect(bounds)
 		left, size := int32(v.app.scale(7)), int32(v.app.scale(16))
 		top := bounds.top + (bounds.bottom-bounds.top-size)/2
 		check := rect{bounds.left + left, top, bounds.left + left + size, top + size}
-		rounded(item.dc, check, v.app.scale(5), panelColor, disabledColor)
+		// Visibility is independent of whether the current page uses ink
+		// on this plate. Keep labels readable in either visibility state.
+		foreground = textColor
 		if selected {
-			drawCheck(item.dc, check, selectionColor)
+			fillColor(item.dc, item.bounds, uiColors["toolbarActive"])
 		}
-		if !plate.Active {
+		edge, background := divider, panelColor
+		if selected {
+			edge, background = uiColors["accentStrong"], uiColors["toolbarActive"]
+		}
+		rounded(item.dc, check, v.app.scale(5), background, edge)
+		if selected {
+			drawCheck(item.dc, check, foreground)
+		}
+		if !plate.Active && !selected {
 			foreground = mutedColor
 		}
-		bounds.left += int32(v.app.scale(30))
+		if swatch,ok:=proofPlateSwatch(plate); ok && bounds.right-bounds.left>=int32(v.app.scale(70)) {
+			x:=bounds.left+int32(v.app.scale(28))
+			h:=int32(v.app.scale(13))
+			y:=bounds.top+(bounds.bottom-bounds.top-h)/2
+			rounded(item.dc,rect{x,y,x+int32(v.app.scale(16)),y+h},v.app.scale(2),swatch,divider)
+			bounds.left += int32(v.app.scale(50))
+		} else {
+			bounds.left += int32(v.app.scale(30))
+		}
+		if action.right>action.left {
+			bg:=panelColor
+			caption:=v.app.uiText(uiProofIsolate)
+			if v.proofSolo==plate.Name {bg=uiColors["toolbarActive"];caption=v.app.uiText(uiMessage("win32.properties.ProofRestorePlates"))}
+			rounded(item.dc,action,v.app.scale(3),bg,divider)
+			drawText(item.dc,caption,action,v.app.normalFont,textColor,1)
+			bounds.right=action.left-int32(v.app.scale(3))
+		}
 	}
 	drawText(item.dc, label, bounds, v.app.normalFont, foreground, 0x8000)
 	if item.state&16 != 0 {
@@ -266,6 +311,10 @@ type documentContent struct {
 	zoom                                         float64
 	hidden                                       map[string]bool
 	workingPages                                 map[int]map[inventoryTarget]workingItemState
+	proofDisplay int
+	proofSolo string
+	proofBeforeSolo map[string]bool
+	proofSoloPage int
 }
 
 func emptyDocument() documentContent {
@@ -273,6 +322,7 @@ func emptyDocument() documentContent {
 }
 
 type documentView struct {
+	pageContextMask uint8
 	documentContent
 	app                                                                        *app
 	secondary                                                                  bool
@@ -296,6 +346,9 @@ type documentView struct {
 	pageDrag                                                                   thumbnailDrag
 	thumbnailPanelPixels                                                       int
 	thumbnailZoomRemainder                                                     int
+	thumbnailFeedbackPage, thumbnailFeedbackCount                             int
+	thumbnailFeedbackActive                                                    bool
+	thumbnailHoverRow int // 1-based; zero means no pointer feedback.
 	overviewGrid                                                               overviewLayout
 	overviewBar                                                                *panelScrollbar
 	overviewFit                                                                uintptr
@@ -320,14 +373,19 @@ type documentView struct {
 	zoomDeadline                                                               time.Time
 	cacheLimit                                                                 int64
 	prefetch                                                                   readerTask
+	prefetchAction string
 	prefetchFailed                                                             map[int]bool
 	jobs                                                                       chan readerJob
 	profiles                                                                   []string
 	plates                                                                     []plateInfo
 	proofPage                                                                  int
 	previous, next, jump, pageInput, location, zoomOut, zoomIn, zoomLabel, fit uintptr
+	footerSelection uintptr
 	flow, screenBox, proofBox, proof, list, pageList, documentInfo             uintptr
 	outputInfo, sample, scanReport, all, none                                  uintptr
+	proofDisplayCombo, isolatePlate uintptr
+	proofDisplayHelp, proofCoverageHelp uintptr
+	proofRowMouse bool
     convertMode, convertGrayProfile, convertGrayICC, convertGrayBrowse        uintptr
     convertKProfile, convertGrayLabel, convertKLabel, convertReport            uintptr
 	thumbnailHeading, thumbnailHint, scanSelection                             uintptr
@@ -347,6 +405,7 @@ func (v *documentView) buildToolbar() {
 	v.pageInput = a.edit(0, 0, 48, false)
 	v.next = a.button("›", idReaderNext, 0, 0, 35, 0)
 	v.location = a.label("", 0, 0, 57, false)
+	v.footerSelection = a.label("",0,0,120,false)
 	v.jump = a.shellButton(uiGoToPage, idReaderGo, 65, 0)
 	v.zoomOut = a.button("−", idReaderZoomOut, 0, 0, 36, 0)
 	v.zoomLabel = a.label("", 0, 0, 56, false)
@@ -370,32 +429,29 @@ func (a *app) localizeReaderHelp() {
 	}
 }
 
-func (v *documentView) layoutToolbar() {
-	d := v.app.scale
-	y := v.app.height - d(40)
-	place(v.previous, d(12), y, d(35), d(32))
-	place(v.pageInput, d(53), y+d(3), d(46), d(28))
-	place(v.location, d(108), y+d(7), d(61), d(22))
-	place(v.next, d(173), y, d(35), d(32))
-	place(v.jump, d(216), y, d(63), d(32))
-	place(v.zoomOut, d(304), y, d(36), d(32))
-	place(v.zoomLabel, d(350), y+d(7), d(56), d(22))
-	place(v.zoomIn, d(408), y, d(36), d(32))
-	place(v.fit, d(461), y+d(3), d(156), d(28))
-	place(v.overviewFit, d(461), y+d(3), d(156), d(28))
-}
+// The reader's old footer handles remain as internal state for existing
+// handlers. Navigation, zoom and fit actions live in the header/View menu.
+func (v *documentView) layoutToolbar() {}
 
-func (v *documentView) showToolbar(show uintptr) {
-	for _, h := range []uintptr{v.previous, v.next, v.jump, v.pageInput, v.location, v.zoomOut, v.zoomIn, v.zoomLabel} {
-		showWindow.Call(h, show)
+func (v *documentView) showToolbar(_ uintptr) {
+	for _, h := range []uintptr{v.previous,v.next,v.jump,v.pageInput,v.location,v.footerSelection,v.zoomOut,v.zoomIn,v.zoomLabel,v.fit,v.overviewFit} {
+		showControl(h,false)
 	}
-	v.syncOverviewFooter()
 }
 
 func (v *documentView) syncOverviewFooter() {
-	showControl(v.fit, !v.app.full && !v.overview)
-	showControl(v.overviewFit, !v.app.full && v.overview)
+	showControl(v.fit,false)
+	showControl(v.overviewFit,false)
 }
+
+const (
+ uiProofDisplayComposite uiMessage = "win32.properties.ProofDisplayComposite"
+ uiProofDisplayGray uiMessage = "win32.properties.ProofDisplayGray"
+ uiProofDisplayColor uiMessage = "win32.properties.ProofDisplayColor"
+ uiProofDisplayLabel uiMessage = "ui.zobrazovany.rezim.7374e14340"
+ uiProofIsolate uiMessage = "ui.jen.tato.f14935fefe"
+)
+var proofDisplayModes = [...]string{"color","gray"}
 
 func (v *documentView) buildProofPanel(catalog []profileChoice) {
 	a := v.app
@@ -408,42 +464,60 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
 	}
 	v.proof = a.comboWithMessages(idReaderProof, 16, 43, 298, names, []uiMessage{uiDefaultCMYK})
 	a.uiLabel(uiPrintArea, 16, 83, 298, false)
-	v.proofBox = a.uiCombo(idReaderProofBox, 16, 104, 298, []uiMessage{uiMediaBox, uiCropBox, uiTrimBox, uiBleedBox})
+	v.proofBox = a.uiCombo(idReaderProofBox, 16, 106, 298, []uiMessage{uiMediaBox, uiCropBox, uiTrimBox, uiBleedBox})
 	v.outputInfo = a.readout(16, 142, 298, 78)
 	a.beginPropertySection(uiPagePlates, 240, uiPagePlatesHelp)
+	a.uiLabel(uiProofDisplayLabel,16,265,298,false)
+	v.proofDisplayCombo=a.uiCombo(idReaderProofDisplay,16,289,298,[]uiMessage{uiProofDisplayColor,uiProofDisplayGray})
+	a.bindUIHelp(v.proofDisplayCombo,uiProofDisplayLabel)
+	v.proofDisplayHelp=a.readout(16,325,298,72)
+	v.proofCoverageHelp=a.readout(16,401,298,44)
+	a.setUIMessage(v.proofCoverageHelp,uiMessage("win32.properties.ProofCoverageHelp"))
+	v.refreshProofDisplayHelp()
+	v.all=a.button(a.uiText(uiMessage("win32.properties.ProofAllPlates")),idReaderAll,16,449,298,bsAutoCheck)
+	a.setTooltip(v.all,a.uiText(uiMessage("win32.properties.ProofAllPlates")))
 	const listStyle = 0x0001 | 0x0008 | 0x0010 | 0x0040 | 0x0100
-	v.list = a.add("LISTBOX", "", idReaderPlateList, 16, 265, 298, 167,
+	v.list = a.add("LISTBOX", "", idReaderPlateList, 16, 483, 298, 168,
 		wsTabstop|listStyle, 0, a.normalFont)
 	rowHeight := a.scale(24)
 	sendMessage.Call(v.list, 0x01a0, 0, uintptr(rowHeight))
 	a.addScrollPane(v.list, rowHeight, true)
-	v.all = a.uiButton(uiAllPlates, idReaderAll, 16, 441, 145, 0)
-	v.none = a.uiButton(uiDisablePlates, idReaderNone, 169, 441, 145, 0)
-	v.sample = a.label("", 16, 486, 298, false)
-	a.scanButton = a.uiButton(uiCheckDocument, idReaderScan, 16, 519, 298, 0)
-	v.scanSelection = a.uiButton(uiCheckSelected, idReaderScanSelection, 16, 559, 298, 0)
-	v.scanReport = a.readout(16, 602, 298, 133)
-    a.beginPropertySection(uiConvertDocumentColors, 763, uiConvertDocumentColorsHelp)
-    v.convertMode = a.uiCombo(idProofColorMode, 16, 789, 298, []uiMessage{
+	a.setTooltip(v.list,a.uiText(uiMessage("win32.properties.ProofRowHelp")))
+	v.sample = a.label("", 16, 665, 298, false)
+	a.scanButton = a.uiTextIconButton(uiCheckDocument, idReaderScan, 16, 745, 34)
+	v.scanSelection = a.uiTextIconButton(uiCheckSelected, idReaderScanSelection, 56, 745, 34)
+	a.addPropertyIconHelpRow(783, uiIconHelpProofScanDefault, []propertyIconHelpItem{
+		{a.scanButton, "i-search", uiIconHelpProofScanAll},
+		{v.scanSelection, "i-nav_thumbnails", uiIconHelpProofScanSelected},
+	})
+	v.scanReport = a.readout(16, 837, 298, 133)
+    a.beginPropertySection(uiConvertDocumentColors, 998, uiConvertDocumentColorsHelp)
+    v.convertMode = a.uiCombo(idProofColorMode, 16, 1024, 298, []uiMessage{
         uiGrayDevice, uiRichBlackK, uiBlackOnlyCMYK,
     })
     chooseCombo(v.convertMode, defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 829, 298, false)
-    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 850, 298, []uiMessage{
+    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 1064, 298, false)
+    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 1087, 298, []uiMessage{
         uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
     })
     chooseCombo(v.convertGrayProfile, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    v.convertGrayICC = a.edit(16, 886, 187, false)
-    v.convertGrayBrowse = a.uiButton(uiBrowseICC, idProofGrayICC, 212, 883, 102, 0)
-    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 925, 298, false)
+    v.convertGrayICC = a.edit(16, 1121, 258, false)
+    v.convertGrayBrowse = a.uiTextIconButton(uiBrowseICC, idProofGrayICC, 280, 1118, 34)
+    // The path input remains visible and editable; only its browse action changes.
+    a.bindUIHelp(v.convertGrayICC, uiBrowseICC)
+    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 1160, 298, false)
     cmykNames := make([]string, 0, len(catalog))
     for _, profile := range catalog { cmykNames = append(cmykNames, profile.Name) }
-    v.convertKProfile = a.combo(idProofKProfile, 16, 946, 298, cmykNames)
+    v.convertKProfile = a.combo(idProofKProfile, 16, 1183, 298, cmykNames)
     index := slices.IndexFunc(catalog, func(p profileChoice) bool { return p.Key == a.export.KProfile })
     chooseCombo(v.convertKProfile, max(index, 0))
-    a.proofApply = a.uiButton(uiConvertAndOpen, idProofApply, 16, 1000, 298, 0)
+    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1235, 298)
     a.primaryButtons[a.proofApply] = true
-    v.convertReport = a.readout(16, 1047, 298, 112)
+    a.addPropertyIconHelpRow(1273, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
+        {a.proofApply, "i-export", uiIconHelpProofConvert},
+        {v.convertGrayBrowse, "i-open_folder", uiIconHelpProofBrowse},
+    })
+    v.convertReport = a.readout(16, 1327, 298, 112)
 }
 
 func (v *documentView) ready() bool { return len(v.order) > 0 && !v.invalidSource }
@@ -525,12 +599,25 @@ func (v *documentView) resetRendering() {
 }
 
 func (v *documentView) resetDocument() {
+	v.resetDocumentState(true)
+}
+
+// A tab switch immediately installs a new document. Avoid publishing
+// the temporary empty page list in between those two states.
+func (v *documentView) resetDocumentForSwitch() {
+	v.resetDocumentState(false)
+}
+
+func (v *documentView) resetDocumentState(updateList bool) {
+	if v.pageDrag.guardPrimary { v.endPageDrag() }
 	v.resetSearch()
 	v.app.clearTextSelection()
 	v.app.resetThumbnailScopes()
 	user32.NewProc("KillTimer").Call(v.app.window, readerMemoryTimer)
 	v.resetRendering()
 	v.documentContent = emptyDocument()
+	if v.proofDisplayCombo!=0 { chooseCombo(v.proofDisplayCombo,0) }
+	v.refreshProofDisplayHelp()
 	v.bookmarkPanel.collapsed = nil
 	v.refreshBookmarks(-1)
 	v.scrollX, v.scrollY = 0, 0
@@ -540,7 +627,7 @@ func (v *documentView) resetDocument() {
 	setText(v.documentInfo, "")
 	setText(v.scanReport, "")
 	v.rebuild(false)
-	v.updatePageList()
+	if updateList { v.updatePageList() }
 }
 
 func (v *documentView) closeReaders() {
@@ -621,6 +708,7 @@ func (v *documentView) request(action string) request {
 		req.View.ProofProfile = v.profiles[index]
 	}
 	if v.proofMode() {
+		if action=="preview" { req.View.ProofDisplay=proofDisplayModes[v.proofDisplay] }
 		for color, hidden := range v.hidden {
 			if hidden {
 				req.View.HidePlates = append(req.View.HidePlates, color)
@@ -631,8 +719,10 @@ func (v *documentView) request(action string) request {
 }
 
 func (v *documentView) clearPlateView() {
+	oldCount := len(v.plates)
 	v.proofPage = -1
 	v.plates = nil
+	v.queueProofPlateLayout(oldCount)
 	sendMessage.Call(v.list, 0x0184, 0, 0)
 	v.app.scrollPanes[v.list].reflow()
 	setText(v.sample, "")
@@ -908,7 +998,16 @@ func (v *documentView) finishZoomTimer() {
 
 func (v *documentView) wheel(delta int, control bool, cursor point, tick uint32) {
 	if control {
-		v.zoomAt(float64(delta)/wheelDetent, float64(cursor.x-v.viewport.left), float64(cursor.y-v.viewport.top))
+		if !v.ready() || delta == 0 {
+			return
+		}
+		steps := float64(delta) / wheelDetent
+		x, y := float64(cursor.x-v.viewport.left), float64(cursor.y-v.viewport.top)
+		if v.overview {
+			v.wheelOverview(steps, x, y)
+		} else if !v.wheelReturnToOverview(steps) {
+			v.zoomAt(steps, x, y)
+		}
 		return
 	}
 	if !v.ready() || delta == 0 {
@@ -1019,6 +1118,7 @@ func (v *documentView) pointer(msg uint32, param uintptr) bool {
 }
 
 func (v *documentView) changedViewport() {
+	v.invalidateStaleSearch()
 	if v.secondary {
 		v.syncPageListSelection()
 	} else {
@@ -1048,6 +1148,9 @@ func previewPixels(size float64) int {
 }
 
 func (v *documentView) schedule() {
+	// All readers must have their final owner, cache and geometry before
+	// requesting a page or evicting thumbnails for temporary visible rows.
+	if v.app.thumbnailSwitchDepth>0 { return }
 	if !v.secondary {
 		v.app.syncLayersPage()
 	}
@@ -1066,8 +1169,10 @@ func (v *documentView) schedule() {
 		return
 	}
 	if v.overview {
-		if !v.app.busy && v.prefetch.page == 0 && !v.scheduleThumbnails() && !v.scheduleLayers() {
-			v.stopPrefetchEngine()
+		if !v.app.busy && v.prefetch.page == 0 {
+			// Keep an idle overview worker available while the user scrolls.
+			// resetRendering/overwrite/shutdown still explicitly close it.
+			if !v.scheduleThumbnails() {v.scheduleLayers()}
 		}
 		return
 	}
@@ -1090,7 +1195,7 @@ func (v *documentView) schedule() {
 		if pixels == 0 || cache.failed[number] || frame.pixels >= pixels {
 			continue
 		}
-		if !proof && v.prefetch.generation == v.generation && v.prefetch.page == number && v.prefetch.pixels >= pixels {
+		if !proof && v.prefetchAction=="screen" && v.prefetch.generation == v.generation && v.prefetch.page == number && v.prefetch.pixels >= pixels {
 			continue
 		}
 		v.renderPage(number, pixels, false)
@@ -1181,6 +1286,7 @@ func (v *documentView) launchReader(req request, number, pixels int, background 
 	engine := v.engine
 	if background {
 		v.prefetch = task
+		v.prefetchAction=req.Action
 		if v.prefetchEngine == nil {
 			v.prefetchEngine = &readerEngine{background: true}
 		}
@@ -1264,6 +1370,11 @@ func (v *documentView) finished(job readerJob) {
 		v.schedule()
 		return
 	}
+	// Never publish a full raster into a different rendering mode.
+	if (job.action=="preview" && !v.proofMode()) || (job.action=="screen" && v.proofMode()) {
+		v.schedule()
+		return
+	}
 	if job.patch != nil {
 		v.finishRasterPatch(job)
 		return
@@ -1273,13 +1384,16 @@ func (v *documentView) finished(job readerJob) {
 		return
 	}
 	if job.result.Status != "ok" {
+		if !v.secondary {
+			v.app.cancelPendingOpenView()
+		}
 		v.describing = false
 		v.invalidSource = job.result.Status == "changed"
 		if v.invalidSource {
 			v.endPageDrag()
 		}
 		if job.page != 0 {
-			v.activeCache().failed[job.page] = true
+			v.cacheForRenderAction(job.action).failed[job.page] = true
 		}
 		if job.page == 0 && !v.secondary {
 			setText(v.documentInfo, multiline(job.result.Message))
@@ -1301,6 +1415,7 @@ func (v *documentView) finished(job readerJob) {
 			if v.secondary {
 				v.showComparisonReaderError("Rozměry stránek nelze načíst.")
 			} else {
+				v.app.cancelPendingOpenView()
 				v.app.report("Rozměry stránek nelze načíst.")
 			}
 			return
@@ -1309,12 +1424,15 @@ func (v *documentView) finished(job readerJob) {
 		v.app.rememberRecentFile(v.path)
 		if v.secondary {
 			v.app.layoutComparisonThumbnails(v.app.comparison.thumbnailArea)
-		} else {
+		} else if v.app.activeTab == nil || !v.app.activeTab.openViewPending {
 			v.app.report("")
 		}
 	} else if job.frame.image != nil {
-		v.activeCache().store(job.page, job.frame)
+		v.cacheForRenderAction(job.action).store(job.page, job.frame)
 		v.trimCaches()
+		if job.action == "screen" {
+			v.completePendingOpenView(job.page)
+		}
 		if job.action == "screen" && job.page == v.draggedPage() && v.thumbnails.frames[job.page].image == nil {
 			v.showPageDragPreview()
 		}
@@ -1345,6 +1463,7 @@ func (v *documentView) applyDescription(data *viewResponse) {
 
 func (v *documentView) finishedPrefetch(job readerJob) {
 	v.prefetch = readerTask{}
+	v.prefetchAction=""
 	if job.generation == v.generation && v.ready() {
 		v.updateCacheLimit()
 		switch {
@@ -1361,7 +1480,10 @@ func (v *documentView) finishedPrefetch(job readerJob) {
 		case job.action == "page_inventory":
 			v.app.finishLayers(job)
 		case job.action == "thumbnail":
-			if job.frame.image == nil {
+			if image := job.frame.image; image == nil ||
+				!validThumbnailRaster(job.pixels, image.width, image.height, len(image.pixels)) {
+				// Reject an invalid renderer result once; never spin on a
+				// single page or discard a previously available preview.
 				v.thumbnails.failed[job.page] = true
 			} else {
 				v.thumbnails.store(job.page, job.frame)
@@ -1376,7 +1498,7 @@ func (v *documentView) finishedPrefetch(job readerJob) {
 			}
 		case job.frame.image == nil:
 			v.prefetchFailed[job.page] = true
-		case v.reading.frames[job.page].image == nil &&
+		case job.action=="screen" && !v.proofMode() && v.reading.frames[job.page].image == nil &&
 			v.reading.bytes+v.printPreview.bytes+v.detailBytes+v.canvas.bytes()+v.thumbnails.bytes+int64(len(job.frame.image.pixels)) <= v.cacheLimit:
 			v.reading.store(job.page, job.frame)
 			if job.page == v.draggedPage() && v.thumbnails.frames[job.page].image == nil {
@@ -1414,7 +1536,24 @@ func (v *documentView) updateDocumentInfo() {
 	v.app.setUIMessage(v.documentInfo, uiDocumentInfo, len(v.order), intent, len(v.reading.frames), len(v.order))
 }
 
+// Coalesce list-height changes with readout layout updates. The plate
+// list retains a scrollbar for documents with many actual spot colors.
+func (v *documentView) queueProofPlateLayout(oldCount int) {
+	if !v.proofMode() || proofPlateListHeight(oldCount) == proofPlateListHeight(len(v.plates)) || v.app.propertyLayoutQueued {
+		return
+	}
+	result, _, _ := postMessage.Call(v.app.window, wmPropertyReadoutLayout, 0, 0)
+	v.app.propertyLayoutQueued = result != 0
+}
+
+func (v *documentView) refreshProofDisplayHelp() {
+	if v.proofDisplayHelp==0 {return}
+	keys:=[...]uiMessage{"win32.properties.ProofColorHelp","win32.properties.ProofGrayHelp"}
+	v.app.setUIMessage(v.proofDisplayHelp,keys[max(0,min(v.proofDisplay,len(keys)-1))])
+}
+
 func (v *documentView) syncProofPanel() {
+	v.refreshProofDisplayHelp()
 	if !v.proofMode() || !v.ready() {
 		return
 	}
@@ -1423,6 +1562,8 @@ func (v *documentView) syncProofPanel() {
 		return
 	}
 	frame, exists := v.printPreview.frames[number]
+	oldCount := len(v.plates)
+	defer v.queueProofPlateLayout(oldCount)
 	v.plates = nil
 	sendMessage.Call(v.list, 0x0184, 0, 0)
 	setText(v.sample, "")
@@ -1448,6 +1589,9 @@ func (v *documentView) syncProofPanel() {
 }
 
 func (v *documentView) syncPlateSelection() {
+	all:=len(v.plates)>0
+	for _,p:=range v.plates {if v.hidden[p.Name] {all=false}}
+	v.app.setChecked(v.all,all)
 	for index, plate := range v.plates {
 		selected := uintptr(1)
 		if v.hidden[plate.Name] {
@@ -1458,6 +1602,7 @@ func (v *documentView) syncPlateSelection() {
 }
 
 func (v *documentView) platesChanged() {
+	v.proofPage=-1
 	v.generation++
 	v.printPreview.clear()
 	v.changedViewport()
@@ -1471,12 +1616,15 @@ func (v *documentView) updatePageList() {
 	sendMessage.Call(v.pageList, 0x000b, 1, 0)
 	v.app.scrollPanes[v.pageList].reflow()
 	invalidate(v.pageList)
+	// Destination labels use the current page order, including undo/redo.
+	if !v.secondary && v.bookmarkPanel.list!=0 { invalidate(v.bookmarkPanel.list) }
 }
 
 func (v *documentView) updateActions() {
 	loaded := v.ready()
 	if !v.secondary {
 		v.app.updateCommandBar()
+		v.app.refreshHistoryPanel()
 	}
 	editing := loaded && !v.app.busy
 	v.app.updateMergeInputButtons()
@@ -1492,14 +1640,21 @@ func (v *documentView) updateActions() {
 	setEnabled(v.right, editing && len(selected) > 0)
 	setEnabled(v.overviewFit, editing && len(v.pageSelection) > 0)
 	v.syncOverviewFooter()
-	single := len(selected) == 1
-	setEnabled(v.back, editing && single && selected[0] > 0)
-	setEnabled(v.ahead, editing && single && selected[0]+1 < len(v.order))
+	setEnabled(v.back, editing && v.canStepSelectedPages(-1))
+	setEnabled(v.ahead, editing && v.canStepSelectedPages(1))
 	setEnabled(v.scanSelection, editing && len(selected) > 0)
 	setEnabled(v.undoButton, editing && len(v.history) > 0)
 	setEnabled(v.save, editing && v.changed())
+	if !v.secondary && !v.app.busy {
+		mask:=contextActionMask([]uintptr{v.undoButton,v.save})
+		if mask!=v.pageContextMask {
+			v.pageContextMask=mask
+			if v.app.detailsTab()==idPagesTab {v.app.layoutPanel()}
+		}
+	}
 	v.updatePageEditActions(editing)
-	for _, control := range []uintptr{v.list, v.all, v.none} {
+	setEnabled(v.proofDisplayCombo,loaded)
+	for _, control := range []uintptr{v.list, v.all, v.none, v.isolatePlate} {
 		setEnabled(control, len(v.plates) > 0)
 	}
 	if loaded {
@@ -1509,22 +1664,50 @@ func (v *documentView) updateActions() {
 				setText(v.pageInput, strconv.Itoa(v.page+1))
 			}
 		}
-		v.app.setUIMessage(v.location, uiPageTotal, len(v.order))
+		if !v.secondary { v.app.setComparisonLabel(v.location, fmt.Sprintf("/ %d",len(v.order))) }
 		v.updateZoomLabel()
 		v.syncPageListSelection()
 	} else {
 		setText(v.pageInput, "")
 		setText(v.location, "")
 		setText(v.zoomLabel, "")
+		if !v.secondary {
+			v.app.syncHeaderZoomLabel()
+		}
 	}
+	v.refreshPageSelectionFeedback()
+}
+
+func (v *documentView) displayedZoomPercent() float64 {
+	if v.overview {
+		return 100 * v.overviewScale
+	}
+	return v.zoomPercent()
 }
 
 func (v *documentView) updateZoomLabel() {
-	percent := v.zoomPercent()
-	if v.overview {
-		percent = 100 * v.overviewScale
+	setText(v.zoomLabel, fmt.Sprintf("%.0f %%", v.displayedZoomPercent()))
+	if !v.secondary {
+		v.app.syncHeaderZoomLabel()
 	}
-	setText(v.zoomLabel, fmt.Sprintf("%.0f %%", percent))
+}
+
+// An explicit percentage selects document zoom, not thumbnail overview zoom.
+func (v *documentView) setZoomPercent(percent int) {
+	if !v.ready() || v.app.busy {
+		return
+	}
+	if percent == 100 {
+		v.setZoomMode(readingZoomActual)
+		return
+	}
+	v.finishZoomTimer()
+	v.overview = false
+	v.reference, v.fitMode = v.page, readingZoomManual
+	v.zoom = readingPresetScale(percent, v.app.displayDPI)
+	v.syncZoomChoice()
+	v.rebuild(true)
+	v.changedViewport()
 }
 
 func (v *documentView) rotate(angle int) {
@@ -1595,22 +1778,15 @@ func (v *documentView) command(id, notification int) bool {
 	if v.bookmarkCommand(id, notification) || v.searchCommand(id, notification) {
 		return true
 	}
+	if id==idReaderPlateList && notification==2 || id==idReaderIsolatePlate && notification==0 {
+		index,_,_:=sendMessage.Call(v.list,0x019f,0,0)
+		v.isolateProofPlate(int(index))
+		return true
+	}
 	if notification == 1 {
 		switch id {
 		case idReaderFlow:
-			v.setPageOverview(false)
-			v.pageWheel = pageWheelGesture{}
-			x, y := v.viewportSize()
-			anchor, ok := v.spread.anchor(v.scrollX+x/2, v.scrollY+y/2)
-			v.continuous = comboIndex(v.flow) == 0
-			if ok {
-				v.page, v.reference = anchor.index, anchor.index
-			}
-			v.buildLayout()
-			if ok {
-				v.restore(anchor, x/2, y/2)
-			}
-			v.changedViewport()
+			v.setReaderFlow(comboIndex(v.flow)==0)
 		case idReaderFit:
 			value := comboIndex(v.fit)
 			if value >= 0 && value < len(readingZoomChoices) {
@@ -1621,12 +1797,20 @@ func (v *documentView) command(id, notification int) bool {
 			clear(v.prefetchFailed)
 			v.updateDocumentInfo()
 			v.reframe()
+		case idReaderProofDisplay:
+			index:=comboIndex(v.proofDisplayCombo)
+			if index>=0 && index<len(proofDisplayModes) {
+				v.proofDisplay=index
+				v.platesChanged()
+			}
 		case idReaderProofBox, idReaderProof:
+			v.proofPage=-1
 			v.printPreview.clear()
 			v.reframe()
 		case idReaderPageList:
 			v.readPageSelection()
 		case idReaderPlateList:
+			v.proofSolo="";v.proofBeforeSolo=nil
 			for index, plate := range v.plates {
 				on, _, _ := sendMessage.Call(v.list, 0x0187, uintptr(index), 0)
 				v.hidden[plate.Name] = on == 0
@@ -1660,9 +1844,10 @@ func (v *documentView) command(id, notification int) bool {
 		}
 		v.zoomAt(dir, w/2, h/2)
 	case idReaderAll, idReaderNone:
-		for _, plate := range v.plates {
-			v.hidden[plate.Name] = id == idReaderNone
-		}
+		if v.app.busy || len(v.plates)==0 {return true}
+		hide:=id==idReaderNone || v.app.checked(v.all)
+		v.proofSolo="";v.proofBeforeSolo=nil
+		if !hide {clear(v.hidden)} else {for _,plate:=range v.plates {v.hidden[plate.Name]=true}}
 		v.syncPlateSelection()
 		v.platesChanged()
 	case idReaderScan, idReaderScanSelection:
@@ -1689,13 +1874,9 @@ func (v *documentView) command(id, notification int) bool {
 		case idReaderRotateRight:
 			v.rotate(90)
 		case idReaderMoveBack:
-			if selected := v.selectedPagePositions(); len(selected) == 1 {
-				v.moveSelectedPages(selected[0] - 1)
-			}
+			v.stepSelectedPages(-1)
 		case idReaderMoveAhead:
-			if selected := v.selectedPagePositions(); len(selected) == 1 {
-				v.moveSelectedPages(selected[0] + 1)
-			}
+			v.stepSelectedPages(1)
 		case idReaderMoveTo:
 			v.moveToPosition()
 		case idReaderDeletePages:
@@ -1738,7 +1919,7 @@ func (v *documentView) paintCanvas(dc uintptr) {
 	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(viewport.left), uintptr(viewport.top), uintptr(viewport.right), uintptr(viewport.bottom))
 	gdi32.NewProc("SetStretchBltMode").Call(dc, 4)
 	cache := v.activeCache()
-	grid := v.app.checked(v.app.layoutAids.grid)
+	grid := v.layoutGridVisible()
 	for _, page := range v.spread.visible(v.scrollY, height) {
 		number := v.order[page.index]
 		bounds := v.pageBounds(page)
@@ -1760,8 +1941,8 @@ func (v *documentView) paintCanvas(dc uintptr) {
 		if grid && (hasDetail || bitmap != nil) {
 			v.paintLayoutGrid(dc, bounds, v.pageDimensions(number, v.box()))
 		}
+		v.paintSearchHighlights(dc, number, bounds)
 		if !v.secondary {
-			v.paintSearchHighlights(dc, number, bounds)
 			v.app.paintTextSelection(dc, number, bounds)
 			v.app.paintObjectSelection(dc, number, bounds)
 		}
@@ -1775,4 +1956,59 @@ func (v *documentView) paintCanvas(dc uintptr) {
 		fillColor(dc, badge, panelColor)
 		drawText(dc, fmt.Sprintf("%d / %d   ·   Esc zpět", v.page+1, len(v.order)), badge, v.app.normalFont, textColor, 1)
 	}
+}
+
+// The owner-drawn row and hit test share the same local rectangle.
+func (v *documentView) proofSoloRect(row rect) rect {
+ d:=v.app.scale
+ if row.right-row.left<int32(d(175)) {return rect{}}
+ width:=max(d(66),v.app.captionWidth(v.app.uiText(uiMessage("win32.properties.ProofRestorePlates")),v.app.normalFont)+d(10))
+ width=min(width,int(row.right-row.left)/3)
+ return rect{row.right-int32(width+d(3)),row.top+int32(d(2)),row.right-int32(d(3)),row.bottom-int32(d(2))}
+}
+func (v *documentView) isolateProofPlate(index int) {
+ if !v.ready() || !v.proofMode() || v.app.busy || index<0 || index>=len(v.plates) {return}
+ page:=v.order[v.page];name:=v.plates[index].Name
+ if v.proofSolo==name && v.proofSoloPage==page && v.proofBeforeSolo!=nil {
+  v.hidden=v.proofBeforeSolo;v.proofBeforeSolo=nil;v.proofSolo=""
+ } else {
+  if v.proofSolo=="" || v.proofSoloPage!=page || v.proofBeforeSolo==nil {
+   v.proofBeforeSolo=make(map[string]bool,len(v.hidden));for k,b:=range v.hidden {v.proofBeforeSolo[k]=b}
+  }
+  v.proofSolo=name;v.proofSoloPage=page
+  for _,p:=range v.plates {v.hidden[p.Name]=p.Name!=name}
+ }
+ v.syncPlateSelection();v.platesChanged()
+}
+func (v *documentView) proofPlateInput(msg *winMessage) bool {
+ if msg.window!=v.list || v.list==0 {return false}
+ if msg.message==0x0202 && v.proofRowMouse {v.proofRowMouse=false;return true}
+ if !v.proofMode() || !v.ready() || v.app.busy {return false}
+ if msg.message==0x0100 && msg.wParam==0x0d {index,_,_:=sendMessage.Call(v.list,0x019f,0,0);v.isolateProofPlate(int(index));return true}
+ if msg.message!=0x0201 && msg.message!=0x0203 {return false}
+ pos:=point{int32(int16(msg.lParam)),int32(int16(msg.lParam>>16))}
+ raw,_,_:=sendMessage.Call(v.list,0x01a9,0,msg.lParam) // LB_ITEMFROMPOINT
+ index:=int(raw&0xffff)
+ if raw>>16!=0 || index>=len(v.plates) {return false}
+ var row rect
+ result,_,_:=sendMessage.Call(v.list,0x0198,uintptr(index),uintptr(unsafe.Pointer(&row)))
+ if int32(result)<0 || !contains(v.proofSoloRect(row),pos.x,pos.y) {return false}
+ v.proofRowMouse=true
+ if msg.message==0x0201 {v.isolateProofPlate(index)}
+ return true
+}
+
+func (v *documentView) setReaderFlow(continuous bool) {
+	if !v.ready() || v.app.busy {return}
+	v.setPageOverview(false)
+	if v.continuous==continuous {return}
+	v.pageWheel=pageWheelGesture{}
+	x,y:=v.viewportSize()
+	anchor,ok:=v.spread.anchor(v.scrollX+x/2,v.scrollY+y/2)
+	v.continuous=continuous
+	if !v.secondary {index:=1;if continuous {index=0};chooseCombo(v.flow,index)}
+	if ok {v.page,v.reference=anchor.index,anchor.index}
+	v.buildLayout()
+	if ok {v.restore(anchor,x/2,y/2)}
+	v.changedViewport()
 }

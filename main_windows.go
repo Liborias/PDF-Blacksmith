@@ -106,6 +106,8 @@ type profileChoice struct {
 }
 
 type app struct {
+ exportProbe *pendingExportProbe
+ exportProbeSerial uint64
 	window, instance, normalFont, titleFont, labelFont             uintptr
 	dpi, width, height                                             int
 	displayDPI                                                     int
@@ -114,6 +116,8 @@ type app struct {
 	sidebar, thumbnailSidebar, bookmarkSidebar, controlParent      uintptr
 	searchSidebar                                                  uintptr
 	detailsArea, thumbnailArea, rightAuxArea                       rect
+	// Outer dock geometry never follows the active comparison reader.
+	dockThumbnailArea                                             rect
 	panelItems                                                     map[int][]panelItem
 	panelScroll                                                    map[int]int
 	sideScroll                                                     *panelScrollbar
@@ -122,21 +126,28 @@ type app struct {
 	addingTab, addingSection                                       int
 	propertySections                                               []propertySection
 	propertyHelp                                                   propertyHelpPopup
+	iconHelpRows                                                   []propertyIconHelpRow
+	filePropertyIcons, viewPropertyIcons                            map[int]uintptr
 	propertyLayoutQueued                                           bool
 	toolButtons, detailButtons                                     map[int]uintptr
+	inlineFileOpen bool
+	inlineFileButtons []uintptr
+	inlineViewOpen bool
+	inlineViewButtons []uintptr
 	documentTools                                                  bool
 	headerBrand, windowButtonStart                                 int
 	tabBounds                                                      rect
 	leftDock, rightDock                                            dockVisibility
+	docksTemporarilyCollapsed                                      bool
 	rightAux                                                       rightAuxiliary
 	layers                                                         layersPanel
+	historyPanel                                                   documentHistoryPanel
 	layoutAids                                                     layoutAidsPanel
 	full                                                           bool
 	placement                                                      windowPlacement
 	savedStyle                                                     uintptr
 	viewport                                                       rect
 	canvasBrush, panelBrush, inputBrush, logo                      uintptr
-	brand                                                          *printBitmap
 	windowButtons                                                  [3]uintptr
 	historyButtons                                                 [2]uintptr
 	commandBar                                                     commandBar
@@ -151,6 +162,9 @@ type app struct {
 	tooltipCaptions                                                map[uintptr]tooltipCaption
 	tabs                                                           []*documentTab
 	activeTab                                                      *documentTab
+	parkedThumbnailClock                                          uint64
+	thumbnailSwitchDepth                                          int
+	secondaryThumbnailListPending                                 bool
 	tabList                                                        uintptr
 	closing                                                        *documentClose
 	workDir                                                        string
@@ -159,17 +173,22 @@ type app struct {
 	choices                                                        map[uintptr]*choiceControl
 	choiceCommands                                                 map[int]*choiceControl
 	popup                                                          []popupItem
+	popupIcons                                                     []string
 	popupWidth                                                     int
 	fileMenu                                                       fileMenu
+	fileDialogActive                                               bool
+	viewHover                                                      viewMenuHover
 	options, checkedOptions, panelLabels, panelButtons             map[uintptr]bool
 	readOnlyFields, primaryButtons                                 map[uintptr]bool
+	propertyEdits map[uintptr]bool
 	view                                                           *documentView
 	toolsToggle, detailsToggle, sidebarTitle, status               uintptr
+	footerInfo                                                     footerInfoControls
 	thumbnailsToggle, bookmarksToggle, railFont                    uintptr
 	resultsToggle                                                  uintptr
 	leftPanelsToggle, rightPanelsToggle                            uintptr
 	recent                                                         recentPanel
-	exportScope, exportRange                                       uintptr
+	exportScope, exportRange, exportIncludeNotes, exportRemovePrintNotes                                       uintptr
 	splitScope, splitRange, splitButton, splitReport               uintptr
 	exportFormat, exportWarning, exportColorLabel, exportColorHelp uintptr
 	profiles, pressProfiles, customICC, customBrowse               uintptr
@@ -181,7 +200,7 @@ type app struct {
 	runButton, scanButton, verifyButton, signButton                uintptr
 	profileChoices                                                 []profileChoice
 	exportPresets                                                  []exportPreset
-	exportOptionControls                                           [6]uintptr
+	exportOptionControls, exportOptionLabels                       [6]uintptr
 	exportManualStart                                              int
 	export                                                         exportOptions
 	lastOutput, lastPassword                                       string
@@ -238,10 +257,8 @@ func main() {
 	defer window.view.closeReaders()
 	defer window.comparison.view.closeReaders()
 	defer func() {
-		if task := window.view.search.task; task != nil {
-			task.cancel()
-			<-task.done
-		}
+		for _,v:=range []*documentView{window.view,window.comparison.view} {if task:=v.search.task;task!=nil {task.cancel()}}
+		for _,v:=range []*documentView{window.view,window.comparison.view} {if task:=v.search.task;task!=nil {<-task.done}}
 	}()
 	showWindow.Call(window.window, 3) // SW_SHOWMAXIMIZED retains the normal window placement.
 	setFocus.Call(window.toolButtons[idFileTab])
@@ -361,6 +378,13 @@ func (a *app) edit(x, y, width int, password bool) uintptr {
 	}
 	h := a.add("EDIT", "", 0, x, y, width, 28, style, 0, a.normalFont)
 	sendMessage.Call(h, 0x00d3, 3, uintptr(a.scale(6))|uintptr(a.scale(6))<<16)
+	if h != 0 && a.addingTab != 0 && a.controlParent == a.sidebar {
+		if a.propertyEdits == nil {
+			a.propertyEdits = make(map[uintptr]bool)
+		}
+		a.propertyEdits[h] = true
+		comctl32.NewProc("SetWindowSubclass").Call(h, propertyEditSubclass, 1, 0)
+	}
 	return h
 }
 
@@ -373,6 +397,9 @@ func (a *app) button(caption string, id, x, y, width int, style uintptr) uintptr
 	h := a.add("BUTTON", caption, id, x, y, width, height,
 		style&^0xf|bsOwnerDraw|wsTabstop, 0, a.labelFont)
 	a.options[h] = option
+	if h!=0 && a.addingTab!=0 && a.controlParent==a.sidebar {
+		watchNavigationHover(h)
+	}
 	return h
 }
 
@@ -380,7 +407,8 @@ func (a *app) readout(x, y, width, height int) uintptr {
 	h := a.add("EDIT", "", 0, x, y, width, height,
 		wsTabstop|0x0044|esReadonly, 0, a.normalFont)
 	a.readOnlyFields[h] = true
-	sendMessage.Call(h, 0x00d3, 3, uintptr(a.scale(5))<<16)
+	margin := uintptr(a.scale(5))
+	sendMessage.Call(h, 0x00d3, 3, margin|margin<<16) // Equal readout text margins.
 	a.addScrollPane(h, a.textLineHeight(h), false)
 	return h
 }
@@ -420,8 +448,10 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 1
 	case 0x0006: // WM_ACTIVATE
 		if wParam&0xffff == 0 {
+			a.hideViewHover()
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)
+			a.clearLayerRowTooltip()
 			a.cancelPageDrag()
 			a.cancelObjectGesture()
 			a.cancelCanvasSelections()
@@ -460,6 +490,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmCommand:
 		if a.view != nil {
 			if wParam>>16&0xffff == 0x0300 { // EN_CHANGE
+				if a.searchInputChanged(lParam) {
+					return 0
+				}
 				a.inlineControlChange(lParam)
 				if scope, field := a.scopeControls(); field != 0 && field == lParam {
 					delete(a.thumbnailScopes, scope)
@@ -472,6 +505,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 	case 0x004e: // WM_NOTIFY
+		if a.positionIconTooltip(lParam) {
+			return 1
+		}
 		if lParam != 0 && a.textTool.inline.handle != 0 {
 			notice := (*struct {
 				from, id uintptr
@@ -505,7 +541,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		a.pruneDrafts()
 		return 0
 	case wmSearchUpdate:
-		a.view.receiveSearch(<-a.view.search.events)
+		v:=a.view
+		if wParam!=0 {v=a.comparison.view}
+		v.receiveSearch(<-v.search.events)
 		a.pruneDrafts()
 		return 0
 	case wmThumbnailUpdate:
@@ -516,6 +554,14 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		v.schedule()
 		return 0
 	case 0x0113: // WM_TIMER
+		if wParam == fileMenuHoverTimer {
+			if a.viewHover.open {
+				a.tickViewHover()
+			} else {
+				a.tickFileMenuHover()
+			}
+			return 0
+		}
 		if wParam == readerZoomTimer && a.view != nil {
 			a.view.finishZoom()
 			return 0
@@ -562,8 +608,8 @@ func (a *app) drawControl(param uintptr) bool {
 	}
 	var item buttonDraw
 	copyDrawItem.Call(uintptr(unsafe.Pointer(&item)), param, unsafe.Sizeof(item))
-	return a.drawPopup(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
-		a.drawLayerRow(&item) ||
+	return a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
+		a.drawLayerRow(&item) || a.drawHistoryRow(&item) ||
 		(a.view != nil && (a.view.drawSearchRow(&item) || a.view.drawListRow(&item))) ||
 		(a.comparison.view != nil && a.comparison.view.drawListRow(&item))
 }
@@ -581,7 +627,10 @@ func writeControlText(handle uintptr, value string) {
 		if old == value {
 			return
 		}
-		if (old == "") != (value == "") && !window.propertyLayoutQueued {
+		// A nonempty report can change its wrapped height too. Coalesce
+		// layout requests; popup and other non-panel edits retain the old rule.
+		parent, _, _ := user32.NewProc("GetParent").Call(handle)
+		if (parent == window.sidebar || (old == "") != (value == "")) && !window.propertyLayoutQueued {
 			result, _, _ := postMessage.Call(window.window, wmPropertyReadoutLayout, 0, 0)
 			window.propertyLayoutQueued = result != 0
 		}
@@ -601,8 +650,12 @@ func (a *app) checked(handle uintptr) bool {
 }
 
 func (a *app) setChecked(handle uintptr, checked bool) {
+	changed := a.checked(handle) != checked
 	a.checkedOptions[handle] = checked
 	invalidate(handle)
+	if changed && a.hasPropertyIconHelp(handle) {
+		a.refreshPropertyIconHelp()
+	}
 }
 
 func notice(owner uintptr, text string, flags uintptr) uintptr {
@@ -619,6 +672,17 @@ func (a *app) fileDialog(filter, suggestion, ext string, save bool) string {
 }
 
 func (a *app) fileDialogPaths(filter, suggestion, ext string, save, multiple bool) []string {
+	if a.fileDialogActive { return nil }
+	a.fileDialogActive=true
+	defer func(){ a.fileDialogActive=false }()
+	// Commands may have changed the active tool and laid out new controls.
+	// Finish the owner's pending themed paint before the modal dialog pumps
+	// messages and disables the owner. Never reopen hover menus during it.
+	a.hideFileMenu(false)
+	a.hideViewHover()
+	a.clearLayerRowTooltip()
+	a.setNavigationHover(0)
+	user32.NewProc("RedrawWindow").Call(a.window,0,0,menuRedrawFlags)
 	buffer := make([]uint16, 32768)
 	copy(buffer, utf16.Encode([]rune(suggestion)))
 	filterWords := utf16.Encode([]rune(filter + "\x00\x00"))

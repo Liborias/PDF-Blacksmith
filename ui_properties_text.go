@@ -324,7 +324,310 @@ const (
 )
 
 // Native property labels and reports that the shared interface catalog does not cover.
+const (
+	uiIconHelpObjectPoint uiMessage = "win32.properties.iconHelp.ObjectPoint"
+	uiIconHelpObjectRect uiMessage = "win32.properties.iconHelp.ObjectRect"
+	uiIconHelpObjectLasso uiMessage = "win32.properties.iconHelp.ObjectLasso"
+	uiIconHelpObjectCopy uiMessage = "win32.properties.iconHelp.ObjectCopy"
+	uiIconHelpObjectPaste uiMessage = "win32.properties.iconHelp.ObjectPaste"
+	uiIconHelpObjectDuplicate uiMessage = "win32.properties.iconHelp.ObjectDuplicate"
+	uiIconHelpObjectRemove uiMessage = "win32.properties.iconHelp.ObjectRemove"
+	uiIconHelpObjectUndo uiMessage = "win32.properties.iconHelp.ObjectUndo"
+)
+
+const (
+	uiIconFileOpenKey uiMessage = "win32.properties.iconFileOpenKey"
+	uiIconFileSaveKey uiMessage = "win32.properties.iconFileSaveKey"
+	uiIconFileSaveAsKey uiMessage = "win32.properties.iconFileSaveAsKey"
+	uiIconFilePrintKey uiMessage = "win32.properties.iconFilePrintKey"
+	uiIconHelpFileDefault uiMessage = "win32.properties.iconHelpFileDefault"
+	uiIconHelpFileOpen uiMessage = "win32.properties.iconHelpFileOpen"
+	uiIconHelpFileSave uiMessage = "win32.properties.iconHelpFileSave"
+	uiIconHelpFileSaveAs uiMessage = "win32.properties.iconHelpFileSaveAs"
+	uiIconHelpFileExport uiMessage = "win32.properties.iconHelpFileExport"
+	uiIconHelpFilePrint uiMessage = "win32.properties.iconHelpFilePrint"
+	uiIconHelpViewDefault uiMessage = "win32.properties.iconHelpViewDefault"
+	uiIconHelpViewFullscreen uiMessage = "win32.properties.iconHelpViewFullscreen"
+	uiIconHelpViewCompare uiMessage = "win32.properties.iconHelpViewCompare"
+	uiIconHelpViewCompareClose uiMessage = "win32.properties.iconHelpViewCompareClose"
+	uiIconHelpViewPages uiMessage = "win32.properties.iconHelpViewPages"
+	uiIconHelpViewContinuous uiMessage = "win32.properties.iconHelpViewContinuous"
+	uiIconHelpViewOverview uiMessage = "win32.properties.iconHelpViewOverview"
+	uiIconHelpViewFitPage uiMessage = "win32.properties.iconHelpViewFitPage"
+	uiIconHelpViewFitWidth uiMessage = "win32.properties.iconHelpViewFitWidth"
+	uiIconHelpViewActual uiMessage = "win32.properties.iconHelpViewActual"
+	uiIconHelpViewOverviewFit uiMessage = "win32.properties.iconHelpViewOverviewFit"
+)
+
+const (
+	uiIconHelpTextSelectDefault uiMessage = "win32.properties.iconHelpTextSelectDefault"
+	uiIconHelpTextCursor uiMessage = "win32.properties.iconHelpTextCursor"
+	uiIconHelpTextRectangle uiMessage = "win32.properties.iconHelpTextRectangle"
+	uiIconHelpTextLasso uiMessage = "win32.properties.iconHelpTextLasso"
+	uiIconHelpTextCrossing uiMessage = "win32.properties.iconHelpTextCrossing"
+	uiIconHelpTextFrame uiMessage = "win32.properties.iconHelpTextFrame"
+	uiIconHelpTextSizeDefault uiMessage = "win32.properties.iconHelpTextSizeDefault"
+	uiIconHelpTextStyleDefault uiMessage = "win32.properties.iconHelpTextStyleDefault"
+	uiIconHelpTextRegular uiMessage = "win32.properties.iconHelpTextRegular"
+	uiIconHelpTextBold uiMessage = "win32.properties.iconHelpTextBold"
+	uiIconHelpTextItalic uiMessage = "win32.properties.iconHelpTextItalic"
+	uiIconHelpTextUnderline uiMessage = "win32.properties.iconHelpTextUnderline"
+	uiIconHelpTextAlignmentDefault uiMessage = "win32.properties.iconHelpTextAlignmentDefault"
+	uiIconHelpTextAlignLeft uiMessage = "win32.properties.iconHelpTextAlignLeft"
+	uiIconHelpTextAlignCenter uiMessage = "win32.properties.iconHelpTextAlignCenter"
+	uiIconHelpTextAlignRight uiMessage = "win32.properties.iconHelpTextAlignRight"
+	uiIconHelpTextJustify uiMessage = "win32.properties.iconHelpTextJustify"
+	uiIconHelpTextMetricsDefault uiMessage = "win32.properties.iconHelpTextMetricsDefault"
+	uiIconHelpTextActionsDefault uiMessage = "win32.properties.iconHelpTextActionsDefault"
+	uiIconHelpTextCopy uiMessage = "win32.properties.iconHelpTextCopy"
+	uiIconHelpTextUndo uiMessage = "win32.properties.iconHelpTextUndo"
+	uiIconHelpTextOCR uiMessage = "win32.properties.iconHelpTextOCR"
+	uiIconHelpOCRDefault uiMessage = "win32.properties.iconHelpOCRDefault"
+	uiIconHelpOCRRun uiMessage = "win32.properties.iconHelpOCRRun"
+	uiIconHelpOCRUndo uiMessage = "win32.properties.iconHelpOCRUndo"
+)
+
+const (
+	uiIconHelpProofPlatesDefault uiMessage = "win32.properties.iconHelpProofPlatesDefault"
+	uiIconHelpProofAll uiMessage = "win32.properties.iconHelpProofAll"
+	uiIconHelpProofNone uiMessage = "win32.properties.iconHelpProofNone"
+	uiIconHelpProofScanDefault uiMessage = "win32.properties.iconHelpProofScanDefault"
+	uiIconHelpProofScanAll uiMessage = "win32.properties.iconHelpProofScanAll"
+	uiIconHelpProofScanSelected uiMessage = "win32.properties.iconHelpProofScanSelected"
+	uiIconHelpProofConvert uiMessage = "win32.properties.iconHelpProofConvert"
+	uiIconHelpProofBrowse uiMessage = "win32.properties.iconHelpProofBrowse"
+)
+
+const (
+	uiIconHelpPagesMove uiMessage = "win32.properties.iconHelpPagesMove"
+	uiIconHelpPagesBack uiMessage = "win32.properties.iconHelpPagesBack"
+	uiIconHelpPagesAhead uiMessage = "win32.properties.iconHelpPagesAhead"
+	uiIconHelpPagesRotateLeft uiMessage = "win32.properties.iconHelpPagesRotateLeft"
+	uiIconHelpPagesRotateRight uiMessage = "win32.properties.iconHelpPagesRotateRight"
+	uiIconHelpPagesDelete uiMessage = "win32.properties.iconHelpPagesDelete"
+	uiIconHelpPagesUndo uiMessage = "win32.properties.iconHelpPagesUndo"
+	uiIconHelpPagesSaveDefault uiMessage = "win32.properties.iconHelpPagesSaveDefault"
+	uiIconHelpPagesSave uiMessage = "win32.properties.iconHelpPagesSave"
+)
+
+const (
+	uiIconHelpMergeAdd uiMessage = "win32.properties.iconHelpMergeAdd"
+	uiIconHelpMergeOpen uiMessage = "win32.properties.iconHelpMergeOpen"
+	uiIconHelpMergeSelected uiMessage = "win32.properties.iconHelpMergeSelected"
+	uiIconHelpMergeOrder uiMessage = "win32.properties.iconHelpMergeOrder"
+	uiIconHelpMergeUp uiMessage = "win32.properties.iconHelpMergeUp"
+	uiIconHelpMergeDown uiMessage = "win32.properties.iconHelpMergeDown"
+	uiIconHelpMergeRemove uiMessage = "win32.properties.iconHelpMergeRemove"
+	uiIconHelpMergeInspectDefault uiMessage = "win32.properties.iconHelpMergeInspectDefault"
+	uiIconHelpMergeInspect uiMessage = "win32.properties.iconHelpMergeInspect"
+	uiIconHelpMergeSave uiMessage = "win32.properties.iconHelpMergeSave"
+	uiIconHelpSplitRun uiMessage = "win32.properties.iconHelpSplitRun"
+)
+
+const (
+	uiIconHelpExportDefault uiMessage = "win32.properties.iconHelpExportDefault"
+	uiIconHelpExportRun uiMessage = "win32.properties.iconHelpExportRun"
+	uiIconHelpExportICC uiMessage = "win32.properties.iconHelpExportICC"
+	uiIconHelpExportGrayICC uiMessage = "win32.properties.iconHelpExportGrayICC"
+	uiIconHelpExportReset uiMessage = "win32.properties.iconHelpExportReset"
+	uiIconHelpSignCertificate uiMessage = "win32.properties.iconHelpSignCertificate"
+	uiIconHelpSignRun uiMessage = "win32.properties.iconHelpSignRun"
+	uiIconHelpSignTrust uiMessage = "win32.properties.iconHelpSignTrust"
+	uiIconHelpSignVerify uiMessage = "win32.properties.iconHelpSignVerify"
+)
+
+const (
+	uiIconSearchClear uiMessage = "win32.properties.iconSearchClear"
+	uiIconHelpSearchDefault uiMessage = "win32.properties.iconHelpSearchDefault"
+	uiIconHelpSearchRun uiMessage = "win32.properties.iconHelpSearchRun"
+	uiIconHelpSearchClear uiMessage = "win32.properties.iconHelpSearchClear"
+	uiIconHelpSearchPrevious uiMessage = "win32.properties.iconHelpSearchPrevious"
+	uiIconHelpSearchNext uiMessage = "win32.properties.iconHelpSearchNext"
+)
+
+const (
+	uiIconGridHide uiMessage = "win32.properties.iconGridHide"
+	uiIconHelpGridDefault uiMessage = "win32.properties.iconHelpGridDefault"
+	uiIconHelpGridToggle uiMessage = "win32.properties.iconHelpGridToggle"
+	uiIconHelpGridShown uiMessage = "win32.properties.iconHelpGridShown"
+)
+
+const (
+	uiIconHelpObjectCrossing uiMessage = "win32.properties.iconHelpObjectCrossing"
+	uiIconHelpCropShapes uiMessage = "win32.properties.iconHelpCropShapes"
+	uiIconHelpCropRectangle uiMessage = "win32.properties.iconHelpCropRectangle"
+	uiIconHelpCropSquare uiMessage = "win32.properties.iconHelpCropSquare"
+	uiIconHelpCropOval uiMessage = "win32.properties.iconHelpCropOval"
+	uiIconHelpCropCircle uiMessage = "win32.properties.iconHelpCropCircle"
+	uiIconHelpCropActions uiMessage = "win32.properties.iconHelpCropActions"
+	uiIconHelpCropApply uiMessage = "win32.properties.iconHelpCropApply"
+	uiIconHelpCropCancel uiMessage = "win32.properties.iconHelpCropCancel"
+	uiIconHelpCropReset uiMessage = "win32.properties.iconHelpCropReset"
+	uiIconHelpCropZoom uiMessage = "win32.properties.iconHelpCropZoom"
+)
+
+const (
+	uiIconHelpResultsDefault uiMessage = "win32.properties.iconHelpResultsDefault"
+	uiIconHelpBookmarkList uiMessage = "win32.properties.iconHelpBookmarkList"
+	uiIconHelpBookmarkNew uiMessage = "win32.properties.iconHelpBookmarkNew"
+	uiIconHelpBookmarkCollapse uiMessage = "win32.properties.iconHelpBookmarkCollapse"
+	uiIconHelpBookmarkExpand uiMessage = "win32.properties.iconHelpBookmarkExpand"
+	uiIconHelpBookmarkEdit uiMessage = "win32.properties.iconHelpBookmarkEdit"
+	uiIconHelpBookmarkCurrent uiMessage = "win32.properties.iconHelpBookmarkCurrent"
+	uiIconHelpBookmarkApply uiMessage = "win32.properties.iconHelpBookmarkApply"
+	uiIconHelpBookmarkUndo uiMessage = "win32.properties.iconHelpBookmarkUndo"
+)
+
+const (
+	uiIconHelpLayerDefault uiMessage = "win32.properties.iconHelpLayerDefault"
+	uiIconHelpLayerBranch uiMessage = "win32.properties.iconHelpLayerBranch"
+	uiIconHelpLayerSelectableBranch uiMessage = "win32.properties.iconHelpLayerSelectableBranch"
+	uiIconHelpLayerObject uiMessage = "win32.properties.iconHelpLayerObject"
+	uiIconHelpLayerUnavailable uiMessage = "win32.properties.iconHelpLayerUnavailable"
+	uiIconHelpLayerOCG uiMessage = "win32.properties.iconHelpLayerOCG"
+	uiIconHelpLayerHiddenText uiMessage = "win32.properties.iconHelpLayerHiddenText"
+	uiIconHelpLayerHiddenTextUnavailable uiMessage = "win32.properties.iconHelpLayerHiddenTextUnavailable"
+)
+
+const (
+	uiIconHelpThumbnailBrowse uiMessage = "win32.properties.iconHelpThumbnailBrowse"
+	uiIconHelpThumbnailEdit uiMessage = "win32.properties.iconHelpThumbnailEdit"
+	uiIconHelpThumbnailCompare uiMessage = "win32.properties.iconHelpThumbnailCompare"
+)
+
 var propertyTranslations = map[uiMessage]uiTranslation{
+	uiIconHelpThumbnailBrowse: {Czech: "Dvojklik otevře stránku. Ctrl + kolečko mění velikost náhledů.", English: "Double-click to open a page. Ctrl + mouse wheel changes thumbnail size."},
+	uiIconHelpThumbnailEdit: {Czech: "Ctrl/Shift vybírá stránky, tažením změníte pořadí. Pravé tlačítko otevře nabídku, Ctrl + kolečko mění velikost náhledů.", English: "Ctrl/Shift selects pages; drag to reorder. Right-click for the menu; Ctrl + mouse wheel resizes thumbnails."},
+	uiIconHelpThumbnailCompare: {Czech: "Dvojklik otevře stránku, tažením lze přemístit či vložit stránky mezi dokumenty. Ctrl + kolečko mění velikost náhledů.", English: "Double-click to open a page; drag to reorder or insert pages between documents. Ctrl + mouse wheel resizes thumbnails."},
+	uiIconHelpLayerDefault: {Czech: "Oko a zámek u objektu mění pracovní náhled a výběr. Řádky vrstev PDF ukazují stav uložený v souboru.", English: "Use an object's eye and lock to control the preview and selection. PDF layer rows show the saved state."},
+	uiIconHelpLayerBranch: {Czech: "Kliknutím nebo šipkami vlevo/vpravo sbalíte či rozbalíte větev.", English: "Click or use Left/Right to collapse or expand the branch."},
+	uiIconHelpLayerSelectableBranch: {Czech: "Klikněte na objekt pro výběr, na šipku pro sbalení či rozbalení větve.", English: "Click the object to select it, or the arrow to collapse or expand its branch."},
+	uiIconHelpLayerObject: {Czech: "Kliknutím nebo Enter vyberete objekt. Shift a Ctrl upravují výběr.", English: "Click or press Enter to select the object. Shift and Ctrl modify selection."},
+	uiIconHelpLayerUnavailable: {Czech: "Položka je pouze v přehledu; v tomto zobrazení ji nelze vybrat.", English: "This item is listed for reference and cannot be selected in this view."},
+	uiIconHelpLayerOCG: {Czech: "Oko a zámek označují výchozí stav PDF vrstvy. Nejsou to přepínače.", English: "The eye and lock indicate the PDF layer's default state. They are not switches."},
+	uiIconHelpLayerHiddenText: {Czech: "Oko označuje neviditelný text. Dostupný text lze vybrat.", English: "The eye indicates invisible text. Available text can be selected."},
+	uiIconHelpLayerHiddenTextUnavailable: {Czech: "Oko označuje neviditelný text. Tuto položku nelze vybrat.", English: "The eye indicates invisible text. This item cannot be selected."},
+	uiIconHelpResultsDefault: {Czech: "Vyberte výsledek nebo přejděte šipkami na předchozí či další výskyt.", English: "Select a result or use the arrows to go to the previous or next match."},
+	uiIconHelpBookmarkList: {Czech: "Vyberte záložku ze stromu nebo vytvořte novou.", English: "Select a bookmark in the tree or create a new one."},
+	uiIconHelpBookmarkNew: {Czech: "Připraví novou záložku pro aktuální stranu. Potvrďte ji tlačítkem Použít úpravu.", English: "Prepare a new bookmark for the current page. Confirm it with Apply edit."},
+	uiIconHelpBookmarkCollapse: {Czech: "Sbalí potomky vybrané záložky pouze ve stromu.", English: "Collapse the selected bookmark's children in the tree only."},
+	uiIconHelpBookmarkExpand: {Czech: "Rozbalí potomky vybrané záložky ve stromu.", English: "Expand the selected bookmark's children in the tree."},
+	uiIconHelpBookmarkEdit: {Czech: "Zadejte název a cílovou stranu záložky, poté potvrďte úpravu.", English: "Enter the bookmark name and target page, then apply the edit."},
+	uiIconHelpBookmarkCurrent: {Czech: "Nastaví cílovou stranu záložky na právě zobrazenou stranu.", English: "Set the bookmark target to the currently displayed page."},
+	uiIconHelpBookmarkApply: {Czech: "Použije zadaný název a cílovou stranu v pracovní verzi PDF.", English: "Apply the entered name and target page to the working PDF."},
+	uiIconHelpBookmarkUndo: {Czech: "Vrátí poslední krok historie dokumentu, nejen změnu záložky.", English: "Undo the last document history step, not just a bookmark change."},
+	uiIconHelpObjectCrossing: {Czech: "Vyberte objekty protnuté otevřenou čárou.", English: "Select objects intersected by an open line."},
+	uiIconHelpCropShapes: {Czech: "Zvolte tvar výřezu. Čtverec a kruh mají poměr stran 1 : 1.", English: "Choose the crop shape. Square and circle lock the aspect ratio to 1:1."},
+	uiIconHelpCropRectangle: {Czech: "Vyznačte obdélníkový výřez obrázku.", English: "Mark a rectangular image crop."},
+	uiIconHelpCropSquare: {Czech: "Vyznačte čtvercový výřez s poměrem stran 1 : 1.", English: "Mark a square crop with a 1:1 aspect ratio."},
+	uiIconHelpCropOval: {Czech: "Vyznačte oválný výřez obrázku.", English: "Mark an oval image crop."},
+	uiIconHelpCropCircle: {Czech: "Vyznačte kruhový výřez s poměrem stran 1 : 1.", English: "Mark a circular crop with a 1:1 aspect ratio."},
+	uiIconHelpCropActions: {Czech: "Potvrďte nebo zrušte rozpracovaný výřez; existující masku lze obnovit.", English: "Confirm or cancel the pending crop; an existing mask can be reset."},
+	uiIconHelpCropApply: {Czech: "Použije rozpracovaný výřez na vybraný obrázek.", English: "Apply the pending crop to the selected image."},
+	uiIconHelpCropCancel: {Czech: "Zruší rozpracovaný ořez bez použití změn.", English: "Cancel the pending crop without applying changes."},
+	uiIconHelpCropReset: {Czech: "Obnoví obrázek odstraněním existující ořezové masky.", English: "Restore the image by removing the existing crop mask."},
+	uiIconHelpCropZoom: {Czech: "Změňte měřítko obsahu uvnitř ořezové masky.", English: "Change the scale of the image inside the crop mask."},
+	uiIconGridHide: {Czech: "Skrýt mřížku", English: "Hide grid"},
+	uiIconHelpGridDefault: {Czech: "Mřížka pomáhá s orientací v náhledu; není součástí PDF.", English: "The grid helps with layout in the preview; it is not part of the PDF."},
+	uiIconHelpGridToggle: {Czech: "Zobrazí mřížku s hlavními čarami po 5 mm a jemnými po 1 mm.", English: "Show a grid with major lines every 5 mm and minor lines every 1 mm."},
+	uiIconHelpGridShown: {Czech: "Mřížka je zobrazena pouze v náhledu. Kliknutím ji skryjete.", English: "The grid is visible only in the preview. Click to hide it."},
+	uiIconSearchClear: {Czech: "Vymazat hledání", English: "Clear search"},
+	uiIconHelpSearchDefault: {Czech: "Hledání probíhá při psaní. Mezi nalezenými výskyty přecházejte šipkami.", English: "Search runs as you type. Use the arrows to navigate between matches."},
+	uiIconHelpSearchRun: {Czech: "Znovu spustí hledání zadaného textu v dokumentu.", English: "Run the search again for the entered text."},
+	uiIconHelpSearchClear: {Czech: "Vymaže dotaz a dočasné výsledky, nikoli obsah PDF.", English: "Clear the query and temporary results, not the PDF content."},
+	uiIconHelpSearchPrevious: {Czech: "Přejde na předchozí nalezený výskyt textu.", English: "Go to the previous text match."},
+	uiIconHelpSearchNext: {Czech: "Přejde na další nalezený výskyt textu.", English: "Go to the next text match."},
+	uiIconHelpExportDefault: {Czech: "Vyberte nastavení exportu a uložte výsledek do nového PDF.", English: "Choose export settings and save the result to a new PDF."},
+	uiIconHelpExportRun: {Czech: "Otevře dialog uložení PDF podle zvoleného nastavení exportu.", English: "Open the save dialog using the selected PDF export settings."},
+	uiIconHelpExportICC: {Czech: "Vyberte soubor vlastního výstupního CMYK profilu ICC nebo ICM.", English: "Choose a custom output CMYK ICC or ICM profile file."},
+	uiIconHelpExportGrayICC: {Czech: "Vyberte soubor vlastního šedého profilu ICC nebo ICM.", English: "Choose a custom grayscale ICC or ICM profile file."},
+	uiIconHelpExportReset: {Czech: "Obnoví výchozí parametry exportu a uloží předvolby.", English: "Restore default export parameters and save preferences."},
+	uiIconHelpSignCertificate: {Czech: "Vyberte osobní certifikát PKCS#12 (.p12 nebo .pfx).", English: "Choose a personal PKCS#12 certificate (.p12 or .pfx)."},
+	uiIconHelpSignRun: {Czech: "Uloží novou podepsanou kopii PDF pomocí zvoleného certifikátu.", English: "Save a new signed PDF copy using the selected certificate."},
+	uiIconHelpSignTrust: {Czech: "Volitelně vyberte důvěryhodný kořenový certifikát k ověření.", English: "Optionally choose a trusted root certificate for verification."},
+	uiIconHelpSignVerify: {Czech: "Zkontroluje podpisy v otevřeném PDF a zobrazí výsledky ověření.", English: "Check signatures in the open PDF and display verification results."},
+	uiIconHelpMergeAdd: {Czech: "Přidá jeden nebo více PDF souborů z disku.", English: "Add one or more PDF files from disk."},
+	uiIconHelpMergeOpen: {Czech: "Přidá aktuálně otevřený dokument v jeho pracovní verzi.", English: "Add the currently open document in its working version."},
+	uiIconHelpMergeSelected: {Czech: "Přidá pouze stránky označené v miniaturách.", English: "Add only the pages selected in thumbnails."},
+	uiIconHelpMergeOrder: {Czech: "Upravte pořadí zdrojů nebo je odeberte ze seznamu.", English: "Reorder sources or remove them from the list."},
+	uiIconHelpMergeUp: {Czech: "Posune vybraný zdroj před předchozí položku.", English: "Move the selected source before the previous entry."},
+	uiIconHelpMergeDown: {Czech: "Posune vybraný zdroj za následující položku.", English: "Move the selected source after the next entry."},
+	uiIconHelpMergeRemove: {Czech: "Odebere zdroj ze seznamu. Původní PDF zůstane beze změny.", English: "Remove the source from the list without changing the original PDF."},
+	uiIconHelpMergeInspectDefault: {Czech: "U chráněného zdroje zadejte heslo pro načtení stran.", English: "Enter the password to read pages from a protected source."},
+	uiIconHelpMergeInspect: {Czech: "Načte počet stran vybraného souboru s případným heslem.", English: "Read the selected file's page count using its password if needed."},
+	uiIconHelpMergeSave: {Czech: "Otevře uložení sloučeného PDF do nového souboru.", English: "Open the save dialog for the merged PDF as a new file."},
+	uiIconHelpSplitRun: {Czech: "Vyberte složku. Každá zvolená stránka se uloží jako samostatné PDF.", English: "Choose a folder. Each selected page is saved as a separate PDF."},
+	uiIconHelpPagesMove: {Czech: "Přesune vybrané stránky na zadanou pozici v dokumentu.", English: "Move selected pages to the specified position in the document."},
+	uiIconHelpPagesBack: {Czech: "Posune vybrané stránky o jednu pozici dopředu v pořadí.", English: "Move selected pages one position earlier in the order."},
+	uiIconHelpPagesAhead: {Czech: "Posune vybrané stránky o jednu pozici dozadu v pořadí.", English: "Move selected pages one position later in the order."},
+	uiIconHelpPagesRotateLeft: {Czech: "Otočí vybrané stránky o 90° doleva.", English: "Rotate selected pages 90° counterclockwise."},
+	uiIconHelpPagesRotateRight: {Czech: "Otočí vybrané stránky o 90° doprava.", English: "Rotate selected pages 90° clockwise."},
+	uiIconHelpPagesDelete: {Czech: "Odstraní vybrané stránky z pracovní verze. Nejméně jedna musí zůstat.", English: "Remove selected pages from the working version. At least one must remain."},
+	uiIconHelpPagesUndo: {Czech: "Vrátí poslední dostupnou změnu dokumentu.", English: "Undo the last available document change."},
+	uiIconHelpPagesSaveDefault: {Czech: "Uložte upravené pořadí a další změny do nové kopie PDF.", English: "Save the revised order and other changes to a new PDF copy."},
+	uiIconHelpPagesSave: {Czech: "Otevře uložení upravené kopie PDF pod novým názvem.", English: "Open the save dialog for the edited PDF copy."},
+	uiIconHelpProofPlatesDefault: {Czech: "Přepínejte viditelnost tiskových desek v náhledu.", English: "Toggle visibility of printing plates in the preview."},
+	uiIconHelpProofAll: {Czech: "Zobrazí všechny tiskové desky v náhledu.", English: "Show all printing plates in the preview."},
+	uiIconHelpProofNone: {Czech: "Skryje všechny tiskové desky pouze v náhledu.", English: "Hide all printing plates in the preview only."},
+	uiIconHelpProofScanDefault: {Czech: "Změřte pokrytí celého PDF nebo stránek vybraných v miniaturách.", English: "Measure coverage in the whole PDF or pages selected in thumbnails."},
+	uiIconHelpProofScanAll: {Czech: "Zkontroluje pokrytí tiskovými barvami v celém dokumentu.", English: "Check ink coverage throughout the document."},
+	uiIconHelpProofScanSelected: {Czech: "Zkontroluje pokrytí pouze na stránkách vybraných v miniaturách.", English: "Check ink coverage only on pages selected in thumbnails."},
+	uiIconHelpProofConvert: {Czech: "Převede celý aktuální dokument a otevře novou kopii PDF.", English: "Convert the entire current document and open a new PDF copy."},
+	uiIconHelpProofBrowse: {Czech: "Vyberte soubor vlastního šedého profilu ICC nebo ICM.", English: "Choose a custom grayscale ICC or ICM profile file."},
+	uiIconHelpTextSelectDefault: {Czech: "Vyberte způsob výběru nebo vytvoření textu.", English: "Choose how to select or create text."},
+	uiIconHelpTextCursor: {Czech: "Kliknutím upravíte text nebo vložíte bodový text na volné místo.", English: "Click text to edit it or click an empty area to insert point text."},
+	uiIconHelpTextRectangle: {Czech: "Tažením vyberete text a prvky v obdélníku.", English: "Drag to select text and items in a rectangle."},
+	uiIconHelpTextLasso: {Czech: "Vyberte prvky uvnitř lasa. Dalším stiskem L přepnete na křížový výběr.", English: "Select items enclosed by the lasso. Press L again for crossing selection."},
+	uiIconHelpTextCrossing: {Czech: "Otevřenou čárou vyberete protnuté prvky.", English: "Select intersected items with an open line."},
+	uiIconHelpTextFrame: {Czech: "Tažením vymezíte nový odstavcový textový rámec.", English: "Drag to create a paragraph text frame."},
+	uiIconHelpTextSizeDefault: {Czech: "Zvolte písmo a velikost v bodech; šipka nabídne předvolby.", English: "Choose font and size in points; the arrow opens presets."},
+	uiIconHelpTextStyleDefault: {Czech: "Zvolte řez písma a případné podtržení.", English: "Choose a font style and optional underlining."},
+	uiIconHelpTextRegular: {Czech: "Běžný řez písma.", English: "Regular font style."},
+	uiIconHelpTextBold: {Czech: "Tučné písmo.", English: "Bold type."},
+	uiIconHelpTextItalic: {Czech: "Kurzíva.", English: "Italic type."},
+	uiIconHelpTextUnderline: {Czech: "Podtržený text.", English: "Underlined text."},
+	uiIconHelpTextAlignmentDefault: {Czech: "Zvolte zarovnání odstavce.", English: "Choose paragraph alignment."},
+	uiIconHelpTextAlignLeft: {Czech: "Zarovná text k levému okraji.", English: "Align text to the left."},
+	uiIconHelpTextAlignCenter: {Czech: "Vystředí text v odstavci.", English: "Center text in the paragraph."},
+	uiIconHelpTextAlignRight: {Czech: "Zarovná text k pravému okraji.", English: "Align text to the right."},
+	uiIconHelpTextJustify: {Czech: "Zarovná text k oběma okrajům.", English: "Justify text to both edges."},
+	uiIconHelpTextMetricsDefault: {Czech: "Upravte šířku, řádkování a mezery mezi znaky.", English: "Adjust width, line spacing and character spacing."},
+	uiIconHelpTextActionsDefault: {Czech: "Pracujte s vybraným textem nebo rozpoznejte text ve výběru.", English: "Work with selected text or recognize text in a selection."},
+	uiIconHelpTextCopy: {Czech: "Zkopíruje vybraný text do schránky.", English: "Copy selected text to the clipboard."},
+	uiIconHelpTextUndo: {Czech: "Vrátí poslední dostupnou úpravu.", English: "Undo the last available edit."},
+	uiIconHelpTextOCR: {Czech: "Rozpozná text ve vybrané oblasti bez editovatelného textu.", English: "Recognize text in a selected area without editable text."},
+	uiIconHelpOCRDefault: {Czech: "Rozpoznejte text na zvolených stránkách nebo vraťte poslední OCR.", English: "Recognize text on selected pages or undo the last OCR."},
+	uiIconHelpOCRRun: {Czech: "Spustí OCR pro zvolený rozsah a jazyk.", English: "Run OCR for the selected page scope and language."},
+	uiIconHelpOCRUndo: {Czech: "Vrátí poslední OCR, pokud je stále poslední úpravou.", English: "Undo the last OCR if it is still the most recent edit."},
+	uiIconFileOpenKey: {Czech: "Otevřít soubor · Ctrl+O", English: "Open file · Ctrl+O"},
+	uiIconFileSaveKey: {Czech: "Uložit · Ctrl+S", English: "Save · Ctrl+S"},
+	uiIconFileSaveAsKey: {Czech: "Uložit jako · Ctrl+Shift+S", English: "Save as · Ctrl+Shift+S"},
+	uiIconFilePrintKey: {Czech: "Tisk · Ctrl+P", English: "Print · Ctrl+P"},
+	uiIconHelpFileDefault: {Czech: "Otevřete, uložte, exportujte nebo vytiskněte PDF.", English: "Open, save, export or print a PDF."},
+	uiIconHelpFileOpen: {Czech: "Otevře PDF z počítače v aplikaci.", English: "Open a PDF from your computer."},
+	uiIconHelpFileSave: {Czech: "Uloží změny do aktuálního PDF.", English: "Save changes to the current PDF."},
+	uiIconHelpFileSaveAs: {Czech: "Uloží dokument pod novým názvem nebo do jiného umístění.", English: "Save the document under a new name or to another location."},
+	uiIconHelpFileExport: {Czech: "Otevře nastavení formátu a výstupu pro export PDF.", English: "Open PDF export format and output settings."},
+	uiIconHelpFilePrint: {Czech: "Otevře nastavení tisku aktuálního dokumentu.", English: "Open print settings for the current document."},
+	uiIconHelpViewDefault: {Czech: "Změňte uspořádání pracovní plochy nebo porovnejte dokumenty.", English: "Change the workspace layout or compare documents."},
+	uiIconHelpViewFullscreen: {Czech: "Skryje okolní rozhraní. Návrat klávesou Esc nebo F11.", English: "Hide the surrounding interface. Return with Esc or F11."},
+	uiIconHelpViewCompare: {Czech: "Zobrazí dva otevřené dokumenty vedle sebe.", English: "Display two open documents side by side."},
+	uiIconHelpViewCompareClose: {Czech: "Ukončí porovnání a obnoví zobrazení jednoho dokumentu.", English: "End comparison and restore a single-document view."},
+	uiIconHelpViewPages: {Czech: "Zobrazení po stránkách. Kliknutím přepnete na souvislé.", English: "Page-by-page view. Click to switch to continuous view."},
+	uiIconHelpViewContinuous: {Czech: "Souvislé zobrazení. Kliknutím přepnete na zobrazení po stránkách.", English: "Continuous view. Click to switch to page-by-page view."},
+	uiIconHelpViewOverview: {Czech: "Zobrazí přehled miniatur stránek dokumentu.", English: "Show an overview of the document's page thumbnails."},
+	uiIconHelpViewFitPage: {Czech: "Přizpůsobí celou stránku pracovní ploše.", English: "Fit the entire page to the workspace."},
+	uiIconHelpViewFitWidth: {Czech: "Přizpůsobí šířku stránky pracovní ploše.", English: "Fit the page width to the workspace."},
+	uiIconHelpViewActual: {Czech: "Zobrazí stránku ve skutečné velikosti 100 %.", English: "Display the page at actual size, 100%."},
+	uiIconHelpViewOverviewFit: {Czech: "Otevře vybranou stránku z přehledu na výšku pracovní plochy.", English: "Open the selected page from the overview fitted to the workspace height."},
+	uiIconHelpObjectPoint: {Czech: "Kliknutím vyberete objekt, tažením ho přesunete.", English: "Click to select an object; drag to move it."},
+	uiIconHelpObjectRect: {Czech: "Tažením vyberete objekty v obdélníku.", English: "Drag a rectangle to select objects."},
+	uiIconHelpObjectLasso: {Czech: "Laso uzavřete Enterem. Dalším stiskem přepnete křížový výběr.", English: "Close the lasso with Enter. Press again for crossing selection."},
+	uiIconHelpObjectCopy: {Czech: "Zkopíruje vybrané objekty do schránky aplikace.", English: "Copy selected objects to the application clipboard."},
+	uiIconHelpObjectPaste: {Czech: "Vloží objekty ze schránky aplikace do dokumentu.", English: "Paste objects from the application clipboard into the document."},
+	uiIconHelpObjectDuplicate: {Czech: "Vytvoří kopii vybraných objektů.", English: "Duplicate the selected objects."},
+	uiIconHelpObjectRemove: {Czech: "Odstraní vybrané objekty. Změnu lze vrátit.", English: "Delete selected objects. The change can be undone."},
+	uiIconHelpObjectUndo: {Czech: "Vrátí poslední dostupnou změnu dokumentu.", English: "Undo the last available document change."},
 	uiMergeSourcePageCount:          {Czech: "Strany k přidání · ve zdroji %d", English: "Pages to add · source has %d"},
 	uiReadPageCountFirst:            {Czech: "Nejprve načtěte počet stran.", English: "Read the page count first."},
 	uiTargetPositionError:           {Czech: "Zadejte cílovou pozici od 1 do %d.", English: "Enter a target position from 1 to %d."},
@@ -475,7 +778,7 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiConvertDocumentColorsHelp:     {Czech: "Zvolte barevný režim a potřebný profil ICC. Převod otevře novou kopii.", English: "Choose a color mode and ICC profile. Conversion opens a new copy."},
 	uiBlackOnlyCMYK:                 {Czech: "Pouze K · CMYK C0 M0 Y0", English: "K only · CMYK C0 M0 Y0"},
 	uiTargetCMYK:                    {Czech: "Cílový tiskový profil CMYK", English: "Target CMYK print profile"},
-	uiConvertAndOpen:                {Czech: "Použít převod a otevřít kopii…", English: "Convert and open a copy…"},
+	uiConvertAndOpen:                {Czech: "Použít převod a vytvořit kopii…", English: "Apply conversion and create a copy…"},
 	uiOCRPages:                      {Czech: "Strany pro OCR", English: "Pages for OCR"},
 	uiOCRPagesHelp:                  {Czech: "OCR vyhledává text i v obrázcích a křivkách. Zvolte stránky nebo označte jejich náhledy.", English: "OCR recognizes text in images and outlines. Choose pages or select their thumbnails."},
 	uiRecognitionLanguageHelp:       {Czech: "Zvolte jazyk podle textu na vybraných stránkách.", English: "Choose the language of the text on the selected pages."},

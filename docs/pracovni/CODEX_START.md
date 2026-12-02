@@ -13,14 +13,17 @@
 
 Historické dokumenty v3.x/v4.x/v5.x včetně „specifikace_Codex_v5.0.md“, „F1_plan_implementace.md“, „plan_rozsireni_v2.0.md“ a starých map nejsou konkurenční instrukce. **Codex je nemá procházet, porovnávat ani slučovat** při běžném vývoji. Pouze pokud se řeší konkrétní provenience či chybějící fakt, lze se na ně obrátit; aktuální rozhodnutí už jsou v master v6.0. Audit rozporů [CODEX_KONSOLIDACE_ROZPORU_v6.0.md](CODEX_KONSOLIDACE_ROZPORU_v6.0.md) je pro kontrolu, ne další variantu zadání.
 
+## Aktuální převzetí 1. 12. 2026
+Před zahájením práce načti také [START ChatGPT](chatgpt/START.md) a poslední zápisy [HANDOFF](chatgpt/HANDOFF.md) **na větvi `chatgpt/ui-review`**. Aktuální hierarchie C0–C5 je na začátku [implementačního plánu](CODEX_IMPLEMENTACNI_PLAN_v6.0.md). Tato hierarchie řídí rozdělení práce; ChatGPT pokračuje v UI, Codex řeší složité funkční bloky. Porovnej obě pracovní větve a nepublikované lokální změny, navrhni integraci, nic neslučuj bez souhlasu. Uživatel připouští větší ucelené dávky Codexu po schválení rozsahu, s dílčími testy/commity a předáním; další dávka vyžaduje souhlas. F1 stále pozastaveno.
+
 ## První pracovní postup
-1. Ověř skutečný stav větve main, změny a novější commity, rozpracované soubory, zejména již započaté F1/formuláře. Nic nemazat, nedělat reset, nepoškozovat práci.
+1. Ověř skutečný stav větví main, chatgpt/ui-review a codex/ui-palette-v6, změny a novější commity, rozpracované soubory, zejména již započaté F1/formuláře. Nic nemazat, nedělat reset, nepoškozovat práci.
 2. Prostuduj **existující produkční Go/Win32/PDFium kód a základní kořenové PLAN.md / NAVOD.md** jen za účelem technické inventury. **HTML v3.26 není implementace**.
 3. Připrav přehled aktuálního **UI**: již fungující/částečné/plánované, rozdíly proti schválenému prototypu, rizika a testy.
-4. Navrhni **jediný malý první krok v rozhraní** (Etapa 1). F1 je obsahově schválené, ale **v této chvíli má nižší prioritu a nepokračuje se v jeho implementaci**. F2 a import dat jsou návrhy.
+4. Navrhni bezpečnou integraci větví a první konkrétní ucelenou dávku podle C0–C5 (doporučená C1 typografie). F1 je obsahově schválené, ale **v této chvíli má nižší prioritu a nepokračuje se v jeho implementaci**. F2 a import dat jsou návrhy.
 5. **Dokud uživatel konkrétní krok neschválí, nic neimplementuj, neupravuj, necommituj ani neposílej na GitHub.**
 
 ## Ochrana architektury
 Zachovat Go/Win32, PDFium a všechny existující nástroje včetně separací, OCR, objektů, textu, ukládání, podpisů, historie, AutoRecover a formulářových widgetů. Nevytvářet náhradní „jednodušší PDF editor“. Nové barvy a ikony jsou UI, nikoliv zápis do PDF. Nevykonávat PDF JavaScript ani neexportovat citlivá data.
 
-**První odpověď uživateli:** audit rozhraní a rozpracovaných změn, seznam rizik/kolizí a návrh prvního drobného kroku implementace UI — bez vlastních commitů.
+**První odpověď uživateli:** rozdílový audit obou větví a rozpracovaných změn, rizika/kolize, návrh integrace a první konkrétní dávky Codexu — bez vlastních commitů.

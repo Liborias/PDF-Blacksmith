@@ -220,7 +220,7 @@ func (v *documentView) finishCanvasRegion(page *objectPage, pick textSelection) 
 	a.clearObjectSelection()
 	previous := pick.history
 	pick.history = nil
-	v.mixed = mixedCanvasSelection{pick: pick, text: text, objects: page, glyphs: glyphs, items: items, textBounds: flow.highlightBounds(), dim: dim}
+	v.mixed = mixedCanvasSelection{pick: pick, text: text, objects: page, glyphs: glyphs, items: items, textBounds: flow.selectionHighlightBounds(), dim: dim}
 	v.reportMixedSelection()
 	v.rememberCanvasSelection(previous)
 	v.invalidateCanvas()
@@ -241,7 +241,7 @@ func (v *documentView) paintMixedSelection(dc uintptr, source int, area rect) {
 	if v.app.full || source != m.pick.source || v.generation != m.pick.generation {
 		return
 	}
-	m.paintTextHighlight(dc, area, int32(max(1, v.app.scale(2))))
+	paintTextSelectionTint(dc, area, m.textBounds, m.dim)
 
 	rotation := (m.objects.Rotation + v.rotations[source-1] + 360) % 360
 	box := m.objects.Boxes[m.pick.box]
@@ -256,29 +256,3 @@ func (v *documentView) paintMixedSelection(dc uintptr, source int, area rect) {
 	gdiDelete.Call(pen)
 }
 
-func (m *mixedCanvasSelection) paintTextHighlight(dc uintptr, area rect, stroke int32) {
-	mask, _, _ := createSurfaceDC.Call(dc)
-	if mask != 0 {
-		defer deleteSurfaceDC.Call(mask)
-	}
-	bitmap, _, _ := createSurfaceBitmap.Call(dc, 1, 1)
-	if bitmap != 0 {
-		defer gdiDelete.Call(bitmap)
-	}
-	var tinted bool
-	if mask != 0 && bitmap != 0 {
-		if old, _, _ := gdiSelect.Call(mask, bitmap); old != 0 && old != ^uintptr(0) {
-			defer gdiSelect.Call(mask, old)
-			fillColor(mask, rect{right: 1, bottom: 1}, selectionColor)
-			tinted = true
-		}
-	}
-	for _, b := range m.textBounds {
-		first := screenTextPoint(area, textPoint{b[0] / m.dim[0], b[1] / m.dim[1]})
-		last := screenTextPoint(area, textPoint{b[2] / m.dim[0], b[3] / m.dim[1]})
-		if tinted && last.x > first.x && last.y > first.y {
-			alphaBlend.Call(dc, uintptr(first.x), uintptr(first.y), uintptr(last.x-first.x), uintptr(last.y-first.y), mask, 0, 0, 1, 1, 87<<16)
-		}
-		fillColor(dc, rect{first.x, last.y, last.x, last.y + stroke}, selectionColor)
-	}
-}

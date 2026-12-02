@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"os"
 	"slices"
@@ -9,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 835 {
-		t.Fatalf("got %d canonical entries, want 835", len(uiTranslations))
+	if len(uiTranslations) != 1205 {
+		t.Fatalf("got %d canonical entries, want 1205", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -90,4 +91,179 @@ func TestDecodeUILanguage(t *testing.T) {
 			t.Errorf("%q selected %s, want %s", example.file, got, example.want)
 		}
 	}
+}
+
+
+func TestRecentAndThumbnailLocalization(t *testing.T) {
+	for _, sample := range []struct {
+		key uiMessage
+		cs,en string
+	}{
+		{uiRecentOpen,"Otevřít","Open"},
+		{uiRecentOpenLocation,"Otevřít umístění souboru","Open file location"},
+		{uiRecentCopyPath,"Kopírovat cestu","Copy path"},
+		{uiRecentLocationFailed,"Umístění souboru se nepodařilo otevřít.","Could not open the file location."},
+		{uiPageThumbnails,"Náhledy stránek","Page thumbnails"},
+		{uiThumbnails,"Náhledy","Thumbnails"},
+		{uiThumbnailWheelHint,"Ctrl + kolečko","Ctrl + mouse wheel"},
+	} {
+		if cs,en:=uiCzech.text(sample.key),uiEnglish.text(sample.key); cs!=sample.cs || en!=sample.en {
+			t.Errorf("%s = (%q,%q), want (%q,%q)",sample.key,cs,en,sample.cs,sample.en)
+		}
+	}
+}
+
+func TestFileCommandsHeadingLocalization(t *testing.T) {
+	if uiCzech.text(uiFileCommands)!="Příkazy souboru" || uiEnglish.text(uiFileCommands)!="File commands" { t.Fatal("missing file menu heading translation") }
+}
+
+func TestThumbnailSelectionLocalization(t *testing.T) {
+	msg:=localizedMessage{uiThumbnailSelection,[]any{3,12}}
+	if uiCzech.formatMessage(msg)!="Vybráno 3/12" || uiEnglish.formatMessage(msg)!="3/12 selected" {
+		t.Fatal("thumbnail selection count not localized")
+	}
+}
+
+func TestBookmarkLocalization(t *testing.T) {
+	for _,sample:=range []struct{key uiMessage;cs,en string}{
+		{uiBookmarks,"Záložky","Bookmarks"},
+		{uiBookmarkCurrentPage,"Aktuální strana","Current page"},
+		{uiBookmarkNew,"Nová záložka…","New bookmark…"},
+		{uiBookmarkAdd,"Přidat záložku","Add bookmark"},
+		{uiBookmarkTree,"Strom záložek","Bookmark tree"},
+		{uiBookmarkEmpty,"Dokument zatím nemá záložky.","The document has no bookmarks yet."},
+		{uiBookmarkCollapse,"Sbalit větev","Collapse branch"},
+		{uiBookmarkExpand,"Rozbalit větev","Expand branch"},
+		{uiBookmarkName,"Název záložky","Bookmark name"},
+		{uiBookmarkTarget,"Cílová strana","Destination page"},
+		{uiBookmarkApply,"Použít úpravu","Apply edit"},
+		{uiBookmarkUndo,"Vrátit změnu","Undo change"},
+		{uiBookmarkUntitled,"Bez názvu","Untitled"},
+		{uiBookmarkDefaultTitle,"Strana %d","Page %d"},
+		{uiBookmarkNameRequired,"Zadejte název záložky.","Enter a bookmark name."},
+		{uiBookmarkTargetError,"Zadejte cílovou stranu od 1 do %d.","Enter a destination page from 1 to %d."},
+	} {
+		if uiCzech.text(sample.key)!=sample.cs || uiEnglish.text(sample.key)!=sample.en {
+			t.Errorf("missing or incorrect translation: %s",sample.key)
+		}
+	}
+	for _,sample:=range []struct{locale uiLocale;title,errorText string}{
+		{uiCzech,"Strana 7","Zadejte cílovou stranu od 1 do 20."},
+		{uiEnglish,"Page 7","Enter a destination page from 1 to 20."},
+	} {
+		if sample.locale.formatMessage(localizedMessage{uiBookmarkDefaultTitle,[]any{7}})!=sample.title ||
+			sample.locale.formatMessage(localizedMessage{uiBookmarkTargetError,[]any{20}})!=sample.errorText { t.Fatal("wrong bookmark format") }
+	}
+	for _,title:=range []string{"  Úvod  ","Page 7","Žluťoučký kůň","Záložky","Bez názvu"} {
+		if bookmarkDisplayTitle(uiCzech,title)!=title || bookmarkDisplayTitle(uiEnglish,title)!=title { t.Fatal("PDF title was translated") }
+	}
+	if bookmarkDisplayTitle(uiCzech,"  ")!="Bez názvu" || bookmarkDisplayTitle(uiEnglish,"  ")!="Untitled" { t.Fatal("wrong empty title placeholder") }
+}
+
+func TestPropertyIconHelpTranslations(t *testing.T) {
+	count := 0
+	for key, canonical := range uiTranslations {
+		if !strings.HasPrefix(string(key), "win32.properties.icon") { continue }
+		count++
+		native, ok := propertyTranslations[key]
+		if !ok || canonical.Czech == "" || canonical.English == "" || native != canonical {
+			t.Errorf("missing or divergent property icon translation %s", key)
+		}
+	}
+	if count != 132 { t.Fatalf("got %d property icon entries, want 132", count) }
+}
+
+func TestProofSeparationLocalization(t *testing.T) {
+	for _, key := range []uiMessage{
+		"win32.properties.ProofDisplayGray", "win32.properties.ProofDisplayColor",
+		"win32.properties.ProofCompositeHelp", "win32.properties.ProofGrayHelp",
+		"win32.properties.ProofColorHelp", "win32.properties.ProofCoverageHelp",
+		"win32.properties.ProofAllPlates", "win32.properties.ProofRestorePlates",
+		"win32.properties.ProofRowHelp",
+	} {
+		entry, ok := uiTranslations[key]
+		if !ok || entry.Czech == "" || entry.English == "" {
+			t.Errorf("missing separation translation: %s", key)
+		}
+	}
+}
+
+func TestPrintDialogLocalization(t *testing.T){
+ for _,s:=range []struct{key uiMessage;cs,en string}{
+  {"win32.PrintDialog.PreviousPreviewPage","Předchozí strana náhledu","Previous preview page"},
+  {"win32.PrintDialog.NextPreviewPage","Následující strana náhledu","Next preview page"},
+  {"win32.PrintDialog.ZoomPreviewOut","Oddálit náhled","Zoom preview out"},
+  {"win32.PrintDialog.ZoomPreviewIn","Přiblížit náhled","Zoom preview in"},
+  {"win32.PrintDialog.FitSheet","Celý list","Fit sheet"},
+  {"win32.PrintDialog.SavePDF","Uložit PDF","Save PDF"},
+  {"win32.PrintDialog.PrinterValueValueDPI","Tiskárna: %d × %d DPI.","Printer: %d × %d DPI."},
+  {"win32.PrintDialog.PageRasterTargetValuePxLongEdgeMax4096Px","Cíl rastru strany: %d px (delší strana, max. 4096 px).","Page raster target: %d px (long edge, max. 4096 px)."},
+  {"win32.PrintDialog.RendererMax300DPIRelativeToThePDFPrintedDPI","Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.","Renderer: max. 300 DPI relative to the PDF. Printed DPI depends on scale."},
+  {"win32.PrintDialog.FitSheetChangesPreviewZoomNotPrintScale","Celý list – změna náhledu, nikoli měřítka tisku","Fit sheet – changes preview zoom, not print scale"},
+ }{if uiCzech.text(s.key)!=s.cs||uiEnglish.text(s.key)!=s.en{t.Fatal(s.key)}}
+}
+
+
+// Both canonical representations must stay synchronized when adding UI text.
+func TestUICatalogCSVParity(t *testing.T) {
+ data,err:=os.ReadFile("docs/pracovni/i18n/ui_catalog_FINAL_v6.0.csv")
+ if err!=nil{t.Fatal(err)}
+ rows,err:=csv.NewReader(strings.NewReader(strings.TrimPrefix(string(data),"\uFEFF"))).ReadAll()
+ if err!=nil{t.Fatal(err)}
+ if len(rows)==0||!slices.Equal(rows[0],[]string{"id","cs-CZ","en-US","context","status"}){t.Fatal("unexpected CSV header")}
+ if len(rows)-1!=len(uiTranslations){t.Fatalf("CSV contains %d entries; JSON contains %d",len(rows)-1,len(uiTranslations))}
+ seen:=make(map[uiMessage]bool,len(uiTranslations))
+ for _,r:=range rows[1:]{
+  key:=uiMessage(r[0])
+  if seen[key]{t.Errorf("duplicate CSV key %s",key)}
+  seen[key]=true
+  entry,ok:=uiTranslations[key]
+  // encoding/csv normalizes CRLF even in quoted multiline fields.
+  normalize:=func(s string)string{return strings.ReplaceAll(s,"\r\n","\n")}
+  if !ok||normalize(entry.Czech)!=r[1]||normalize(entry.English)!=r[2]{t.Errorf("missing or divergent CSV entry %s",key)}
+ }
+ for key:=range uiTranslations{if !seen[key]{t.Errorf("missing CSV key %s",key)}}
+}
+
+func TestExportNoteLocalization(t *testing.T){
+ for _,key:=range []uiMessage{
+  "win32.ExportUI.IncludeNotes","win32.ExportUI.NoteCopyHelp","win32.ExportUI.NoteCopyUnavailable",
+  "win32.ExportUI.NoteSubsetHelp","win32.ExportUI.RemovePrintNotes","win32.ExportUI.PrintNotesHelp",
+  "win32.ExportUI.PrintNotesLegacy","win32.ExportUI.PrintNotesUnavailable",
+ }{
+  entry,ok:=uiTranslations[key]
+  if !ok||strings.TrimSpace(entry.Czech)==""||strings.TrimSpace(entry.English)==""{t.Errorf("missing export note translation %s",key)}
+ }
+}
+
+func TestExportContextHelpLocalization(t *testing.T){
+ for _,name:=range []string{"Preset","Pages","Range","Color","PressICC","ICCPath","GrayICC","KICC","Outline","Decrypt","Raster","Intent","BlackPoint","Images","Compression","Proof","Repair","PresetDetail","PagesDetail","ColorDetail","ProcessingDetail","ParametersDetail"}{
+  k:=uiMessage("win32.ExportHelp."+name)
+  e,ok:=uiTranslations[k]
+  if !ok||strings.TrimSpace(e.Czech)==""||strings.TrimSpace(e.English)==""{t.Errorf("missing help %s",k)}
+ }
+}
+
+func TestPrintContextHelpLocalization(t *testing.T){
+ for _,name:=range []string{"Printer","Properties","All","Current","Selected","Custom","Range","Parity","Paper","Source","Portrait","Landscape","Fit","Actual","CustomScale","Percent","Copies","ApplyCopies","RevertCopies","Collate","Simplex","LongEdge","ShortEdge","Color","Mono","Resolution","Forms","Notes","Prev","Next","ZoomOut","ZoomIn","Retry"}{
+  k:=uiMessage("win32.PrintHelp."+name)
+  e,ok:=uiTranslations[k]
+  if !ok||strings.TrimSpace(e.Czech)==""||strings.TrimSpace(e.English)==""{t.Errorf("missing help %s",k)}
+ }
+}
+
+func TestLayoutContextHelpLocalization(t *testing.T){
+ for _,name:=range []string{"ShowGrid","HideGrid","GridDetail","Planned"}{
+  k:=uiMessage("win32.LayoutHelp."+name)
+  e,ok:=uiTranslations[k]
+  if !ok||strings.TrimSpace(e.Czech)==""||strings.TrimSpace(e.English)==""{t.Errorf("missing help %s",k)}
+ }
+}
+
+func TestPrintDuplexLabelLocalization(t *testing.T){
+ for _,name:=range []string{"DuplexLongLabel","DuplexShortLabel","DriverChoiceLockedByNUp"}{
+  k:=uiMessage("win32.PrintDialog."+name)
+  e,ok:=uiTranslations[k]
+  if !ok||strings.TrimSpace(e.Czech)==""||strings.TrimSpace(e.English)==""{t.Error(k)}
+ }
 }

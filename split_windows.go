@@ -12,9 +12,14 @@ func (a *app) buildSplitPanel() {
 	a.splitScope = a.uiCombo(idSplitScope, 16, 86, 145, pageScopeNames)
 	a.splitRange = a.edit(169, 86, 145, false)
 	a.bindUICue(a.splitRange, uiRangeExample)
-	a.splitButton = a.uiButton(uiSplitToFolder, idSplitRun, 16, 134, 298, 0)
+	a.bindUIHelp(a.splitScope, uiSplitPagesHelp)
+	a.bindUIHelp(a.splitRange, uiRangeExample)
+	a.splitButton = a.uiTextIconButton(uiSplitToFolder, idSplitRun, 16, 134, 298)
 	a.primaryButtons[a.splitButton] = true
-	a.splitReport = a.readout(16, 184, 298, 170)
+	a.addPropertyIconHelpRow(172, uiSplitPagesHelp, []propertyIconHelpItem{
+		{a.splitButton, "i-nav_split_pdf", uiIconHelpSplitRun},
+	})
+	a.splitReport = a.readout(16, 226, 298, 170)
 }
 
 func (a *app) splitDocument() {

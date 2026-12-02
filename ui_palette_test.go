@@ -106,3 +106,152 @@ func paletteLuminance(color paletteColor) float64 {
 	}
 	return 0.2126*linear(color.red) + 0.7152*linear(color.green) + 0.0722*linear(color.blue)
 }
+
+// Auxiliary lists use the same palette roles as navigation. Test every
+// mode, including the muted destination-page column on selected rows.
+func TestAuxiliaryRowContrast(t *testing.T) {
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,selected:=range []bool{false,true} {
+				style:=colors.navigation(colors["panel"],false,selected,false)
+				for _,role:=range []string{"text","muted","accent"} {
+					fg,bg:=paletteLuminance(colors[role]),paletteLuminance(style.fill)
+					ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05)
+					if ratio<4.5 { t.Errorf("%s/%s selected=%t %s %.2f",name,mode,selected,role,ratio) }
+				}
+			}
+		}
+	}
+}
+
+func TestLayerRowFocusContrast(t *testing.T) {
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,role:=range []string{"text","muted"} {
+				fg,bg:=paletteLuminance(colors[role]),paletteLuminance(colors["hover"])
+				if ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05);ratio<4.5 {
+					t.Errorf("%s/%s focused %s %.2f",name,mode,role,ratio)
+				}
+			}
+		}
+	}
+}
+
+func TestPropertySectionContrast(t *testing.T) {
+	pairs := []struct {
+		foreground, background string
+		minimum float64
+	}{
+		{"text", "panel", 4.5}, {"text", "hover", 4.5}, {"text", "selected", 4.5},
+		{"muted", "panel", 4.5},
+		{"accent", "hover", 3}, {"accent", "selected", 3},
+		{"focus", "panel", 3}, {"focus", "hover", 3}, {"focus", "selected", 3},
+	}
+	for name := range uiPalettes.Palettes {
+		for _, mode := range []string{"light", "dark"} {
+			colors := uiPalettes.colors(uiTheme{name, mode})
+			for _, pair := range pairs {
+				fg, bg := paletteLuminance(colors[pair.foreground]), paletteLuminance(colors[pair.background])
+				ratio := (max(fg, bg)+0.05)/(min(fg, bg)+0.05)
+				if ratio < pair.minimum {
+					t.Errorf("%s/%s: %s on %s %.2f:1, want %.1f:1", name, mode, pair.foreground, pair.background, ratio, pair.minimum)
+				}
+			}
+		}
+	}
+}
+
+func TestPropertyInputContrast(t *testing.T) {
+	pairs := []struct {
+		foreground, background string
+		minimum float64
+	}{
+		{"text", "input", 4.5}, {"muted", "input", 4.5}, {"text", "hover", 4.5},
+		{"focus", "input", 3}, {"focus", "hover", 3}, {"focus", "panel", 3},
+		{"accent", "hover", 3},
+	}
+	for name := range uiPalettes.Palettes {
+		for _, mode := range []string{"light", "dark"} {
+			colors := uiPalettes.colors(uiTheme{name, mode})
+			for _, pair := range pairs {
+				fg, bg := paletteLuminance(colors[pair.foreground]), paletteLuminance(colors[pair.background])
+				ratio := (max(fg, bg)+0.05)/(min(fg, bg)+0.05)
+				if ratio < pair.minimum {
+					t.Errorf("%s/%s: %s on %s %.2f:1, want %.1f:1", name, mode, pair.foreground, pair.background, ratio, pair.minimum)
+				}
+			}
+		}
+	}
+}
+
+func TestPanelEarAndActionContrast(t *testing.T) {
+	pairs:=[]struct{fg,bg string; minimum float64}{
+		{"text","panel",4.5},{"text","panelTabHover",4.5},{"muted","panelTabIdle",4.5},{"muted","panelTabHover",4.5},
+		{"accent","panel",3},{"accent","panelTabHover",3},{"text","control",4.5},{"muted","panel",4.5},
+		{"accent","input",3},{"accent","selected",4.5},{"text","selected",4.5},{"focus","control",3},
+	}
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,p:=range pairs {
+				fg,bg:=paletteLuminance(colors[p.fg]),paletteLuminance(colors[p.bg])
+				ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05)
+				if ratio<p.minimum { t.Errorf("%s/%s %s/%s %.2f < %.1f",name,mode,p.fg,p.bg,ratio,p.minimum) }
+			}
+		}
+	}
+}
+
+func TestToolNavigationPersistentSelectionContrast(t *testing.T) {
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,pair:=range []struct{fg,bg string;minimum float64}{
+				{"text","panel",4.5},{"text","hover",4.5},{"text","selected",4.5},{"muted","panel",4.5},
+				{"accent","selected",3},{"accent","panel",3},{"focus","panel",3},{"focus","selected",3},{"focus","hover",3},
+			} {
+				fg,bg:=paletteLuminance(colors[pair.fg]),paletteLuminance(colors[pair.bg])
+				ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05)
+				if ratio<pair.minimum { t.Errorf("%s/%s %s/%s %.2f",name,mode,pair.fg,pair.bg,ratio) }
+			}
+		}
+	}
+}
+
+func TestThumbnailFeedbackContrast(t *testing.T) {
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,p:=range []struct{fg,bg string;minimum float64}{
+				{"text","panel",4.5},{"text","hover",4.5},{"text","selected",4.5},
+				{"accent","panel",3},{"accent","selected",3},{"accent","hover",3},
+				{"focus","panel",3},{"focus","selected",3},{"focus","hover",3},
+				{"muted","panel",3},{"muted","scrollTrack",3},{"accent","scrollTrack",3},
+			} {
+				fg,bg:=paletteLuminance(colors[p.fg]),paletteLuminance(colors[p.bg])
+				ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05)
+				if ratio<p.minimum { t.Errorf("%s/%s %s/%s %.2f < %.1f",name,mode,p.fg,p.bg,ratio,p.minimum) }
+			}
+		}
+	}
+}
+
+func TestAuxiliaryHoverAndScrollbarContrast(t *testing.T) {
+	for name:=range uiPalettes.Palettes {
+		for _,mode:=range []string{"light","dark"} {
+			colors:=uiPalettes.colors(uiTheme{name,mode})
+			for _,p:=range []struct{fg,bg string;minimum float64}{
+				{"text","panel",4.5},{"text","hover",4.5},{"text","selected",4.5},
+				{"muted","panel",4.5},{"muted","hover",4.5},{"muted","selected",4.5},
+				{"accent","selected",3},{"focus","panel",3},{"focus","hover",3},{"focus","selected",3},
+				{"muted","scrollTrack",3},{"accent","scrollTrack",3},
+			} {
+				fg,bg:=paletteLuminance(colors[p.fg]),paletteLuminance(colors[p.bg])
+				ratio:=(max(fg,bg)+0.05)/(min(fg,bg)+0.05)
+				if ratio<p.minimum { t.Errorf("%s/%s %s/%s %.2f < %.1f",name,mode,p.fg,p.bg,ratio,p.minimum) }
+			}
+		}
+	}
+}

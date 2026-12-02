@@ -54,6 +54,9 @@ func (a *app) doInlineHistory(command documentCommand) {
 }
 
 func (a *app) updateHistoryButtons() {
+	a.refreshFooterInfo()
+	a.refreshHistoryPanel()
+	if a.activeTab != nil { invalidate(a.activeTab.button) }
 	if a.historyButtons[0] != 0 {
 		setEnabled(a.historyButtons[0], a.canDocumentCommand(a.view, docUndo, false))
 		setEnabled(a.historyButtons[1], a.canDocumentCommand(a.view, docRedo, false))

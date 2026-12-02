@@ -1,0 +1,27 @@
+package main
+
+const (
+	uiHistoryPanelTitle uiMessage = "win32.HistoryPanelTitle"
+	uiHistoryPanelEar uiMessage = "win32.HistoryPanelEar"
+	uiHistoryPanelHelp uiMessage = "win32.HistoryPanelHelp"
+	uiHistoryPanelBlocked uiMessage = "win32.HistoryPanelBlocked"
+	uiHistoryPanelUndo uiMessage = "win32.HistoryPanelUndo"
+	uiHistoryPanelRedo uiMessage = "win32.HistoryPanelRedo"
+	uiHistoryPanelUndoHelp uiMessage = "win32.HistoryPanelUndoHelp"
+	uiHistoryPanelRedoHelp uiMessage = "win32.HistoryPanelRedoHelp"
+	uiHistoryPanelBaseline uiMessage = "win32.HistoryPanelBaseline"
+	uiHistoryPanelUnknown uiMessage = "win32.HistoryPanelUnknown"
+	uiHistoryPanelRotate uiMessage = "win32.HistoryPanelRotate"
+	uiHistoryPanelReorder uiMessage = "win32.HistoryPanelReorder"
+	uiHistoryPanelDelete uiMessage = "win32.HistoryPanelDelete"
+	uiHistoryPanelBookmarks uiMessage = "win32.HistoryPanelBookmarks"
+	uiHistoryPanelOCR uiMessage = "win32.HistoryPanelOCR"
+	uiHistoryPanelInsert uiMessage = "win32.HistoryPanelInsert"
+	uiHistoryPanelObject uiMessage = "win32.HistoryPanelObject"
+	uiHistoryPanelText uiMessage = "win32.HistoryPanelText"
+	uiHistoryPanelDraft uiMessage = "win32.HistoryPanelDraft"
+	uiHistoryPanelCurrent uiMessage = "win32.HistoryPanelCurrent"
+	uiHistoryPanelFuture uiMessage = "win32.HistoryPanelFuture"
+	uiHistoryPanelPageCount uiMessage = "win32.HistoryPanelPageCount"
+	uiHistoryPanelSourceChanged uiMessage = "win32.HistoryPanelSourceChanged"
+)

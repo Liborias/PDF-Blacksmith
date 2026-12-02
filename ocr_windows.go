@@ -17,6 +17,7 @@ const (
 )
 
 type ocrPanel struct {
+	undoVisible bool
 	scope, pageRange, language, start, undo, report uintptr
 	areaMode                                        int
 }
@@ -25,15 +26,23 @@ func (a *app) buildOCRPanel() {
 	p := &a.ocr
 	a.beginPropertySection(uiOCRPages, 16, uiOCRPagesHelp)
 	p.scope = a.uiCombo(idOCRScope, 16, 42, 145, pageScopeNames)
+	a.bindUIHelp(p.scope, uiOCRPagesHelp)
 	p.pageRange = a.edit(169, 42, 145, false)
 	a.bindUICue(p.pageRange, uiRangeExample)
+	a.bindUIHelp(p.pageRange, uiRangeExample)
 	a.beginPropertySection(uiRecognitionLanguage, 86, uiRecognitionLanguageHelp)
 	p.language = a.uiCombo(idOCRLanguage, 16, 112, 298, []uiMessage{uiCzechEnglish, uiCzechLanguage, uiEnglishLanguage})
+	a.bindUIHelp(p.language, uiRecognitionLanguageHelp)
 	a.addingSection = 0
-	p.start = a.uiButton(uiRecognizeText, idOCRRun, 16, 154, 145, 0)
-	p.undo = a.uiButton(uiUndoOCR, idOCRUndo, 169, 154, 145, 0)
-	a.primaryButtons[p.start] = true
-	p.report = a.readout(16, 205, 298, 104)
+	p.start = a.uiTextIconButton(uiRecognizeText, idOCRRun, 16, 154, 34)
+	p.undo = a.uiTextIconButton(uiUndoOCR, idOCRUndo, 56, 154, 34)
+	a.addPropertyIconHelpRow(192, uiIconHelpOCRDefault, []propertyIconHelpItem{
+		{p.start, "i-nav_ocr", uiIconHelpOCRRun},
+		{p.undo, "i-undo", uiIconHelpOCRUndo},
+	})
+	watchNavigationHover(p.start)
+	watchNavigationHover(p.undo)
+	p.report = a.readout(16, 244, 298, 144)
 }
 
 func (a *app) startOCR() {
@@ -154,7 +163,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	if found {
 		v.restore(anchor, w/2, h/2)
 	}
-	setText(v.search.input, query)
+	v.setSearchInputs(query)
 	v.updateDocumentInfo()
 	v.changedViewport()
 	return true

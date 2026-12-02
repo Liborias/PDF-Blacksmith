@@ -230,8 +230,20 @@
     },
     {
       "shortcut": "Ctrl+kolečko",
-      "action": "Lokální zoom PDF (HTML), přibližně pod kurzorem",
+      "action": "Lokální zoom PDF pod kurzorem; při oddálení na ≤60 % výšky viewportu přejít do Přehledu, nejvýše jeden výběr",
       "scope": "editor",
+      "status": "U_approved_UI_or_D_HTML_demo_not_verified_product"
+    },
+    {
+      "shortcut": "Ctrl+kolečko",
+      "action": "Jeden vybraný list: kotvit jeho střed, při přiblížení na ≥60 % výšky viewportu (nebo limit šířky) přejít do posledního režimu čtení na výšku",
+      "scope": "editor / Přehled",
+      "status": "U_approved_UI_or_D_HTML_demo_not_verified_product"
+    },
+    {
+      "shortcut": "Dvojklik bez modifikátorů",
+      "action": "Otevřít kliknutou stranu na výšku v posledním režimu Po stránkách/Souvisle",
+      "scope": "miniatury / Přehled",
       "status": "U_approved_UI_or_D_HTML_demo_not_verified_product"
     },
     {
@@ -247,7 +259,7 @@
       "status": "U_approved_UI_or_D_HTML_demo_not_verified_product"
     },
     {
-      "shortcut": "Levé tlačítko + kolečko",
+      "shortcut": "Kolečko bez Ctrl",
       "action": "Normální svislé listování, na okraji další/předchozí stránka",
       "scope": "pages",
       "status": "U_approved_UI_or_D_HTML_demo_not_verified_product"

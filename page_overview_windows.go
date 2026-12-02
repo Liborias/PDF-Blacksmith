@@ -89,6 +89,7 @@ func (v *documentView) setPageOverview(show bool) {
 		v.clearCanvasContent()
 		v.pageSelection = slices.Clone(v.selectedPagePositions())
 		v.overviewAnchor = v.page
+		if v.pageFeedbackEnabled() { v.overviewAnchor=v.nativePageAnchor() }
 	}
 	v.overview = show
 	v.reference = v.page
@@ -98,7 +99,11 @@ func (v *documentView) setPageOverview(show bool) {
 	if show {
 		v.revealOverviewPage(v.page)
 	}
-	v.resetPageListSelection()
+	if !show && v.pageFeedbackEnabled() {
+		v.resetPageListSelection(v.overviewAnchor)
+	} else {
+		v.resetPageListSelection()
+	}
 	v.changedViewport()
 }
 
@@ -172,7 +177,12 @@ func (v *documentView) overviewPointer(msg uint32, x, y int32) bool {
 		bounds := v.overviewBounds()
 		if contains(bounds, x, y) {
 			index := v.overviewGrid.at(int(x-bounds.left), int(y-bounds.top)+v.overviewScroll)
-			v.selectOverviewPage(index, keyDown(0x11), keyDown(0x10))
+			toggle, extend := keyDown(0x11), keyDown(0x10)
+			if msg == 0x0203 && !toggle && !extend && index >= 0 {
+				v.openThumbnailPage(index)
+			} else {
+				v.selectOverviewPage(index, toggle, extend)
+			}
 		}
 	}
 	return true
@@ -212,7 +222,7 @@ func (v *documentView) overviewKey(key uintptr) bool {
 }
 
 func (v *documentView) zoomOverview(delta, x, y float64) {
-	next := min(2.6, max(0.48, v.overviewScale*math.Pow(1.2, delta)))
+	next := min(max(2.6, v.overviewScale), max(0.48, v.overviewScale*math.Pow(1.2, delta)))
 	if next == v.overviewScale {
 		return
 	}
@@ -253,16 +263,21 @@ func (v *documentView) paintOverview(dc uintptr) {
 		if v.inPageSelection(index) {
 			background, outline = uiColors["selected"], selectionColor
 		}
-		rounded(dc, card, a.scale(6), background, outline)
+		feedback:=v.pageFeedbackEnabled()
+		var marks pageSelectionMarks
+		if feedback {
+			marks=v.pageMarks(index)
+			v.paintPageSelectionCard(dc,card,uiColors["surface"],marks)
+		} else {
+			rounded(dc, card, a.scale(6), background, outline)
+		}
 		if focus == a.window && a.focusedDocumentView() == v && index == v.page {
 			a.drawFocus(dc, card)
 		}
 		number := v.order[index]
 		size := v.pageDimensions(number, "crop")
 		captionHeight, margin := a.scale(23), a.scale(7)
-		fit := min(float64(max(1, grid.cardWidth-2*margin))/size.width,
-			float64(max(1, grid.cardHeight-captionHeight-2*margin))/size.height)
-		width, height := max(1, int(size.width*fit)), max(1, int(size.height*fit))
+		width, height := overviewPreviewSize(grid, size, captionHeight, margin)
 		left, top := x+(grid.cardWidth-width)/2, y+(grid.cardHeight-captionHeight-height)/2
 		if image := v.thumbnails.frames[number].image; image != nil {
 			drawBitmap(dc, image, left, top, width, height)
@@ -270,6 +285,143 @@ func (v *documentView) paintOverview(dc uintptr) {
 			fillColor(dc, rect{int32(left), int32(top), int32(left + width), int32(top + height)}, uiColors["subtle"])
 		}
 		label := rect{card.left, card.bottom - int32(captionHeight), card.right, card.bottom}
-		drawText(dc, strconv.Itoa(index+1), label, a.normalFont, textColor, 1)
+		font:=a.normalFont
+		if feedback && marks.active { font=a.labelFont }
+		drawText(dc, strconv.Itoa(index+1), label, font, textColor, 1)
+		if feedback { v.paintPageSelectionMarks(dc,card,label,marks) }
 	}
+}
+
+// Open the clicked page, retaining the underlying reading flow of this view.
+// A wide sheet may require horizontal scrolling when fitted to height.
+func (v *documentView) openThumbnailPage(index int) {
+	a := v.app
+	if !v.ready() || a.busy || index < 0 || index >= len(v.order) {
+		return
+	}
+	if !v.secondary {
+		tab, source := a.activeTab, v.order[index]
+		if a.saveInlineBefore(func() {
+			if a.activeTab == tab && v.ready() && index < len(v.order) && v.order[index] == source {
+				v.openThumbnailPage(index)
+			}
+		}) {
+			return
+		}
+		a.cancelPageDrag()
+		a.cancelObjectGesture()
+		a.cancelCanvasSelections()
+		a.clearTextSelection()
+		a.clearObjectSelection()
+	}
+	v.finishZoomTimer()
+	v.overview = false
+	v.page, v.reference, v.overviewAnchor = index, index, index
+	v.pageSelection = []int{index}
+	v.fitMode = readingZoomFitPage
+	width, height := v.viewportSize()
+	size := v.pageDimensions(v.order[index], v.box())
+	gap := float64(a.scale(18))
+	if height > 2*gap && width > 0 {
+		heightScale := (height-2*gap)/size.height
+		if heightScale > readingZoomScale(readingZoomFitPage, v.zoom, width, height, gap, size, a.displayDPI) {
+			v.zoom, v.fitMode = heightScale, readingZoomManual
+		}
+	}
+	v.syncReadingControls()
+	v.rebuild(false)
+	v.restore(readingAnchor{index, 0.5, 0.5}, width/2, height/2)
+	v.resetPageListSelection()
+	if !v.secondary {
+		a.applyThumbnailScope()
+	}
+	a.comparison.canvasFocused = v.secondary
+	setFocus.Call(a.window)
+	v.changedViewport()
+}
+
+func (v *documentView) centerOverviewPage(index int) {
+	grid, bounds := v.overviewGrid, v.overviewBounds()
+	if grid.columns == 0 || index < 0 || index >= grid.count {
+		return
+	}
+	_, top := grid.card(index)
+	v.overviewScroll = top + (grid.cardHeight-v.app.scale(23))/2 - int(bounds.bottom-bounds.top)/2
+	v.updateOverviewBar()
+}
+
+// Only Ctrl+wheel with one selected thumbnail changes the reading mode.
+// Multi-selection and the zoom buttons retain their existing behavior.
+func (v *documentView) wheelOverview(delta, x, y float64) {
+	if len(v.pageSelection) != 1 || v.app.busy || (!v.secondary && v.app.inlineDirty()) {
+		v.zoomOverview(delta, x, y)
+		return
+	}
+	index := v.pageSelection[0]
+	if index < 0 || index >= len(v.order) {
+		return
+	}
+	bounds, d := v.overviewBounds(), v.app.scale
+	width := int(bounds.right-bounds.left)
+	_, height := v.viewportSize()
+	requested := v.overviewScale * math.Pow(1.2, delta)
+	next := min(max(v.overviewScale, overviewZoomLimit(width, d(172), d(12))), max(0.48, requested))
+	grid := layoutOverview(len(v.order), width, int(float64(d(172))*next), d(12), d(28))
+	if grid.columns == 0 {
+		return
+	}
+	size := v.pageDimensions(v.order[index], "crop")
+	_, previewHeight := overviewPreviewSize(grid, size, d(23), d(7))
+	if overviewWheelSwitch(delta, float64(previewHeight), height, true) ||
+		(height > 0 && overviewWidthLimitSwitch(delta, requested, width, d(172), d(12))) {
+		v.openThumbnailPage(index)
+		return
+	}
+	if next != v.overviewScale {
+		v.overviewScale = next
+		v.page, v.reference = index, index
+		v.relayoutOverview(-1, 0, 0)
+		v.centerOverviewPage(index)
+		v.resetPageListSelection()
+		v.changedViewport()
+	}
+}
+
+func (v *documentView) wheelReturnToOverview(delta float64) bool {
+	a := v.app
+	if delta >= 0 || a.busy || (!v.secondary && a.inlineDirty()) ||
+		v.page < 0 || v.page >= len(v.order) || len(v.pageSelection) > 1 ||
+		v.dragging || v.pageDrag.pressed || v.selection.active() || v.contentMove.pick.source != 0 ||
+		(!v.secondary && (a.objects.pressed || a.objects.crop.dragging)) {
+		return false
+	}
+	index := v.page
+	_, height := v.viewportSize()
+	size := v.pageDimensions(v.order[index], v.box())
+	next := stepReadingZoom(v.zoom, delta, a.displayDPI)
+	// At the manual minimum allow the wheel to continue towards the overview.
+	if next == v.zoom {
+		next = v.zoom * math.Pow(1.2, delta)
+	}
+	if !overviewWheelSwitch(delta, next*size.height, height, false) {
+		return false
+	}
+	if !v.secondary {
+		a.cancelPageDrag()
+		a.cancelObjectGesture()
+		a.cancelCanvasSelections()
+		a.clearTextSelection()
+		a.clearObjectSelection()
+	}
+	bounds, d := v.overviewBounds(), a.scale
+	v.overviewScale = overviewReturnScale(int(bounds.right-bounds.left), d(172), d(12), d(28), d(23), d(7),
+		v.pageDimensions(v.order[index], "crop"), height)
+	v.pageSelection = []int{index}
+	v.setPageOverview(true)
+	v.centerOverviewPage(index)
+	if !v.secondary {
+		a.applyThumbnailScope()
+	}
+	v.changedViewport()
+	return true
 }

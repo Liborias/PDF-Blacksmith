@@ -1340,7 +1340,332 @@ def insert_document_pages(src, request):
     return {**description, "message": message}
 
 
+def filtered_copy_export(snapshot, pending, request, digest):
+    from export_copy_stage import stage_full_copy
+    from export_note_filter import NoteFilterError
+    try:
+        with stage_full_copy(snapshot, expected_digest=digest,
+                             include_notes=request["include_notes"],
+                             password=request.get("pdf_password", "")) as (output, counts):
+            shutil.copyfile(output, pending)
+    except (NoteFilterError, pikepdf.PdfError) as exc:
+        raise UserError("Poznámky nelze bezpečně zpracovat. Zkuste kopii se zachováním poznámek.") from exc
+    return f"Uložena kopie PDF. Odstraněné poznámky: {counts['notes_removed']}."
+
+
+def subset_link_contract(pdf, selected):
+    """Describe only verified direct destinations and plain HTTP(S) URI actions.
+
+    No link is followed or executed. Reject rather than silently dropping a
+    retained link whose destination or additional behavior is unsupported.
+    """
+    from urllib.parse import urlsplit
+    positions = {tuple(pdf.pages[n-1].obj.objgen): i for i, n in enumerate(selected)}
+    result = []
+    for n in selected:
+        links = []
+        for annot in pdf.pages[n-1].obj.get("/Annots", []):
+            if str(annot.get("/Subtype")) != "/Link":
+                continue
+            if set(map(str, annot.keys())) - {"/Type", "/Subtype", "/Rect", "/Border", "/BS", "/C",
+                                              "/F", "/H", "/P", "/Dest", "/A", "/QuadPoints", "/NM", "/M", "/Contents", "/AP", "/AS"}:
+                raise UserError("Odkaz obsahuje nepodporované vlastnosti.")
+            if "/P" in annot and tuple(annot.P.objgen) != tuple(pdf.pages[n-1].obj.objgen):
+                raise UserError("Odkaz má neplatnou vazbu na stránku.")
+            action = annot.get("/A")
+            dest = annot.get("/Dest")
+            if action is not None:
+                if dest is not None or not isinstance(action, pikepdf.Dictionary):
+                    raise UserError("Odkaz obsahuje nepodporovanou akci.")
+                kind = str(action.get("/S"))
+                if kind == "/GoTo" and set(map(str, action.keys())) <= {"/Type", "/S", "/D"}:
+                    dest = action.get("/D")
+                elif kind == "/URI" and set(map(str, action.keys())) <= {"/Type", "/S", "/URI", "/IsMap"}:
+                    uri = action.get("/URI")
+                    if not isinstance(uri, pikepdf.String):
+                        raise UserError("Odkaz nemá platnou webovou adresu.")
+                    try:
+                        parsed = urlsplit(str(uri))
+                        valid = parsed.scheme.lower() in ("http", "https") and bool(parsed.hostname)
+                    except ValueError:
+                        valid = False
+                    if not valid or bool(action.get("/IsMap", False)):
+                        raise UserError("Typ webového odkazu zatím není podporován.")
+                    links.append(("uri", str(uri)))
+                    continue
+                else:
+                    raise UserError("Odkaz obsahuje nepodporovanou akci.")
+            if not isinstance(dest, pikepdf.Array) or len(dest) < 2:
+                raise UserError("Pojmenovaný nebo neplatný cíl odkazu zatím není podporován.")
+            target = tuple(dest[0].objgen) if getattr(dest[0], "is_indirect", False) else None
+            if target not in positions:
+                raise UserError("Odkaz směřuje na vynechanou stránku. Změňte výběr stran.")
+            links.append(("page", positions[target], tuple(str(v) for v in dest[1:])))
+        result.append(tuple(links))
+    return tuple(result)
+
+
+def check_subset_graph(pdf):
+    """Allow actions only on the exact approved link /A edge, not elsewhere.
+
+    Walk both the catalog and trailer. Check every incoming edge before
+    deduplicating indirect objects; direct actions are checked by context.
+    No action is executed. Unknown page objects and action dictionaries
+    outside approved edges are rejected.
+    """
+    from export_inventory import PikeGraph, ACTION_TYPES, MAX_NODES, MAX_DEPTH
+    g = PikeGraph()
+    pages = {g.key(page.obj) for page in pdf.pages}
+    links = {g.key(a) for page in pdf.pages for a in page.obj.get("/Annots", [])
+             if g.name(a.get("/Subtype")) == "/Link"}
+    pending = [(pdf.trailer, False, 0), (pdf.Root, False, 0)]
+    visited = set()
+    count = 0
+    while pending:
+        obj, action_edge, depth = pending.pop()
+        mapping = g.mapping(obj)
+        array = g.array(obj)
+        if mapping is None and not array:
+            continue
+        ref = g.key(obj)
+        count += 1
+        if count > MAX_NODES or depth > MAX_DEPTH:
+            raise UserError("Strukturu výběru stran nelze bezpečně ověřit.")
+        if mapping is not None:
+            kind = g.name(mapping.get("/Type"))
+            action_kind = g.name(mapping.get("/S"))
+            if kind == "/Page" and ref not in pages:
+                raise UserError("Dokument odkazuje na vynechanou stránku.")
+            if kind == "/Action" or action_kind in ACTION_TYPES:
+                if not action_edge or action_kind not in ("/GoTo", "/URI"):
+                    raise UserError("Dokument obsahuje nepodporovanou skrytou akci.")
+            if any(k in mapping for k in ("/AA", "/OpenAction", "/JavaScript", "/JS", "/Next")):
+                raise UserError("Dokument obsahuje nepodporovanou skrytou akci.")
+            if "/A" in mapping and ref not in links:
+                raise UserError("Dokument obsahuje nepodporovanou skrytou akci.")
+        visit_key = (ref, action_edge)
+        if ref is not None:
+            if visit_key in visited:
+                continue
+            visited.add(visit_key)
+        if mapping is not None:
+            children = [(value, ref in links and str(key) == "/A", depth+1)
+                        for key, value in mapping.items()]
+        else:
+            children = [(value, False, depth+1) for value in obj]
+        if len(pending) + len(children) > MAX_NODES:
+            raise UserError("Strukturu výběru stran nelze bezpečně ověřit.")
+        pending.extend(children)
+
+
+def filtered_subset_export(snapshot, pending, request, digest):
+    """Conservative first subset route: no unverified cross-page structures."""
+    from export_inventory import inventory_export_content, PikeGraph
+    from export_note_filter import NoteFilterError, check_retained_graph, NotePlan, file_digest, retained_digest
+    password = request.get("pdf_password", "")
+    with pikepdf.Pdf.open(snapshot, password=password, attempt_recovery=False) as pdf:
+        selected = selected_pages(request["view"], len(pdf.pages))
+        if selected == list(range(1, len(pdf.pages)+1)):
+            return filtered_copy_export(snapshot, pending, request, digest)
+        report = inventory_export_content(pdf)
+        blocked = ("widgets", "fields", "ambiguous_annotations", "unknown_annotations",
+                   "named_link_targets", "signature_values",
+                   "has_acroform", "has_xfa", "has_attachments", "permission_signature", "encrypted")
+        if (report["issues"] or any(report[k] for k in blocked)
+                or report["protected_annotations"] != report["links"]):
+            raise UserError("Výběr stran s těmito vazbami zatím nelze bezpečně exportovat s volbou poznámek.")
+        # Restrict the catalog and page dictionaries until more structures have
+        # their own projection/postflight. In particular reject outlines,
+        # destinations, structure trees and optional content.
+        if set(map(str,pdf.Root.keys())) - {"/Type", "/Pages", "/Lang"}:
+            raise UserError("Výběr stran obsahuje zatím nepodporované vlastnosti dokumentu.")
+        check_subset_graph(pdf)
+        # Validate even omitted links for supported action types; destination
+        # existence in the actual selection is checked only on retained pages.
+        subset_link_contract(pdf, list(range(1, len(pdf.pages)+1)))
+        expected_links = subset_link_contract(pdf, selected)
+        g = PikeGraph()
+        check_retained_graph(pdf.Root, [p.obj for p in pdf.pages], g,
+                             NotePlan(frozenset(), (), 0, 0), extra_roots=(pdf.trailer,))
+        # Filter first; do not sever annotation relationships before validation.
+    with tempfile.TemporaryDirectory(prefix="pdf-subset-") as folder:
+        full = Path(folder) / "full.pdf"
+        filtered_copy_export(snapshot, full, request, digest)
+        with pikepdf.Pdf.open(full, attempt_recovery=False) as pdf:
+            # Cross-page reply/popups with keep-notes are not yet supported.
+            if any("/IRT" in a or "/Popup" in a or "/Parent" in a
+                   for page in pdf.pages for a in page.obj.get("/Annots", [])):
+                raise UserError("Výběr stran s provázanými poznámkami zatím není podporován.")
+            apply_page_order(pdf, list(pdf.pages), selected)
+            check_subset_graph(pdf)
+            expected = retained_digest(pdf, PikeGraph())
+            pdf.save(pending, compress_streams=True, recompress_flate=False, fix_metadata_version=False)
+        with pikepdf.Pdf.open(pending, attempt_recovery=False) as saved:
+            report = inventory_export_content(saved)
+            check_subset_graph(saved)
+            if (saved.check_pdf_syntax() or report["issues"] or len(saved.pages) != len(selected)
+                    or subset_link_contract(saved, list(range(1, len(saved.pages)+1))) != expected_links
+                    or retained_digest(saved, PikeGraph()) != expected
+                    or (not request["include_notes"] and (report["notes"] or report["note_popups"]))):
+                raise UserError("Výsledek výběru stran neprošel bezpečnostní kontrolou.")
+    return f"Uložena kopie PDF. Počet stran {len(selected)}."
+
+
+def filtered_rotation_export(snapshot, pending, request, digest):
+    """First edited-copy route: rotation only, all pages, no signature removal."""
+    from export_inventory import inventory_export_content, PikeGraph
+    from export_note_filter import NotePlan, check_retained_graph, retained_digest
+    view = request["view"]
+    with pikepdf.Pdf.open(snapshot, password=request.get("pdf_password", ""),
+                           attempt_recovery=False) as pdf:
+        count = len(pdf.pages)
+        rotations = page_rotations(view["rotations"], count)
+        if document_order(view, count) != list(range(1, count+1)):
+            raise UserError("Filtr poznámek zatím nepodporuje změnu pořadí stran.")
+        report = inventory_export_content(pdf)
+        blocked = ("widgets", "fields", "signature_fields", "signature_values",
+                   "ambiguous_annotations", "unknown_annotations", "named_link_targets",
+                   "has_acroform", "has_xfa", "has_attachments", "permission_signature", "encrypted")
+        if (report["issues"] or any(report[k] for k in blocked)
+                or report["protected_annotations"] != report["links"]):
+            raise UserError("Otočení s volbou poznámek zatím nepodporuje tyto struktury PDF.")
+        g = PikeGraph()
+        check_retained_graph(pdf.Root, [p.obj for p in pdf.pages], g,
+                             NotePlan(frozenset(), (), 0, 0), extra_roots=(pdf.trailer,))
+        check_subset_graph(pdf)
+        links = subset_link_contract(pdf, list(range(1, count+1)))
+    with tempfile.TemporaryDirectory(prefix="pdf-rotation-") as folder:
+        full = Path(folder) / "full.pdf"
+        filtered_copy_export(snapshot, full, request, digest)
+        with pikepdf.Pdf.open(full, attempt_recovery=False) as pdf:
+            for page, angle in zip(pdf.pages, rotations):
+                if angle:
+                    page.rotate(angle, relative=True)
+            check_subset_graph(pdf)
+            expected = retained_digest(pdf, PikeGraph())
+            pdf.save(pending, compress_streams=True, recompress_flate=False,
+                     fix_metadata_version=False)
+        with pikepdf.Pdf.open(pending, attempt_recovery=False) as saved:
+            report = inventory_export_content(saved)
+            check_subset_graph(saved)
+            if (saved.check_pdf_syntax() or report["issues"] or len(saved.pages) != count
+                    or subset_link_contract(saved, list(range(1, count+1))) != links
+                    or retained_digest(saved, PikeGraph()) != expected
+                    or (not request["include_notes"] and (report["notes"] or report["note_popups"]))):
+                raise UserError("Otočená kopie neprošla bezpečnostní kontrolou.")
+    return "Uložena otočená kopie PDF."
+
+
+def guarded_export(src, request):
+    """Only the outer transaction receives public overwrite authorization."""
+    from export_target_guard import TargetChanged, capture_target
+    from export_target_protocol import verify_export_approval, approved_source_states
+    original = Path(request.get("replace_document") or src)
+    protected = tuple(dict.fromkeys((src, original)))
+    try:
+        source_states = approved_source_states(*[str(path) for path in (src, original)], request.get("export_sources"))
+    except TargetChanged as exc:
+        raise UserError("Zdrojové PDF nelze bezpečně ověřit.") from exc
+
+    def recheck():
+        try:
+            if tuple(capture_target(path) for path in protected) != source_states:
+                raise TargetChanged("source_changed")
+        except TargetChanged as exc:
+            raise UserError("Zdrojové PDF se mezitím změnilo. Otevřete je znovu.") from exc
+        try:
+            if not all(path.is_file() for path in protected):
+                raise TargetChanged("source_unavailable")
+            verify_export_approval(request, protected=protected)
+        except TargetChanged as exc:
+            raise UserError("Cílový soubor se změnil nebo jej nelze bezpečně ověřit. Zvolte export znovu.") from exc
+
+    recheck()
+    # Existing output_file retains no-clobber publication for absent targets.
+    dst = Path(request["output"])
+    with tempfile.TemporaryDirectory(prefix="pdftisk-", dir=dst.parent) as folder:
+        pending = Path(folder) / "vystup.pdf"
+        private = {k: v for k, v in request.items()
+                   if k not in ("export_target", "export_sources", "replace_document", "replace_source")}
+        private.update(output=str(pending), overwrite=False)
+        # Use the exact bytes verified at transaction entry, not a live PDF.
+        snapshot = Path(folder) / "source.pdf"
+        shutil.copyfile(src, snapshot)
+        if capture_target(snapshot).digest != source_states[0].digest:
+            raise UserError("Zdrojové PDF se mezitím změnilo. Otevřete je znovu.")
+        recheck()
+        view = private.get("view", {})
+        if "include_notes" in request and request.get("preset") == "print":
+            from export_print_stage import stage_print_notes
+            from export_note_filter import NoteFilterError
+            # A different input path can be an edited draft, even with no view edits.
+            if src != original or request.get("include_notes") is not False:
+                raise UserError("Export pro tisk bez poznámek zatím podporuje jen celý nezměněný dokument.")
+            try:
+                with stage_print_notes(snapshot, private, expected_digest=source_states[0].digest,
+                                       include_message=True) as (output, counts, message):
+                    shutil.copyfile(output, pending)
+                result = message + f"\nOdstraněné poznámky: {counts['notes_removed']}."
+            except (NoteFilterError, pikepdf.PdfError) as exc:
+                raise UserError("PDF pro tisk bez poznámek neprošlo bezpečnostní kontrolou. Výstup nebyl uložen.") from exc
+        elif "include_notes" in request and request.get("preset") in ("digital-small", "digital-high"):
+            from export_rgb_stage import stage_rgb_notes
+            from export_note_filter import NoteFilterError
+            if src != original or request.get("include_notes") is not False:
+                raise UserError("Digitální export bez poznámek zatím podporuje jen celý nezměněný dokument.")
+            try:
+                with stage_rgb_notes(snapshot, private, expected_digest=source_states[0].digest,
+                                     include_message=True) as (output, counts, message):
+                    shutil.copyfile(output, pending)
+                result = message + f"\nOdstraněné poznámky: {counts['notes_removed']}."
+            except (NoteFilterError, pikepdf.PdfError) as exc:
+                raise UserError("Digitální PDF bez poznámek neprošlo bezpečnostní kontrolou. Výstup nebyl uložen.") from exc
+        elif "include_notes" in request:
+            # Explicit opt-in only until the UI and other routes are ready.
+            if (type(request["include_notes"]) is not bool or request.get("preset") != "export"
+                    or "bookmarks" in view
+                    or ("rotations" not in view and "order" in view)
+                    or ("rotations" in view and "pages" in view)
+                    or any(request.get(k) for k in ("gray", "outline", "profile", "decrypt", "allow_raster", "clear_signatures"))
+                    or request.get("color_mode") not in (None, "", "unchanged")):
+                raise UserError("Volba poznámek není pro tuto kombinaci exportu podporována.")
+            if "rotations" in view:
+                from export_note_filter import NoteFilterError
+                try:
+                    result = filtered_rotation_export(snapshot, pending, request, source_states[0].digest)
+                except (NoteFilterError, pikepdf.PdfError) as exc:
+                    raise UserError("Otočená kopie neprošla bezpečnostní kontrolou.") from exc
+            elif "pages" in view:
+                from export_note_filter import NoteFilterError
+                try:
+                    result = filtered_subset_export(snapshot, pending, request, source_states[0].digest)
+                except (NoteFilterError, pikepdf.PdfError) as exc:
+                    raise UserError("Výběr stran neprošel bezpečnostní kontrolou.") from exc
+            else:
+                result = filtered_copy_export(snapshot, pending, request, source_states[0].digest)
+        elif view.keys() & {"rotations", "bookmarks"}:
+            with tempfile.TemporaryDirectory(prefix="pdf-draft-") as draft_folder:
+                draft = Path(draft_folder) / "draft.pdf"
+                save_page_edits(snapshot, {**private, "output": str(draft)})
+                result = transform(draft, private)
+        else:
+            result = transform(snapshot, private)
+        recheck()
+        if request.get("overwrite"):
+            os.replace(pending, dst)
+        else:
+            publish_new_file(pending, dst)
+    return result
+
+
 def dispatch(request, *, raster=False, reader=None):
+    if request.get("action") == "export_target_probe":
+        from export_target_probe import probe_export_transaction
+        from export_target_guard import TargetChanged
+        try:
+            return probe_export_transaction(request)
+        except TargetChanged as exc:
+            raise UserError("Cílový soubor nelze bezpečně ověřit. Vyberte jej znovu.") from exc
     if request.get("action") == "merge_probe":
         return inspect_merge(request)
     if request.get("action") == "merge":
@@ -1376,7 +1701,9 @@ def dispatch(request, *, raster=False, reader=None):
     if operation is inspect_document:
         return inspect_document(src, request, raster=raster, reader=reader)
     view = request.get("view", {})
-    if request["action"] in ("transform", "sign") and view.keys() & {"rotations", "bookmarks"}:
+    if request["action"] == "transform":
+        return guarded_export(src, request)
+    if request["action"] == "sign" and view.keys() & {"rotations", "bookmarks"}:
         # Keep draft edits in the same transaction as export or signing.
         with tempfile.TemporaryDirectory(prefix="pdf-draft-") as folder, output_file(src, request) as pending:
             draft = Path(folder) / "draft.pdf"

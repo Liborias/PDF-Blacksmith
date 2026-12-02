@@ -50,74 +50,89 @@ func (a *app) paintOriginalInline(dc uintptr) {
 		return point{pos.x - e.rect.left, pos.y - e.rect.top}
 	}
 	var caret rect
-	var row inlineGlyphPosition
-	var mark rect
+	// The child DC already contains the original PDF pixels. Blend over
+	// those pixels rather than replacing them or drawing an underline.
+	color := selectionColor
+	var marks []searchRect
+	var run searchRect
 	lastLine := -1
-	color := paletteColor{87, 117, 149}
-	drawRow := func() {
-		if mark.right > mark.left {
-			y := toLocal(0, row.bounds[3]).y + int32(max(1, a.scale(1)))
-			fillColor(dc, rect{mark.left, y, mark.right, y + 1}, color)
+	for _,glyph:=range e.glyphPositions {
+		box:=glyph.bounds
+		top,bottom:=toLocal(box[0],box[1]),toLocal(box[2],box[3])
+		if start==end && start>=glyph.start {
+			x:=bottom.x
+			if start==glyph.start {x=top.x}
+			caret=rect{x,top.y,x+int32(max(1,a.scale(1))),bottom.y}
+		}
+		if start!=end && start<glyph.end && end>glyph.start && box[2]>box[0] && box[3]>box[1] {
+			if run[2]>run[0] && (glyph.line!=lastLine || box[0]>run[2]+.35) {
+				marks=append(marks,run)
+				run=searchRect{}
+			}
+			run=mergeTextBounds(run,box)
+			lastLine=glyph.line
 		}
 	}
-	for _, glyph := range e.glyphPositions {
-		if glyph.line != lastLine {
-			drawRow()
-			lastLine, mark, row = glyph.line, rect{}, glyph
-		}
-		box := glyph.bounds
-		row.bounds[3] = max(row.bounds[3], box[3])
-		top, bottom := toLocal(box[0], box[1]), toLocal(box[2], box[3])
-		if start == end && start >= glyph.start {
-			x := bottom.x
-			if start == glyph.start {
-				x = top.x
-			}
-			caret = rect{x, top.y, x + int32(max(1, a.scale(1))), bottom.y}
-		}
-		if start != end && start < glyph.end && end > glyph.start {
-			if mark.right <= mark.left {
-				mark.left = top.x
-			}
-			mark.right = max(mark.right, bottom.x+1)
-		}
-	}
-	drawRow()
+	if run[2]>run[0] {marks=append(marks,run)}
+	localPage:=rect{e.pageArea.left-e.rect.left,e.pageArea.top-e.rect.top,e.pageArea.right-e.rect.left,e.pageArea.bottom-e.rect.top}
+	paintTextSelectionTint(dc,localPage,marks,p.dim)
+
 	if start == end && caret.bottom > caret.top {
 		fillColor(dc, caret, color)
 	}
 }
 
 func (a *app) originalInlineMouse(message uint32, x, y int32) bool {
-	e := &a.textTool.inline
-	if message == 0x0215 {
-		e.mouseSelecting = false
-	}
-	if !e.pristine {
-		return false
-	}
-	switch message {
-	case 0x0201:
-		e.mouseSelecting = true
-		e.mouseAnchor = a.originalInlinePosition(x, y)
-		setFocus.Call(e.handle)
-		selectInline(e.handle, e.mouseAnchor, e.mouseAnchor)
-		user32.NewProc("SetCapture").Call(e.handle)
-		invalidate(e.handle)
-		return true
-	case 0x0200, 0x0202:
-		if e.mouseSelecting {
-			offset := a.originalInlinePosition(x, y)
-			selectInline(e.handle, min(e.mouseAnchor, offset), max(e.mouseAnchor, offset))
-			if message == 0x0202 {
-				e.mouseSelecting = false
-				user32.NewProc("ReleaseCapture").Call()
-			}
-			invalidate(e.handle)
-			return true
-		}
-	}
-	return false
+ e:=&a.textTool.inline
+ if message==0x0215 {e.mouseSelecting=false;return false}
+ if !e.pristine {return false}
+ switch message {
+ case 0x0201,0x0203:
+  offset:=a.originalInlinePosition(x,y)
+  now,_,_:=user32.NewProc("GetMessageTime").Call()
+  delay,_,_:=user32.NewProc("GetDoubleClickTime").Call()
+  shift:=keyDown(0x10)
+  phase:=1
+  if !shift {
+   phase=e.clickSeries.advance(uint32(now),uint32(delay),int(x),int(y),max(2,a.scale(5)),message==0x0203)
+  } else {e.clickSeries=inlineClickSeries{}}
+  e.mousePhase=phase
+  e.mouseSelecting=true
+  if shift {
+   left,right:=inlineSelection(e.handle)
+   if e.mouseAnchor!=left && e.mouseAnchor!=right {e.mouseAnchor=left}
+   selectInline(e.handle,min(e.mouseAnchor,offset),max(e.mouseAnchor,offset))
+  } else {
+   e.mouseAnchor=offset
+   left,right:=inlineClickRange(a.inlineValue(),offset,phase)
+   e.mouseRangeStart,e.mouseRangeEnd=left,right
+   selectInline(e.handle,left,right)
+  }
+  setFocus.Call(e.handle)
+  user32.NewProc("SetCapture").Call(e.handle)
+  invalidate(e.handle)
+  a.syncInlineControls(0)
+  return true
+ case 0x0200,0x0202:
+  if e.mouseSelecting {
+   offset:=a.originalInlinePosition(x,y)
+   left,right:=min(e.mouseAnchor,offset),max(e.mouseAnchor,offset)
+   if e.mousePhase>1 {
+    l,r:=inlineClickRange(a.inlineValue(),offset,e.mousePhase)
+    left,right=min(e.mouseRangeStart,l),max(e.mouseRangeEnd,r)
+   }
+   selectInline(e.handle,left,right)
+   if offset!=e.mouseAnchor && e.mousePhase<=1 {e.clickSeries=inlineClickSeries{}}
+   if message==0x0202 {
+    e.mouseSelecting=false
+    user32.NewProc("ReleaseCapture").Call()
+   }
+   invalidate(e.handle)
+   a.syncInlineControls(0)
+   return true
+  }
+ }
+ return false
 }
 
 func (a *app) textSettingsFocus(handle uintptr) bool {

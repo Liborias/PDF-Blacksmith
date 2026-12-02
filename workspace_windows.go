@@ -63,6 +63,8 @@ const (
 	idRecentFiles
 	idRecentList
 	idRecentMore
+	idExportIncludeNotes
+	idExportRemovePrintNotes
 )
 
 const (
@@ -137,7 +139,9 @@ func (a *app) setupWorkspace() bool {
 		wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
 	a.layers.sidebar, _, _ = createWindow.Call(0x10000, uintptr(unsafe.Pointer(className)), 0,
 		wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
-	if a.sidebar == 0 || a.thumbnailSidebar == 0 || a.bookmarkSidebar == 0 || a.searchSidebar == 0 || a.layers.sidebar == 0 {
+	a.historyPanel.sidebar, _, _ = createWindow.Call(0x10000, uintptr(unsafe.Pointer(className)), 0,
+		wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
+	if a.sidebar == 0 || a.thumbnailSidebar == 0 || a.bookmarkSidebar == 0 || a.searchSidebar == 0 || a.layers.sidebar == 0 || a.historyPanel.sidebar == 0 {
 		return false
 	}
 	a.sideScroll = a.addPanelScrollbar(a.sidebar, func(offset int) {
@@ -161,29 +165,43 @@ func (a *app) setupWorkspace() bool {
 	}
 
 	a.railFont = a.orientedFont(14, 600, 900)
-	a.toolsToggle = a.shellButton(uiTools, idToggleTools, sidebarRailWidth, 0)
-	a.detailsToggle = a.shellButton(uiProperties, idToggleDetails, sidebarRailWidth, 0)
-	a.thumbnailsToggle = a.shellButton(uiThumbnails, idToggleThumbnails, sidebarRailWidth, 0)
-	a.bookmarksToggle = a.shellButton(uiBookmarks, idToggleBookmarks, sidebarRailWidth, 0)
-	a.resultsToggle = a.shellButton(uiResults, idToggleSearchResults, sidebarRailWidth, 0)
-	a.leftPanelsToggle = a.button("", idToggleLeftPanels, 0, 0, sidebarRailWidth, 0)
-	a.rightPanelsToggle = a.button("", idToggleRightPanels, 0, 0, sidebarRailWidth, 0)
+	a.toolsToggle = a.shellButton(uiTools, idToggleTools, sidebarRailWidth, 0x04000000)
+	a.detailsToggle = a.shellButton(uiProperties, idToggleDetails, sidebarRailWidth, 0x04000000)
+	watchNavigationHover(a.detailsToggle)
+	showControl(a.toolsToggle, false)
+	showControl(a.detailsToggle, false)
+	a.thumbnailsToggle = a.shellButton(uiThumbnails, idToggleThumbnails, sidebarRailWidth, 0x04000000)
+	watchNavigationHover(a.thumbnailsToggle)
+	a.bookmarksToggle = a.shellButton(uiBookmarks, idToggleBookmarks, sidebarRailWidth, 0x04000000)
+	watchNavigationHover(a.bookmarksToggle)
+	a.resultsToggle = a.shellButton(uiResults, idToggleSearchResults, sidebarRailWidth, 0x04000000)
+	watchNavigationHover(a.resultsToggle)
+	a.leftPanelsToggle = a.button("", idToggleLeftPanels, 0, 0, sidebarRailWidth, 0x04000000)
+	a.rightPanelsToggle = a.button("", idToggleRightPanels, 0, 0, sidebarRailWidth, 0x04000000)
+	watchNavigationHover(a.leftPanelsToggle)
+	watchNavigationHover(a.rightPanelsToggle)
 	a.windowButtons[0] = a.shellButton(uiMinimize, idMinimize, 36, 0)
 	a.windowButtons[1] = a.shellButton(uiMaximize, idMaximize, 36, 0)
 	a.windowButtons[2] = a.shellButton(uiClose, idCloseWindow, 36, 0)
 	a.tabList = a.shellButton(uiDocumentList, idListDocumentTabs, 26, 0)
 	a.status = a.add("STATIC", "", 0, 0, 0, 160, 22, 0x4000, 0, a.normalFont)
 	a.focusHelp = a.add("STATIC", "", 0, 0, 0, 1, 22, 0x400c, 0, a.normalFont)
+	a.buildFooterInfo()
 	for _, tab := range workspaceTabs {
 		handle := a.shellButton(tab.name, tab.id, 1, 0x04000000) // WS_CLIPSIBLINGS
 		watchNavigationHover(handle)
 		a.toolButtons[tab.id] = handle
 		a.panelButtons[handle] = true
 	}
+	a.buildInlineFileMenu()
+	a.buildInlineViewMenu()
 	a.measureToolNames()
 	if !a.buildFileMenu(className) {
 		return false
 	}
+	// The click-based native View menu still works if this optional
+	// mouse-only preview window cannot be created.
+	a.buildViewHover(className)
 	a.sidebarTitle = a.label("", 0, 0, 298, true)
 	a.panelLabels[a.sidebarTitle] = true
 	a.addDetailButton(idBrowseTab, uiPreview)
@@ -193,17 +211,13 @@ func (a *app) setupWorkspace() bool {
 	a.view.thumbnailSidebar = a.thumbnailSidebar
 	a.view.buildToolbar()
 	a.beginPanel(idBrowseTab)
-	a.uiButton(uiViewFullscreen, idFullscreen, 16, 16, 298, 0)
-	a.comparison.button = a.button(a.uiText(uiStartSideBySide), idCompareOpen, 16, 56, 298, 0)
-	a.beginPropertySection(uiViewMode, 106, uiViewModeHelp)
-	a.view.flow = a.uiCombo(idReaderFlow, 16, 128, 298, []uiMessage{uiFlowContinuous, uiPageByPage})
-	chooseCombo(a.view.flow, 1)
-	a.uiLabel(uiScreenBox, 16, 171, 298, false)
-	a.view.screenBox = a.uiCombo(idReaderScreenBox, 16, 193, 298, []uiMessage{uiCropBox, uiMediaBox, uiTrimBox, uiBleedBox})
-	a.view.documentInfo = a.readout(16, 238, 298, 82)
-	a.beginPropertySection(uiDocumentPassword, 342, uiDocumentPasswordHelp)
-	a.password = a.edit(16, 365, 298, true)
-	a.uiButton(uiReloadPassword, idReload, 16, 403, 298, 0)
+	a.buildViewPropertyIcons()
+	a.uiLabel(uiScreenBox, 16, 316, 298, false)
+	a.view.screenBox = a.uiCombo(idReaderScreenBox, 16, 338, 298, []uiMessage{uiCropBox, uiMediaBox, uiTrimBox, uiBleedBox})
+	a.view.documentInfo = a.readout(16, 383, 298, 82)
+	a.beginPropertySection(uiDocumentPassword, 487, uiDocumentPasswordHelp)
+	a.password = a.edit(16, 510, 298, true)
+	a.uiButton(uiReloadPassword, idReload, 16, 548, 298, 0)
 
 	a.beginPanel(idLayoutAids)
 	a.buildLayoutAidsPanel()
@@ -236,6 +250,9 @@ func (a *app) setupWorkspace() bool {
 	a.controlParent = a.searchSidebar
 	a.view.buildSearchResults()
 	a.buildLayersPanel()
+	watchNavigationHover(a.layers.toggle)
+	a.buildHistoryPanel()
+	watchNavigationHover(a.historyPanel.toggle)
 	a.controlParent = a.thumbnailSidebar
 	a.view.buildThumbnails()
 	a.controlParent = 0
@@ -253,14 +270,13 @@ func (a *app) beginPanel(tab int) {
 }
 
 func (a *app) buildExportPanel() {
-	a.runButton = a.uiButton(uiSaveExport, idRun, 16, 17, 298, 0)
+	a.runButton = a.uiTextIconButton(uiSaveExport, idRun, 16, 17, 298)
 	a.primaryButtons[a.runButton] = true
-	a.beginPropertySection(uiExportPreset, 64, uiExportPresetHelp).detail = func() string {
-		preset := a.selectedExportPreset()
-		if key := exportPresetMessages[preset.Key].description; key != "" {
-			return a.uiText(key)
-		}
-		return preset.Description
+	a.addPropertyIconHelpRow(65, uiIconHelpExportDefault, []propertyIconHelpItem{
+		{a.runButton, "i-export", uiIconHelpExportRun},
+	})
+	a.beginPropertySection(uiExportPreset, 122, uiExportPresetHelp).detail = func() string {
+		return a.uiText(uiMessage("win32.ExportHelp.PresetDetail"))
 	}
 	formats := make([]string, 0, len(a.exportPresets))
 	formatMessages := make([]uiMessage, 0, len(a.exportPresets))
@@ -268,13 +284,20 @@ func (a *app) buildExportPanel() {
 		formats = append(formats, preset.Name)
 		formatMessages = append(formatMessages, exportPresetMessages[preset.Key].name)
 	}
-	a.exportFormat = a.comboWithMessages(idExportPreset, 16, 86, 298, formats, formatMessages)
-	a.exportWarning = a.readout(16, 121, 298, 44)
-	a.beginPropertySection(uiExportPages, 169, uiExportPagesHelp)
-	a.exportScope = a.uiCombo(idExportScope, 16, 191, 145, pageScopeNames)
-	a.exportRange = a.edit(169, 191, 145, false)
+	a.exportFormat = a.comboWithMessages(idExportPreset, 16, 150, 298, formats, formatMessages)
+	a.exportWarning = a.readout(16, 184, 298, 96)
+	a.beginPropertySection(uiExportPages, 290, uiExportPagesHelp).detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.PagesDetail")) }
+	a.exportScope = a.uiCombo(idExportScope, 16, 318, 298, pageScopeNames)
+	a.exportRange = a.edit(16, 352, 298, false)
 	a.bindUICue(a.exportRange, uiRangeExample) // EM_SETCUEBANNER
-	color := a.beginPropertySection(uiOutputColor, 229, uiOutputColorHelp)
+	a.bindUIHelp(a.exportScope, uiMessage("win32.ExportHelp.Pages"))
+	a.bindUIHelp(a.exportRange, uiMessage("win32.ExportHelp.Range"))
+	a.exportIncludeNotes = a.uiButton(uiMessage("win32.ExportUI.IncludeNotes"), idExportIncludeNotes, 16, 382, 298, bsAutoCheck)
+	a.bindUIHelp(a.exportIncludeNotes, uiMessage("win32.ExportUI.NoteCopyHelp"))
+	a.exportRemovePrintNotes = a.uiButton(uiMessage("win32.ExportUI.RemovePrintNotes"), idExportRemovePrintNotes, 16, 382, 298, bsAutoCheck)
+	a.bindUIHelp(a.exportRemovePrintNotes, uiMessage("win32.ExportUI.PrintNotesHelp"))
+	color := a.beginPropertySection(uiOutputColor, 392, uiOutputColorHelp)
+	color.detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.ColorDetail")) }
 	a.exportColorLabel, a.exportColorHelp = color.header, color.help
 	names := make([]string, 0, len(a.profileChoices))
 	for _, p := range a.profileChoices {
@@ -283,9 +306,9 @@ func (a *app) buildExportPanel() {
 	profileMessages := make([]uiMessage, len(names))
 	copy(profileMessages, []uiMessage{uiKeepColors, uiGrayDevice, uiRichBlackK, uiExplicitCMYK})
 	profileMessages[len(profileMessages)-1] = uiCustomOutputICC
-	a.profiles = a.comboWithMessages(idICCProfile, 16, 251, 298, names, profileMessages)
+	a.profiles = a.comboWithMessages(idICCProfile, 16, 420, 298, names, profileMessages)
 	chooseCombo(a.profiles, 1+defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    a.pressProfiles = a.comboWithMessages(idPressICC, 16, 251, 298, names[4:], profileMessages[4:])
+    a.pressProfiles = a.comboWithMessages(idPressICC, 16, 420, 298, names[4:], profileMessages[4:])
 	for _, preset := range a.exportPresets {
 		if preset.Profile != "" {
 			index := slices.IndexFunc(a.profileChoices[4:], func(choice profileChoice) bool { return choice.Key == preset.Profile })
@@ -293,26 +316,32 @@ func (a *app) buildExportPanel() {
 			break
 		}
 	}
-	a.customICC = a.edit(16, 285, 187, false)
-	a.customBrowse = a.uiButton(uiBrowseICC, idICCBrowse, 212, 282, 102, 0)
+	a.customICC = a.edit(16, 454, 258, false)
+	a.customBrowse = a.uiTextIconButton(uiBrowseICC, idICCBrowse, 280, 452, 34)
+	a.addPropertyIconHelpRow(490, uiIconHelpExportICC, []propertyIconHelpItem{
+		{a.customBrowse, "i-open_folder", uiIconHelpExportICC},
+	})
 	a.exportManualStart = len(a.panelItems[idExportTab])
-    a.grayProfileLabel = a.uiLabel(uiGrayConversionICC, 16, 285, 298, false)
-    a.grayProfileCombo = a.uiCombo(idGrayProfile, 16, 307, 298, []uiMessage{
+    a.grayProfileLabel = a.uiLabel(uiGrayConversionICC, 16, 548, 298, false)
+    a.grayProfileCombo = a.uiCombo(idGrayProfile, 16, 570, 298, []uiMessage{
         uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
     })
     chooseCombo(a.grayProfileCombo, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    a.grayCustomICC = a.edit(16, 344, 187, false)
-    a.grayBrowse = a.uiButton(uiBrowseICC, idGrayICC, 212, 341, 102, 0)
-    a.kOutputLabel = a.uiLabel(uiKOutputProfile, 16, 376, 298, false)
-    a.kOutputProfile = a.combo(idKOutputProfile, 16, 398, 298, names[4:len(names)-1])
+    a.grayCustomICC = a.edit(16, 604, 258, false)
+    a.grayBrowse = a.uiTextIconButton(uiBrowseICC, idGrayICC, 280, 602, 34)
+    a.addPropertyIconHelpRow(642, uiIconHelpExportGrayICC, []propertyIconHelpItem{
+        {a.grayBrowse, "i-open_folder", uiIconHelpExportGrayICC},
+    })
+    a.kOutputLabel = a.uiLabel(uiKOutputProfile, 16, 700, 298, false)
+    a.kOutputProfile = a.combo(idKOutputProfile, 16, 722, 298, names[4:len(names)-1])
     kIndex := slices.IndexFunc(a.profileChoices[4:], func(choice profileChoice) bool {return choice.Key == a.export.KProfile})
     chooseCombo(a.kOutputProfile, max(0, kIndex))
-    a.outline = a.uiButton(uiConvertTextOutlines, idOutline, 16, 438, 298, bsAutoCheck)
-	a.decrypt = a.uiButton(uiRemovePasswordRestrictions, idDecrypt, 16, 470, 298, bsAutoCheck)
-    a.raster = a.button("", idRaster, 16, 502, 298, bsAutoCheck)
+    a.beginPropertySection(uiMessage("win32.ExportUI.Processing"),764,uiMessage("win32.ExportUI.ProcessingHelp")).detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.ProcessingDetail")) }
+    a.outline = a.uiButton(uiConvertTextOutlines, idOutline, 16, 792, 298, bsAutoCheck)
+	a.decrypt = a.uiButton(uiRemovePasswordRestrictions, idDecrypt, 16, 828, 298, bsAutoCheck)
+    a.raster = a.button("", idRaster, 16, 864, 298, bsAutoCheck)
 	a.setUIMessage(a.raster, uiAllowKRaster, a.export.RepairDPI)
-	a.exportReport = a.readout(16, 542, 298, 105)
-	a.beginPropertySection(uiExportParameters, 661, uiExportParametersHelp)
+	a.beginPropertySection(uiExportParameters, 908, uiExportParametersHelp).detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.ParametersDetail")) }
 	labels := []uiMessage{uiRenderingIntent, uiBlackPoint, uiImages, uiCompression, uiPlateCheck, uiKRepair}
 	choices := [][]uiMessage{
 		{uiFromPDF, uiPerceptual, uiRelative, uiSaturation, uiAbsolute},
@@ -322,31 +351,59 @@ func (a *app) buildExportPanel() {
 		{uiResolution75, uiResolution150, uiResolution300},
 		{uiResolution300, uiResolution600},
 	}
+	parameterHelp := []string{"Intent","BlackPoint","Images","Compression","Proof","Repair"}
 	for index, label := range labels {
-		x := 16 + (index%2)*153
-		y := 696 + (index/2)*63
-		a.uiLabel(label, x, y, 145, false)
-		a.exportOptionControls[index] = a.uiCombo(idExportOption, x, y+21, 145, choices[index])
+		x,y,w:=exportParameterRow(index)
+		a.exportOptionLabels[index]=a.uiLabel(label,x,y,w,false)
+		a.exportOptionControls[index]=a.uiCombo(idExportOption,x,y+22,w,choices[index])
+		a.bindUIHelp(a.exportOptionControls[index],uiMessage("win32.ExportHelp."+parameterHelp[index]))
+		a.bindUIHelp(a.exportOptionLabels[index],uiMessage("win32.ExportHelp."+parameterHelp[index]))
 	}
-	a.uiButton(uiResetExport, idResetExportOptions, 16, 892, 298, 0)
+	reset := a.uiTextIconButton(uiResetExport, idResetExportOptions, 16, 1280, 34)
+	a.addPropertyIconHelpRow(1318, uiIconHelpExportReset, []propertyIconHelpItem{
+		{reset, "i-undo", uiIconHelpExportReset},
+	})
+	a.addingSection=0
+	a.exportReport = a.readout(16, 1380, 298, 160)
+	for _, item := range []struct{handle uintptr; help string}{
+		{a.exportFormat,"Preset"},{a.profiles,"Color"},{a.pressProfiles,"PressICC"},
+		{a.customICC,"ICCPath"},{a.grayProfileLabel,"GrayICC"},{a.grayProfileCombo,"GrayICC"},
+		{a.grayCustomICC,"ICCPath"},{a.kOutputLabel,"KICC"},{a.kOutputProfile,"KICC"},
+		{a.outline,"Outline"},{a.decrypt,"Decrypt"},{a.raster,"Raster"},
+	} { a.bindUIHelp(item.handle,uiMessage("win32.ExportHelp."+item.help)) }
 	a.applyExportOptions(a.export)
 }
 
 func (a *app) buildSignPanel() {
 	a.beginPropertySection(uiSignDocument, 18, uiSignDocumentHelp)
 	a.uiLabel(uiPKCSFile, 16, 53, 298, false)
-	a.cert = a.edit(16, 76, 194, false)
-	a.uiButton(uiChoose, idCertBrowse, 219, 74, 95, 0)
-	a.uiLabel(uiCertificatePassword, 16, 122, 298, false)
-	a.certPass = a.edit(16, 144, 298, true)
-	a.visible = a.uiButton(uiVisibleSignature, idVisible, 16, 183, 298, bsAutoCheck)
-	a.signButton = a.uiButton(uiSaveSignedPDF, idSign, 16, 224, 298, 0)
-	a.beginPropertySection(uiVerifySignatures, 284, uiVerifySignatureHelp)
-	a.uiLabel(uiExtraRootCertificate, 16, 318, 298, false)
-	a.trust = a.edit(16, 341, 194, false)
-	a.uiButton(uiChoose, idTrustBrowse, 219, 339, 95, 0)
-	a.verifyButton = a.uiButton(uiVerifySignatures, idVerify, 16, 384, 298, 0)
-	a.signReport = a.readout(16, 431, 298, 179)
+	a.cert = a.edit(16, 76, 258, false)
+	certBrowse := a.uiTextIconButton(uiChoose, idCertBrowse, 280, 74, 34)
+	a.bindUIHelp(certBrowse, uiPKCSFile)
+	a.addPropertyIconHelpRow(112, uiIconHelpSignCertificate, []propertyIconHelpItem{
+		{certBrowse, "i-open_folder", uiIconHelpSignCertificate},
+	})
+	a.uiLabel(uiCertificatePassword, 16, 170, 298, false)
+	a.certPass = a.edit(16, 192, 298, true)
+	a.visible = a.uiButton(uiVisibleSignature, idVisible, 16, 231, 298, bsAutoCheck)
+	a.signButton = a.uiTextIconButton(uiSaveSignedPDF, idSign, 16, 272, 298)
+	a.primaryButtons[a.signButton] = true
+	a.addPropertyIconHelpRow(310, uiSignDocumentHelp, []propertyIconHelpItem{
+		{a.signButton, "i-nav_signature", uiIconHelpSignRun},
+	})
+	a.beginPropertySection(uiVerifySignatures, 370, uiVerifySignatureHelp)
+	a.uiLabel(uiExtraRootCertificate, 16, 404, 298, false)
+	a.trust = a.edit(16, 427, 258, false)
+	trustBrowse := a.uiTextIconButton(uiChoose, idTrustBrowse, 280, 425, 34)
+	a.bindUIHelp(trustBrowse, uiExtraRootCertificate)
+	a.addPropertyIconHelpRow(463, uiIconHelpSignTrust, []propertyIconHelpItem{
+		{trustBrowse, "i-open_folder", uiIconHelpSignTrust},
+	})
+	a.verifyButton = a.uiTextIconButton(uiVerifySignatures, idVerify, 16, 523, 34)
+	a.addPropertyIconHelpRow(561, uiVerifySignatureHelp, []propertyIconHelpItem{
+		{a.verifyButton, "i-signature_verify", uiIconHelpSignVerify},
+	})
+	a.signReport = a.readout(16, 615, 298, 179)
 }
 
 func (a *app) applyExportOptions(value exportOptions) {
@@ -410,10 +467,55 @@ func (a *app) profileKey() string {
 	return choices[index].Key
 }
 
+type toolActivationSource uint8
+
+const (
+	toolInternal toolActivationSource = iota
+	toolExplicit
+	toolHeaderMenu
+)
+
 func (a *app) activate(id int) {
-	if a.mode == idTextTab && id != idTextTab && a.saveInlineBefore(func() { a.activate(id) }) {
+	a.activateFrom(id,toolInternal)
+}
+
+// Only explicit tool selection calls this path; canvas modes, document
+// loading, hover previews and other internal activations keep their behavior.
+func (a *app) selectTool(id int,source toolActivationSource) {
+	if a.busy { return }
+	if id==idSearchTab {
+		a.showSearchFrom(source)
 		return
 	}
+	a.activateFrom(id,source)
+}
+
+func (a *app) revealToolDocks(id int,source toolActivationSource) {
+	if source==toolInternal { return }
+	a.endTemporaryDocks()
+	if a.comparisonVisible() {
+		a.comparison.right.reveal(auxiliaryProperties)
+		if source==toolHeaderMenu {a.leftDock.revealPrimary()}
+		return
+	}
+	a.rightAux.revealPrimary(&a.rightDock)
+	if source!=toolHeaderMenu { return }
+	a.leftDock.revealPrimary()
+	if a.view.ready() && !a.comparisonVisible() && (id==idPageOrderTool || id==idPagesTab) {
+		a.leftDock.auxiliaryCollapsed=false
+	}
+	if a.view.ready() && id==idSearchTab {
+		// Results are contextual, not a permanent replacement of the
+		// user's previous auxiliary panel when leaving search.
+		a.rightAux.panel=auxiliaryResults
+	}
+}
+
+func (a *app) activateFrom(id int,source toolActivationSource) {
+	if a.mode == idTextTab && id != idTextTab && a.saveInlineBefore(func() { a.activateFrom(id,source) }) {
+		return
+	}
+	a.cancelPendingOpenView()
 	old := a.mode
 	switch id {
 	case idFileTab:
@@ -447,20 +549,27 @@ func (a *app) activate(id int) {
 		}
 		a.tool, a.mode = id, id
 	}
+	if source!=toolInternal && (id==idTextTab || id==idObjectsTab) {
+		a.canvasTextCursor=id==idTextTab
+	}
 	if old != a.mode {
 		if a.mode == idObjectsTab {
 			a.canvasTextCursor = false
 		}
 		a.cancelCanvasSelections()
 		a.view.clearCanvasContent()
-		a.comparison.view.clearCanvasContent()
 	}
 	a.layoutAids.temporary = false
-	a.syncSearchAuxiliary()
-	if id == idExportTab || id == idFileSign || id == idLayoutAids {
-		a.rightDock.revealPrimary()
+	if id == idSearchTab || id == idExportTab || id == idFileSign || id == idLayoutAids {
+		a.endTemporaryDocks()
 	}
-	if (old == idProofTab) != (id == idProofTab) {
+	a.syncSearchAuxiliary()
+	if source!=toolInternal {
+		a.revealToolDocks(id,source)
+	} else if id == idExportTab || id == idFileSign || id == idLayoutAids {
+		if a.comparisonVisible() {a.comparison.right.reveal(auxiliaryProperties)} else {a.rightDock.revealPrimary()}
+	}
+	if (old == idProofTab) != (a.mode == idProofTab) {
 		a.view.reframe()
 	}
 	if old == idTextTab && a.mode != idTextTab {
@@ -487,6 +596,14 @@ func (a *app) activate(id int) {
 }
 
 func (a *app) layout() {
+	// Initial comparison attachment also needs final reader geometry
+	// before scheduling. Nested switches are released only at the end.
+	if a.comparisonVisible() {
+		other:=a.comparison.tabs[0]
+		if other==a.activeTab { other=a.comparison.tabs[1] }
+		if a.comparison.tab!=other { defer a.beginThumbnailSwitch()() }
+	}
+	a.hideViewHover()
 	a.hideFileMenu(false)
 	var size rect
 	if ok, _, _ := getClientRect.Call(a.window, uintptr(unsafe.Pointer(&size))); ok == 0 {
@@ -496,47 +613,94 @@ func (a *app) layout() {
 	if a.width == 0 || a.height == 0 {
 		return
 	}
-	d := a.scale
-	a.thumbnailArea, a.rightAuxArea = rect{}, rect{}
+	a.thumbnailArea, a.dockThumbnailArea, a.rightAuxArea = rect{}, rect{}, rect{}
 	if a.full {
 		a.viewport = size
 	} else {
 		a.layoutDocumentPanels()
 		a.layoutHeader()
-		place(a.status, a.width-d(231), a.height-d(33), d(218), d(22))
-		place(a.focusHelp, d(628), a.height-d(33), a.width-d(874), d(22))
 		a.view.layoutToolbar()
 	}
 	chrome := uintptr(5)
 	if a.full {
 		chrome = 0
 	}
-	showWindow.Call(a.status, chrome)
-	showWindow.Call(a.focusHelp, chrome)
 	for _, handle := range a.windowButtons {
 		showWindow.Call(handle, chrome)
 	}
-	a.layoutCommandBar()
-	a.layoutDocumentTabs()
 	a.view.showToolbar(chrome)
+	a.layoutFooterInfo()
+	a.layoutDocumentTabs()
 	active := a.layoutComparison()
+	a.layoutCommandBar()
 	a.layoutSidebars()
+	a.refreshTemporaryDocksButton()
 	a.view.resize(active)
+	a.raiseHeaderMenuSurface()
 	invalidate(a.window)
 }
 
+func contextActionMask(handles []uintptr) uint8 {
+	var mask uint8
+	for i,h:=range handles {
+		if h!=0 {if enabled,_,_:=user32.NewProc("IsWindowEnabled").Call(h);enabled!=0 {mask|=1<<i}}
+	}
+	return mask
+}
+
+// Preserve logical order and compact only the context action row.
+func contextActionItem(item panelItem, handles []uintptr, mask uint8, start, step int) (panelItem,bool,bool) {
+	slot:=0
+	for i,h:=range handles {
+		visible:=mask&(1<<i)!=0
+		if h!=0 && item.handle==h {item.x=start+slot*step;return item,visible,true}
+		if visible {slot++}
+	}
+	return item,true,false
+}
+
 func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) {
+	if tab==idTextTab {
+		p:=&a.textTool
+		if item.handle==a.propertyIconHelpLabel(p.copy) {return item,p.actionMask!=0}
+		if placed,visible,matched:=contextActionItem(item,[]uintptr{p.copy,p.undo,p.ocr},p.actionMask,16,40);matched {return placed,visible}
+	}
+	if tab==idOCRTab {
+		if item.handle==a.ocr.undo {return item,a.ocr.undoVisible}
+	}
+	if tab==idPagesTab {
+		v:=a.view
+		if item.handle==v.save || item.handle==a.propertyIconHelpLabel(v.save) {return item,v.pageContextMask&2!=0}
+		if item.handle==v.undoButton {return item,v.pageContextMask&1!=0}
+		// Move/rotate/delete controls retain authored positions: those are
+		// primary tools, not history-dependent commands.
+	}
 	if tab == idObjectsTab {
+		e:=&a.objects
+		if item.handle==e.actionHeader || item.handle==e.actionHelp || item.handle==a.propertyIconHelpLabel(e.copy) {
+			return item,e.actionMask!=0
+		}
+		slot:=0
+		for i,h:=range e.actionButtons() {
+			visible:=e.actionMask&(1<<i)!=0
+			if h==item.handle {
+				item.x=16+40*slot
+				return item,visible
+			}
+			if visible {slot++}
+		}
 		switch item.handle {
 		case a.objects.cropApply, a.objects.cropCancel:
 			return item, a.objects.crop.active
-		case a.objects.cropScaleLabel, a.objects.cropZoomOut, a.objects.cropZoomIn:
+		case a.propertyIconHelpLabel(a.objects.cropApply):
+			return item, a.hasImageCropTarget() && (a.objects.crop.active || a.objects.selected.ImageMask != nil)
+		case a.objects.cropScaleLabel, a.objects.cropZoomOut, a.objects.cropZoomIn, a.propertyIconHelpLabel(a.objects.cropZoomOut):
 			return item, a.canZoomCropImage()
 		case a.objects.cropMoveMode:
 			return item, a.objects.crop.active && a.objects.selected.ImageMask != nil
 		case a.objects.cropReset:
 			return item, a.hasImageCropTarget() && a.objects.selected.ImageMask != nil
-		case a.objects.cropTool, a.objects.cropHint, a.objects.cropRatioLabel, a.objects.cropRatio:
+		case a.objects.cropTool, a.objects.cropHint, a.objects.cropRatioLabel, a.objects.cropRatio, a.propertyIconHelpLabel(a.objects.cropShapes[0]):
 			return item, a.hasImageCropTarget()
 		}
 		for _, handle := range a.objects.cropShapes {
@@ -545,18 +709,40 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 			}
 		}
 	}
+	if tab == idBrowseTab && item.handle == a.view.flow {
+		// The legacy choice remains the single backing state for idReaderFlow.
+		// Its visible replacement is the shared two-state icon.
+		return item, false
+	}
 	if tab == idFileDetails {
 		return a.recentItemLayout(item)
 	}
-	if item.handle == a.splitRange {
-		return item, comboIndex(a.splitScope) == exportPageRanges
+	if tab == idSplitTab {
+		custom := comboIndex(a.splitScope) == exportPageRanges
+		if item.handle == a.splitScope && !custom {
+			item.width = 298
+		}
+		if item.handle == a.splitRange {
+			return item, custom
+		}
 	}
-	if item.handle == a.ocr.pageRange {
-		return item, comboIndex(a.ocr.scope) == exportPageRanges
+	if tab == idOCRTab {
+		custom := comboIndex(a.ocr.scope) == exportPageRanges
+		if item.handle == a.ocr.scope && !custom {
+			// Give longer localized scope captions the space otherwise
+			// reserved for the hidden custom range input.
+			item.width = 298
+		}
+		if item.handle == a.ocr.pageRange {
+			return item, custom
+		}
 	}
 	if tab == idProofTab {
         mode := max(0, comboIndex(a.view.convertMode))
         switch item.handle {
+        case a.view.list:
+            item.height = proofPlateListHeight(len(a.view.plates))
+            return item, true
         case a.view.convertGrayLabel, a.view.convertGrayProfile:
             return item, mode != 1
         case a.view.convertGrayICC, a.view.convertGrayBrowse:
@@ -569,40 +755,7 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
     if tab != idExportTab {
         return item, true
     }
-	preset := a.selectedExportPreset()
-	manual, press := preset.Key == "", preset.Profile != ""
-	key := a.profileKey()
-	switch item.handle {
-	case a.exportRange:
-		return item, comboIndex(a.exportScope) == exportPageRanges
-	case a.exportColorLabel, a.exportColorHelp:
-		return item, manual || press
-	case a.profiles:
-		return item, manual
-	case a.pressProfiles:
-		return item, press
-	case a.customICC, a.customBrowse:
-		return item, key == "custom"
-	case a.grayProfileLabel, a.grayProfileCombo:
-        return item, manual && (key == "k" || key == "k_cmyk")
-    case a.grayCustomICC, a.grayBrowse:
-        return item, manual && (key == "k" || key == "k_cmyk") && a.export.GrayProfile == "custom"
-    case a.kOutputLabel, a.kOutputProfile:
-        return item, manual && key == "k_cmyk"
-    case a.raster:
-        return item, manual && key == "k" && !a.checked(a.outline)
-	case a.exportReport:
-		switch {
-		case press && key == "custom":
-			item.y = 332
-		case press:
-			item.y = 296
-		case !manual:
-			item.y = 239
-		}
-		return item, true
-	}
-	return item, manual || index < a.exportManualStart
+	return a.exportPanelItemLayout(index,item)
 }
 
 func (a *app) layoutPanel() {
@@ -611,6 +764,7 @@ func (a *app) layoutPanel() {
 		return
 	}
 	active := a.detailsTab()
+	if active==idExportTab{a.refreshExportContext()}
 	items := a.visiblePropertyItems(active)
 	placed := make(map[uintptr]panelItem, len(items))
 	height := 1
@@ -642,7 +796,10 @@ func (a *app) layoutPanel() {
 			showControl(control.handle, show)
 		}
 	}
-	invalidate(a.sidebar)
+	a.refreshPropertyIconHelp()
+	// Moving native child controls and changing their visibility exposes old
+	// pixels. Invalidate the whole subtree, not just the clipped parent.
+	user32.NewProc("RedrawWindow").Call(a.sidebar, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
 	a.updatePropertyHelp()
 }
 
@@ -670,6 +827,9 @@ func (a *app) revealFocusedControl() {
 
 func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	a := window
+	if msg == 0x004e && a.positionIconTooltip(lParam) {
+		return 1
+	}
 	switch msg {
 	case wmPaint:
 		var paint paintInfo
@@ -678,17 +838,30 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&paint)))
 		if hwnd == a.propertyHelp.handle {
 			rounded(dc, bounds, a.scale(7), panelColor, divider)
+		} else if hwnd == a.viewHover.handle {
+			a.paintViewHover(dc, bounds)
 		} else if hwnd == a.fileMenu.handle {
 			outline := bounds
 			outline.top -= int32(a.scale(9))
 			rounded(dc, outline, a.scale(9), uiColors["popoverBg"], divider)
 			fillColor(dc, rect{right: bounds.right, bottom: 1}, divider)
+			d:=a.scale
+			drawText(dc,a.uiText(uiFileCommands),rect{int32(d(10)),int32(d(2)),bounds.right-int32(d(10)),int32(d(24))},a.normalFont,mutedColor,0x8000)
 		} else {
 			fillColor(dc, bounds, panelColor)
 		}
-		if hwnd == a.thumbnailSidebar || hwnd == a.bookmarkSidebar || hwnd == a.searchSidebar || hwnd == a.layers.sidebar ||
-			(a.comparison.view != nil && hwnd == a.comparison.view.thumbnailSidebar) {
+		// Child panels paint their own internal seam: their surfaces can
+		// cover the parent's paint. No new gutter or change of dock width.
+		if a.comparison.view != nil && hwnd == a.comparison.view.thumbnailSidebar {
 			fillColor(dc, rect{right: 1, bottom: bounds.bottom}, divider)
+		}
+		if hwnd == a.thumbnailSidebar && a.thumbnailArea.right > a.thumbnailArea.left &&
+			(a.comparisonVisible() || (a.toolsWidth > 0 && a.dockThumbnailArea.right > a.dockThumbnailArea.left)) {
+			fillColor(dc, rect{right: 1, bottom: bounds.bottom}, divider)
+		}
+		if a.settingsWidth > 0 && a.rightAuxArea.right > a.rightAuxArea.left &&
+			(hwnd == a.bookmarkSidebar || hwnd == a.searchSidebar || hwnd == a.layers.sidebar || hwnd == a.historyPanel.sidebar) && bounds.right > 0 {
+			fillColor(dc, rect{left: bounds.right-1, right: bounds.right, bottom: bounds.bottom}, divider)
 		}
 		user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&paint)))
 		return 0
@@ -702,6 +875,9 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return a.colorControl(msg, wParam, lParam)
 	case wmCommand:
 		if wParam>>16&0xffff == 0x0300 {
+			if a.searchInputChanged(lParam) {
+				return 0
+			}
 			a.inlineControlChange(lParam)
 		}
 		if v := a.comparison.view; v != nil && hwnd == v.thumbnailSidebar && lParam == v.pageList {
@@ -824,6 +1000,9 @@ func (a *app) clearDocumentControls() {
 	setText(a.exportReport, "")
 	chooseCombo(a.exportScope, exportAllPages)
 	setText(a.exportRange, "")
+	// Export-note choices belong to the current document, not another tab.
+	a.setChecked(a.exportIncludeNotes, false)
+	a.setChecked(a.exportRemovePrintNotes, false)
 	chooseCombo(a.splitScope, exportAllPages)
 	setText(a.splitRange, "")
 	setText(a.splitReport, "")
@@ -843,9 +1022,13 @@ func (a *app) loadDocument(path, password string, info os.FileInfo) {
 }
 
 func (a *app) command(id, notification int) {
+	if a.inlineFileCommand(id,notification) || a.inlineViewCommand(id,notification) { return }
 	if index := id - idFileMenuFirst; index >= 0 && index < len(fileOptions) && notification == 0 {
-		a.hideFileMenu(true)
-		a.runFileOption(fileOptions[index].id)
+		preview := a.fileMenu.hoverOnly
+		source:=toolExplicit
+		if a.fileMenu.anchor==a.headerControl(idHeaderFile) { source=toolHeaderMenu }
+		a.hideFileMenu(!preview)
+		a.chooseFileMenuOptionFrom(fileOptions[index].id,source)
 		return
 	}
 	if choice := a.choiceCommands[id]; choice != nil && notification == 0 {
@@ -867,6 +1050,7 @@ func (a *app) command(id, notification int) {
 		a.doDocumentCommand(a.view, command, false)
 		return
 	}
+	if a.historyPanelCommand(id,notification) { return }
 	if a.comparisonCommand(id, notification) || a.textCommand(id, notification) ||
 		a.objectCommand(id, notification) || a.view.command(id, notification) {
 		return
@@ -913,14 +1097,6 @@ func (a *app) command(id, notification int) {
             if err := saveExportOptions(a.export); err != nil { a.report(err.Error()) }
             a.layoutPanel()
 		case idExportPreset:
-			var warning uiMessage
-			switch a.selectedExportPreset().Key {
-			case "flatten":
-				warning = uiWarnFlattenedText
-			case "pdfx-1a", "pdfx-3":
-				warning = uiWarnFlattenedTransparency
-			}
-			a.setUIMessage(a.exportWarning, warning)
 			a.layoutPanel()
 		case idExportScope:
 			delete(a.thumbnailScopes, a.exportScope)
@@ -961,14 +1137,11 @@ func (a *app) command(id, notification int) {
 	}
 	switch id {
 	case idFileTab:
-		a.showFileMenu()
-	case idSearchTab:
-		a.showSearch()
-	case idBrowseTab, idPagesTab, idLayoutAids, idPageOrderTool, idProofTab, idSignTab, idSplitTab, idMergeTab, idOCRTab, idTextTab, idObjectsTab:
-		if id == idTextTab || id == idObjectsTab {
-			a.canvasTextCursor = id == idTextTab
-		}
-		a.activate(id)
+		a.toggleInlineFileMenu()
+	case idBrowseTab:
+		a.toggleInlineViewMenu()
+	case idSearchTab, idPagesTab, idLayoutAids, idPageOrderTool, idProofTab, idSignTab, idSplitTab, idMergeTab, idOCRTab, idTextTab, idObjectsTab:
+		a.selectTool(id,toolExplicit)
 	case idToggleLayoutGrid:
 		a.toggleLayoutGrid()
 	case idFitOverviewPage:
@@ -978,15 +1151,23 @@ func (a *app) command(id, notification int) {
 	case idRecentMore:
 		a.toggleRecentFiles()
 	case idToggleTools:
-		a.leftDock.primaryCollapsed = !a.leftDock.primaryCollapsed
+		hidden := a.effectiveLeftDock().showsPrimary()
+		a.endTemporaryDocks()
+		if !hidden { a.leftDock.collapsed = false }
+		a.leftDock.primaryCollapsed = hidden
 		a.layout()
+		a.view.schedule()
 	case idToggleDetails:
-		hidden := !a.effectiveRightDock().primaryCollapsed
+		if a.comparisonVisible() {a.toggleComparisonRightPanel(auxiliaryProperties);return}
+		hidden := a.effectiveRightDock().showsPrimary()
+		a.endTemporaryDocks()
 		a.layoutAids.temporary = false
+		if !hidden { a.rightAux.setGroupCollapsed(&a.rightDock, false) }
 		a.rightAux.setPropertiesCollapsed(&a.rightDock, hidden)
 		a.layout()
 		a.view.schedule()
 	case idToggleThumbnails:
+		a.endTemporaryDocks()
 		a.leftDock.auxiliaryCollapsed = !a.leftDock.auxiliaryCollapsed
 		a.view.endPageDrag()
 		a.layout()
@@ -1038,7 +1219,11 @@ func (a *app) command(id, notification int) {
 		a.chooseInput(a.cert, "Osobní certifikát PKCS#12\x00*.p12;*.pfx")
 	case idTrustBrowse:
 		a.chooseInput(a.trust, "Kořenové certifikáty\x00*.pem;*.cer;*.crt;*.der")
+	case idExportIncludeNotes, idExportRemovePrintNotes:
+		// BS_AUTOCHECKBOX already updates its native check state.
+		if !a.busy {a.refreshExportContext()}
 	case idOutline:
+		if !a.currentExportContext().outlineAllowed{return}
 		a.setChecked(a.outline, !a.checked(a.outline))
 		if a.checked(a.outline) {
 			a.setChecked(a.decrypt, false)
@@ -1052,14 +1237,17 @@ func (a *app) command(id, notification int) {
 		}
 		a.layoutPanel()
 	case idVisible, idRaster:
+		if id==idRaster&&!a.currentExportContext().rasterAllowed{return}
 		h := a.visible
 		if id == idRaster {
 			h = a.raster
 		}
 		a.setChecked(h, !a.checked(h))
+		if id==idRaster{a.layoutPanel()}
 	case idResetExportOptions:
 		a.applyExportOptions(defaults)
 		a.updateExportOptions()
+		a.layoutPanel()
 	case idRun, idSign, idVerify, idProofApply:
 		a.startAction(id)
 	}
@@ -1086,7 +1274,9 @@ func (a *app) selectPages(req *request, scope, pageRange uintptr) bool {
 			} else {
 				a.report(err.Error())
 			}
+			a.revealPropertyControl(pageRange)
 			setFocus.Call(pageRange)
+			a.revealFocusedControl()
 			return false
 		}
 		req.View.Pages = pages
@@ -1117,14 +1307,16 @@ func (a *app) startAction(id int) {
 			return
 		}
 		key := a.profileKey()
+        ctx:=a.currentExportContext()
+        if !ctx.valid{a.reportUI(uiMessage("win32.ExportUI.InvalidSelection"));return}
         if req.Preset == "" {
-            req.Outline, req.Decrypt = a.checked(a.outline), a.checked(a.decrypt)
+            req.Outline, req.Decrypt = ctx.outline,ctx.decrypt
             req.Gray = key == "k"
             req.ColorMode = map[string]string{"k":"gray", "rich_black":"rich_black", "k_cmyk":"k_cmyk"}[key]
             req.GrayProfile = a.export.GrayProfile
             req.GrayCustomICC = strings.Trim(strings.TrimSpace(getText(a.grayCustomICC)), "\"")
             req.KProfile = a.export.KProfile
-            req.AllowRaster = req.Gray && !req.Outline && a.checked(a.raster)
+            req.AllowRaster = ctx.raster
             if key != "k" && key != "rich_black" && key != "k_cmyk" {
                 req.Profile = key
             }
@@ -1133,12 +1325,26 @@ func (a *app) startAction(id int) {
         }
 		if req.Profile == "custom" {
 			req.CustomICC = strings.Trim(strings.TrimSpace(getText(a.customICC)), "\"")
-			if info, err := os.Stat(req.CustomICC); err != nil || !info.Mode().IsRegular() {
+			if !validExportICCFile(req.CustomICC) {
 				a.reportUI(uiSelectCMYKFile)
+				a.revealPropertyControl(a.customICC)
+				setFocus.Call(a.customICC)
+				a.revealFocusedControl()
 				return
 			}
 		}
-		if req.Preset == "" && key == "" && !req.Outline && !req.Decrypt && len(req.View.Pages) == 0 {
+		if ctx.gray&&req.GrayProfile=="custom"&&!validExportICCFile(req.GrayCustomICC){
+			a.reportUI(uiMessage("win32.ExportUI.SelectGrayFile"))
+			a.revealPropertyControl(a.grayCustomICC)
+			setFocus.Call(a.grayCustomICC)
+			a.revealFocusedControl()
+			return
+		}
+		allPages:=len(req.View.Pages)==0
+		noteOption,notesOK:=exportNoteChoice(req.Preset,a.exportNoteOptionAvailable(req.Preset,allPages),a.checked(a.exportIncludeNotes),a.exportPrintNoteOptionAvailable(req.Preset,allPages),a.checked(a.exportRemovePrintNotes))
+		if !notesOK {a.reportUI(uiMessage("win32.ExportUI.PrintNotesUnavailable"));return}
+		req.IncludeNotes=noteOption
+		if !ctx.actionable(key,len(req.View.Pages)>0) {
 			a.reportUI(uiSelectExportSettings)
 			return
 		}
@@ -1162,6 +1368,11 @@ func (a *app) startAction(id int) {
 		if len(req.View.Pages) > 0 {
 			suffix += "-vyber"
 		}
+		if ctx.pdfwrite||ctx.flatten{
+			warning:=uiMessage("win32.ExportUI.ConfirmRewrite")
+			if ctx.flatten{warning=uiMessage("win32.ExportUI.ConfirmFlatten")}
+			if notice(a.window,a.uiText(warning),0x134)!=6{return}
+		}
 	case idSign:
 		req.Action, suffix = "sign", "-podepsano"
 		req.Certificate = getText(a.cert)
@@ -1172,6 +1383,10 @@ func (a *app) startAction(id int) {
 		}
 	case idVerify:
 		req.Action, req.Trust = "verify", getText(a.trust)
+	}
+	if req.Action == "transform" {
+		a.startExportSelection(req, suffix)
+		return
 	}
 	if req.Action != "verify" {
 		if !a.chooseOutput(&req, suffix) {
@@ -1212,14 +1427,24 @@ func (a *app) updateActions() {
 	}
 	setEnabled(a.tabList, !a.busy)
 	setEnabled(a.ocr.undo, ready && a.view.lastDraftIs("ocr"))
+	if !a.busy {
+		visible:=ready && a.view.lastDraftIs("ocr")
+		if visible!=a.ocr.undoVisible {
+			a.ocr.undoVisible=visible
+			if a.detailsTab()==idOCRTab {a.layoutPanel()}
+		}
+	}
 	a.updateTextActions()
 	a.updateObjectActions()
 	a.updateHistoryButtons()
+	if a.detailsTab()==idExportTab {a.refreshExportContext()}
 	for _, button := range []uintptr{a.runButton, a.signButton, a.verifyButton, a.scanButton, a.splitButton, a.proofApply, a.ocr.start} {
 		setEnabled(button, ready)
 	}
 	a.updateMergeActions()
 	a.view.updateActions()
+	a.view.restartSearchIfPending()
+	if a.comparison.view!=nil {a.comparison.view.restartSearchIfPending()}
 	a.updateComparisonNavigation()
 }
 
@@ -1262,6 +1487,7 @@ func (a *app) run(req request) bool {
 		if a.beginJob(req, "Ukládám dokument…") {
 			a.waitingOverwrite = true
 			a.view.cancelSearch()
+			a.comparison.view.cancelSearch()
 			a.startOverwrite()
 			return true
 		}
@@ -1295,7 +1521,7 @@ func (a *app) beginJob(req request, status string) bool {
 }
 
 func (a *app) startOverwrite() {
-	if !a.waitingOverwrite || a.view.hasRenderJobs() || a.comparison.view.hasRenderJobs() || a.view.search.task != nil {
+	if !a.waitingOverwrite || a.view.hasRenderJobs() || a.comparison.view.hasRenderJobs() || a.view.search.task != nil || a.comparison.view.search.task != nil {
 		return
 	}
 	a.waitingOverwrite = false
@@ -1320,6 +1546,10 @@ func (a *app) launchJob(operation func() response) {
 
 func (a *app) finish(result response) {
 	req := a.pending
+	if req.Action == "export_target_probe" && a.exportProbe != nil {
+		a.finishExportSelection(result)
+		return
+	}
 	if a.cancelTextJob != nil {
 		a.cancelTextJob()
 		a.cancelTextJob = nil
@@ -1487,7 +1717,18 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
-	if a.propertyHelpInput(msg) || a.fileMenuInput(msg) || a.recentContextInput(msg) || a.documentMouseContext(msg) {
+ if msg.message==0x0100 && msg.wParam==0x1b && a.exportProbe!=nil {
+  a.exportProbe.cancel()
+  a.reportStatus("Kontrola cílového souboru zrušena.")
+  return true
+ }
+	if a.view!=nil && a.view.proofPlateInput(msg) {return true}
+	// Some keyboard/wheel messages are consumed before the child subclass.
+	if msg.message==0x0100 || msg.message==0x0104 || msg.message==0x020a || msg.message==0x020e ||
+		msg.message==0x0201 || msg.message==0x0204 || msg.message==0x0207 {
+		a.clearLayerRowTooltip()
+	}
+	if a.headerHoverInput(msg) || a.propertyHelpInput(msg) || a.fileMenuInput(msg) || a.recentContextInput(msg) || a.thumbnailContextInput(msg) || a.documentMouseContext(msg) {
 		return true
 	}
 	if msg.message == 0x020a { // WM_MOUSEWHEEL
@@ -1509,7 +1750,11 @@ func (a *app) handleInput(msg *winMessage) bool {
 				reader.pageWheel = pageWheelGesture{}
 				return false
 			}
-			reader.wheel(delta, control, pos, msg.time)
+			if reader != a.view {
+				a.activateComparisonWheel(delta, control, pos, msg.time)
+			} else {
+				reader.wheel(delta, control, pos, msg.time)
+			}
 			return true
 		}
 		if contains(a.thumbnailArea, pos.x, pos.y) || contains(a.comparison.thumbnailArea, pos.x, pos.y) {
@@ -1524,11 +1769,19 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if msg.message != 0x0100 {
 		return false
 	}
+	if a.footerPageInput(msg) { return true }
+	if msg.wParam==0x0d && a.comparisonSearchChanged(msg.window) {return true}
 	if a.layerKey(msg) {
 		return true
 	}
 	if msg.wParam == 0x1b && (msg.window == a.window && a.cancelCanvasSelections() || a.cancelPageDrag()) {
 		return true
+	}
+	// Escape cancels an active gesture first (above). Otherwise dismiss
+	// the temporary properties before clearing a committed selection.
+	if msg.wParam==0x1b && !a.full && a.layoutAids.temporary &&
+		(msg.window==a.window || msg.window==a.sidebar || msg.window==a.sidebarTitle || msg.window==a.layoutAids.grid) {
+		if a.dismissLayoutAids() { setFocus.Call(a.window); return true }
 	}
 	if msg.wParam == 0x1b && msg.window == a.window && !a.full {
 		v := a.focusedDocumentView()
@@ -1575,8 +1828,8 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if msg.wParam == 0x0d {
 		p := &a.view.search
 		switch msg.window {
-		case p.input:
-			a.view.queueSearch(getText(p.input))
+		case p.input, a.commandBar.searchEdit:
+			a.view.queueSearch(getText(msg.window))
 			return true
 		case p.list:
 			a.view.jumpToSearch(p.selected())

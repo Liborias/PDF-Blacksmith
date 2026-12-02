@@ -27,6 +27,9 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+ IncludeNotes *bool `json:"include_notes,omitempty"`
+ ExportTarget json.RawMessage `json:"export_target,omitempty"`
+ ExportSources json.RawMessage `json:"export_sources,omitempty"`
 	Action          string         `json:"action"`
 	Input           string         `json:"input"`
 	Output          string         `json:"output,omitempty"`
@@ -68,11 +71,17 @@ type request struct {
 	PageLocal             bool `json:"page_local,omitempty"`
 }
 
+type printContentOptions struct {
+ Forms bool `json:"forms"`
+ Notes bool `json:"notes"`
+}
+
 type viewRequest struct {
-	HiddenObjects  []int `json:"hidden_objects,omitempty"`
-	BlockedObjects []int `json:"blocked_objects,omitempty"`
-	BlockedText    []int `json:"blocked_text,omitempty"`
 	TrackWorkingTokens []int `json:"track_working_tokens,omitempty"`
+	BlockedText    []int `json:"blocked_text,omitempty"`
+	BlockedObjects []int `json:"blocked_objects,omitempty"`
+	HiddenObjects  []int `json:"hidden_objects,omitempty"`
+ PrintContent *printContentOptions `json:"print_content,omitempty"`
 	Pixels       int              `json:"pixels,omitempty"`
 	Page         int              `json:"page,omitempty"`
 	Rotation     int              `json:"rotation,omitempty"`
@@ -83,6 +92,7 @@ type viewRequest struct {
 	Pages        []int            `json:"pages,omitempty"`
 	ProofProfile string           `json:"proof_profile,omitempty"`
 	HidePlates   []string         `json:"hide_plates,omitempty"`
+	ProofDisplay string `json:"proof_display,omitempty"`
 	Order        []int            `json:"order,omitempty"`
 	Rotations    []int            `json:"rotations,omitempty"`
 	Bookmarks    []bookmarkChange `json:"bookmarks,omitempty"`
@@ -90,6 +100,7 @@ type viewRequest struct {
 
 type plateInfo struct {
 	Name     string  `json:"name"`
+	PreviewCMYK []int `json:"preview_cmyk,omitempty"`
 	Active   bool    `json:"active"`
 	Coverage float64 `json:"coverage"`
 	Maximum  float64 `json:"maximum"`
@@ -98,6 +109,8 @@ type plateInfo struct {
 
 type viewResponse struct {
 	WorkingRemap map[int]int `json:"working_remap,omitempty"`
+	ExportTarget json.RawMessage `json:"export_target,omitempty"`
+ ExportSources json.RawMessage `json:"export_sources,omitempty"`
 	Inventory    *pageInventory         `json:"inventory,omitempty"`
 	TextPage     *textPage              `json:"text_page,omitempty"`
 	ObjectPage   *objectPage            `json:"object_page,omitempty"`
@@ -163,7 +176,7 @@ func appRuntime() (string, error) {
 }
 
 func runtimeReady(path string) bool {
-	for _, name := range []string{"ready", "python.exe", "engine.py", "bookmarks.py", "reader_search.py", "ocr.py", "text_edit.py", "text_block.py", "block_fonts.py", "system_fonts.py", "color_conversion.py", "export_settings.py", "export_presets.json", "pdfx.py",
+	for _, name := range []string{"ready", "python.exe", "engine.py", "bookmarks.py", "reader_search.py", "ocr.py", "text_edit.py", "text_block.py", "block_fonts.py", "system_fonts.py", "color_conversion.py", "export_settings.py", "export_presets.json", "export_target_guard.py", "export_target_protocol.py", "export_target_probe.py", "export_copy_stage.py", "export_inventory.py", "export_preflight.py", "export_note_filter.py", "export_print_stage.py", "export_rgb_stage.py", "pdfx.py",
 		filepath.Join("text-fonts", "LiberationSans-Regular.ttf"),
 		filepath.Join("packages", "fontTools", "ttLib", "__init__.py"),
 		filepath.Join("tessdata", "ces.traineddata"), filepath.Join("tessdata", "eng.traineddata"),

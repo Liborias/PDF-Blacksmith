@@ -40,6 +40,9 @@ func (a *app) combo(id, x, y, width int, names []string) uintptr {
 	handle := a.add("BUTTON", names[0], command, x, y, width, 28, wsTabstop|bsOwnerDraw, 0, a.normalFont)
 	choice := &choiceControl{handle: handle, notification: id, names: names}
 	a.choices[handle], a.choiceCommands[command] = choice, choice
+	if a.addingTab != 0 && a.controlParent == a.sidebar {
+		watchNavigationHover(handle)
+	}
 	return handle
 }
 
@@ -78,23 +81,36 @@ func (a *app) drawChoice(item *buttonDraw) bool {
 	if choice == nil {
 		return false
 	}
-	bounds := item.bounds
-	color := inputColor
-	if item.state&1 != 0 {
-		color = uiColors["hover"]
+	bounds, d := item.bounds, a.scale
+	width, height := int(bounds.right-bounds.left), int(bounds.bottom-bounds.top)
+	if width <= 0 || height <= 0 {
+		return true
+	}
+	disabled, focused := item.state&4 != 0, item.state&16 != 0
+	hot := !disabled && a.navigationHot(item)
+	color, edge, ink := inputColor, divider, textColor
+	if disabled {
+		ink = mutedColor
+	} else if hot {
+		color, edge = uiColors["hover"], selectionColor
+	}
+	if focused && !disabled {
+		edge = uiColors["focus"]
 	}
 	fillColor(item.dc, bounds, a.background(item.handle))
-	rounded(item.dc, bounds, a.scale(5), color, divider)
-	text := textColor
-	if item.state&4 != 0 {
-		text = mutedColor
+	rounded(item.dc, bounds, d(5), color, edge)
+	if width >= d(26) && height >= d(12) {
+		x, y := int(bounds.right)-d(13), int(bounds.top+bounds.bottom)/2
+		a.arrow(item.dc, x, y, ink)
+		bounds.right -= int32(d(24))
+	} else {
+		bounds.right -= int32(d(4))
 	}
-	x, y := int(bounds.right)-a.scale(13), int(bounds.top+bounds.bottom)/2
-	a.arrow(item.dc, x, y, text)
-	bounds.left += int32(a.scale(8))
-	bounds.right -= int32(a.scale(24))
-	drawText(item.dc, a.choiceLabel(choice), bounds, a.normalFont, text, 0x8000)
-	if item.state&16 != 0 {
+	bounds.left += int32(d(8))
+	if bounds.right > bounds.left {
+		drawText(item.dc, a.choiceLabel(choice), bounds, a.normalFont, ink, 0x8000)
+	}
+	if focused && !disabled && width > 2*d(5) {
 		a.drawFocus(item.dc, item.bounds)
 	}
 	return true
@@ -123,7 +139,7 @@ func (a *app) openChoice(choice *choiceControl) {
 	for index, name := range choice.names {
 		items[index] = popupItem{label: name, checked: index == choice.index && choice.placeholder == ""}
 	}
-	if index := a.trackPopup(choice.handle, 302, items); index >= 0 && (index != choice.index || choice.placeholder != "") {
+	if index := a.trackChoicePopup(choice.handle, a.choicePopupWidth(choice), items); index >= 0 && (index != choice.index || choice.placeholder != "") {
 		width := a.preferredSettingsWidth()
 		chooseCombo(choice.handle, index)
 		a.command(choice.notification, 1)
@@ -133,13 +149,46 @@ func (a *app) openChoice(choice *choiceControl) {
 	}
 }
 
-func (a *app) trackPopup(anchorHandle uintptr, width int, items []popupItem) int {
-	anchor := rect{}
-	user32.NewProc("GetWindowRect").Call(anchorHandle, uintptr(unsafe.Pointer(&anchor)))
-	return a.trackPopupAt(point{anchor.left, anchor.bottom + 2}, width, items)
+// Use the measured localized labels rather than a fixed menu width. Only
+// choices use this width; other menus retain their authored geometry.
+func (a *app) choicePopupWidth(choice *choiceControl) int {
+	if a.dpi <= 0 {
+		return 302
+	}
+	wanted := 302
+	for _, name := range choice.names {
+		pixels := a.captionWidth(name, a.normalFont)
+		wanted = max(wanted, (pixels*96+a.dpi-1)/a.dpi+48)
+	}
+	var anchor rect
+	if ok, _, _ := user32.NewProc("GetWindowRect").Call(choice.handle, uintptr(unsafe.Pointer(&anchor))); ok != 0 {
+		wanted = max(wanted, int(anchor.right-anchor.left)*96/a.dpi)
+		monitor, _, _ := user32.NewProc("MonitorFromRect").Call(uintptr(unsafe.Pointer(&anchor)), 2)
+		info := monitorInfo{size: uint32(unsafe.Sizeof(monitorInfo{}))}
+		if ok, _, _ := user32.NewProc("GetMonitorInfoW").Call(monitor, uintptr(unsafe.Pointer(&info))); ok != 0 {
+			available := int(info.work.right-info.work.left)*96/a.dpi-24
+			if available > 0 {
+				return min(wanted, available)
+			}
+		}
+	}
+	return min(wanted, 600)
 }
 
-func (a *app) trackPopupAt(pos point, width int, items []popupItem) int {
+func (a *app) trackPopup(anchorHandle uintptr, width int, items []popupItem, icons ...string) int {
+	anchor := rect{}
+	user32.NewProc("GetWindowRect").Call(anchorHandle, uintptr(unsafe.Pointer(&anchor)))
+	return a.trackPopupAt(point{anchor.left, anchor.bottom + 2}, width, items, icons...)
+}
+
+func (a *app) trackPopupAt(pos point, width int, items []popupItem, icons ...string) int {
+	return a.trackPopupAtForChoice(pos,width,items,nil,icons...)
+}
+
+func (a *app) trackPopupAtForChoice(pos point, width int, items []popupItem, choice *choiceMenuSession, icons ...string) int {
+	// Explicit native popups supersede any mouse-only header preview.
+	a.hideViewHover()
+	if a.fileMenu.open && a.fileMenu.hoverOnly { a.hideFileMenu(false) }
 	menu, _, _ := user32.NewProc("CreatePopupMenu").Call()
 	if menu == 0 {
 		return -1
@@ -159,9 +208,9 @@ func (a *app) trackPopupAt(pos point, width int, items []popupItem) int {
 		}
 		appendItem.Call(menu, flags, item, item)
 	}
-	a.popup, a.popupWidth = items, width
-	selected, _, _ := user32.NewProc("TrackPopupMenuEx").Call(menu, 0x182, uintptr(pos.x), uintptr(pos.y), a.window, 0)
-	a.popup = nil
+	a.popup, a.popupWidth, a.popupIcons = items, width, icons
+	selected := a.runPopupMenu(menu,pos,choice)
+	a.popup, a.popupIcons = nil, nil
 	if index := int(selected) - 1; index >= 0 && index < len(items) && !items[index].disabled && !items[index].separator {
 		return index
 	}
@@ -190,11 +239,15 @@ func (a *app) drawPopup(item *buttonDraw) bool {
 	if item.controlType != 1 || item.itemData == 0 || item.itemData > uintptr(len(a.popup)) {
 		return false
 	}
-	a.paintPopupEntry(item.dc, item.bounds, a.popup[item.itemData-1], item.state&1 != 0)
+	icon := ""
+	if int(item.itemData) <= len(a.popupIcons) {
+		icon = a.popupIcons[item.itemData-1]
+	}
+	a.paintPopupEntry(item.dc, item.bounds, a.popup[item.itemData-1], item.state&1 != 0, icon)
 	return true
 }
 
-func (a *app) paintPopupEntry(dc uintptr, bounds rect, entry popupItem, highlighted bool) {
+func (a *app) paintPopupEntry(dc uintptr, bounds rect, entry popupItem, highlighted bool, icons ...string) {
 	base := uiColors["popoverBg"]
 	if entry.separator {
 		fillColor(dc, bounds, base)
@@ -203,9 +256,21 @@ func (a *app) paintPopupEntry(dc uintptr, bounds rect, entry popupItem, highligh
 		return
 	}
 	style := a.paintNavigation(dc, bounds, base, entry.disabled, entry.checked, highlighted)
+	d := a.scale
+	icon := ""
+	if len(icons) > 0 {
+		icon = icons[0]
+	}
+	if icon != "" {
+		size := d(14)
+		drawUIIcon(dc, icon, int(bounds.left)+d(10), int(bounds.top+bounds.bottom)/2-size/2, size, style.ink, style.fill)
+	}
 	if entry.checked {
-		d := a.scale
 		box := rect{bounds.left + int32(d(5)), bounds.top + int32(d(5)), bounds.left + int32(d(23)), bounds.bottom - int32(d(5))}
+		if icon != "" {
+			box.left, box.right = bounds.right-int32(d(25)), bounds.right-int32(d(7))
+			bounds.right -= int32(d(24))
+		}
 		drawCheck(dc, box, style.ink)
 	}
 	bounds.left += int32(a.scale(30))

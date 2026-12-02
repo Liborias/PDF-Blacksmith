@@ -30,6 +30,14 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 			view := a.view
 			x, y := int32(int16(lParam))+e.rect.left, int32(int16(lParam>>16))+e.rect.top
 			_, selectingArea := view.canvasRegionMode()
+			ordinaryText:=a.canvasTextCursor && !selectingArea && a.textTool.mode==textObject && !keyDown(0x11) && !keyDown(0x12)
+			// Native RichEdit handles keyboard and ordinary modified-text
+			// selection; the pristine PDF overlay uses glyph coordinates.
+			if ordinaryText && (message==0x0201 || message==0x0203 || e.mouseSelecting && (message==0x0200 || message==0x0202)) {
+				if a.originalInlineMouse(message,x,y) {return 0}
+				result,_,_:=defSubclass.Call(hwnd,uintptr(message),wParam,lParam)
+				return result
+			}
 			if message == 0x0201 && view.beginCanvasContentMove(view.textAt(x, y), point{x, y}) {
 				return 0
 			}
@@ -83,6 +91,10 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 		}
 	}
 	result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
+	if a!=nil && a.textTool.inline.visible && message==0x0100 { // native keyboard selection remains authoritative
+		a.textTool.inline.clickSeries=inlineClickSeries{}
+		invalidate(hwnd)
+	}
 	return result
 }
 

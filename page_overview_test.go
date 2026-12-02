@@ -58,3 +58,51 @@ func TestOverviewSelectionKeepsSortedPositionsAndEarlierSelection(t *testing.T) 
 		t.Fatalf("last selected card could not be deselected: %v", got)
 	}
 }
+
+func TestOverviewWheelTransition(t *testing.T) {
+	for _, tc := range []struct {
+		delta, page, viewport float64
+		overview, want bool
+	}{
+		{1, 599, 1000, true, false},
+		{1, 600, 1000, true, true},
+		{-1, 600, 1000, true, false},
+		{-1, 601, 1000, false, false},
+		{-1, 600, 1000, false, true},
+		{1, 599, 1000, false, false},
+		{0, 600, 1000, true, false},
+		{1, 600, 0, true, false},
+	} {
+		if got := overviewWheelSwitch(tc.delta, tc.page, tc.viewport, tc.overview); got != tc.want {
+			t.Fatalf("transition %+v: %v", tc, got)
+		}
+	}
+}
+
+func TestOverviewReturnScale(t *testing.T) {
+	for _, dpi := range []int{96, 120, 144, 192} {
+		d := func(px int) int { return px*dpi/96 }
+		for _, size := range []pageSize{{595,842},{842,595},{300,1000},{1000,300}} {
+			for _, width := range []int{350, 800, 1400} {
+				for _, height := range []int{420, 800, 1200} {
+					w, h := d(width), float64(d(height))
+					scale := overviewReturnScale(w,d(172),d(12),d(28),d(23),d(7),size,h)
+					grid := layoutOverview(1,w,int(float64(d(172))*scale),d(12),d(28))
+					_, actual := overviewPreviewSize(grid,size,d(23),d(7))
+					if float64(actual) >= overviewSwitchFraction*h {
+						t.Fatalf("returned thumbnail already above threshold: %d / %f",actual,h)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestOverviewWidthLimitSwitch(t *testing.T) {
+	if overviewWidthLimitSwitch(1, 1, 500, 172, 12) ||
+		overviewWidthLimitSwitch(-1, 3, 500, 172, 12) ||
+		!overviewWidthLimitSwitch(1, 3, 500, 172, 12) ||
+		overviewWidthLimitSwitch(1, 3, 20, 172, 12) {
+		t.Fatal("only enlargement at the available card width may open the page")
+	}
+}

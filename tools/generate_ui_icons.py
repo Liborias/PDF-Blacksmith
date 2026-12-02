@@ -9,6 +9,51 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs" / "pracovni"
 ATLAS = ROOT / "assets" / "ui_icons"
+EXTRA_ICONS = {
+    "i-collapse_both_docks": ROOT / "assets" / "ui_collapse_both_docks.png",
+    "i-restore_both_docks": ROOT / "assets" / "ui_restore_both_docks.png",
+    "i-zoom_1_1": ROOT / "assets" / "ui_zoom_1_1.png",
+    "i-toggle_grid": ROOT / "assets" / "ui_toggle_grid.png",
+    "i-snap_magnet": ROOT / "assets" / "ui_snap_magnet.png",
+    "i-nav_bookmarks": ROOT / "assets" / "ui_nav_bookmarks.png",
+    "i-open_document": ROOT / "assets" / "ui_open_document.png",
+    "i-history": ROOT / "assets" / "ui_history.png",
+    "i-save_copy": ROOT / "assets" / "ui_save_copy.png",
+    "i-export": ROOT / "assets" / "ui_export.png",
+    "i-print": ROOT / "assets" / "ui_print.png",
+    "i-copy": ROOT / "assets" / "ui_copy.png",
+    "i-paste": ROOT / "assets" / "ui_paste.png",
+    "i-delete": ROOT / "assets" / "ui_delete.png",
+    "i-toggle_guides": ROOT / "assets" / "ui_toggle_guides.png",
+    "i-cut": ROOT / "assets" / "ui_cut.png",
+    "i-select_all": ROOT / "assets" / "ui_select_all.png",
+    "i-align_left": ROOT / "assets" / "ui_align_left.png",
+    "i-align_center": ROOT / "assets" / "ui_align_center.png",
+    "i-align_right": ROOT / "assets" / "ui_align_right.png",
+    "i-align_justify": ROOT / "assets" / "ui_align_justify.png",
+    "i-bold": ROOT / "assets" / "ui_bold.png",
+    "i-italic": ROOT / "assets" / "ui_italic.png",
+    "i-underline": ROOT / "assets" / "ui_underline.png",
+    "i-duplicate": ROOT / "assets" / "ui_duplicate.png",
+    "i-page_previous": ROOT / "assets" / "ui_page_previous.png",
+    "i-page_next": ROOT / "assets" / "ui_page_next.png",
+    "i-fullscreen": ROOT / "assets" / "ui_fullscreen.png",
+    "i-open_folder": ROOT / "assets" / "ui_open_folder.png",
+    "i-nav_help": ROOT / "assets" / "ui_nav_help.png",
+    "i-rotate_left": ROOT / "assets" / "ui_rotate_left.png",
+    "i-rotate_right": ROOT / "assets" / "ui_rotate_right.png",
+    "i-move_up": ROOT / "assets" / "ui_move_up.png",
+    "i-move_down": ROOT / "assets" / "ui_move_down.png",
+    "i-guide_eye": ROOT / "assets" / "ui_guide_eye.png",
+    "i-guide_eye_off": ROOT / "assets" / "ui_guide_eye_off.png",
+    "i-guide_lock": ROOT / "assets" / "ui_guide_lock.png",
+    "i-image_edit": ROOT / "assets" / "ui_image_edit.png",
+    "i-group_objects": ROOT / "assets" / "ui_group_objects.png",
+    "i-nav_forms": ROOT / "assets" / "ui_nav_forms.png",
+}
+# Keep existing slots unchanged; these five masks form a separate strip.
+STEP82_SYMBOLS = ("i-font_size_down", "i-font_size_up", "i-regular", "i-ocr_region", "i-signature_verify")
+STEP97_SYMBOLS = ("i-font_width", "i-line_spacing", "i-letter_spacing")
 TILE_SIZE = 96
 SYMBOLS = (
     "cursor", "fit_page", "fit_width", "language", "lasso", "nav_file", "nav_merge_pdf", "nav_objects",
@@ -40,9 +85,9 @@ def main():
     ids.append(mode_id)
     ids.extend("i-" + name for name in (
         "crop_mask", "background_mask", "mask_move_content", "mask_aspect_lock", "mask_invert", "crossing_selection",
-        "guide_eye", "guide_eye_off", "guide_lock", "guide_unlock",
+        "guide_unlock",
     ))
-    for name in ids:
+    for name in [*ids, *EXTRA_ICONS, *STEP82_SYMBOLS, *STEP97_SYMBOLS]:
         if name == mode_id:
             continue
         if name not in original_tags or name not in approved:
@@ -60,6 +105,42 @@ def main():
         subprocess.run(["inkscape", str(source), "--export-type=png",
                         f"--export-filename={ATLAS.with_suffix('.png')}",
                         f"--export-width={TILE_SIZE * len(ids)}"], check=True)
+        # Generate the extra masks with the same renderer; preserve the base atlas.
+        for name, output in EXTRA_ICONS.items():
+            extra_svg = (
+                '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+                'width="24" height="24" viewBox="0 0 24 24"><defs>'
+                + original_tags[name] + '</defs><use x="0" width="24" height="24" '
+                f'xlink:href="#{name}"/></svg>'
+            )
+            source.write_text(extra_svg, encoding="utf-8")
+            subprocess.run(["inkscape", str(source), "--export-type=png",
+                            f"--export-filename={output}",
+                            f"--export-width={TILE_SIZE}"], check=True)
+        step82_width = 24 * len(STEP82_SYMBOLS)
+        step82_defs = "".join(original_tags[name] for name in STEP82_SYMBOLS)
+        step82_tiles = "".join(
+            f'<use x="{24 * index}" width="24" height="24" xlink:href="#{name}"/>'
+            for index, name in enumerate(STEP82_SYMBOLS))
+        step82_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            f'width="{step82_width}" height="24" viewBox="0 0 {step82_width} 24">'
+            f'<defs>{step82_defs}</defs>{step82_tiles}</svg>')
+        source.write_text(step82_svg, encoding="utf-8")
+        subprocess.run(["inkscape", str(source), "--export-type=png",
+                        f"--export-filename={ROOT / 'assets' / 'ui_step82.png'}",
+                        f"--export-width={TILE_SIZE * len(STEP82_SYMBOLS)}"], check=True)
+        metric_width = 24 * len(STEP97_SYMBOLS)
+        metric_defs = "".join(original_tags[name] for name in STEP97_SYMBOLS)
+        metric_tiles = "".join(
+            f'<use x="{24 * index}" width="24" height="24" xlink:href="#{name}"/>'
+            for index, name in enumerate(STEP97_SYMBOLS))
+        source.write_text(
+            f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{metric_width}" height="24" viewBox="0 0 {metric_width} 24">'
+            f'<defs>{metric_defs}</defs>{metric_tiles}</svg>', encoding="utf-8")
+        subprocess.run(["inkscape", str(source), "--export-type=png",
+                        f"--export-filename={ROOT / 'assets' / 'ui_step97.png'}",
+                        f"--export-width={TILE_SIZE * len(STEP97_SYMBOLS)}"], check=True)
     ATLAS.with_suffix(".json").write_text(
         json.dumps({"tile_size": TILE_SIZE, "symbols": ids}, indent=2) + "\n", encoding="utf-8")
 

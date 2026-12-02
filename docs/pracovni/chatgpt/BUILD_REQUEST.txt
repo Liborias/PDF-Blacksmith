@@ -1,0 +1,25 @@
+Milestone 116 — Windows x64 review build after 109–116: footer navigation, separations, primary confirmation actions, dual wheel activation and local toolbars. Includes full Go test suite and Windows build. Download handoff 117; next milestone 124.
+
+Retry 116: synchronize canonical localization count with nine approved separation entries; retain all tests and add explicit bilingual coverage.
+
+Milestone 124 — Windows x64 review build after 117–124: independent search, compact comparison footer, local reader view controls, active indicator. Full Go tests and Windows build; download handoff 125.
+
+Retry 124: restore actual reader rotation slice type []int; Go unit tests passed on run 46298546587, Windows compilation caught wrong cache field type.
+
+EXE 132 – review build after steps 125–131; source base a3f820b9f3396b235e2e73a99a45d5e8d095aefe.
+
+EXE 140 – review build after steps 133–139; source base b6c83af53ec6aecdbc940be789e079f061e6dd41.
+
+EXE 148 – review build after steps 141–147; source base caa8de66ef213860fafd370e56475bdf05e5538e. Full Go unit tests and Windows x64 build; download handoff 149.
+
+EXE 176 — consolidated Windows x64 review build after 149–175, including completed print UI, audit and WM_INITDIALOG focus correction. Source base 4b3f226748606a0ee9a20d98395df8c8976e0d02. Full Go unit tests and Windows build; verify run and artifact before handoff 177. Next regular milestone 184 only after successful build 176.
+
+EXE 184 — regular Windows x64 review build after 177–183: dark print contrast, shared choice popup toggle, export validation/layout and canonical HTML synchronization. Source base 66ba18d858f1683a635a5540350b6eb28626e936. Full Go unit tests and Windows build; verify run and artifact before handoff 185. Next milestone 192.
+
+EXE 192 — regular Windows x64 review build after 185–191; source base 336b0663c1fecee9a939d79a1b16ec55e9fd3a52. Windows PDF integration run 46589467701 passed (minimum 27 tests, no skips). Experimental export modules remain unconnected and unpackaged; no new user-facing export feature. Full Go tests and Windows build; verify run and artifact in handoff 193. Next milestone 200.
+
+EXE 226 — consolidated Windows x64 review build after guarded export block 194–225. Source base 7247b9ac4f9d532adf3bf4684b4d056c39844a4c. Windows PDF integration run 46739607151 passed (minimum 107 Python tests, no skips; Go context/protocol and Windows compile). Includes guarded copy/subset/rotation, print and digital RGB note filtering, export target/source approvals, runtime integration and UI. Full Go tests and Windows build; verify run and artifact, SHA256SUMS and BUILD_INFO before handoff 227. No release or merge. Further builds only at coherent task boundary and after at least eight completed implementation steps.
+
+Retry EXE 226 — full Go tests failed on run 46739920151 at TestUICatalogMessages (expected 1099, actual 1107). Audit JSON/CSV confirms 1107 unique matching keys; eight new export-note strings. Update exact count, add CSV parity and export note localization tests, run these tests in Windows integration CI as well. Retry from current branch base 6f998158bfad84a8f41a0d60a1f61da4ec0e8775; includes separately verified 228 toolbar and 229 printer resolution corrections (CI 46742785954 and 46744040040 successful). No test bypass, no public release. Verify artifact and source in open handoff 227; do not increment step counter for retry.
+
+EXE milestone 245 — consolidated Windows x64 working review build covering implementation steps 230–244, including export help, print scale presets, corrected color/duplex controls, numeric steppers, and the complete guarded N-up preview/submission block. Source base e575335f42e16d86dd36fad602de5f37d06e7b9b. Windows integration CI 46821824051 job 143257173510 completed/success. Run full Go tests and Windows build; verify successful run, artifact identity, SHA256SUMS and BUILD_INFO before download handoff 246. This is a working review build, not a public release or merge. Native Windows UI and actual print driver/output remain to be tested. No counter reset until build verified.

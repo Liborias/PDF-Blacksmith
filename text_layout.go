@@ -253,3 +253,26 @@ func paragraphOrCellAt(glyphs []layoutGlyph, hit layoutGlyph, requested bool) te
 	}
 	return layoutText(glyphs).paragraphAt(hit)
 }
+
+// Selection painting is independent from edit backdrops. Avoid covering
+// unselected characters between non-contiguous selected glyphs on one row.
+func (flow textFlow) selectionHighlightBounds() []searchRect {
+ var result []searchRect
+ for _,group:=range flow.paragraphs {
+  for _,line:=range group {
+   glyphs:=slices.Clone(line.glyphs)
+   slices.SortStableFunc(glyphs,func(a,b layoutGlyph) int {if a.bounds[0]<b.bounds[0]{return -1};if a.bounds[0]>b.bounds[0]{return 1};return 0})
+   var run searchRect
+   for _,glyph:=range glyphs {
+    b:=glyph.bounds
+    if b[2]<=b[0] || b[3]<=b[1] {continue}
+    // Merge touching or nearly touching glyphs only. Larger gaps retain
+    // their original page color, including disjoint Ctrl selections.
+    if run[2]>run[0] && b[0]>run[2]+.35 {result=append(result,run);run=searchRect{}}
+    run=mergeTextBounds(run,b)
+   }
+   if run[2]>run[0] {result=append(result,run)}
+  }
+ }
+ return result
+}

@@ -49,3 +49,156 @@ func TestUIIconAtlasUsesVisibleApprovedSymbols(t *testing.T) {
 		t.Fatal("unexpected handling of the icon registry")
 	}
 }
+
+func TestUIActualSizeIconIsAvailable(t *testing.T) {
+	if _, ok := uiIcons.slots["i-zoom_1_1"]; !ok {
+		t.Fatal("missing original 1:1 toolbar icon")
+	}
+	if len(uiIcons.mask("i-zoom_1_1", 18)) != 18*18 {
+		t.Fatal("invalid 1:1 icon mask")
+	}
+}
+
+func TestUIGridIconIsAvailable(t *testing.T) {
+	if _, ok := uiIcons.slots["i-toggle_grid"]; !ok {
+		t.Fatal("missing original grid toolbar icon")
+	}
+	if len(uiIcons.mask("i-toggle_grid", 18)) != 18*18 {
+		t.Fatal("invalid grid icon mask")
+	}
+}
+
+func TestUIAuxiliaryEarIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-nav_thumbnails", "i-nav_search_pdf", "i-nav_bookmarks", "i-nav_objects"} {
+		if len(uiIcons.mask(name, 16)) != 16*16 {
+			t.Fatalf("missing auxiliary panel icon %s", name)
+		}
+	}
+}
+
+func TestFileMenuIconsAvailable(t *testing.T) {
+	for _,name:=range []string{"i-open_document","i-history","i-save","i-save_copy","i-export","i-nav_signature","i-print"} {
+		mask:=uiIcons.mask(name,14)
+		if len(mask)!=14*14 { t.Fatalf("missing file menu icon %s",name) }
+		visible:=false
+		for _,alpha:=range mask { if alpha>=128 { visible=true;break } }
+		if !visible { t.Fatalf("empty file menu icon %s",name) }
+	}
+}
+
+func TestEditAndLayoutMenuIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-undo", "i-redo", "i-cut", "i-copy", "i-paste", "i-delete", "i-select_all", "i-toggle_guides"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 {
+			t.Fatalf("missing menu icon %s", name)
+		}
+		visible, transparent := false, false
+		for _, alpha := range mask {
+			visible = visible || alpha >= 128
+			transparent = transparent || alpha == 0
+		}
+		if !visible || !transparent {
+			t.Fatalf("invalid menu icon coverage %s", name)
+		}
+	}
+}
+
+func TestDocumentContextIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-undo", "i-redo", "i-cut", "i-copy", "i-paste", "i-delete", "i-select_all", "i-bold", "i-italic", "i-underline", "i-align_left", "i-align_center", "i-align_right", "i-align_justify", "i-nav_search_pdf", "i-zoom_in", "i-zoom_out", "i-fit_page", "i-save", "i-print", "i-duplicate"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 { t.Fatalf("missing context menu icon %s", name) }
+		visible, transparent := false, false
+		for _, alpha := range mask { visible = visible || alpha >= 128; transparent = transparent || alpha == 0 }
+		if !visible || !transparent { t.Fatalf("invalid context menu icon %s", name) }
+	}
+}
+
+func TestPageNavigationMenuIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-page_previous", "i-page_next", "i-fullscreen"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 { t.Fatalf("missing navigation icon %s", name) }
+		visible, transparent := false, false
+		for _, alpha := range mask { visible = visible || alpha >= 128; transparent = transparent || alpha == 0 }
+		if !visible || !transparent { t.Fatalf("invalid navigation icon %s", name) }
+	}
+}
+
+func TestFolderAndHelpIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-open_folder", "i-nav_help"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 { t.Fatalf("missing menu icon %s", name) }
+		visible, transparent := false, false
+		for _, alpha := range mask { visible = visible || alpha >= 128; transparent = transparent || alpha == 0 }
+		if !visible || !transparent { t.Fatalf("invalid menu icon %s", name) }
+	}
+}
+
+func TestPageActionIconsAvailable(t *testing.T) {
+	for _, name := range []string{"i-nav_page_order", "i-move_up", "i-move_down", "i-rotate_left", "i-rotate_right", "i-delete", "i-undo", "i-save_copy"} {
+		mask := uiIcons.mask(name, 14)
+		if len(mask) != 14*14 { t.Fatalf("missing page action icon %s", name) }
+		visible, transparent := false, false
+		for _, alpha := range mask { visible = visible || alpha >= 128; transparent = transparent || alpha == 0 }
+		if !visible || !transparent { t.Fatalf("invalid page action icon %s", name) }
+	}
+}
+
+func TestLayerStateIconsAvailable(t *testing.T) {
+	for _,name:=range []string{"i-guide_eye","i-guide_eye_off","i-guide_lock","i-nav_objects","i-nav_text","i-image_edit","i-group_objects","i-nav_forms"} {
+		mask:=uiIcons.mask(name,14)
+		if len(mask)!=14*14 { t.Fatalf("missing layer icon %s",name) }
+		visible,transparent:=false,false
+		for _,alpha:=range mask { visible=visible||alpha>=128; transparent=transparent||alpha==0 }
+		if !visible||!transparent { t.Fatalf("invalid layer icon %s",name) }
+	}
+}
+
+func TestDockToggleIcons(t *testing.T) {
+	for _, size := range []int{14,18,27,36} {
+		a,b,compare := uiIcons.mask(dockToggleIcon(false),size),uiIcons.mask(dockToggleIcon(true),size),uiIcons.mask("i-side_by_side",size)
+		if len(a)!=size*size || len(b)!=size*size || len(compare)!=size*size || string(a)==string(b) || string(a)==string(compare) || string(b)==string(compare) {
+			t.Fatalf("dock toggle icons missing or duplicated at %d px",size)
+		}
+	}
+}
+
+func TestStep82ApprovedIconMasks(t *testing.T) {
+	for _,size:=range []int{14,18,27,36} {
+		seen:=map[string]string{}
+		for _,name:=range uiStep82IconNames {
+			mask:=uiIcons.mask(name,size)
+			if len(mask)!=size*size { t.Fatalf("missing %s at %d px",name,size) }
+			visible,transparent:=false,false
+			for _,alpha:=range mask { visible=visible||alpha>=128; transparent=transparent||alpha==0 }
+			if !visible||!transparent { t.Fatalf("invalid coverage %s at %d px",name,size) }
+			if previous,ok:=seen[string(mask)];ok { t.Fatalf("duplicated masks: %s and %s",previous,name) }
+			seen[string(mask)]=name
+		}
+	}
+}
+
+func TestStep97MetricIcons(t *testing.T) {
+ for _,size:=range []int{14,18,27,36} {
+  seen:=map[string]bool{}
+  for _,name:=range uiStep97IconNames {
+   mask:=uiIcons.mask(name,size)
+   visible,transparent:=false,false
+   for _,alpha:=range mask {visible=visible||alpha>=128;transparent=transparent||alpha==0}
+   if len(mask)!=size*size || !visible || !transparent || seen[string(mask)] {t.Fatalf("invalid metric icon %s at %d",name,size)}
+   seen[string(mask)]=true
+  }
+ }
+}
+
+func TestPDFDocumentIcon(t *testing.T) {
+ for _,size:=range []int{18,28,36} {m:=uiIcons.mask("i-pdf_document",size);if len(m)!=size*size || string(m)==string(uiIcons.mask("i-nav_file",size)) {t.Fatal("missing or duplicate PDF icon")}}
+}
+
+func TestUISnapMagnetIconAvailable(t *testing.T){
+ for _,size:=range []int{14,18,27,36}{
+  mask:=uiIcons.mask("i-snap_magnet",size)
+  visible,transparent:=false,false
+  for _,alpha:=range mask{visible=visible||alpha>=128;transparent=transparent||alpha==0}
+  if len(mask)!=size*size||!visible||!transparent{t.Fatal("invalid snap magnet",size)}
+ }
+}

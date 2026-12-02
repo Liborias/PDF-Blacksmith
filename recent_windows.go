@@ -13,13 +13,14 @@ import (
 const (
 	recentFileLimit   = 100
 	recentFilePreview = 10
-	recentRowHeight   = 24
+	recentRowHeight   = 54
 )
 
 type recentPanel struct {
 	files                      []string
 	expanded                   bool
 	empty, heading, more, list uintptr
+	pathFont                   uintptr
 }
 
 func (p *recentPanel) visibleCount() int {
@@ -87,15 +88,20 @@ func storeRecentFile(history, document string) ([]string, error) {
 
 func (a *app) buildRecentPanel() {
 	p := &a.recent
+	p.pathFont = a.font(13, 400)
+	if p.pathFont == 0 {
+		p.pathFont = a.normalFont
+	}
 	if history, err := localAppFile("recent-files.json"); err == nil {
 		p.files = readRecentFiles(history)
 	}
-	p.heading = a.uiLabel(uiRecentFiles, 16, 16, 145, true)
-	p.more = a.button("", idRecentMore, 169, 12, 145, 0)
+	a.buildFilePropertyIcons()
+	p.heading = a.uiLabel(uiRecentFiles, 16, 108, 145, true)
+	p.more = a.button("", idRecentMore, 169, 104, 145, 0)
 	a.panelButtons[p.more] = true
-	p.empty = a.uiLabel(uiNoRecentPDFs, 16, 49, 298, false)
+	p.empty = a.uiLabel(uiNoRecentPDFs, 16, 141, 298, false)
 	const listStyle = 0x0001 | 0x0010 | 0x0040 | 0x0100 // Notify, owner-drawn rows with strings.
-	p.list = a.add("LISTBOX", "", idRecentList, 16, 49, 298, 120, wsTabstop|listStyle, 0, a.normalFont)
+	p.list = a.add("LISTBOX", "", idRecentList, 16, 141, 298, 120, wsTabstop|listStyle, 0, a.normalFont)
 	a.bindUILabel(p.list, uiRecentPDFList)
 	sendMessage.Call(p.list, 0x01a0, 0, uintptr(a.scale(recentRowHeight))) // LB_SETITEMHEIGHT
 	a.addScrollPane(p.list, a.scale(recentRowHeight), true)
@@ -187,6 +193,7 @@ func (a *app) updateRecentActions() {
 		label = uiShowFewer
 	}
 	a.setUIMessage(p.more, label)
+	a.syncFilePropertyIcons()
 }
 
 func (a *app) openRecentFile() {
@@ -207,13 +214,22 @@ func (a *app) drawRecentRow(item *buttonDraw) bool {
 	if item.itemID >= uint32(len(p.files)) {
 		return true
 	}
-	color := textColor
-	if item.state&1 != 0 {
-		color = selectionColor
-	}
+	selected:=item.state&1!=0
+	style:=a.paintNavigation(item.dc,bounds,panelColor,item.state&4!=0,selected,false)
+	color:=style.ink
 	bounds.left += int32(a.scale(7))
 	bounds.right -= int32(a.scale(6))
-	drawText(item.dc, filepath.Base(p.files[item.itemID]), bounds, a.normalFont, color, 0x8000)
+	iconSize,textInset:=recentRowIcon(int(bounds.right-bounds.left),int(bounds.bottom-bounds.top),a.scale(28),a.scale(9),a.scale(36))
+	if iconSize>0 {
+		drawUIIcon(item.dc,"i-pdf_document",int(bounds.left),int(bounds.top)+(int(bounds.bottom-bounds.top)-iconSize)/2,iconSize,color,style.fill)
+	}
+	bounds.left+=int32(textInset)
+	path := p.files[item.itemID]
+	nameTop, nameBottom, pathTop, pathBottom := recentRowLines(int(bounds.bottom-bounds.top), a.scale(5), a.scale(3))
+	nameBounds := rect{bounds.left,bounds.top+int32(nameTop),bounds.right,bounds.top+int32(nameBottom)}
+	pathBounds := rect{bounds.left,bounds.top+int32(pathTop),bounds.right,bounds.top+int32(pathBottom)}
+	drawText(item.dc, filepath.Base(path), nameBounds, a.labelFont, color, 0x8000) // DT_END_ELLIPSIS
+	drawText(item.dc, filepath.Dir(path), pathBounds, p.pathFont, mutedColor, 0x8000) // DT_END_ELLIPSIS
 	if item.state&16 != 0 {
 		a.drawFocus(item.dc, item.bounds)
 	}
@@ -252,9 +268,10 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 		return false
 	}
 	path := p.selectedPath()
+	a.clearRecentPathTooltip()
 	user32.NewProc("ClientToScreen").Call(p.list, uintptr(unsafe.Pointer(&pos)))
-	options := []popupItem{{label: "Otevřít"}, {label: "Otevřít umístění souboru"}, {label: "Kopírovat cestu"}}
-	switch a.trackPopupAt(pos, 238, options) {
+	options := []popupItem{{label: a.uiText(uiRecentOpen)}, {label: a.uiText(uiRecentOpenLocation)}, {label: a.uiText(uiRecentCopyPath)}}
+	switch a.trackPopupAt(pos, max(238, (a.captionWidth(a.uiText(uiRecentOpenLocation), a.normalFont)*96+a.dpi-1)/a.dpi+40), options, "i-open_document", "i-open_folder", "i-copy") {
 	case 0:
 		a.openDocument(path, "")
 	case 1:
@@ -262,10 +279,64 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 		result, _, _ := shell32.NewProc("ShellExecuteW").Call(a.window, uintptr(unsafe.Pointer(wideString("open"))),
 			uintptr(unsafe.Pointer(wideString(directory))), 0, 0, 1)
 		if result <= 32 {
-			a.reportStatus("Umístění souboru se nepodařilo otevřít.")
+			a.reportStatus(a.uiText(uiRecentLocationFailed))
 		}
 	case 2:
 		a.copyClipboardText(path)
 	}
 	return true
+}
+
+
+// A single native tooltip follows the hovered row, not the selected row.
+// The original path is never shortened or modified for opening or copying.
+func (a *app) recentPathHover(message uint32, wParam,lParam uintptr) {
+	p:=&a.recent
+	switch message {
+	case 0x0200: // WM_MOUSEMOVE
+		if a.busy || a.detailsTab()!=idFileDetails || wParam&3!=0 {
+			a.clearRecentPathTooltip()
+			return
+		}
+		pos:=point{int32(int16(lParam)),int32(int16(lParam>>16))}
+		var client,bounds rect
+		getClientRect.Call(p.list,uintptr(unsafe.Pointer(&client)))
+		row,_,_:=sendMessage.Call(p.list,0x01a9,0,lParam) // LB_ITEMFROMPOINT
+		if !contains(client,pos.x,pos.y) || row>>16!=0 || row>=uintptr(p.visibleCount()) {
+			a.clearRecentPathTooltip()
+			return
+		}
+		ok,_,_:=sendMessage.Call(p.list,0x0198,row,uintptr(unsafe.Pointer(&bounds))) // LB_GETITEMRECT
+		if ok==^uintptr(0) || !contains(bounds,pos.x,pos.y) {
+			a.clearRecentPathTooltip()
+			return
+		}
+		if !trackMouseLeave(p.list) { return }
+		path:=p.files[row]
+		caption:=filepath.Base(path)+"\r\n"+path
+		if a.tooltipCaptions[p.list].label!=caption {
+			if a.tooltip!=0 { sendMessage.Call(a.tooltip,0x0400+28,0,0) } // TTM_POP
+			a.setTooltip(p.list,caption)
+		}
+	case 0x0018,0x000a: // hidden or disabled
+		if wParam==0 { a.clearRecentPathTooltip() }
+	case 0x02a3,0x0201,0x0203,0x0204,0x020a,0x0115,0x0100,0x0197,0x0184,0x0047,0x0082:
+		// Mouse leaves, clicks, scrolling, keyboard navigation, list changes,
+		// repositioning or destruction invalidate the hovered row.
+		a.clearRecentPathTooltip()
+	}
+}
+
+func (a *app) clearRecentPathTooltip() {
+	handle:=a.recent.list
+	if handle==0 || a.tooltip==0 { return }
+	if _,exists:=a.tooltipCaptions[handle]; !exists { return }
+	sendMessage.Call(a.tooltip,0x0400+28,0,0) // TTM_POP
+	parent,_,_:=user32.NewProc("GetParent").Call(handle)
+	info:=nativeTooltip{flags:0x11,owner:parent,id:handle}
+	info.size=uint32(unsafe.Sizeof(info))
+	sendMessage.Call(a.tooltip,0x0400+51,0,uintptr(unsafe.Pointer(&info))) // TTM_DELTOOLW
+	comctl32.NewProc("RemoveWindowSubclass").Call(handle,tooltipFocusSubclass,1)
+	delete(a.tooltipCaptions,handle)
+	if a.focusedHelpTarget==handle { a.setFocusedHelp(0) }
 }

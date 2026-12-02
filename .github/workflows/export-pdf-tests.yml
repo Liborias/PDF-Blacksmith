@@ -1,0 +1,183 @@
+name: Blacksmith PDF export integration
+on:
+  push:
+    branches: [chatgpt/ui-review]
+    paths:
+      - '.github/workflows/export-pdf-tests.yml'
+      - 'export_inventory.py'
+      - 'export_note_filter.py'
+      - 'tests/check_export_inventory.py'
+      - 'tests/check_export_note_filter.py'
+      - 'export_preflight.py'
+      - 'export_print_stage.py'
+      - 'export_rgb_stage.py'
+      - 'tests/check_export_rgb_stage.py'
+      - 'build.sh'
+      - 'tests/check_export_print_stage.py'
+      - 'tests/check_export_preflight.py'
+      - 'export_presets.json'
+      - 'export_copy_stage.py'
+      - 'tests/check_export_copy_stage.py'
+      - 'package_runtime.py'
+      - 'export_target_guard.py'
+      - 'tests/check_export_target_guard.py'
+      - 'export_target_protocol.py'
+      - 'export_target_protocol.go'
+      - 'export_target_protocol_test.go'
+      - 'tests/check_export_target_protocol.py'
+      - 'export_target_probe.py'
+      - 'tests/check_export_target_probe.py'
+      - 'engine.py'
+      - 'runtime_windows.go'
+      - 'export_target_worker.go'
+      - 'export_target_worker_test.go'
+      - 'tests/check_export_probe_engine.py'
+      - 'export_target_selection_windows.go'
+      - 'main_windows.go'
+      - 'workspace_windows.go'
+      - 'command_bar_windows.go'
+      - 'layout_aids_windows.go'
+      - 'layout_ruler.go'
+      - 'layout_ruler_test.go'
+      - 'tools/generate_ui_icons.py'
+      - 'ui_icon_atlas_test.go'
+      - 'ui_icon_atlas.go'
+      - 'assets/ui_snap_magnet.png'
+      - 'header_toolbar_layout.go'
+      - 'header_toolbar_layout_test.go'
+      - 'printer_capabilities.go'
+      - 'printer_capabilities_test.go'
+      - 'print_copy_controls.go'
+      - 'print_copy_controls_test.go'
+      - 'print_copy_controls_windows.go'
+      - 'print_dialog_presentation_windows.go'
+      - 'print_paper_controls.go'
+      - 'printer_capabilities_windows.go'
+      - 'print_color_controls.go'
+      - 'print_color_controls_test.go'
+      - 'print_color_controls_windows.go'
+      - 'tests/check_export_transaction.py'
+      - 'export_ui_context.go'
+      - 'export_ui_context_test.go'
+      - 'export_ui_context_windows.go'
+      - 'export_panel_layout_windows.go'
+      - 'docs/pracovni/i18n/ui_catalog_FINAL_v6.0.json'
+      - 'docs/pracovni/i18n/ui_catalog_FINAL_v6.0.csv'
+      - 'ui_text_test.go'
+      - 'print_pictogram.go'
+      - 'print_pictogram_windows.go'
+      - 'print_dialog_style_test.go'
+      - 'print_dialog_style.go'
+      - 'comparison_windows.go'
+      - 'comparison_geometry.go'
+      - 'comparison_geometry_test.go'
+      - 'print_scale_controls_windows.go'
+      - 'print_dialog_dark_windows.go'
+      - 'print_wheel_windows.go'
+      - 'print_scale_controls.go'
+      - 'print_nup.go'
+      - 'print_nup_preview.go'
+      - 'print_nup_spool.go'
+      - 'print_nup_spool_test.go'
+      - 'print_clip_windows.go'
+      - 'print_nup_preview_test.go'
+      - 'print_windows.go'
+      - 'print_nup_driver.go'
+      - 'print_nup_transaction.go'
+      - 'print_nup_transaction_windows_amd64.go'
+      - 'print_nup_transaction_test.go'
+      - 'print_nup_session.go'
+      - 'print_nup_session_windows_amd64.go'
+      - 'print_nup_session_test.go'
+      - 'print_nup_controls.go'
+      - 'print_nup_controls_windows_amd64.go'
+      - 'print_nup_controls_test.go'
+      - 'print_nup_submission.go'
+      - 'print_nup_submission_windows_amd64.go'
+      - 'print_nup_submission_test.go'
+      - 'print_dialog_presentation_windows.go'
+      - 'print_nup_driver_test.go'
+      - 'print_nup_test.go'
+      - 'print_preview_geometry.go'
+      - 'print_scale_controls_test.go'
+      - 'print_setup_layout_windows.go'
+      - 'print_preview_windows.go'
+      - 'print_ticket.go'
+      - 'print_ticket_windows_amd64.go'
+      - 'print_ticket_test.go'
+      - 'print_ticket_windows_amd64_test.go'
+      - 'print_pictogram_test.go'
+      - 'docs/pracovni/mapa_ikon_FINAL_v6.0.json'
+      - 'docs/pracovni/rozhrani/cely_vizual_v3.26.html'
+      - 'requirements-win.txt'
+permissions:
+  contents: read
+jobs:
+  pdf-integration:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test Go target protocol (isolated)
+        run: go test export_target_protocol.go export_target_protocol_test.go export_target_worker.go export_target_worker_test.go
+      - name: Test export UI context
+        run: go test export_ui_context.go export_ui_context_test.go
+      - name: Test printer resolution capabilities
+        run: go test printer_mode.go printer_capabilities.go printer_capabilities_test.go print_color_controls.go print_color_controls_test.go print_copy_controls.go print_copy_controls_test.go print_paper_controls.go
+      - name: Compile Windows UI (placeholder runtime, no EXE delivery)
+        run: |
+          python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
+          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
+      - name: Install pinned PDF dependency
+        run: |
+          set -euo pipefail
+          python -m pip install --only-binary=:all: "$(grep '^pikepdf==' requirements-win.txt | tr -d '\r')" "$(grep '^pillow==' requirements-win.txt | tr -d '\r')"
+          python -c "import sys, pikepdf; print(sys.version); print('pikepdf:', pikepdf.__version__)"
+      - name: Extract the same pinned Ghostscript as the review build
+        shell: pwsh
+        run: |
+          $build = Get-Content build.sh -Raw
+          $url = [regex]::Match($build, 'https://github\.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs[0-9]+/gs[0-9]+w64\.exe').Value
+          $hashLine = ($build -split "`n" | Where-Object { $_ -match 'sha256sum -c' -and $_ -match 'gs_installer' } | Select-Object -First 1)
+          $hash = [regex]::Match($hashLine, '[0-9a-f]{64}').Value
+          if (-not $url -or -not $hash) { throw 'Ghostscript build pin missing' }
+          $installer = Join-Path $env:RUNNER_TEMP 'blacksmith-gs.exe'
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw 'Ghostscript checksum mismatch' }
+          $dest = Join-Path $env:RUNNER_TEMP 'blacksmith-gs'
+          & 'C:\Program Files\7-Zip\7z.exe' x -y "-o$dest" $installer 'bin/gswin64c.exe' 'bin/gsdll64.dll' 'Resource/*' 'lib/*' 'iccprofiles/*'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $gs = Join-Path $dest 'bin\gswin64c.exe'
+          if (-not (Test-Path $gs)) { throw 'Ghostscript executable missing' }
+          & $gs --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "BLACKSMITH_TEST_GS=$gs" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Run real PDF integration tests (no skips)
+        run: |
+          python - <<'PY'
+          import sys
+          import unittest
+          from pathlib import Path
+          import pikepdf
+          pinned = next(line.split('==', 1)[1] for line in Path('requirements-win.txt').read_text().splitlines() if line.startswith('pikepdf=='))
+          if pikepdf.__version__ != pinned:
+              raise SystemExit('PDF dependency version mismatch')
+          sys.path.insert(0, 'tests')
+          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage', 'check_export_rgb_stage'])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun < 107 or result.skipped or not result.wasSuccessful():
+              raise SystemExit(1)
+          PY

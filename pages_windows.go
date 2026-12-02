@@ -24,17 +24,33 @@ func (v *documentView) buildPagePanel() {
 	v.moveLabel = a.label("", 16, 42, 298, false)
 	a.setUIMessage(v.moveLabel, uiTargetPosition)
 	v.moveTarget = a.edit(16, 68, 76, false)
-	v.moveButton = a.uiButton(uiMove, idReaderMoveTo, 100, 66, 214, 0)
-	v.back = a.uiButton(uiMoveBefore, idReaderMoveBack, 16, 106, 145, 0)
-	v.ahead = a.uiButton(uiMoveAfter, idReaderMoveAhead, 169, 106, 145, 0)
-	a.beginPropertySection(uiRotateAndDelete, 151, uiRotateAndDeleteHelp)
-	v.left = a.uiButton(uiRotateLeft, idReaderRotateLeft, 16, 180, 145, 0)
-	v.right = a.uiButton(uiRotateRight, idReaderRotateRight, 169, 180, 145, 0)
-	v.deleteButton = a.uiButton(uiDeleteSelection, idReaderDeletePages, 16, 220, 145, 0)
-	v.undoButton = a.uiButton(uiUndoChange, idReaderUndo, 169, 220, 145, 0)
+	a.bindUIHelp(v.moveTarget, uiTargetPosition)
+	v.moveButton = a.uiTextIconButton(uiMove, idReaderMoveTo, 100, 66, 34)
+	v.back = a.uiTextIconButton(uiMoveBefore, idReaderMoveBack, 140, 66, 34)
+	v.ahead = a.uiTextIconButton(uiMoveAfter, idReaderMoveAhead, 180, 66, 34)
+	a.addPropertyIconHelpRow(104, uiMovePagesHelp, []propertyIconHelpItem{
+		{v.moveButton, "i-nav_page_order", uiIconHelpPagesMove},
+		{v.back, "i-move_up", uiIconHelpPagesBack},
+		{v.ahead, "i-move_down", uiIconHelpPagesAhead},
+	})
+	a.beginPropertySection(uiRotateAndDelete, 164, uiRotateAndDeleteHelp)
+	v.left = a.uiTextIconButton(uiRotateLeft, idReaderRotateLeft, 16, 190, 34)
+	v.right = a.uiTextIconButton(uiRotateRight, idReaderRotateRight, 56, 190, 34)
+	v.deleteButton = a.uiTextIconButton(uiDeleteSelection, idReaderDeletePages, 96, 190, 44)
+	v.undoButton = a.uiTextIconButton(uiUndoChange, idReaderUndo, 146, 190, 34)
+	a.addPropertyIconHelpRow(228, uiRotateAndDeleteHelp, []propertyIconHelpItem{
+		{v.left, "i-rotate_left", uiIconHelpPagesRotateLeft},
+		{v.right, "i-rotate_right", uiIconHelpPagesRotateRight},
+		{v.deleteButton, "i-delete", uiIconHelpPagesDelete},
+		{v.undoButton, "i-undo", uiIconHelpPagesUndo},
+	})
 	a.addingSection = 0
-	v.save = a.uiButton(uiSaveEditedCopy, idReaderSave, 16, 260, 298, 0)
+	v.save = a.uiTextIconButton(uiSaveEditedCopy, idReaderSave, 16, 288, 298)
 	a.primaryButtons[v.save] = true
+	a.addPropertyIconHelpRow(326, uiIconHelpPagesSaveDefault, []propertyIconHelpItem{
+		{v.save, "i-save_copy", uiIconHelpPagesSave},
+	})
+	for _,h:=range []uintptr{v.moveButton,v.back,v.ahead,v.left,v.right,v.deleteButton,v.undoButton,v.save} {watchNavigationHover(h)}
 }
 
 func (v *documentView) updatePageEditActions(editing bool) {
@@ -56,8 +72,10 @@ func (v *documentView) updatePageEditActions(editing bool) {
 
 func (v *documentView) selectedPagePositions() []int {
 	if v.overview || len(v.pageSelection) > 0 {
+		if !validPagePositions(len(v.order),v.pageSelection) { return nil }
 		return v.pageSelection
 	}
+	if v.page<0 || v.page>=len(v.order) { return nil }
 	return []int{v.page}
 }
 
@@ -71,14 +89,11 @@ func (v *documentView) selectedSourcePages() []int {
 }
 
 func (v *documentView) inPageSelection(index int) bool {
-	if v.overview || len(v.pageSelection) > 0 {
-		_, found := slices.BinarySearch(v.pageSelection, index)
-		return found
-	}
-	return index == v.page
+	_, found := slices.BinarySearch(v.selectedPagePositions(), index)
+	return found
 }
 
-func (v *documentView) resetPageListSelection() {
+func (v *documentView) resetPageListSelection(anchorOverride ...int) {
 	if len(v.order) == 0 {
 		return
 	}
@@ -95,8 +110,10 @@ func (v *documentView) resetPageListSelection() {
 	if v.overview {
 		anchor = min(max(v.overviewAnchor, 0), len(v.order)-1)
 	}
+	if len(anchorOverride)>0 { anchor=validPageAnchor(len(v.order),v.page,anchorOverride[0]) }
 	sendMessage.Call(v.pageList, lbSetAnchorIndex, uintptr(anchor), 0)
 	sendMessage.Call(v.pageList, lbSetCaretIndex, uintptr(v.page), 1)
+	if v.pageFeedbackEnabled() { invalidate(v.pageList) }
 }
 
 func (v *documentView) syncPageListSelection() {
@@ -121,22 +138,35 @@ func (v *documentView) readPageSelection() {
 		anchor, _, _ := sendMessage.Call(v.pageList, lbGetAnchorIndex, 0, 0)
 		v.overviewAnchor = min(max(int(int32(anchor)), 0), len(v.order)-1)
 	}
-	v.pageSelection = nil
-	if count > 0 && count <= uintptr(len(v.order)) {
+	if count > uintptr(len(v.order)) {
+		v.resetPageListSelection()
+		return
+	}
+	var selection []int
+	if count > 0 {
 		items := make([]int32, int(count))
 		read, _, _ := sendMessage.Call(v.pageList, lbGetSelItems, count, uintptr(unsafe.Pointer(&items[0])))
-		if read > 0 && read <= count {
+		if read != count {
+			v.resetPageListSelection()
+			return
+		}
+		if read > 0 {
 			selected := make([]int, read)
 			for i, item := range items[:read] {
 				selected[i] = int(item)
 			}
 			slices.Sort(selected)
+			if !validPagePositions(len(v.order),selected) {
+				v.resetPageListSelection()
+				return
+			}
 			if _, found := slices.BinarySearch(selected, index); !found && !v.overview {
 				index = selected[0]
 			}
-			v.pageSelection = selected
+			selection = selected
 		}
 	}
+	v.pageSelection=selection
 	if !v.secondary {
 		v.app.applyThumbnailScope()
 	}
@@ -145,9 +175,11 @@ func (v *documentView) readPageSelection() {
 	} else if !v.secondary {
 		v.updateActions()
 	}
+	if v.pageFeedbackEnabled() { invalidate(v.pageList) }
 }
 
 func (v *documentView) selectOnlyPage(index int) {
+	if !v.ready() || index<0 || index>=len(v.order) { return }
 	v.pageSelection = []int{index}
 	if v.overview {
 		v.overviewAnchor = index
@@ -161,10 +193,18 @@ func (v *documentView) selectOnlyPage(index int) {
 
 func (v *documentView) rememberOrder() {
 	v.app.dropRedo(v.app.activeTab)
-	v.history = append(v.history, pageEdit{page: v.page, order: v.order, selection: v.pageSelection})
+	v.history = append(v.history, pageEdit{page: v.page, order: slices.Clone(v.order), selection: slices.Clone(v.pageSelection)})
 }
 
 func (v *documentView) changePageOrder(order, selection []int, page int) {
+	// In the overview the Shift anchor follows the source page when the
+	// order changes, rather than silently becoming a different page.
+	if v.overview && v.pageFeedbackEnabled() {
+		oldAnchor:=validPageAnchor(len(v.order),v.page,v.overviewAnchor)
+		newAnchor:=-1
+		if oldAnchor>=0 { newAnchor=slices.Index(order,v.order[oldAnchor]) }
+		v.overviewAnchor=validPageAnchor(len(order),page,newAnchor)
+	}
 	v.generation++
 	v.order, v.pageSelection = order, selection
 	v.page, v.reference = page, page
@@ -197,6 +237,30 @@ func (v *documentView) moveSelectedPages(first int) bool {
 	}
 	v.changePageOrder(order, selection, first)
 	return true
+}
+
+// Group stepping is limited to the primary page-editing mode; other modes
+// retain their previous single-page behavior.
+func (v *documentView) canStepSelectedPages(step int) bool {
+	selected := v.selectedPagePositions()
+	if len(selected) != 1 && (v.secondary || v.app.comparisonVisible() || v.app.mode != idPagesTab) {
+		return false
+	}
+	return canStepPages(len(v.order),selected,step)
+}
+
+func (v *documentView) stepSelectedPages(step int) {
+	if !v.ready() || v.app.busy || !v.canStepSelectedPages(step) { return }
+	if selected:=v.selectedPagePositions(); len(selected)==1 {
+		v.moveSelectedPages(selected[0]+step)
+		return
+	}
+	order,selection:=stepPages(v.order,v.selectedPagePositions(),step)
+	if order==nil { return }
+	page:=selection[0]
+	if v.inPageSelection(v.page) { page=v.page+step }
+	v.rememberOrder()
+	v.changePageOrder(order,selection,page)
 }
 
 func (v *documentView) moveToPosition() {
@@ -242,4 +306,55 @@ func (v *documentView) deleteSelectedPages() {
 	}
 	v.rememberOrder()
 	v.changePageOrder(order, nil, min(selected[0], len(order)-1))
+}
+
+// Symbols of the existing page-panel commands. No command or selection
+// behavior belongs in this paint-only mapping.
+func (v *documentView) pageActionIcon(id int, handle uintptr) string {
+	if v == nil || handle == 0 { return "" }
+	switch id {
+	case idReaderMoveTo:
+		if handle == v.moveButton { return "i-nav_page_order" }
+	case idReaderMoveBack:
+		if handle == v.back { return "i-move_up" }
+	case idReaderMoveAhead:
+		if handle == v.ahead { return "i-move_down" }
+	case idReaderRotateLeft:
+		if handle == v.left { return "i-rotate_left" }
+	case idReaderRotateRight:
+		if handle == v.right { return "i-rotate_right" }
+	case idReaderDeletePages:
+		if handle == v.deleteButton { return "i-delete" }
+	case idReaderUndo:
+		if handle == v.undoButton { return "i-undo" }
+	case idReaderSave:
+		if handle == v.save { return "i-save_copy" }
+	}
+	return ""
+}
+
+func (a *app) drawPageActionIconLabel(item *buttonDraw, ink, background paletteColor) bool {
+	symbol := a.view.pageActionIcon(int(item.controlID), item.handle)
+	if symbol == "" { return false }
+	return a.drawCompactActionIconLabel(item,symbol,ink,background)
+}
+
+func (a *app) drawCompactActionIconLabel(item *buttonDraw,symbol string,ink,background paletteColor) bool {
+	bounds := item.bounds
+	caption := getText(item.handle)
+	d := a.scale
+	size, gap, pad := d(14), d(6), d(8)
+	textWidth := a.captionWidth(caption, a.labelFont)
+	width := int(bounds.right-bounds.left)
+	// Never sacrifice label legibility in a narrow or localized panel.
+	if textWidth+size+gap+2*pad > width || size+2*d(3) > int(bounds.bottom-bounds.top) {
+		return false
+	}
+	x := int(bounds.left)+(width-textWidth-size-gap)/2
+	y := int(bounds.top+bounds.bottom)/2-size/2
+	drawUIIcon(item.dc, symbol, x, y, size, ink, background)
+	bounds.left = int32(x+size+gap)
+	bounds.right = int32(x+size+gap+textWidth+2)
+	drawText(item.dc, caption, bounds, a.labelFont, ink, 0x8000)
+	return true
 }

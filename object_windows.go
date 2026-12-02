@@ -80,6 +80,8 @@ type objectPage struct {
 
 type objectEditor struct {
 	info, copy, paste, duplicate, remove, undo uintptr
+	actionHeader, actionHelp uintptr
+	actionMask uint8
 	page                                       *objectPage
 	source                                     int
 	pick                                       textSelection
@@ -113,21 +115,45 @@ func (a *app) buildObjectPanel() {
 	for i, name := range []uiMessage{uiSelectByClick, uiRectangleSelection, uiPolygonLassoKey} {
 		e.modes[i] = a.uiTextIconButton(name, idObjectPoint+i, 16+i*40, 42, 34)
 	}
+	a.addPropertyIconHelpRow(80, uiObjectSelectionHelp, []propertyIconHelpItem{
+		{e.modes[0], "", uiIconHelpObjectPoint},
+		{e.modes[1], "", uiIconHelpObjectRect},
+		{e.modes[2], "", uiIconHelpObjectLasso},
+	})
 	a.addingSection = 0
-	e.info = a.label("", 16, 85, 298, false)
+	e.info = a.label("", 16, 136, 298, false)
 	a.setUIMessage(e.info, uiSelectPageObject)
-	a.beginPropertySection(uiObjectActions, 124, uiObjectActionsHelp)
-	e.copy = a.uiButton(uiObjectCopyKey, idObjectCopy, 16, 165, 145, 0)
-	e.paste = a.uiButton(uiObjectPasteKey, idObjectPaste, 169, 165, 145, 0)
-	e.duplicate = a.uiButton(uiObjectDuplicateKey, idObjectDuplicate, 16, 206, 145, 0)
-	e.remove = a.uiButton(uiObjectRemoveKey, idObjectDelete, 169, 206, 145, 0)
-	e.undo = a.uiButton(uiObjectUndoKey, idObjectUndo, 16, 247, 298, 0)
+	section:=a.beginPropertySection(uiObjectActions, 172, uiObjectActionsHelp)
+	e.actionHeader,e.actionHelp=section.header,section.help
+	e.copy = a.uiTextIconButton(uiObjectCopyKey, idObjectCopy, 16, 198, 34)
+	e.paste = a.uiTextIconButton(uiObjectPasteKey, idObjectPaste, 56, 198, 34)
+	e.duplicate = a.uiTextIconButton(uiObjectDuplicateKey, idObjectDuplicate, 96, 198, 34)
+	e.remove = a.uiTextIconButton(uiObjectRemoveKey, idObjectDelete, 136, 198, 34)
+	e.undo = a.uiTextIconButton(uiObjectUndoKey, idObjectUndo, 176, 198, 34)
+	a.addPropertyIconHelpRow(236, uiObjectActionsHelp, []propertyIconHelpItem{
+		{e.copy, "i-copy", uiIconHelpObjectCopy},
+		{e.paste, "i-paste", uiIconHelpObjectPaste},
+		{e.duplicate, "i-duplicate", uiIconHelpObjectDuplicate},
+		{e.remove, "i-delete", uiIconHelpObjectRemove},
+		{e.undo, "i-undo", uiIconHelpObjectUndo},
+	})
+	for _,h:=range e.actionButtons() {watchNavigationHover(h)}
 	e.cropTool = a.uiTextIconButton(uiCropImage, idObjectCrop, 16, 288, 34)
-	e.cropHint = a.readout(58, 288, 256, 48)
+	a.addPropertyIconHelpRow(326, uiChooseImageCrop, []propertyIconHelpItem{
+		{e.cropTool, "i-image_crop", uiChooseImageCrop},
+	})
+	e.cropHint = a.propertyIconHelpLabel(e.cropTool)
 	a.buildCropOptions()
-	e.cropApply = a.uiButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 454, 145, 0)
-	e.cropCancel = a.uiButton(uiCancelImageCrop, idObjectCancelCrop, 169, 454, 145, 0)
-	e.cropReset = a.uiButton(uiResetImageCrop, idObjectResetCrop, 16, 495, 298, 0)
+	// No approved confirm/cancel/reset-crop symbols exist yet. Keep the
+	// unambiguous text controls and register their shared explanation.
+	e.cropApply = a.uiTextIconButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 552, 145)
+	e.cropCancel = a.uiTextIconButton(uiCancelImageCrop, idObjectCancelCrop, 169, 552, 145)
+	e.cropReset = a.uiTextIconButton(uiResetImageCrop, idObjectResetCrop, 16, 592, 298)
+	a.addPropertyIconHelpRow(630, uiIconHelpCropActions, []propertyIconHelpItem{
+		{e.cropApply, "", uiIconHelpCropApply},
+		{e.cropCancel, "", uiIconHelpCropCancel},
+		{e.cropReset, "", uiIconHelpCropReset},
+	})
 }
 
 func (a *app) updateObjectActions() {
@@ -142,6 +168,9 @@ func (a *app) updateObjectActions() {
 		a.setChecked(handle, e.mode == i || i == 2 && e.mode == 3)
 	}
 	a.updatePolygonButton(e.modes[2], e.mode == 3, uiPolygonLassoKey)
+	lassoDetail := uiIconHelpObjectLasso
+	if e.mode == 3 { lassoDetail = uiIconHelpObjectCrossing }
+	a.updatePropertyIconHelpItem(e.modes[2], "", lassoDetail)
 	artwork := selected && !e.hasWidgets()
 	setEnabled(e.copy, artwork)
 	setEnabled(e.paste, ready && e.owner == a.activeTab && len(e.clipboard) != 0)
@@ -164,7 +193,7 @@ func (a *app) updateObjectActions() {
 				}
 			}
 		}
-		a.setUIMessage(e.cropHint, hint)
+		a.updatePropertyIconHelpItem(e.cropTool, "i-image_crop", hint)
 	}
 	for i, handle := range e.cropShapes {
 		setEnabled(handle, cropOptions)
@@ -178,6 +207,23 @@ func (a *app) updateObjectActions() {
 	setEnabled(e.cropZoomOut, cropOptions && a.canZoomCropImage())
 	setEnabled(e.cropZoomIn, cropOptions && a.canZoomCropImage())
 	setText(e.cropScaleLabel, a.uiLocale.formatMessage(localizedMessage{key: uiCropImageScale, args: []any{math.Round(100*e.crop.motion.shifts.imageScale())}}))
+	// Keep layout stable during a short backend busy state. Enabled state
+	// still follows the existing safety predicates above.
+	if !a.busy {
+		mask:=uint8(0)
+		for i,h:=range e.actionButtons() {
+			if enabled,_,_:=user32.NewProc("IsWindowEnabled").Call(h);enabled!=0 {mask|=1<<i}
+		}
+		if mask!=e.actionMask {
+			e.actionMask=mask
+			if a.detailsTab()==idObjectsTab {a.layoutPanel()}
+		}
+	}
+	a.refreshPropertyIconHelp()
+}
+
+func (e *objectEditor) actionButtons() [5]uintptr {
+ return [5]uintptr{e.copy,e.paste,e.duplicate,e.remove,e.undo}
 }
 
 func (a *app) clearObjectSelection() {

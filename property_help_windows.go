@@ -30,6 +30,10 @@ func (a *app) togglePropertyHelp(anchor uintptr, section *propertySection) {
 	body := a.propertyHelpText(section)
 	help.anchor, help.body = anchor, body
 	pane := a.scrollPanes[help.text]
+	if pane == nil || pane.bar == nil {
+		a.hidePropertyHelp(false)
+		return
+	}
 	pane.arrange(rect{}, false)
 	setText(help.text, multiline(body))
 	a.updatePropertyHelp()
@@ -58,7 +62,11 @@ func (a *app) hidePropertyHelp(restoreFocus bool) {
 	}
 	invalidate(anchor)
 	if restoreFocus {
-		setFocus.Call(anchor)
+		visible, _, _ := user32.NewProc("IsWindowVisible").Call(anchor)
+		enabled, _, _ := user32.NewProc("IsWindowEnabled").Call(anchor)
+		if visible != 0 && enabled != 0 {
+			setFocus.Call(anchor)
+		}
 	}
 }
 
@@ -68,50 +76,74 @@ func (a *app) updatePropertyHelp() {
 		return
 	}
 	visible, _, _ := user32.NewProc("IsWindowVisible").Call(help.anchor)
-	if visible == 0 {
+	pane := a.scrollPanes[help.text]
+	if visible == 0 || pane == nil || pane.bar == nil {
 		a.hidePropertyHelp(false)
 		return
 	}
 	d := a.scale
 	var anchor rect
-	user32.NewProc("GetWindowRect").Call(help.anchor, uintptr(unsafe.Pointer(&anchor)))
+	if ok, _, _ := user32.NewProc("GetWindowRect").Call(help.anchor, uintptr(unsafe.Pointer(&anchor))); ok == 0 {
+		a.hidePropertyHelp(false)
+		return
+	}
 	user32.NewProc("MapWindowPoints").Call(0, a.window, uintptr(unsafe.Pointer(&anchor)), 2)
 	parent, _, _ := user32.NewProc("GetParent").Call(help.anchor)
-	width, top, bottom := d(346), d(headerHeight), a.height-d(24)
+	work := tooltipBox{d(6), d(headerHeight), a.width-d(6), a.height-d(24)}
+	width := d(346)
 	if parent == a.sidebar {
-		if a.full || a.settingsWidth == 0 || anchor.bottom <= a.detailsArea.top || anchor.top >= a.detailsArea.bottom {
+		if a.full || a.settingsWidth == 0 || anchor.bottom <= a.detailsArea.top || anchor.top >= a.detailsArea.bottom ||
+			anchor.right <= a.detailsArea.left || anchor.left >= a.detailsArea.right {
 			a.hidePropertyHelp(false)
 			return
 		}
 		width = a.settingsWidth - d(28)
-		top, bottom = int(a.detailsArea.top), int(a.detailsArea.bottom)
+		work = tooltipBox{
+			max(work.left, int(a.detailsArea.left)+d(8)),
+			max(0, int(a.detailsArea.top)),
+			min(work.right, int(a.detailsArea.right)-d(8)),
+			min(work.bottom, int(a.detailsArea.bottom)),
+		}
 	}
-	maxHeight := max(int(anchor.top)-top, bottom-int(anchor.bottom)) - d(4)
-	if maxHeight < d(30) {
+	// The text Help menu is left-aligned; the question marks are right-aligned.
+	alignLeft := help.anchor == a.headerControl(idHeaderHelp)
+	source := tooltipBox{int(anchor.left), int(anchor.top), int(anchor.right), int(anchor.bottom)}
+	pad, gap := d(8), d(4)
+	minHeight := max(d(30), 2*pad+pane.lineHeight)
+	minWidth := max(d(120), 2*pad+d(24)+1)
+	box, ok := propertyHelpPosition(source, work, width, d(272), minWidth, minHeight, gap, alignLeft)
+	if !ok {
 		a.hidePropertyHelp(false)
 		return
 	}
-	left := max(d(6), min(int(anchor.right)-width, a.width-width-d(6)))
-	if parent == a.sidebar {
-		left = max(int(a.detailsArea.left)+d(8), left)
-	}
-	pad := d(8)
-	pane := a.scrollPanes[help.text]
-	measure := rect{right: int32(width - 2*pad - d(5))}
+	width = box.right-box.left
+	// Measure conservatively with both edit margins and the custom scrollbar
+	// gutter reserved. The actual pane reflows and hides the gutter if it fits.
+	measure := rect{right: int32(max(1, width-2*pad-d(14)-2*d(5)))}
+	height := d(272)
 	dc, _, _ := user32.NewProc("GetDC").Call(help.text)
-	old, _, _ := gdiSelect.Call(dc, a.normalFont)
-	winDrawText.Call(dc, uintptr(unsafe.Pointer(wideString(help.body))), ^uintptr(0),
-		uintptr(unsafe.Pointer(&measure)), 0x0450) // DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX
-	gdiSelect.Call(dc, old)
-	user32.NewProc("ReleaseDC").Call(help.text, dc)
-	height := min(maxHeight, d(272), int(measure.bottom)+2*pad+pane.lineHeight)
-	y := int(anchor.bottom) + d(4)
-	if y+height > bottom {
-		y = int(anchor.top) - d(4) - height
+	if dc != 0 {
+		old, _, _ := gdiSelect.Call(dc, a.normalFont)
+		measured, _, _ := winDrawText.Call(dc, uintptr(unsafe.Pointer(wideString(help.body))), ^uintptr(0),
+			uintptr(unsafe.Pointer(&measure)), 0x0450) // DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX
+		gdiSelect.Call(dc, old)
+		user32.NewProc("ReleaseDC").Call(help.text, dc)
+		if measured != 0 {
+			height = max(minHeight, min(height, int(measure.bottom)+2*pad+pane.lineHeight))
+		}
 	}
-	user32.NewProc("SetWindowPos").Call(help.handle, 0, uintptr(left), uintptr(y), uintptr(width), uintptr(height), 0x0050) // SWP_SHOWWINDOW | SWP_NOACTIVATE
-	pane.arrange(rect{int32(pad), int32(pad), int32(width - pad), int32(height - pad)}, true)
-	user32.NewProc("RedrawWindow").Call(help.handle, 0, 0, 0x0185) // Invalidate and repaint the popup and its children.
+	box, ok = propertyHelpPosition(source, work, width, height, minWidth, minHeight, gap, alignLeft)
+	if !ok {
+		a.hidePropertyHelp(false)
+		return
+	}
+	height = box.bottom-box.top
+	if shown, _, _ := user32.NewProc("SetWindowPos").Call(help.handle, 0, uintptr(box.left), uintptr(box.top), uintptr(width), uintptr(height), 0x0050); shown == 0 {
+		a.hidePropertyHelp(false)
+		return
+	}
+	pane.arrange(rect{int32(pad), int32(pad), int32(width-pad), int32(height-pad)}, true)
+	user32.NewProc("RedrawWindow").Call(help.handle, 0, 0, 0x0185)
 }
 
 func (a *app) propertyHelpInput(msg *winMessage) bool {
@@ -120,6 +152,10 @@ func (a *app) propertyHelpInput(msg *winMessage) bool {
 		return false
 	}
 	pane := a.scrollPanes[help.text]
+	if pane == nil || pane.bar == nil {
+		a.hidePropertyHelp(false)
+		return false
+	}
 	switch msg.message {
 	case 0x0201, 0x0204, 0x0207, 0x00a1, 0x00a4, 0x00a7:
 		switch msg.window {

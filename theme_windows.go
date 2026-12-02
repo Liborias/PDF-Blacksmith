@@ -142,7 +142,6 @@ func (a *app) area(left, top, right, bottom int) rect {
 func (a *app) applyTheme() {
 	a.applyPalette()
 	a.logo, _, _ = user32.NewProc("LoadImageW").Call(a.instance, appIconID, 1, 128, 128, 0)
-	a.loadBrand()
 }
 
 func (a *app) applyPalette() {
@@ -211,10 +210,13 @@ func (a *app) paint(hwnd uintptr) {
 		fillColor(dc, rect{0, int32(a.scale(headerHeight)) - 1, int32(a.width), int32(a.scale(headerHeight))}, divider)
 		barTop, barBottom := int32(a.scale(headerHeight)), int32(a.scale(workspaceTop))
 		fillColor(dc, rect{0, barTop, int32(a.width), barBottom}, titleColor)
+		for _, separator := range a.commandBar.separators {
+			fillColor(dc, separator, divider)
+		}
 		fillColor(dc, rect{0, barBottom - 1, int32(a.width), barBottom}, divider)
 		fillColor(dc, rect{0, a.viewport.bottom, int32(a.width), int32(a.height)}, canvasColor)
 		fillColor(dc, rect{0, a.viewport.bottom, int32(a.width), a.viewport.bottom + 1}, divider)
-		a.paintBrand(dc, a.area(8, 4, a.headerBrand-22, headerHeight-4))
+		a.paintBrand(dc, a.area(8, 4, 56, headerHeight-4))
 		a.paintSidebars(dc)
 	}
 	if a.comparisonVisible() {
@@ -224,13 +226,26 @@ func (a *app) paint(hwnd uintptr) {
 		a.comparison.view.paint(dc)
 	}
 	a.view.paint(dc)
+	a.paintComparisonRails(dc)
 	user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 }
 
 func (a *app) colorControl(msg uint32, dc, handle uintptr) uintptr {
+	if a.propertyEdits[handle] {
+		ink := textColor
+		if enabled, _, _ := user32.NewProc("IsWindowEnabled").Call(handle); enabled == 0 {
+			ink = mutedColor
+		}
+		gdiTextColor.Call(dc, ink.win())
+		gdiBkColor.Call(dc, inputColor.win())
+		gdiBkMode.Call(dc, 2)
+		return a.inputBrush
+	}
 	gdiTextColor.Call(dc, textColor.win())
 	if handle == a.focusHelp {
 		gdiTextColor.Call(dc, uiColors["helpText"].win())
+	} else if handle == a.footerInfo.dirty && a.footerInfo.unsaved {
+		gdiTextColor.Call(dc, textColor.win())
 	}
 	if a.scrollPanes[handle] != nil {
 		gdiBkColor.Call(dc, panelColor.win())
@@ -253,7 +268,7 @@ func (a *app) drawButton(item *buttonDraw) bool {
 	if item.controlType != 4 { // ODT_BUTTON
 		return false
 	}
-	if a.drawCommandBarButton(item) || a.drawDocumentTab(item) || a.drawWindowButton(item) || a.drawPanelToggle(item) || a.drawPropertySectionButton(item) || a.drawChoice(item) || a.drawTextIcon(item) {
+	if a.drawComparisonLocal(item) || a.drawCommandBarButton(item) || a.drawDocumentTab(item) || a.drawWindowButton(item) || a.drawPanelToggle(item) || a.drawPropertySectionButton(item) || a.drawChoice(item) || a.drawTextIcon(item) || a.drawLayoutGridOption(item) {
 		return true
 	}
 	bounds := item.bounds
@@ -269,52 +284,58 @@ func (a *app) drawButton(item *buttonDraw) bool {
 	}
 	fillColor(item.dc, bounds, background)
 	foreground := textColor
-	if item.state&4 != 0 {
-		foreground = disabledColor
-	}
+	disabled,focused := item.state&4 != 0,item.state&16 != 0
+	hot := !disabled && a.navigationHot(item)
+	if disabled { foreground = disabledColor }
 	if isOption {
+		if hot && a.panelButtons[item.handle] { fillColor(item.dc,bounds,uiColors["hover"]) }
 		offset, edge := int32(a.scale(2)), int32(a.scale(17))
 		top := bounds.top + (bounds.bottom-bounds.top-edge)/2
 		box := rect{bounds.left + offset, top, bounds.left + offset + edge, top + edge}
-		rounded(item.dc, box, a.scale(5), inputColor, divider)
-		if a.checked(item.handle) {
-			if item.state&4 == 0 {
-				foreground = selectionColor
-			}
-			drawCheck(item.dc, box, foreground)
+		boxEdge,checkInk:=divider,foreground
+		if a.checked(item.handle) && !disabled { boxEdge,checkInk=selectionColor,selectionColor }
+		if focused && !disabled { boxEdge=uiColors["focus"] }
+		if box.right<=bounds.right && box.bottom<=bounds.bottom {
+			rounded(item.dc,box,a.scale(5),inputColor,boxEdge)
+			if a.checked(item.handle) { drawCheck(item.dc,box,checkInk) }
 		}
 		bounds.left += int32(a.scale(28))
-		drawText(item.dc, getText(item.handle), bounds, a.normalFont, foreground, 0)
+		if bounds.right>bounds.left { drawText(item.dc,getText(item.handle),bounds,a.normalFont,foreground,0x8000) }
 	} else {
 		selectedDetail := a.mode
 		if a.tool == idFileTab {
 			selectedDetail = a.activeFileOption()
 		}
+		cropShapeActive := id >= idObjectCropRectangle && id <= idObjectCropCircle && a.checked(item.handle)
 		active := (a.detailButtons[id] == item.handle && id == selectedDetail) ||
-			(id >= idObjectCropRectangle && id <= idObjectCropCircle && a.checked(item.handle)) ||
+			cropShapeActive ||
 			a.primaryButtons[item.handle] || (id == idReaderDeletePages && a.view.pageDrag.overDelete)
 		body, edge := uiColors["control"], divider
-		if active && item.state&4 == 0 {
-			foreground = selectionColor
+		if active && !disabled {
+			body,edge,foreground=uiColors["selected"],selectionColor,selectionColor
 		}
-		if item.state&1 != 0 {
-			body = uiColors["hover"]
-			foreground = textColor
+		if cropShapeActive && !disabled {
+			// A selected crop shape stays visibly selected on pointer hover,
+			// just like the adjacent selection-mode icon buttons.
+			body,edge,foreground=uiColors["toolbarActive"],uiColors["accentStrong"],textColor
+			if hot { body=uiColors["toolbarActiveHover"] }
+		} else if hot {
+			body,edge,foreground=uiColors["hover"],selectionColor,textColor
 		}
-		if item.state&4 != 0 {
-			body, edge = background, divider
-			foreground = disabledColor
+		if focused && !disabled { edge=uiColors["focus"] }
+		if disabled {
+			body,edge,foreground=background,divider,disabledColor
 		}
 		rounded(item.dc, bounds, a.scale(5), body, edge)
-		if !a.drawToolIconLabel(item, foreground, body) {
+		if !a.drawToolIconLabel(item, foreground, body) && !a.drawPageActionIconLabel(item, foreground, body) && !a.drawBookmarkActionIconLabel(item,foreground,body) {
 			align := uintptr(1)
-			if id == idCompareTitleLeft || id == idCompareTitleRight {
+			if a.panelButtons[item.handle] || id == idCompareTitleLeft || id == idCompareTitleRight {
 				align |= 0x8000 // DT_END_ELLIPSIS
 			}
 			drawText(item.dc, getText(item.handle), bounds, a.labelFont, foreground, align)
 		}
 	}
-	if item.state&16 != 0 {
+	if focused && !disabled {
 		a.drawFocus(item.dc, item.bounds)
 	}
 	return true
@@ -329,4 +350,48 @@ func (a *app) disposeTheme() {
 	if a.logo != 0 {
 		user32.NewProc("DestroyIcon").Call(a.logo)
 	}
+}
+
+// Native property edits keep their original caret, selection, password
+// masking, validation and input messages. Draw only the perimeter after
+// native painting; no custom text rendering or input interception.
+var propertyEditSubclass uintptr
+
+func init() {
+	propertyEditSubclass = syscall.NewCallback(propertyEditProc)
+}
+
+func propertyEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintptr) uintptr {
+	result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
+	switch message {
+	case 0x0082: // WM_NCDESTROY
+		if window != nil {
+			delete(window.propertyEdits, hwnd)
+		}
+		comctl32.NewProc("RemoveWindowSubclass").Call(hwnd, propertyEditSubclass, id)
+	case 0x0007, 0x0008, 0x000a: // focus / enable
+		invalidate(hwnd)
+	case wmPaint:
+		var b rect
+		getClientRect.Call(hwnd, uintptr(unsafe.Pointer(&b)))
+		if b.right-b.left < 4 || b.bottom-b.top < 4 {
+			break
+		}
+		dc, _, _ := user32.NewProc("GetDC").Call(hwnd)
+		if dc == 0 {
+			break
+		}
+		edge := divider
+		focus, _, _ := user32.NewProc("GetFocus").Call()
+		enabled, _, _ := user32.NewProc("IsWindowEnabled").Call(hwnd)
+		if enabled != 0 && focus == hwnd {
+			edge = uiColors["focus"]
+		}
+		fillColor(dc, rect{b.left, b.top, b.right, b.top+1}, edge)
+		fillColor(dc, rect{b.left, b.bottom-1, b.right, b.bottom}, edge)
+		fillColor(dc, rect{b.left, b.top, b.left+1, b.bottom}, edge)
+		fillColor(dc, rect{b.right-1, b.top, b.right, b.bottom}, edge)
+		user32.NewProc("ReleaseDC").Call(hwnd, dc)
+	}
+	return result
 }

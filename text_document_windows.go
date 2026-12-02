@@ -219,6 +219,12 @@ func (a *app) matchTextSelection(v *documentView, model *textPage, pick textSele
 			return
 		}
 		v = a.view
+		if pick.caretGesture {
+			a.canvasTextCursor=true
+			p.mode=textObject
+			p.explicitParagraph=false
+			a.syncTextSelectionModes()
+		}
 		if oldTool != idTextTab || pick.mode == textBlock {
 			if oldTool != idTextTab {
 				p.explicitParagraph = false
@@ -264,7 +270,7 @@ func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, pick text
 	if block := model.Objects[seed.run].Block; block != nil {
 		return storedBlockFlow(model, glyphs, block.ID)
 	}
-	if pick.mode == textBlock {
+	if pick.mode == textBlock || pick.caretGesture {
 		return paragraphOrCellAt(glyphs, seed, pick.paragraphRequested), nil
 	}
 	// One PDF show instruction can cover several columns. Pick the connected

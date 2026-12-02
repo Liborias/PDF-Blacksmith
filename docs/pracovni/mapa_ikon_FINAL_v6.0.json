@@ -11,8 +11,11 @@
   "invariants": [
     "SVG symbol != verified Win32 command ID",
     "No implicit F2 or batch authorization",
-    "CurrentColor for UI icons; preserve original magnetic U and author logo",
-    "No missing i-panel_left for interface tab"
+    "CurrentColor for UI icons; use approved Lucide magnet 0.456.0 and preserve author logo",
+    "No missing i-panel_left for interface tab",
+    "New SVG symbols require user visual approval before registry and implementation; reuse exact approved symbols",
+    "Dock toggle uses i-collapse_both_docks / i-restore_both_docks for next action, i-side_by_side for comparison only.",
+    "Print pictograms use their approved aspect ratios and separate renderer. CMY/mono fills remain fixed; outlines and duplex arrow use semantic ink/accent. No new product commands implied."
   ],
   "icons": [
     {
@@ -163,6 +166,14 @@
       "symbol": "i-cursor",
       "category": "Text a výběr",
       "label": "Univerzální šipka",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-cut",
+      "category": "Ostatní",
+      "label": "Vyjmout (Ctrl+X)",
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null
@@ -339,6 +350,14 @@
       "symbol": "i-form_validate",
       "category": "Formuláře",
       "label": "form validate",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-fullscreen",
+      "category": "Stránky a zobrazení",
+      "label": "Celá obrazovka",
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null
@@ -792,6 +811,14 @@
       "externalSource": null
     },
     {
+      "symbol": "i-open_folder",
+      "category": "Ostatní",
+      "label": "Otevřít umístění",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
       "symbol": "i-overprint_preview",
       "category": "Separace a barvy",
       "label": "overprint preview",
@@ -819,6 +846,22 @@
       "symbol": "i-page_insert",
       "category": "Stránky a zobrazení",
       "label": "page insert",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-page_next",
+      "category": "Stránky a zobrazení",
+      "label": "Další strana",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-page_previous",
+      "category": "Stránky a zobrazení",
+      "label": "Předchozí strana",
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null
@@ -960,6 +1003,14 @@
       "externalSource": null
     },
     {
+      "symbol": "i-select_all",
+      "category": "Text a výběr",
+      "label": "Vybrat vše (Ctrl+A)",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
       "symbol": "i-settings_interface",
       "category": "Ostatní",
       "label": "Nastavení → Rozhraní",
@@ -994,10 +1045,10 @@
     {
       "symbol": "i-snap_magnet",
       "category": "Vodítka a snap",
-      "label": "Přichytávání (autorský magnet)",
+      "label": "Přichytávání (Lucide magnet)",
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
-      "externalSource": "magnet(2).svg — původní autorská kresba"
+      "externalSource": "Lucide magnet v0.456.0 — ISC, viz ikony/lucide/LICENSE"
     },
     {
       "symbol": "i-split_pages",
@@ -1190,6 +1241,150 @@
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
       "externalSource": null
+    },
+    {
+      "symbol": "i-collapse_both_docks",
+      "category": "Ostatní",
+      "label": "Skrýt oba panely",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-restore_both_docks",
+      "category": "Ostatní",
+      "label": "Zobrazit oba panely",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-pdf_document",
+      "category": "Soubor",
+      "label": "PDF document",
+      "status": "USER_APPROVED_v6.0_STEP143",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
+      "symbol": "i-print_duplex_long_portrait",
+      "category": "Tisk",
+      "label": "Dlouhá hrana – na výšku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 120 112"
+    },
+    {
+      "symbol": "i-print_duplex_short_portrait",
+      "category": "Tisk",
+      "label": "Krátká hrana – na výšku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 120 112"
+    },
+    {
+      "symbol": "i-print_duplex_long_landscape",
+      "category": "Tisk",
+      "label": "Dlouhá hrana – na šířku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 120 112"
+    },
+    {
+      "symbol": "i-print_duplex_short_landscape",
+      "category": "Tisk",
+      "label": "Krátká hrana – na šířku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 120 112"
+    },
+    {
+      "symbol": "i-print_color",
+      "category": "Tisk",
+      "label": "Barevně",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 64 64"
+    },
+    {
+      "symbol": "i-print_mono",
+      "category": "Tisk",
+      "label": "Černobíle",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 64 64"
+    },
+    {
+      "symbol": "i-print_portrait",
+      "category": "Tisk",
+      "label": "Na výšku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-print_landscape",
+      "category": "Tisk",
+      "label": "Na šířku",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-print_simplex",
+      "category": "Tisk",
+      "label": "Jednostranně",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-print_scale_custom",
+      "category": "Tisk",
+      "label": "Vlastní měřítko",
+      "status": "USER_APPROVED_v6.0_STEP159_PRINT_RENDERER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-print_eco",
+      "category": "Tisk",
+      "label": "Eko tisk",
+      "status": "USER_APPROVED_v6.0_STEP230_PRINT_RENDERER_PENDING_DRIVER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 64 64"
+    },
+    {
+      "symbol": "i-print_standard",
+      "category": "Tisk",
+      "label": "Standardní tisk",
+      "status": "USER_APPROVED_v6.0_STEP230_PRINT_RENDERER_PENDING_DRIVER",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null,
+      "renderer": "print_pictogram",
+      "viewBox": "0 0 64 64"
     }
   ],
   "known_missing_html_symbols": [

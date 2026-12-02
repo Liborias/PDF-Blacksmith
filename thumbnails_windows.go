@@ -1,14 +1,12 @@
 package main
 
 import (
-	"math"
 	"slices"
 	"strconv"
 	"unsafe"
 )
 
 const (
-	thumbnailCacheSize = 8 << 20
 	thumbnailDragTimer = 7
 	wmThumbnailUpdate  = 0x8003
 )
@@ -16,6 +14,10 @@ const (
 type thumbnailDrag struct {
 	start, current              point
 	page, boundary              int
+	primaryTab                  *documentTab
+	primaryGeneration           int
+	primarySelection            []int
+	guardPrimary                bool
 	target                      *documentView
 	preview                     dragPreview
 	pressed, moving, overDelete bool
@@ -23,19 +25,25 @@ type thumbnailDrag struct {
 
 func (v *documentView) buildThumbnails() {
 	a := v.app
-	v.thumbnailHeading = a.label("Náhledy stránek", 16, 4, 160, true)
+	v.thumbnailHeading = a.uiLabel(uiPageThumbnails, 16, 4, 160, true)
 	a.panelLabels[v.thumbnailHeading] = true
-	v.thumbnailHint = a.label("Ctrl + kolečko", 196, 4, 123, false)
+	v.thumbnailHint = a.uiLabel(uiThumbnailWheelHint, 196, 4, 123, false)
 	a.panelLabels[v.thumbnailHint] = true
 	const listStyle = 0x0001 | 0x0010 | 0x0100 | 0x0800 | 0x2000 // LBS_NODATA, LBS_OWNERDRAWFIXED, LBS_EXTENDEDSEL
-	v.pageList = a.add("LISTBOX", "Náhledy stránek", idReaderPageList, 16, 31, 298, 1, wsTabstop|listStyle, 0, a.normalFont)
+	v.pageList = a.add("LISTBOX", "", idReaderPageList, 16, 31, 298, 1, wsTabstop|listStyle, 0, a.normalFont)
+	a.bindUILabel(v.pageList, uiPageThumbnails)
 	rowHeight := a.scale(112)
 	sendMessage.Call(v.pageList, 0x01a0, 0, uintptr(rowHeight))
 	a.addScrollPane(v.pageList, rowHeight, true)
 }
 
 func (v *documentView) thumbnailWidth() int {
-	return v.thumbnailPanelPixels * v.thumbnailScale / 100
+	// Comparison has its own existing thumbnail layout and zoom behavior.
+	if v.secondary || v.app.comparisonVisible() {
+		return v.thumbnailPanelPixels * v.thumbnailScale / 100
+	}
+	margin := min(v.app.scale(12), v.thumbnailPanelPixels/10)
+	return compactThumbnailImageWidth(v.thumbnailPanelPixels, margin, v.app.scale(14), v.thumbnailScale)
 }
 
 func (v *documentView) layoutThumbnails(width, height int) {
@@ -43,19 +51,19 @@ func (v *documentView) layoutThumbnails(width, height int) {
 	v.thumbnailPanelPixels = width
 	margin := min(d(12), width/10)
 	top := d(31)
-	heading := "Náhledy stránek"
-	if width < d(137) {
-		heading = "Náhledy"
-	}
-	setText(v.thumbnailHeading, heading)
-	place(v.thumbnailHeading, margin, d(5), width-2*margin, d(22))
-	showHint := width >= d(130)
+	a := v.app
+	contentWidth := max(1, width-2*margin)
+	v.updateThumbnailHeading()
+	place(v.thumbnailHeading, margin, d(5), contentWidth, d(22))
+	showHint := thumbnailHintFits(width,height,contentWidth,a.captionWidth(a.uiText(uiThumbnailWheelHint),a.normalFont),d(130),d(50),d(32))
 	if showHint {
 		place(v.thumbnailHint, margin, d(27), width-2*margin, d(19))
 		top = d(50)
 	}
 	showControl(v.thumbnailHint, showHint)
-	frame := rect{int32(margin), int32(top), int32(width - margin), int32(height)}
+	// The heading's contextual tooltip remains available when the
+	// narrow column cannot fit the short wheel hint.
+	frame := rect{int32(margin), int32(min(top,height)), int32(width - margin), int32(height)}
 	pane := v.app.scrollPanes[v.pageList]
 	rowHeight := max(1, min(int(frame.bottom-frame.top), v.thumbnailWidth()*3/2+d(32)))
 	changed := rowHeight != pane.lineHeight
@@ -63,10 +71,48 @@ func (v *documentView) layoutThumbnails(width, height int) {
 		pane.lineHeight = rowHeight
 		sendMessage.Call(v.pageList, 0x01a0, 0, uintptr(rowHeight)) // LB_SETITEMHEIGHT
 	}
-	pane.arrange(frame, true)
+	pane.arrange(frame, frame.bottom>frame.top && frame.right>frame.left)
 	if changed {
 		pane.reflow()
 		invalidate(v.pageList)
+	}
+}
+
+// Use the full localized count when space allows and a compact fraction
+// for narrow docks. The wheel hint and list geometry are unchanged.
+func (v *documentView) updateThumbnailHeading() {
+	a := v.app
+	width := v.thumbnailPanelPixels
+	if v.thumbnailHeading == 0 || width <= 0 { return }
+	contentWidth := max(1,width-2*min(a.scale(12),width/10))
+	fits := func(label string) bool { return a.captionWidth(label,a.labelFont)<=contentWidth }
+	full,short := a.uiText(uiPageThumbnails),a.uiText(uiThumbnails)
+	heading := full
+	if width<a.scale(137) || !fits(full) { heading=short }
+	if v.pageFeedbackEnabled() && v.ready() && (a.mode==idPagesTab || v.overview || len(v.pageSelection)>1) {
+		count,total:=len(v.selectedPagePositions()),len(v.order)
+		countLabel:=a.uiLocale.formatMessage(localizedMessage{uiThumbnailSelection,[]any{count,total}})
+		fraction:=strconv.Itoa(count)+"/"+strconv.Itoa(total)
+		for _, candidate:=range []string{heading+" · "+countLabel,short+" · "+fraction,countLabel,fraction} {
+			if fits(candidate) { heading=candidate; break }
+		}
+	}
+	if getText(v.thumbnailHeading)!=heading { setText(v.thumbnailHeading,heading) }
+	v.refreshThumbnailHelp()
+}
+
+func (v *documentView) refreshThumbnailHelp() {
+	a:=v.app
+	key:=uiIconHelpThumbnailBrowse
+	switch thumbnailHelpMode(v.secondary || a.comparisonVisible(),v==a.view && a.mode==idPagesTab) {
+	case thumbnailHelpEdit: key=uiIconHelpThumbnailEdit
+	case thumbnailHelpCompare: key=uiIconHelpThumbnailCompare
+	}
+	caption:=a.uiText(key)
+	// Help on the heading/hint, not on the list: never cover a dragged
+	// page or intercept the native page-list input.
+	for _,handle:=range []uintptr{v.thumbnailHeading,v.thumbnailHint} {
+		if handle!=0 && a.tooltipCaptions[handle].label!=caption { a.setTooltip(handle,caption) }
 	}
 }
 
@@ -117,92 +163,97 @@ func (v *documentView) thumbnailRange() (int, int) {
 }
 
 func (v *documentView) thumbnailBudget() int64 {
-	return min(thumbnailCacheSize, v.cacheLimit/16)
+	return thumbnailBudgetFor(v.cacheLimit, len(v.thumbnailCandidates()))
 }
 
 func (v *documentView) thumbnailCandidates() []int {
 	first, last := v.thumbnailRange()
-	if !v.overview {
-		return v.order[first:last]
-	}
-	start, end := v.overviewVisiblePages()
-	start, end = min(start, len(v.order)), min(end, len(v.order))
-	numbers := slices.Clone(v.order[start:end])
-	for index := first; index < last; index++ {
-		if index < start || index >= end {
-			numbers = append(numbers, v.order[index])
+	numbers := slices.Clone(v.order[first:last])
+	if v.overview {
+		start, end := v.overviewVisiblePages()
+		start, end = min(start, len(v.order)), min(end, len(v.order))
+		numbers = slices.Clone(v.order[start:end])
+		for index := first; index < last; index++ {
+			if index < start || index >= end {
+				numbers = append(numbers, v.order[index])
+			}
 		}
+	}
+	// Prioritize an active drag without counting the same source twice.
+	if number := v.draggedPage(); number != 0 {
+		numbers = slices.DeleteFunc(numbers, func(n int) bool { return n == number })
+		numbers = append([]int{number}, numbers...)
 	}
 	return numbers
 }
 
+func (v *documentView) thumbnailEntries() map[int]thumbnailCacheEntry {
+	entries := make(map[int]thumbnailCacheEntry, len(v.thumbnails.frames))
+	for number, frame := range v.thumbnails.frames {
+		if frame.image != nil {
+			entries[number] = thumbnailCacheEntry{frame.pixels, int64(len(frame.image.pixels))}
+		}
+	}
+	return entries
+}
+
+func (v *documentView) evictThumbnailFrames(numbers []int) {
+	if len(numbers) == 0 { return }
+	for _, number := range numbers {
+		// Memory eviction is not a new render attempt for a failed page.
+		failed := v.thumbnails.failed[number]
+		v.thumbnails.remove(number)
+		if failed { v.thumbnails.failed[number] = true }
+	}
+	invalidate(v.pageList)
+	if v.overview { v.invalidateCanvas() }
+}
+
 func (v *documentView) trimThumbnails(budget int64) {
-	if v.thumbnails.bytes <= budget {
-		return
-	}
-	visible := v.thumbnailCandidates()
-	for number := range v.thumbnails.frames {
-		if v.thumbnails.bytes <= budget {
-			return
-		}
-		if budget == 0 || !slices.Contains(visible, number) {
-			v.thumbnails.remove(number)
-		}
-	}
+	if v.thumbnails.bytes <= budget { return }
+	v.evictThumbnailFrames(thumbnailTrimPlan(v.thumbnailCandidates(), v.thumbnailEntries(), v.thumbnails.bytes, budget))
 }
 
 func (v *documentView) scheduleThumbnails() bool {
 	numbers := v.thumbnailCandidates()
-	if len(numbers) == 0 {
-		return false
-	}
+	if len(numbers) == 0 { return false }
 	v.updateCacheLimit()
-	pixels := 640
-	rowHeight := max(v.app.scrollPanes[v.pageList].lineHeight, v.overviewGrid.cardHeight)
+	rowHeight := v.app.scrollPanes[v.pageList].lineHeight
+	if v.overview { rowHeight = max(rowHeight, v.overviewGrid.cardHeight) }
+	desired := thumbnailMaxPixels
 	for _, size := range []int{128, 256, 400} {
 		if rowHeight <= size {
-			pixels = size
+			desired = size
 			break
 		}
 	}
-	budget := v.thumbnailBudget()
-	if v.overview {
-		// Leave room to cache the visible cards concurrently at small overview zooms.
-		pixels = min(pixels, max(24, int(math.Sqrt(float64(budget)/4/float64(len(numbers))))-2))
-	}
-	estimate := int64((pixels + 2) * (pixels + 2) * 4)
-	if budget < estimate {
-		return false
-	}
-	if number := v.draggedPage(); number != 0 && number != numbers[0] {
-		numbers = append([]int{number}, numbers...)
-	}
-	for _, number := range numbers {
-		if v.thumbnails.frames[number].pixels >= pixels || v.thumbnails.failed[number] {
-			continue
-		}
-		var used int64
-		if old := v.thumbnails.frames[number].image; old != nil {
-			used = int64(len(old.pixels))
-		}
-		v.trimThumbnails(budget - estimate + used)
-		if v.thumbnails.bytes+estimate-used > budget {
-			break
-		}
-		req := v.request("thumbnail")
-		req.View.Page, req.View.Rotation, req.View.Pixels, req.View.Box = number, v.rotations[number-1], pixels, "crop"
-		v.launch(req, number, pixels, true, nil)
-		return true
-	}
-	return false
+	budget := thumbnailBudgetFor(v.cacheLimit, len(numbers))
+	job := planThumbnailJob(numbers, v.thumbnailEntries(), v.thumbnails.failed, v.thumbnails.bytes, budget, desired)
+	if job.page == 0 { return false }
+	v.evictThumbnailFrames(job.evict)
+	req := v.request("thumbnail")
+	req.View.Page, req.View.Rotation, req.View.Pixels, req.View.Box = job.page, v.rotations[job.page-1], job.pixels, "crop"
+	v.launch(req, job.page, job.pixels, true, nil)
+	return true
 }
 
 func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color paletteColor) {
 	d, bounds := v.app.scale, item.bounds
+	feedback := v.pageFeedbackEnabled()
+	var marks pageSelectionMarks
+	card := rect{bounds.left+int32(d(2)),bounds.top+int32(d(2)),bounds.right-int32(d(2)),bounds.bottom-int32(d(2))}
+	if feedback {
+		marks=v.pageMarks(index)
+		v.paintThumbnailCard(item.dc,card,marks,v.thumbnailHoverRow==index+1)
+		color=textColor
+	}
 	number := v.order[index]
 	image := v.thumbnails.frames[number].image
 	labelHeight, gap := d(18), d(2)
 	width, height := v.thumbnailWidth(), max(1, int(bounds.bottom-bounds.top)-labelHeight-gap-d(12))
+	if feedback {
+		width = max(1,min(width,int(bounds.right-bounds.left)-d(12)))
+	}
 	size := v.pageDimensions(number, "crop")
 	if image != nil {
 		size = pageSize{float64(image.width), float64(image.height)}
@@ -221,10 +272,15 @@ func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color pale
 	}
 	labelTop := int32(y + height + gap)
 	labelWidth := max(width, d(45))
+	if !v.secondary && !v.app.comparisonVisible() {
+		labelWidth = min(labelWidth, max(1,int(bounds.right-bounds.left)))
+	}
 	labelLeft := (int(bounds.left+bounds.right) - labelWidth) / 2
 	label := rect{int32(labelLeft), labelTop, int32(labelLeft + labelWidth), labelTop + int32(labelHeight)}
 	drawText(item.dc, strconv.Itoa(index+1), label, v.app.normalFont, color, 1)
+	if feedback { v.paintPageSelectionAnchor(item.dc,card,label,marks) }
 	if item.state&16 != 0 {
+		// Use the label band, keeping focus off the rendered PDF preview.
 		v.app.drawFocus(item.dc, label)
 	}
 	if boundary := v.thumbnailDropBoundary(); boundary >= 0 {
@@ -236,7 +292,20 @@ func (v *documentView) drawPageThumbnail(item *buttonDraw, index int, color pale
 		default:
 			return
 		}
-		fillColor(item.dc, rect{bounds.left, line, bounds.right, line + int32(d(2))}, selectionColor)
+		if !feedback {
+			fillColor(item.dc, rect{bounds.left, line, bounds.right, line + int32(d(2))}, selectionColor)
+			return
+		}
+		// A thicker, inset insertion marker is separate from the background state.
+		thickness:=int32(max(1,d(3)))
+		line=max(bounds.top,min(line,bounds.bottom-thickness))
+		left,right:=bounds.left+int32(d(3)),bounds.right-int32(d(3))
+		if right>left && bounds.bottom-line>=thickness {
+			fillColor(item.dc,rect{left,line,right,line+thickness},selectionColor)
+			capBottom:=min(bounds.bottom,line+int32(d(6)))
+			fillColor(item.dc,rect{left,line,min(right,left+thickness),capBottom},selectionColor)
+			fillColor(item.dc,rect{max(left,right-thickness),line,right,capBottom},selectionColor)
+		}
 	}
 }
 
@@ -272,6 +341,14 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 	xy := point{int32(int16(position)), int32(int16(position >> 16))}
 	drag := &v.pageDrag
 	switch msg {
+	case 0x0203: // WM_LBUTTONDBLCLK
+		if v.ready() && !a.busy && keys&(4|8) == 0 && contains(v.pageListBounds(), xy.x, xy.y) {
+			if row := v.pageAt(xy.y); row >= 0 && row < len(v.order) {
+				v.endPageDrag()
+				v.openThumbnailPage(row)
+				return true
+			}
+		}
 	case 0x0201: // WM_LBUTTONDOWN
 		if !v.ready() || a.busy || (!a.comparisonVisible() && a.mode != idPagesTab) ||
 			keys&(4|8) != 0 || !contains(v.pageListBounds(), xy.x, xy.y) { // Use native Shift and Ctrl selection.
@@ -280,11 +357,19 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 		if row := v.pageAt(xy.y); row >= 0 && row < len(v.order) {
 			setFocus.Call(v.pageList)
 			*drag = thumbnailDrag{start: xy, current: xy, page: row, boundary: -1, pressed: true}
+			if v==a.view && !a.comparisonVisible() {
+				drag.guardPrimary=true
+				drag.primaryTab,drag.primaryGeneration=a.activeTab,v.generation
+			}
 			user32.NewProc("SetCapture").Call(v.pageList)
+			if drag.guardPrimary {
+				if capture,_,_:=user32.NewProc("GetCapture").Call(); capture!=v.pageList { v.endPageDrag() }
+			}
 			return true
 		}
 	case 0x0200: // WM_MOUSEMOVE
 		if drag.pressed {
+			if !v.validPrimaryThumbnailDrag() { v.endPageDrag(); return true }
 			drag.current = xy
 			deltaX, deltaY := xy.x-drag.start.x, xy.y-drag.start.y
 			distance := max(max(deltaX, -deltaX), max(deltaY, -deltaY))
@@ -293,6 +378,10 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 					v.selectOnlyPage(drag.page)
 				}
 				drag.moving = true
+				if drag.guardPrimary {
+					drag.primarySelection=slices.Clone(v.selectedPagePositions())
+					if len(drag.primarySelection)==0 { v.endPageDrag(); return true }
+				}
 				v.showPageDragPreview()
 				v.schedule()
 				user32.NewProc("SetTimer").Call(v.pageList, thumbnailDragTimer, 160, 0)
@@ -305,6 +394,7 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 		}
 	case 0x0202: // WM_LBUTTONUP
 		if drag.pressed {
+			if !v.validPrimaryThumbnailDrag() { v.endPageDrag(); return true }
 			drag.current = xy
 			if drag.moving {
 				v.updatePageDrop()
@@ -324,6 +414,7 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 		}
 	case 0x0113: // WM_TIMER
 		if keys == thumbnailDragTimer && drag.moving {
+			if !v.validPrimaryThumbnailDrag() { v.endPageDrag(); return true }
 			if target := drag.target; target != nil {
 				xy := v.thumbnailPoint(target)
 				bounds := target.pageListBounds()
@@ -344,8 +435,18 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 	return false
 }
 
+// Do not dispatch a stale primary drag after a document, order or selection change.
+func (v *documentView) validPrimaryThumbnailDrag() bool {
+	drag,a:=&v.pageDrag,v.app
+	if !drag.guardPrimary { return true }
+	return v==a.view && a.activeTab==drag.primaryTab && v.generation==drag.primaryGeneration &&
+		!a.busy && !a.full && !a.comparisonVisible() && a.mode==idPagesTab &&
+		v.ready() && drag.page>=0 && drag.page<len(v.order) &&
+		(!drag.moving || slices.Equal(v.selectedPagePositions(),drag.primarySelection))
+}
+
 func (v *documentView) draggedPage() int {
-	if drag := &v.pageDrag; drag.moving && drag.page < len(v.order) {
+	if drag := &v.pageDrag; drag.moving && drag.page >= 0 && drag.page < len(v.order) {
 		return v.order[drag.page]
 	}
 	return 0
@@ -376,7 +477,9 @@ func (v *documentView) showPageDragPreview() {
 	drag.preview.show(v.app.window, v.thumbnailScreenPoint(), point{int32(width), int32(height)}, int32(d(13)), int32(d(7)), func(dc uintptr) {
 		bounds := rect{right: int32(width), bottom: int32(height)}
 		fillColor(dc, bounds, panelColor)
-		rounded(dc, bounds, d(7), panelColor, divider)
+		edge:=divider
+		if count>1 && v.pageFeedbackEnabled() { edge=selectionColor }
+		rounded(dc, bounds, d(7), panelColor, edge)
 		x, y := (width-pictureW)/2, (height-pictureH)/2
 		if image != nil {
 			gdi32.NewProc("SetStretchBltMode").Call(dc, 4)
@@ -388,6 +491,7 @@ func (v *documentView) showPageDragPreview() {
 		}
 		if count > 1 {
 			label := strconv.Itoa(count)
+			if v.pageFeedbackEnabled() { label="×"+label }
 			w := v.app.captionWidth(label, v.app.labelFont) + d(14)
 			right, bottom := width-d(2), height-d(2)
 			badge := rect{int32(max(2, right-w)), int32(bottom - d(22)), int32(right), int32(bottom)}
@@ -482,4 +586,27 @@ func (a *app) cancelPageDrag() bool {
 		}
 	}
 	return cancelled
+}
+
+// Presentation only: never consume mouse messages or modify selection/drag.
+func (v *documentView) thumbnailHover(message uint32, position uintptr) {
+	row:=0
+	switch message {
+	case 0x0200: // WM_MOUSEMOVE
+		if v.pageFeedbackEnabled() && v.ready() && !v.app.busy && !v.pageDrag.pressed {
+			xy:=point{int32(int16(position)),int32(int16(position>>16))}
+			if contains(v.pageListBounds(),xy.x,xy.y) && trackMouseLeave(v.pageList) {
+				index:=v.pageAt(xy.y)
+				if index>=0 && index<len(v.order) { row=index+1 }
+			}
+		}
+	case 0x02a3,0x0018,0x000a,0x0082,0x0201,0x0215,0x001f,0x0197:
+		// Leave, visibility, enable, destroy, click, capture or scroll.
+	default:
+		return
+	}
+	if v.thumbnailHoverRow!=row {
+		v.thumbnailHoverRow=row
+		invalidate(v.pageList)
+	}
 }

@@ -5,16 +5,19 @@
 Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, ořezu) a pozdější samostatný doplněk **v4.7** (nová ikona Nastavení → Rozhraní), plus všechny SVG symboly aktuálního HTML. Historické hlavičky „aktuální v3.9/v3.18“ jsou překonané. Přítomnost ikony **není důkaz existujícího Win32 ID ani oprávnění realizovat novou funkci**.
 
 ## Závazná pravidla
-- Logo kovadliny je pouze originální autorský vektor `kovadlina křivky.svg`. Ikona `i-snap_magnet` vychází z uživatelem dodaného `magnet(2).svg` a zachovává plnou podkovu/dvě obrysové koncovky; `currentColor`.
+- Logo kovadliny je pouze originální autorský vektor `kovadlina křivky.svg`. Ikona `i-snap_magnet` byla 2. 12. 2026 na přání autora nahrazena přesným obrysovým symbolem [Lucide magnet v0.456.0](https://github.com/lucide-icons/lucide/blob/0.456.0/icons/magnet.svg), `currentColor`, ISC; licence a zdroj v `rozhrani/ikony/lucide/`. Historická autorská podkova zůstává v předchozích verzích.
 - `i-cursor` ↔ `i-text_caret`: jedno dvoustavové tlačítko **ikona ukazuje aktuální stav, nápověda popisuje příští akci**; `i-rect_select` má vlastní tlačítko. Tlačítko lasa přepíná mezi `i-lasso` a `i-crossing_selection`. `i-text_box` vytváří pouze odstavcový textový rámec.
 - `i-view_pages` ↔ `i-view_continuous`: druhé dvoustavové tlačítko s ikonou aktuálního režimu. Samostatný třetí Přehled stran používá `i-nav_thumbnails` bez změny tohoto dvoustavu.
 - `i-settings_interface`: samostatná ikona v Nastavení → Rozhraní, zdroj `rozhrani/ikony/settings_interface.svg`. Nepoužívat neexistující `i-panel_left` jako ikonu. Jazyk používá `i-language`. Horní Nápověda má prostý znak ? bez kruhového obrysu uvnitř tlačítka.
 - `i-guide_eye`, `i-guide_eye_off`, `i-guide_lock`, `i-guide_unlock`, `i-guide_trash`, `i-guide_group`, `i-guide_ungroup`: oko/lock/trash a skupiny jsou nezaměnitelné; koš = smazat, křížek = zavřít. Volba barvy a potvrzení ✓ nepatří do hit-testu ikon.
 - `i-toggle_rulers`, `i-toggle_guides`, `i-toggle_grid`, `i-snap_magnet` jsou čtyři různé akce. Form F2, Preflight, Batch a Compare ikony nesmějí založit produktový command ID bez schválení.
 - UI SVG mají centrální paletovou barvu `currentColor`, typicky plátno 24×24; pro Go/Win32 převod odpovídající DPI, zachování kontrastu a optických velikostí. CMYK značky, originální swatche a obsah PDF se nepřebarvují.
+- Nové symboly před zařazením do mapy a implementací vizuálně schvaluje uživatel. Pokud již existují v závazném SVG/ikonové mapě, přenáší se přesný původní tvar. Schválený doplněk 28. 11. 2026: `i-cut`, `i-select_all`.
 - **Stav níže:** definice inline `<symbol>` v HTML v3.26. Neznamená fungující Go/PDFium příkaz; ten nutno auditovat v příslušném zdrojovém souboru.
 
-## Soupis všech 147 symbolů (bez duplicit)
+- Schválený doplněk 28. 11. 2026: `i-collapse_both_docks` ↔ `i-restore_both_docks` ukazuje příští akci (šipky ven/dovnitř); `i-side_by_side` výhradně pro porovnání dokumentů.
+
+## Soupis všech 155 symbolů (bez duplicit)
 
 ### Formuláře (10)
 
@@ -71,7 +74,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-mask_aspect_lock` | Poměr stran / Zámek poměru stran | Definováno ve SVG a atlasu Win32 |
 | `i-mask_invert` | Inverze masky | Definováno ve SVG a atlasu Win32 |
 
-### Ostatní (47)
+### Ostatní (51)
 
 | Symbol | Význam | Status |
 |---|---|---|
@@ -79,6 +82,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-bold` | bold | HTML symbol; Win32 audit |
 | `i-compare_overlay` | compare overlay | HTML symbol; Win32 audit |
 | `i-copy` | copy | HTML symbol; Win32 audit |
+| `i-cut` | Vyjmout (Ctrl+X) | Schváleno uživatelem 28. 11. 2026; SVG a atlas Win32 |
 | `i-delete` | delete | HTML symbol; Win32 audit |
 | `i-document_properties` | document properties | HTML symbol; Win32 audit |
 | `i-duplicate` | duplicate | HTML symbol; Win32 audit |
@@ -104,6 +108,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-new_document` | new document | HTML symbol; Win32 audit |
 | `i-ocr_region` | ocr region | HTML symbol; Win32 audit |
 | `i-open_document` | open document | HTML symbol; Win32 audit |
+| `i-open_folder` | Otevřít umístění | Schváleno uživatelem 28. 11. 2026; SVG a atlas Win32 |
 | `i-panel_right` | panel right | HTML symbol; Win32 audit |
 | `i-paragraph_spacing` | paragraph spacing | HTML symbol; Win32 audit |
 | `i-paste` | paste | HTML symbol; Win32 audit |
@@ -117,6 +122,8 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-search` | search | HTML symbol; Win32 audit |
 | `i-settings_interface` | Nastavení → Rozhraní | HTML symbol; Win32 audit |
 | `i-side_by_side` | side by side | HTML symbol; Win32 audit |
+| `i-collapse_both_docks` | Skrýt oba panely | HTML symbol; Win32 |
+| `i-restore_both_docks` | Zobrazit oba panely | HTML symbol; Win32 |
 | `i-signature_verify` | signature verify | HTML symbol; Win32 audit |
 | `i-strikethrough` | strikethrough | HTML symbol; Win32 audit |
 | `i-stroke_width` | stroke width | HTML symbol; Win32 audit |
@@ -149,12 +156,15 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-spot_color` | spot color | HTML symbol; Win32 audit |
 | `i-tac_measure` | tac measure | HTML symbol; Win32 audit |
 
-### Stránky a zobrazení (14)
+### Stránky a zobrazení (17)
 
 | Symbol | Význam | Status |
 |---|---|---|
 | `i-fit_page` | fit page | HTML symbol; Win32 audit |
 | `i-fit_width` | fit width | HTML symbol; Win32 audit |
+| `i-page_previous` | Předchozí strana | Schválený směr uživatelem 28. 11. 2026; SVG a atlas Win32 |
+| `i-page_next` | Další strana | Schválený směr uživatelem 28. 11. 2026; SVG a atlas Win32 |
+| `i-fullscreen` | Celá obrazovka | Schválený směr uživatelem 28. 11. 2026; SVG a atlas Win32 |
 | `i-merge_pages` | merge pages | HTML symbol; Win32 audit |
 | `i-page_delete` | page delete | HTML symbol; Win32 audit |
 | `i-page_extract` | page extract | HTML symbol; Win32 audit |
@@ -168,7 +178,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-zoom_in` | zoom in | HTML symbol; Win32 audit |
 | `i-zoom_out` | zoom out | HTML symbol; Win32 audit |
 
-### Text a výběr (19)
+### Text a výběr (20)
 
 | Symbol | Význam | Status |
 |---|---|---|
@@ -183,6 +193,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-lasso` | Univerzální laso | HTML symbol; Win32 audit |
 | `i-paragraph` | paragraph | HTML symbol; Win32 audit |
 | `i-rect_select` | Univerzální obdélník | HTML symbol; Win32 audit |
+| `i-select_all` | Vybrat vše (Ctrl+A) | Schváleno uživatelem 28. 11. 2026; SVG a atlas Win32 |
 | `i-small_caps` | small caps | HTML symbol; Win32 audit |
 | `i-subscript` | subscript | HTML symbol; Win32 audit |
 | `i-superscript` | superscript | HTML symbol; Win32 audit |
@@ -203,7 +214,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-guide_trash` | Odstranit vodítko | HTML symbol; Win32 audit |
 | `i-guide_ungroup` | Rozdělit skupinu | HTML symbol; Win32 audit |
 | `i-guide_unlock` | Odemknout | HTML symbol; Win32 audit |
-| `i-snap_magnet` | Přichytávání (autorský magnet) | HTML symbol; Win32 audit |
+| `i-snap_magnet` | Přichytávání (Lucide magnet) | HTML symbol a nativní maska; funkce plánována |
 | `i-toggle_grid` | Mřížka | HTML symbol; Win32 audit |
 | `i-toggle_guides` | Vodítka | HTML symbol; Win32 audit |
 | `i-toggle_rulers` | Pravítka | HTML symbol; Win32 audit |
@@ -213,4 +224,32 @@ Pro každý symbol otestovat `<use href="#i-...">`, text alternativy, hover/focu
 
 ## Otevřené ověřovací chyby HTML (nikoli zrušená schválená ikona)
 
-Statické prověření volání `miniIcon`, `block` a seznamů odhalilo nejméně tyto **použité, ale v HTML v3.26 chybějící definice symbolů**: `i-panel_left`, `i-arrow_line`, `i-transform_object`, `i-plate_all`, `i-plate_single`. Jde například o přepínání panelu Nástroje, šipkové poznámky, transformace objektů a separační desky. **Nezakládat automaticky nová Win32 ID ani nevymýšlet náhradní grafiku**: ověřit, zda je přesný symbol v původním SVG atlasu/manifestu, případně bezpečně doplnit po schválení UI opravy. Strojová mapa eviduje chybějící odkazy ve `known_missing_html_symbols`; tyto symboly **nejsou** mezi 147 skutečně definovanými.
+Statické prověření volání `miniIcon`, `block` a seznamů odhalilo nejméně tyto **použité, ale v HTML v3.26 chybějící definice symbolů**: `i-panel_left`, `i-arrow_line`, `i-transform_object`, `i-plate_all`, `i-plate_single`. Jde například o přepínání panelu Nástroje, šipkové poznámky, transformace objektů a separační desky. **Nezakládat automaticky nová Win32 ID ani nevymýšlet náhradní grafiku**: ověřit, zda je přesný symbol v původním SVG atlasu/manifestu, případně bezpečně doplnit po schválení UI opravy. Strojová mapa eviduje chybějící odkazy ve `known_missing_html_symbols`; tyto symboly **nejsou** mezi skutečně definovanými symboly.
+
+## Doplněk kroku 143 (30. 11. 2026)
+| `i-pdf_document` | PDF dokument, zahnutý roh a nápis PDF | Schválený motiv pro Nedávné; currentColor, samostatný atlasový slot |
+
+## Doplněk kroku 159 (30. 11. 2026) — tiskové piktogramy
+Uživatelem schváleno „ok“. Deset symbolů v jediném referenčním HTML v3.26, samostatný nativní renderer (nikoli stávající čtvercové alfa masky). Obdélníkové duplex ikony 120×112; CMY a mono 64×64; ostatní 24×24. CMY výplně a bílé obrysy jsou neměnné; mono výplně neutrální, vnější kontura podle tématu; duplex šipky používají token akcentu. Nepřidávají samy o sobě příkaz ani funkční ovladač.
+
+| Symbol | Význam | Stav |
+|---|---|---|
+| `i-print_duplex_long_portrait` | Dlouhá hrana – na výšku | Schválený SVG + samostatný renderer |
+| `i-print_duplex_short_portrait` | Krátká hrana – na výšku | Schválený SVG + samostatný renderer |
+| `i-print_duplex_long_landscape` | Dlouhá hrana – na šířku | Schválený SVG + samostatný renderer |
+| `i-print_duplex_short_landscape` | Krátká hrana – na šířku | Schválený SVG + samostatný renderer |
+| `i-print_color` | Barevně | Schválený SVG + samostatný renderer |
+| `i-print_mono` | Černobíle | Schválený SVG + samostatný renderer |
+| `i-print_portrait` | Na výšku | Schválený SVG + samostatný renderer |
+| `i-print_landscape` | Na šířku | Schválený SVG + samostatný renderer |
+| `i-print_simplex` | Jednostranně | Schválený SVG + samostatný renderer |
+| `i-print_scale_custom` | Vlastní měřítko | Schválený SVG + samostatný renderer |
+
+Aktuální JSON registr má 166 položek; původní historický soupis výše se nemění.
+
+## Doplněk kroku 230 (1. 12. 2026) — kvalita tisku
+| Symbol | Význam | Stav |
+|---|---|---|
+| `i-print_eco` | Eko tisk – tenká kontura listu | Schválený jednobarevný symbol, renderer připraven; ovladač zatím nenapojen |
+| `i-print_standard` | Standardní tisk – plný list s výřezy žilek | Schválený jednobarevný symbol, renderer připraven; ovladač zatím nenapojen |
+Barva obou ikon: currentColor (bílá ve tmavém, kontrastní ink ve světlém režimu; disabled dle palety), bez akcentu a bez zelené. Rozlišovat tvarem, nikoli barvou. Stávající CMY a duplex ikony neměnit.

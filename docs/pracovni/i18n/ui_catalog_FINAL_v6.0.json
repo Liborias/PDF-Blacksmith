@@ -10,6 +10,76 @@
   "fallback_locale": "cs-CZ",
   "integration_notes": "Preserve old IDs. Added keys for form inspector and all appearance settings. Production should use semantic stable IDs and message formatting, not runtime source-text matching.",
   "entries": {
+    "win32.PrintDialog.NUpGapHeading": {"cs":"Rozestupy mezi stránkami","en":"Spacing between pages","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpGapX": {"cs":"Vodorovný rozestup (mm)","en":"Horizontal spacing (mm)","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpGapY": {"cs":"Svislý rozestup (mm)","en":"Vertical spacing (mm)","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpGapLink": {"cs":"Stejné rozestupy v obou směrech","en":"Equal spacing in both directions","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpGapReset": {"cs":"Vynulovat rozestupy","en":"Reset spacing","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpGapHelp": {"cs":"Mezery mezi buňkami; vnější tisknutelné okraje se nemění.","en":"Gaps between cells; outer printable margins remain unchanged.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpGapInvalid": {"cs":"Neplatný nebo příliš velký rozestup. Opravte hodnotu nebo ji vynulujte. Tisk je pozastaven.","en":"Invalid or excessive spacing. Correct or reset it. Printing is paused.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpGapInactive": {"cs":"Rozestupy se použijí při tisku více stránek na tiskovou stranu.","en":"Spacing applies when printing multiple pages per side.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpGapXHelp": {"cs":"Vodorovná mezera mezi sloupci v milimetrech.","en":"Horizontal gap between columns in millimetres.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpGapYHelp": {"cs":"Svislá mezera mezi řádky v milimetrech.","en":"Vertical gap between rows in millimetres.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpPropertiesConflict": {"cs":"Ovladač nepotvrdil vlastní režim jedné stránky na list. Při vícestránkovém tisku nastavte rozložení pouze v PDF Blacksmith. Původní nastavení zůstalo zachováno.","en":"The driver did not confirm its one-page-per-sheet mode. With N-up, set the layout only in PDF Blacksmith. Previous settings were kept.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DriverFixed": {"cs":"Ovladač nabízí pouze aktuální hodnotu.","en":"The driver offers only the current value.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DriverUnsupported": {"cs":"Ovladač tuto možnost nepodporuje.","en":"The driver does not support this option.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DriverNoField": {"cs":"Ovladač neposkytuje potřebné nastavitelné pole. Zkuste Vlastnosti tiskárny.","en":"The driver does not expose the required writable field. Try Printer properties.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DriverUnknown": {"cs":"Podporu se nepodařilo potvrdit. Zkontrolujte Vlastnosti tiskárny.","en":"Support could not be confirmed. Check Printer properties.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DuplexLongLabel": {"cs":"Oboustranně – dlouhá hrana","en":"Double-sided – long edge","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DuplexShortLabel": {"cs":"Oboustranně – krátká hrana","en":"Double-sided – short edge","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DriverChoiceLockedByNUp": {"cs":"Tyto volby jsou dočasně uzamčené při rozložení více stránek. Volba 1 je znovu zpřístupní.","en":"These choices are temporarily locked in multi-page layout. Select 1 to make them available again.","context":"print dialog","status":"native-ui"},
+    "win32.LayoutHelp.ShowGrid": {"cs":"Zobrazí pracovní mřížku pro aktuální dokument. Při dostatečném přiblížení jsou jemné čáry po 1 mm; mřížka se netiskne ani neexportuje.","en":"Shows the working grid for the current document. At sufficient zoom minor lines are 1 mm apart; the grid is not printed or exported.","context":"layout aid help","status":"native-ui"},
+    "win32.LayoutHelp.HideGrid": {"cs":"Skryje pracovní mřížku aktuálního dokumentu bez změny obsahu PDF.","en":"Hides the current document's working grid without changing PDF content.","context":"layout aid help","status":"native-ui"},
+    "win32.LayoutHelp.GridDetail": {"cs":"Mřížka je ukotvena k hraně stránky. Při menším přiblížení se jemné čáry vynechávají a husté hlavní čáry se pro čitelnost zobrazují řidčeji. Zapnutí je samostatné pro každou otevřenou kartu. Mřížka není obsahem PDF, nemění jeho barvy ani geometrii a nepřidává čáry do tisku nebo exportu.","en":"The grid is anchored to the page edge. At lower zoom minor lines are omitted and dense major lines are spaced further apart for readability. Visibility is separate for each open tab. The grid is not PDF content, does not change its colors or geometry, and adds no lines to printing or export.","context":"layout aid help","status":"native-ui"},
+    "win32.LayoutHelp.Planned": {"cs":"Připravujeme pravítka, samostatná vodítka a magnet. V této verzi mřížka slouží pouze k vizuální orientaci; nepřichytává text ani objekty. Vytahování vodítek, skupiny, duplikování a výběr cílů přichytávání zatím nejsou dostupné.","en":"Rulers, individual guides and snapping are planned. In this version the grid is a visual aid only; it does not snap text or objects. Dragging guides, groups, duplication and snap target selection are not yet available.","context":"layout aid help","status":"native-ui"},
+    "win32.PrintHelp.Printer": {"cs":"Vyberte nainstalovanou tiskárnu. Papír, zásobníky, DPI a další volby se načtou z jejího ovladače.","en":"Select an installed printer. Paper, trays, DPI and other settings are read from its driver.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Properties": {"cs":"Otevře nastavení vybrané tiskárny v jejím ovladači, včetně voleb, které aplikace přímo nenabízí. Při N-up ponechte v ovladači jednu stránku na list.","en":"Opens the selected printer's driver settings, including options not exposed by the app. With N-up, keep driver-side pages per sheet at one.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.All": {"cs":"Všechny stránky dokumentu v aktuálním pořadí.","en":"All document pages in their current order.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Current": {"cs":"Pouze stránka, která byla aktivní při otevření tisku.","en":"Only the page that was active when the print dialog opened.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Selected": {"cs":"Pouze stránky označené v miniaturách nebo přehledu před otevřením tisku.","en":"Only pages selected in thumbnails or the page overview before opening the dialog.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Custom": {"cs":"Použije čísla a intervaly zadané v poli rozsahu.","en":"Uses the page numbers and intervals entered in the range field.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Range": {"cs":"Například 1, 3–5, 8 (interval zadejte spojovníkem: 3-5). Čísla odpovídají aktuálnímu pořadí stránek. Psaním se aktivuje vlastní rozsah.","en":"For example, 1, 3-5, 8. Numbers refer to the current page order. Typing selects the custom range.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Parity": {"cs":"Z vybraného rozsahu ponechá všechny, jen liché nebo jen sudé stránky podle jejich čísla v dokumentu, před rozložením N-up.","en":"Keeps all, odd or even pages in the selected range according to their document page number, before N-up layout.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Paper": {"cs":"Formát fyzického papíru nabízený ovladačem. Změní rozměry tiskové plochy a náhled.","en":"Physical paper size offered by the driver. Changes the printable area and preview.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Source": {"cs":"Vyberte dostupný zásobník nebo zdroj papíru potvrzený ovladačem.","en":"Select an available paper tray or source confirmed by the driver.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Portrait": {"cs":"Papír na výšku. Neotáčí samotné stránky PDF.","en":"Portrait paper orientation. Does not rotate the PDF pages themselves.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Landscape": {"cs":"Papír na šířku. Neotáčí samotné stránky PDF.","en":"Landscape paper orientation. Does not rotate the PDF pages themselves.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Fit": {"cs":"Proporcionálně přizpůsobí stránku tisknutelné ploše, bez změny poměru stran. U více stránek se přizpůsobuje každé pole.","en":"Fits the page proportionally to the printable area. In multi-page layout each page fits its own cell.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Actual": {"cs":"Tisk v původní fyzické velikosti (100 %). Přepne N-up na jednu stránku. Obsah přesahující tisknutelnou plochu se může oříznout.","en":"Prints at original physical size (100%). Switches N-up to one page. Content outside the printable area may be clipped.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.CustomScale": {"cs":"Zvolte vlastní procentuální měřítko. Přepne N-up na jednu stránku. Při zvětšení se může část stránky oříznout.","en":"Choose a custom percentage. Switches N-up to one page. Enlargement may clip part of the page.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Percent": {"cs":"Zadejte měřítko 1 až 1000 % nebo vyberte hodnotu ze seznamu. Desetinná čárka i tečka jsou povolené.","en":"Enter a scale from 1 to 1000% or select a preset from the list. Decimal comma and point are accepted.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Copies": {"cs":"Počet kopií v rozsahu podporovaném ovladačem. Změnu potvrďte tlačítkem Použít nebo ji vraťte.","en":"Number of copies within the driver's supported range. Apply or revert the change.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.ApplyCopies": {"cs":"Ověří nový počet kopií v ovladači a použije jej, pokud jej ovladač přijme.","en":"Checks the new copy count with the driver and applies it if accepted.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.RevertCopies": {"cs":"Zruší neaplikovanou změnu počtu kopií a obnoví poslední potvrzenou hodnotu.","en":"Discards the unapplied copy-count change and restores the last confirmed value.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Collate": {"cs":"Při podpoře ovladače řadí kopie do kompletních sad dokumentu, místo opakování každé tiskové strany.","en":"If supported by the driver, collates copies into complete document sets instead of repeating each printed side.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Simplex": {"cs":"Jednostranný tisk: využívá pouze jednu stranu listu.","en":"Single-sided printing: uses only one side of each sheet.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.LongEdge": {"cs":"Oboustranný tisk s obracením přes dlouhou hranu papíru, podle podpory ovladače.","en":"Double-sided printing with flipping on the long paper edge, if supported by the driver.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.ShortEdge": {"cs":"Oboustranný tisk s obracením přes krátkou hranu papíru, podle podpory ovladače.","en":"Double-sided printing with flipping on the short paper edge, if supported by the driver.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Color": {"cs":"Barevný tisk podle nastavení ovladače. Nejde o převod barevného prostoru samotného PDF.","en":"Color printing according to the driver settings. Does not convert the PDF's color space.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Mono": {"cs":"Černobílý tisk podle ovladače; šedý náhled je orientační. Nemění barvy původního PDF.","en":"Monochrome printing according to the driver; the grayscale preview is approximate. Does not change the source PDF colors.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Resolution": {"cs":"Skutečné podporované rozlišení tiskárny v DPI. Rozlišení rastru PDF je samostatné a závisí na měřítku a limitu rendereru.","en":"Actual printer-supported resolution in DPI. PDF raster resolution is separate and depends on scale and renderer limits.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Forms": {"cs":"Zahrne tisknutelný vzhled formulářových polí a hodnot. Nevytváří interaktivní formulář ve výtisku.","en":"Includes the printable appearance of form fields and values. Does not create interactive forms in the output.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Notes": {"cs":"Zahrne tisknutelné komentáře a anotace. Poznámky bez tiskového příznaku se netisknou.","en":"Includes printable comments and annotations. Annotations without the print flag are not printed.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Prev": {"cs":"Předchozí tisková strana náhledu; při N-up obsahuje více PDF stránek.","en":"Previous printed side in the preview; with N-up it contains multiple PDF pages.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Next": {"cs":"Další tisková strana náhledu; při N-up obsahuje více PDF stránek.","en":"Next printed side in the preview; with N-up it contains multiple PDF pages.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.ZoomOut": {"cs":"Oddálí pouze náhled listu. Nemění měřítko tisku.","en":"Zooms out only the sheet preview. Does not change print scale.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.ZoomIn": {"cs":"Přiblíží pouze náhled listu. Nemění měřítko tisku.","en":"Zooms in only the sheet preview. Does not change print scale.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Retry": {"cs":"Zopakuje přípravu tiskárny nebo vykreslení náhledu po chybě.","en":"Retries printer setup or preview rendering after an error.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintDialog.NUpHeading": {"cs":"Stránky na tiskovou stranu","en":"Pages per printed side","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpChoiceHelp": {"cs":"Počet PDF stránek na tiskovou stranu. Více stránek se přizpůsobí polím; původní měřítko se obnoví při návratu k jedné.","en":"PDF pages per printed side. Multiple pages fit their cells; returning to one restores the previous scale.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpChecking": {"cs":"Ověřuji ovladač. Volbou 1 lze ověřování zrušit.","en":"Checking the driver. Choose 1 to cancel the check.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpRejected": {"cs":"Změnu se nepodařilo bezpečně použít. Původní nastavení zůstalo zachováno.","en":"The change could not be applied safely. Previous settings were kept.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpActivePreview": {"cs":"Přizpůsobení polím. Nastavení podle ovladače. Volba 100 % nebo Vlastní přepne na 1 stránku. V ovladači ponechte jednu stránku na list.","en":"Fit to cells. Settings depend on driver support. Selecting 100% or Custom switches to one page. Keep driver-side pages per sheet at one.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpUnavailable": {"cs":"Ovladač nepotvrdil podporu rozložení více stránek aplikací.","en":"The driver did not confirm support for application-managed page layout.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpHelp": {"cs":"Více PDF stránek na jednu tiskovou stranu, s automatickým přizpůsobením polím.","en":"Multiple PDF pages on one printed side, automatically fitted to their cells.","context":"print dialog","status":"native-ui"},
+    "win32.ExportUI.RemovePrintNotes": {"cs":"Exportovat bez poznámek","en":"Export without notes","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.PrintNotesHelp": {"cs":"Poznámky se odstraní před převodem. Složitý nebo nepodporovaný obsah může export zastavit. Originál zůstane nezměněný.","en":"Notes are removed before conversion. Complex or unsupported content may stop export. The source remains unchanged.","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.PrintNotesLegacy": {"cs":"Běžný převod bez této ochrany: zachování editovatelných poznámek, formulářů a odkazů není zaručeno.","en":"Standard conversion without this protection: preservation of editable notes, forms and links is not guaranteed.","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.PrintNotesUnavailable": {"cs":"Export bez poznámek zatím podporuje jen celý nezměněný dokument. Změňte rozsah nebo zrušte tuto volbu.","en":"Export without notes currently supports only whole unedited documents. Change the range or clear this option.","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.NoteSubsetHelp": {"cs":"Výběr stran se před uložením ověří. Nepodporované vazby nebo formuláře export zastaví.","en":"Selected pages are validated before saving. Unsupported links or forms stop the export.","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.IncludeNotes": {"cs":"Zahrnout poznámky","en":"Include notes","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.NoteCopyHelp": {"cs":"Bez zaškrtnutí se podporované poznámky odstraní. Původní PDF zůstane nezměněné.","en":"If unchecked, supported notes are removed. The source PDF remains unchanged.","context":"export panel","status":"native-ui"},
+    "win32.ExportUI.NoteCopyUnavailable": {"cs":"Filtr podporuje nezměněné PDF nebo celý dokument s pouhým otočením stran. Jiné rozpracované změny zatím nelze filtrovat.","en":"Note filtering supports unedited PDFs or whole documents with rotation-only edits. Other pending edits cannot yet be filtered.","context":"export panel","status":"native-ui"},
     "ui.soubor.5ee136c77a": {
       "cs": "Soubor",
       "en": "File",
@@ -5009,6 +5079,1806 @@
       "en": "This item cannot be selected in the current view.",
       "context": "layers.tree",
       "status": "implemented-win32"
+    },
+    "win32.properties.iconHelp.ObjectPoint": {
+      "cs": "Kliknutím vyberete objekt, tažením ho přesunete.",
+      "en": "Click to select an object; drag to move it.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectRect": {
+      "cs": "Tažením vyberete objekty v obdélníku.",
+      "en": "Drag a rectangle to select objects.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectLasso": {
+      "cs": "Laso uzavřete Enterem. Dalším stiskem přepnete křížový výběr.",
+      "en": "Close the lasso with Enter. Press again for crossing selection.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectCopy": {
+      "cs": "Zkopíruje vybrané objekty do schránky aplikace.",
+      "en": "Copy selected objects to the application clipboard.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectPaste": {
+      "cs": "Vloží objekty ze schránky aplikace do dokumentu.",
+      "en": "Paste objects from the application clipboard into the document.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectDuplicate": {
+      "cs": "Vytvoří kopii vybraných objektů.",
+      "en": "Duplicate the selected objects.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectRemove": {
+      "cs": "Odstraní vybrané objekty. Změnu lze vrátit.",
+      "en": "Delete selected objects. The change can be undone.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelp.ObjectUndo": {
+      "cs": "Vrátí poslední dostupnou změnu dokumentu.",
+      "en": "Undo the last available document change.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconFileOpenKey": {
+      "cs": "Otevřít soubor · Ctrl+O",
+      "en": "Open file · Ctrl+O",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconFileSaveKey": {
+      "cs": "Uložit · Ctrl+S",
+      "en": "Save · Ctrl+S",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconFileSaveAsKey": {
+      "cs": "Uložit jako · Ctrl+Shift+S",
+      "en": "Save as · Ctrl+Shift+S",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconFilePrintKey": {
+      "cs": "Tisk · Ctrl+P",
+      "en": "Print · Ctrl+P",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileDefault": {
+      "cs": "Otevřete, uložte, exportujte nebo vytiskněte PDF.",
+      "en": "Open, save, export or print a PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileOpen": {
+      "cs": "Otevře PDF z počítače v aplikaci.",
+      "en": "Open a PDF from your computer.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileSave": {
+      "cs": "Uloží změny do aktuálního PDF.",
+      "en": "Save changes to the current PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileSaveAs": {
+      "cs": "Uloží dokument pod novým názvem nebo do jiného umístění.",
+      "en": "Save the document under a new name or to another location.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFileExport": {
+      "cs": "Otevře nastavení formátu a výstupu pro export PDF.",
+      "en": "Open PDF export format and output settings.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpFilePrint": {
+      "cs": "Otevře nastavení tisku aktuálního dokumentu.",
+      "en": "Open print settings for the current document.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewDefault": {
+      "cs": "Změňte uspořádání pracovní plochy nebo porovnejte dokumenty.",
+      "en": "Change the workspace layout or compare documents.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewFullscreen": {
+      "cs": "Skryje okolní rozhraní. Návrat klávesou Esc nebo F11.",
+      "en": "Hide the surrounding interface. Return with Esc or F11.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewCompare": {
+      "cs": "Zobrazí dva otevřené dokumenty vedle sebe.",
+      "en": "Display two open documents side by side.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewCompareClose": {
+      "cs": "Ukončí porovnání a obnoví zobrazení jednoho dokumentu.",
+      "en": "End comparison and restore a single-document view.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewPages": {
+      "cs": "Zobrazení po stránkách. Kliknutím přepnete na souvislé.",
+      "en": "Page-by-page view. Click to switch to continuous view.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewContinuous": {
+      "cs": "Souvislé zobrazení. Kliknutím přepnete na zobrazení po stránkách.",
+      "en": "Continuous view. Click to switch to page-by-page view.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewOverview": {
+      "cs": "Zobrazí přehled miniatur stránek dokumentu.",
+      "en": "Show an overview of the document's page thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewFitPage": {
+      "cs": "Přizpůsobí celou stránku pracovní ploše.",
+      "en": "Fit the entire page to the workspace.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewFitWidth": {
+      "cs": "Přizpůsobí šířku stránky pracovní ploše.",
+      "en": "Fit the page width to the workspace.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewActual": {
+      "cs": "Zobrazí stránku ve skutečné velikosti 100 %.",
+      "en": "Display the page at actual size, 100%.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpViewOverviewFit": {
+      "cs": "Otevře vybranou stránku z přehledu na výšku pracovní plochy.",
+      "en": "Open the selected page from the overview fitted to the workspace height.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextSelectDefault": {
+      "cs": "Vyberte způsob výběru nebo vytvoření textu.",
+      "en": "Choose how to select or create text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextCursor": {
+      "cs": "Kliknutím upravíte text nebo vložíte bodový text na volné místo.",
+      "en": "Click text to edit it or click an empty area to insert point text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextRectangle": {
+      "cs": "Tažením vyberete text a prvky v obdélníku.",
+      "en": "Drag to select text and items in a rectangle.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextLasso": {
+      "cs": "Vyberte prvky uvnitř lasa. Dalším stiskem L přepnete na křížový výběr.",
+      "en": "Select items enclosed by the lasso. Press L again for crossing selection.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextCrossing": {
+      "cs": "Otevřenou čárou vyberete protnuté prvky.",
+      "en": "Select intersected items with an open line.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextFrame": {
+      "cs": "Tažením vymezíte nový odstavcový textový rámec.",
+      "en": "Drag to create a paragraph text frame.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextSizeDefault": {
+      "cs": "Zvolte písmo a velikost v bodech; šipka nabídne předvolby.",
+      "en": "Choose font and size in points; the arrow opens presets.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextStyleDefault": {
+      "cs": "Zvolte řez písma a případné podtržení.",
+      "en": "Choose a font style and optional underlining.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextRegular": {
+      "cs": "Běžný řez písma.",
+      "en": "Regular font style.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextBold": {
+      "cs": "Tučné písmo.",
+      "en": "Bold type.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextItalic": {
+      "cs": "Kurzíva.",
+      "en": "Italic type.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextUnderline": {
+      "cs": "Podtržený text.",
+      "en": "Underlined text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextAlignmentDefault": {
+      "cs": "Zvolte zarovnání odstavce.",
+      "en": "Choose paragraph alignment.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextAlignLeft": {
+      "cs": "Zarovná text k levému okraji.",
+      "en": "Align text to the left.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextAlignCenter": {
+      "cs": "Vystředí text v odstavci.",
+      "en": "Center text in the paragraph.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextAlignRight": {
+      "cs": "Zarovná text k pravému okraji.",
+      "en": "Align text to the right.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextJustify": {
+      "cs": "Zarovná text k oběma okrajům.",
+      "en": "Justify text to both edges.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextMetricsDefault": {
+      "cs": "Upravte šířku, řádkování a mezery mezi znaky.",
+      "en": "Adjust width, line spacing and character spacing.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextActionsDefault": {
+      "cs": "Pracujte s vybraným textem nebo rozpoznejte text ve výběru.",
+      "en": "Work with selected text or recognize text in a selection.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextCopy": {
+      "cs": "Zkopíruje vybraný text do schránky.",
+      "en": "Copy selected text to the clipboard.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextUndo": {
+      "cs": "Vrátí poslední dostupnou úpravu.",
+      "en": "Undo the last available edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpTextOCR": {
+      "cs": "Rozpozná text ve vybrané oblasti bez editovatelného textu.",
+      "en": "Recognize text in a selected area without editable text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpOCRDefault": {
+      "cs": "Rozpoznejte text na zvolených stránkách nebo vraťte poslední OCR.",
+      "en": "Recognize text on selected pages or undo the last OCR.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpOCRRun": {
+      "cs": "Spustí OCR pro zvolený rozsah a jazyk.",
+      "en": "Run OCR for the selected page scope and language.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpOCRUndo": {
+      "cs": "Vrátí poslední OCR, pokud je stále poslední úpravou.",
+      "en": "Undo the last OCR if it is still the most recent edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofDisplayGray": {
+      "cs": "Stupně šedi – separace",
+      "en": "Grayscale separations",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofDisplayColor": {
+      "cs": "Barevné separace",
+      "en": "Color separations",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofCompositeHelp": {
+      "cs": "Výsledný barevný náhled všech tiskových desek dohromady, včetně přímých barev. PDF se nemění.",
+      "en": "Combined color preview of all printing plates, including spot colors. The PDF is unchanged.",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofGrayHelp": {
+      "cs": "Bílá = 0 %, černá = 100 % pokrytí desky. U více desek nejvyšší tón v každém místě, nikoli součet. PDF se nemění.",
+      "en": "White = 0%, black = 100% plate tone. Multiple plates show the strongest tone at each point, not the sum. The PDF is unchanged.",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofColorHelp": {
+      "cs": "Pouze vybrané desky v odpovídajících barvách. Všechny zapnuté desky dávají kompozitní náhled. PDF se nemění.",
+      "en": "Only selected plates in their corresponding colors. With every plate enabled, this is the composite preview. The PDF is unchanged.",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofCoverageHelp": {
+      "cs": "Plocha = podíl stránky s nenulovým tónem; max. = nejvyšší tón desky. Nejde o spotřebu barvy.",
+      "en": "Area = share of the page with nonzero ink; max. = highest plate tone. Neither measures ink consumption.",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofAllPlates": {
+      "cs": "Všechny desky",
+      "en": "All plates",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofRestorePlates": {
+      "cs": "Obnovit",
+      "en": "Restore",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofRowHelp": {
+      "cs": "Zaškrtnutím přepnete desku. Jen tato nebo Enter izoluje desku; opakování obnoví výběr.",
+      "en": "Toggle a plate by checking it. Only this or Enter isolates it; repeat to restore the selection.",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.ProofDisplayComposite": {
+      "cs": "Kompozitní zobrazení",
+      "en": "Composite view",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ChooseInk": {
+      "cs": "Barva textu",
+      "en": "Text color",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ChooseInkHelp": {
+      "cs": "Zvolte barvu vybraných znaků. Bez výběru se mění celý textový rámeček.",
+      "en": "Choose the color of selected characters. With no selection, change the entire text frame.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.AdvancedPending": {
+      "cs": "Připravujeme: přeškrtnutí, kapitálky, indexy, mezery mezi slovy, posun účaří a odsazení odstavců.",
+      "en": "Planned: strikethrough, small caps, scripts, word spacing, baseline shift and paragraph indents.",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofPlatesDefault": {
+      "cs": "Přepínejte viditelnost tiskových desek v náhledu.",
+      "en": "Toggle visibility of printing plates in the preview.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofAll": {
+      "cs": "Zobrazí všechny tiskové desky v náhledu.",
+      "en": "Show all printing plates in the preview.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofNone": {
+      "cs": "Skryje všechny tiskové desky pouze v náhledu.",
+      "en": "Hide all printing plates in the preview only.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofScanDefault": {
+      "cs": "Změřte pokrytí celého PDF nebo stránek vybraných v miniaturách.",
+      "en": "Measure coverage in the whole PDF or pages selected in thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofScanAll": {
+      "cs": "Zkontroluje pokrytí tiskovými barvami v celém dokumentu.",
+      "en": "Check ink coverage throughout the document.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofScanSelected": {
+      "cs": "Zkontroluje pokrytí pouze na stránkách vybraných v miniaturách.",
+      "en": "Check ink coverage only on pages selected in thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofConvert": {
+      "cs": "Převede celý aktuální dokument a otevře novou kopii PDF.",
+      "en": "Convert the entire current document and open a new PDF copy.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpProofBrowse": {
+      "cs": "Vyberte soubor vlastního šedého profilu ICC nebo ICM.",
+      "en": "Choose a custom grayscale ICC or ICM profile file.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesMove": {
+      "cs": "Přesune vybrané stránky na zadanou pozici v dokumentu.",
+      "en": "Move selected pages to the specified position in the document.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesBack": {
+      "cs": "Posune vybrané stránky o jednu pozici dopředu v pořadí.",
+      "en": "Move selected pages one position earlier in the order.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesAhead": {
+      "cs": "Posune vybrané stránky o jednu pozici dozadu v pořadí.",
+      "en": "Move selected pages one position later in the order.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesRotateLeft": {
+      "cs": "Otočí vybrané stránky o 90° doleva.",
+      "en": "Rotate selected pages 90° counterclockwise.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesRotateRight": {
+      "cs": "Otočí vybrané stránky o 90° doprava.",
+      "en": "Rotate selected pages 90° clockwise.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesDelete": {
+      "cs": "Odstraní vybrané stránky z pracovní verze. Nejméně jedna musí zůstat.",
+      "en": "Remove selected pages from the working version. At least one must remain.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesUndo": {
+      "cs": "Vrátí poslední dostupnou změnu dokumentu.",
+      "en": "Undo the last available document change.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesSaveDefault": {
+      "cs": "Uložte upravené pořadí a další změny do nové kopie PDF.",
+      "en": "Save the revised order and other changes to a new PDF copy.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpPagesSave": {
+      "cs": "Otevře uložení upravené kopie PDF pod novým názvem.",
+      "en": "Open the save dialog for the edited PDF copy.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeAdd": {
+      "cs": "Přidá jeden nebo více PDF souborů z disku.",
+      "en": "Add one or more PDF files from disk.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeOpen": {
+      "cs": "Přidá aktuálně otevřený dokument v jeho pracovní verzi.",
+      "en": "Add the currently open document in its working version.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeSelected": {
+      "cs": "Přidá pouze stránky označené v miniaturách.",
+      "en": "Add only the pages selected in thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeOrder": {
+      "cs": "Upravte pořadí zdrojů nebo je odeberte ze seznamu.",
+      "en": "Reorder sources or remove them from the list.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeUp": {
+      "cs": "Posune vybraný zdroj před předchozí položku.",
+      "en": "Move the selected source before the previous entry.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeDown": {
+      "cs": "Posune vybraný zdroj za následující položku.",
+      "en": "Move the selected source after the next entry.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeRemove": {
+      "cs": "Odebere zdroj ze seznamu. Původní PDF zůstane beze změny.",
+      "en": "Remove the source from the list without changing the original PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeInspectDefault": {
+      "cs": "U chráněného zdroje zadejte heslo pro načtení stran.",
+      "en": "Enter the password to read pages from a protected source.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeInspect": {
+      "cs": "Načte počet stran vybraného souboru s případným heslem.",
+      "en": "Read the selected file's page count using its password if needed.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpMergeSave": {
+      "cs": "Otevře uložení sloučeného PDF do nového souboru.",
+      "en": "Open the save dialog for the merged PDF as a new file.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSplitRun": {
+      "cs": "Vyberte složku. Každá zvolená stránka se uloží jako samostatné PDF.",
+      "en": "Choose a folder. Each selected page is saved as a separate PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportDefault": {
+      "cs": "Vyberte nastavení exportu a uložte výsledek do nového PDF.",
+      "en": "Choose export settings and save the result to a new PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportRun": {
+      "cs": "Otevře dialog uložení PDF podle zvoleného nastavení exportu.",
+      "en": "Open the save dialog using the selected PDF export settings.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportICC": {
+      "cs": "Vyberte soubor vlastního výstupního CMYK profilu ICC nebo ICM.",
+      "en": "Choose a custom output CMYK ICC or ICM profile file.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportGrayICC": {
+      "cs": "Vyberte soubor vlastního šedého profilu ICC nebo ICM.",
+      "en": "Choose a custom grayscale ICC or ICM profile file.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpExportReset": {
+      "cs": "Obnoví výchozí parametry exportu a uloží předvolby.",
+      "en": "Restore default export parameters and save preferences.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSignCertificate": {
+      "cs": "Vyberte osobní certifikát PKCS#12 (.p12 nebo .pfx).",
+      "en": "Choose a personal PKCS#12 certificate (.p12 or .pfx).",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSignRun": {
+      "cs": "Uloží novou podepsanou kopii PDF pomocí zvoleného certifikátu.",
+      "en": "Save a new signed PDF copy using the selected certificate.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSignTrust": {
+      "cs": "Volitelně vyberte důvěryhodný kořenový certifikát k ověření.",
+      "en": "Optionally choose a trusted root certificate for verification.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSignVerify": {
+      "cs": "Zkontroluje podpisy v otevřeném PDF a zobrazí výsledky ověření.",
+      "en": "Check signatures in the open PDF and display verification results.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconSearchClear": {
+      "cs": "Vymazat hledání",
+      "en": "Clear search",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchDefault": {
+      "cs": "Hledání probíhá při psaní. Mezi nalezenými výskyty přecházejte šipkami.",
+      "en": "Search runs as you type. Use the arrows to navigate between matches.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchRun": {
+      "cs": "Znovu spustí hledání zadaného textu v dokumentu.",
+      "en": "Run the search again for the entered text.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchClear": {
+      "cs": "Vymaže dotaz a dočasné výsledky, nikoli obsah PDF.",
+      "en": "Clear the query and temporary results, not the PDF content.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchPrevious": {
+      "cs": "Přejde na předchozí nalezený výskyt textu.",
+      "en": "Go to the previous text match.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpSearchNext": {
+      "cs": "Přejde na další nalezený výskyt textu.",
+      "en": "Go to the next text match.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconGridHide": {
+      "cs": "Skrýt mřížku",
+      "en": "Hide grid",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpGridDefault": {
+      "cs": "Mřížka pomáhá s orientací v náhledu; není součástí PDF.",
+      "en": "The grid helps with layout in the preview; it is not part of the PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpGridToggle": {
+      "cs": "Zobrazí mřížku s hlavními čarami po 5 mm a jemnými po 1 mm.",
+      "en": "Show a grid with major lines every 5 mm and minor lines every 1 mm.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpGridShown": {
+      "cs": "Mřížka je zobrazena pouze v náhledu. Kliknutím ji skryjete.",
+      "en": "The grid is visible only in the preview. Click to hide it.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpObjectCrossing": {
+      "cs": "Vyberte objekty protnuté otevřenou čárou.",
+      "en": "Select objects intersected by an open line.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropShapes": {
+      "cs": "Zvolte tvar výřezu. Čtverec a kruh mají poměr stran 1 : 1.",
+      "en": "Choose the crop shape. Square and circle lock the aspect ratio to 1:1.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropRectangle": {
+      "cs": "Vyznačte obdélníkový výřez obrázku.",
+      "en": "Mark a rectangular image crop.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropSquare": {
+      "cs": "Vyznačte čtvercový výřez s poměrem stran 1 : 1.",
+      "en": "Mark a square crop with a 1:1 aspect ratio.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropOval": {
+      "cs": "Vyznačte oválný výřez obrázku.",
+      "en": "Mark an oval image crop.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropCircle": {
+      "cs": "Vyznačte kruhový výřez s poměrem stran 1 : 1.",
+      "en": "Mark a circular crop with a 1:1 aspect ratio.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropActions": {
+      "cs": "Potvrďte nebo zrušte rozpracovaný výřez; existující masku lze obnovit.",
+      "en": "Confirm or cancel the pending crop; an existing mask can be reset.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropApply": {
+      "cs": "Použije rozpracovaný výřez na vybraný obrázek.",
+      "en": "Apply the pending crop to the selected image.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropCancel": {
+      "cs": "Zruší rozpracovaný ořez bez použití změn.",
+      "en": "Cancel the pending crop without applying changes.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropReset": {
+      "cs": "Obnoví obrázek odstraněním existující ořezové masky.",
+      "en": "Restore the image by removing the existing crop mask.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpCropZoom": {
+      "cs": "Změňte měřítko obsahu uvnitř ořezové masky.",
+      "en": "Change the scale of the image inside the crop mask.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpResultsDefault": {
+      "cs": "Vyberte výsledek nebo přejděte šipkami na předchozí či další výskyt.",
+      "en": "Select a result or use the arrows to go to the previous or next match.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkList": {
+      "cs": "Vyberte záložku ze stromu nebo vytvořte novou.",
+      "en": "Select a bookmark in the tree or create a new one.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkNew": {
+      "cs": "Připraví novou záložku pro aktuální stranu. Potvrďte ji tlačítkem Použít úpravu.",
+      "en": "Prepare a new bookmark for the current page. Confirm it with Apply edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkCollapse": {
+      "cs": "Sbalí potomky vybrané záložky pouze ve stromu.",
+      "en": "Collapse the selected bookmark's children in the tree only.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkExpand": {
+      "cs": "Rozbalí potomky vybrané záložky ve stromu.",
+      "en": "Expand the selected bookmark's children in the tree.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkEdit": {
+      "cs": "Zadejte název a cílovou stranu záložky, poté potvrďte úpravu.",
+      "en": "Enter the bookmark name and target page, then apply the edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkCurrent": {
+      "cs": "Nastaví cílovou stranu záložky na právě zobrazenou stranu.",
+      "en": "Set the bookmark target to the currently displayed page.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkApply": {
+      "cs": "Použije zadaný název a cílovou stranu v pracovní verzi PDF.",
+      "en": "Apply the entered name and target page to the working PDF.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpBookmarkUndo": {
+      "cs": "Vrátí poslední krok historie dokumentu, nejen změnu záložky.",
+      "en": "Undo the last document history step, not just a bookmark change.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerDefault": {
+      "cs": "Oko a zámek u objektu mění pracovní náhled a výběr. Řádky vrstev PDF ukazují stav uložený v souboru.",
+      "en": "Use an object's eye and lock to control the preview and selection. PDF layer rows show the saved state.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerBranch": {
+      "cs": "Kliknutím nebo šipkami vlevo/vpravo sbalíte či rozbalíte větev.",
+      "en": "Click or use Left/Right to collapse or expand the branch.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerSelectableBranch": {
+      "cs": "Klikněte na objekt pro výběr, na šipku pro sbalení či rozbalení větve.",
+      "en": "Click the object to select it, or the arrow to collapse or expand its branch.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerObject": {
+      "cs": "Kliknutím nebo Enter vyberete objekt. Shift a Ctrl upravují výběr.",
+      "en": "Click or press Enter to select the object. Shift and Ctrl modify selection.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerUnavailable": {
+      "cs": "Položka je pouze v přehledu; v tomto zobrazení ji nelze vybrat.",
+      "en": "This item is listed for reference and cannot be selected in this view.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerOCG": {
+      "cs": "Oko a zámek označují výchozí stav PDF vrstvy. Nejsou to přepínače.",
+      "en": "The eye and lock indicate the PDF layer's default state. They are not switches.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerHiddenText": {
+      "cs": "Oko označuje neviditelný text. Dostupný text lze vybrat.",
+      "en": "The eye indicates invisible text. Available text can be selected.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpLayerHiddenTextUnavailable": {
+      "cs": "Oko označuje neviditelný text. Tuto položku nelze vybrat.",
+      "en": "The eye indicates invisible text. This item cannot be selected.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpThumbnailBrowse": {
+      "cs": "Dvojklik otevře stránku. Ctrl + kolečko mění velikost náhledů.",
+      "en": "Double-click to open a page. Ctrl + mouse wheel changes thumbnail size.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpThumbnailEdit": {
+      "cs": "Ctrl/Shift vybírá stránky, tažením změníte pořadí. Pravé tlačítko otevře nabídku, Ctrl + kolečko mění velikost náhledů.",
+      "en": "Ctrl/Shift selects pages; drag to reorder. Right-click for the menu; Ctrl + mouse wheel resizes thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.properties.iconHelpThumbnailCompare": {
+      "cs": "Dvojklik otevře stránku, tažením lze přemístit či vložit stránky mezi dokumenty. Ctrl + kolečko mění velikost náhledů.",
+      "en": "Double-click to open a page; drag to reorder or insert pages between documents. Ctrl + mouse wheel resizes thumbnails.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelTitle": {
+      "cs": "Historie úprav",
+      "en": "Edit history",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelEar": {
+      "cs": "Historie",
+      "en": "History",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelHelp": {
+      "cs": "Výběr řádku nemění PDF. Šipky vrací nebo obnovují jeden krok dokumentu.",
+      "en": "Selecting a row does not change the PDF. The arrows undo or redo one document step.",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelBlocked": {
+      "cs": "Nejprve dokončete rozepsanou úpravu nebo použijte běžné Zpět/Znovu pro výběr či text.",
+      "en": "Finish the pending edit or use regular Undo/Redo for selection or text first.",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelUndo": {
+      "cs": "Vrátit změnu PDF",
+      "en": "Undo PDF change",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelRedo": {
+      "cs": "Obnovit změnu PDF",
+      "en": "Redo PDF change",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelUndoHelp": {
+      "cs": "Vrátí jeden skutečný krok dokumentu, nikoli dočasný výběr.",
+      "en": "Undo one actual document step, not a temporary selection.",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelRedoHelp": {
+      "cs": "Znovu použije jeden skutečný krok dokumentu.",
+      "en": "Redo one actual document step.",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelBaseline": {
+      "cs": "Nejstarší dostupný stav",
+      "en": "Oldest available state",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelUnknown": {
+      "cs": "Změna dokumentu",
+      "en": "Document change",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelRotate": {
+      "cs": "Otočení stránek",
+      "en": "Rotate pages",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelReorder": {
+      "cs": "Změna pořadí stránek",
+      "en": "Reorder pages",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelDelete": {
+      "cs": "Odstranění stránek",
+      "en": "Delete pages",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelBookmarks": {
+      "cs": "Úprava záložek",
+      "en": "Edit bookmarks",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelOCR": {
+      "cs": "Rozpoznávání OCR",
+      "en": "OCR recognition",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelInsert": {
+      "cs": "Vložení stránek",
+      "en": "Insert pages",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelObject": {
+      "cs": "Úprava objektu",
+      "en": "Edit object",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelText": {
+      "cs": "Úprava textu",
+      "en": "Edit text",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelDraft": {
+      "cs": "Úprava pracovního PDF",
+      "en": "Edit working PDF",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelCurrent": {
+      "cs": "Aktuální",
+      "en": "Current",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelFuture": {
+      "cs": "Dostupné přes Znovu",
+      "en": "Available via Redo",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelPageCount": {
+      "cs": "Strany: %d",
+      "en": "Pages: %d",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.HistoryPanelSourceChanged": {
+      "cs": "Zdroj nebo pracovní verze PDF se změnila. Krok historie nebyl proveden.",
+      "en": "The PDF source or working version changed. No history step was performed.",
+      "context": "document history panel",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotOpenPrintPreview": {
+      "cs": "Náhled před tiskem nelze otevřít.",
+      "en": "Cannot open print preview.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.TheSourcePDFChangedPreparePrintingAgain": {
+      "cs": "Vstupní PDF se změnilo. Připravte tisk znovu.",
+      "en": "The source PDF changed. Prepare printing again.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.Print": {
+      "cs": "Tisk",
+      "en": "Print",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ThePrintDialogDoesNotFitThisWorkArea": {
+      "cs": "Na této ploše nelze bezpečně zobrazit tiskové okno.",
+      "en": "The print dialog does not fit this work area.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrinterProperties": {
+      "cs": "Vlastnosti tiskárny…",
+      "en": "Printer properties…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintRange": {
+      "cs": "Rozsah tisku",
+      "en": "Print range",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CurrentPage": {
+      "cs": "Aktuální stránka",
+      "en": "Current page",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SelectedThumbnails": {
+      "cs": "Vybrané stránky v náhledech",
+      "en": "Selected thumbnails",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintFromRange": {
+      "cs": "Tisknout z rozsahu",
+      "en": "Print from range",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PreviousPreviewPage": {
+      "cs": "Předchozí strana náhledu",
+      "en": "Previous preview page",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.NextPreviewPage": {
+      "cs": "Následující strana náhledu",
+      "en": "Next preview page",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Retry": {
+      "cs": "Opakovat",
+      "en": "Retry",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ZoomPreviewOut": {
+      "cs": "Oddálit náhled",
+      "en": "Zoom preview out",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ZoomPreviewIn": {
+      "cs": "Přiblížit náhled",
+      "en": "Zoom preview in",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.FitSheet": {
+      "cs": "Celý list",
+      "en": "Fit sheet",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotInitializePrintDialogControls": {
+      "cs": "Ovládání tiskového okna nelze inicializovat.",
+      "en": "Cannot initialize print dialog controls.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotInitializePreview": {
+      "cs": "Náhled nelze inicializovat.",
+      "en": "Cannot initialize preview.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.LoadingPrinters": {
+      "cs": "Načítám seznam tiskáren…",
+      "en": "Loading printers…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotLoadPrinters": {
+      "cs": "Seznam tiskáren nelze načíst.",
+      "en": "Cannot load printers.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Default": {
+      "cs": "výchozí",
+      "en": "default",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotDisplayPrinters": {
+      "cs": "Seznam tiskáren nelze zobrazit.",
+      "en": "Cannot display printers.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.NoInstalledPrinters": {
+      "cs": "Žádná nainstalovaná tiskárna.",
+      "en": "No installed printers.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotIdentifyTheDefaultPrinterSelectAPrinter": {
+      "cs": "Výchozí tiskárnu nelze zjistit. Vyberte tiskárnu.",
+      "en": "Cannot identify the default printer. Select a printer.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SelectAPrinter": {
+      "cs": "Vyberte tiskárnu.",
+      "en": "Select a printer.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.OpeningPrinter": {
+      "cs": "Načítám parametry tiskárny…",
+      "en": "Opening printer…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotOpenPrinterOrReadItsSettings": {
+      "cs": "Tiskárnu nebo její parametry nelze načíst.",
+      "en": "Cannot open printer or read its settings.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotApplyPrinterSettingsPreviousStateWasKept": {
+      "cs": "Nastavení tiskárny nelze použít. Předchozí stav zůstal zachován.",
+      "en": "Cannot apply printer settings. Previous state was kept.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SavePDF": {
+      "cs": "Uložit PDF",
+      "en": "Save PDF",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.InvalidPageRange": {
+      "cs": "Neplatný rozsah stránek.",
+      "en": "Invalid page range.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.NoPagesInTheSelectedRange": {
+      "cs": "Rozsah neobsahuje žádné stránky.",
+      "en": "No pages in the selected range.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.InvalidScaleEnter11000": {
+      "cs": "Neplatné měřítko. Zadejte 1–1000 %.",
+      "en": "Invalid scale. Enter 1–1000%.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotApplyScaleToSelectedRange": {
+      "cs": "Měřítko nelze použít pro vybraný rozsah.",
+      "en": "Cannot apply scale to selected range.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.RenderingPrintPreview": {
+      "cs": "Načítám tiskový náhled…",
+      "en": "Rendering print preview…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotRenderPreview": {
+      "cs": "Náhled se nepodařilo vykreslit.",
+      "en": "Cannot render preview.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PreviewOfPrintPlacementAndContent": {
+      "cs": "Náhled tiskového umístění a obsahu.",
+      "en": "Preview of print placement and content.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ClippingValueOfValuePages": {
+      "cs": "Ořez: %d z %d stran.",
+      "en": "Clipping: %d of %d pages.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ThisPageToo": {
+      "cs": " (i tato)",
+      "en": " (this page too)",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PreviewFailed": {
+      "cs": " · Chyba náhledu",
+      "en": " · Preview failed",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.NotEnoughRoomForThePreview": {
+      "cs": "Pro náhled není dostatek místa.",
+      "en": "Not enough room for the preview.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Paper": {
+      "cs": "Papír",
+      "en": "Paper",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Page": {
+      "cs": "Strana",
+      "en": "Page",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Loading": {
+      "cs": "Načítám…",
+      "en": "Loading…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PreviewUnavailable": {
+      "cs": "Náhled nedostupný",
+      "en": "Preview unavailable",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ColorAndQuality": {
+      "cs": "Barevnost a kvalita",
+      "en": "Color and quality",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Color": {
+      "cs": "Barevně",
+      "en": "Color",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Monochrome": {
+      "cs": "Černobíle",
+      "en": "Monochrome",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrinterResolution": {
+      "cs": "Rozlišení tiskárny",
+      "en": "Printer resolution",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrinterValueValueDPI": {
+      "cs": "Tiskárna: %d × %d DPI.",
+      "en": "Printer: %d × %d DPI.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PageRasterTargetValuePxLongEdgeMax4096Px": {
+      "cs": "Cíl rastru strany: %d px (delší strana, max. 4096 px).",
+      "en": "Page raster target: %d px (long edge, max. 4096 px).",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.RendererMax300DPIRelativeToThePDFPrintedDPI": {
+      "cs": "Renderer: max. 300 DPI vůči PDF. DPI výtisku závisí na měřítku.",
+      "en": "Renderer: max. 300 DPI relative to the PDF. Printed DPI depends on scale.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.GrayscalePreviewIsApproximate": {
+      "cs": "Náhled šedi je orientační.",
+      "en": "Grayscale preview is approximate.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SetQualityInPrinterProperties": {
+      "cs": "Kvalitu nastavte ve vlastnostech.",
+      "en": "Set quality in printer properties.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.TheDriverRejectedThisResolutionPreviousSettingsWereKept": {
+      "cs": "Ovladač rozlišení nepřijal. Původní nastavení zůstalo zachováno.",
+      "en": "The driver rejected this resolution. Previous settings were kept.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PaperAndOrientation": {
+      "cs": "Papír a orientace",
+      "en": "Paper and orientation",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PaperSize": {
+      "cs": "Formát papíru",
+      "en": "Paper size",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PaperSource": {
+      "cs": "Zásobník",
+      "en": "Paper source",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Portrait": {
+      "cs": "Na výšku",
+      "en": "Portrait",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Landscape": {
+      "cs": "Na šířku",
+      "en": "Landscape",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.TheDriverRejectedThisSettingPreviousSettingsWereKept": {
+      "cs": "Ovladač nastavení nepřijal. Původní nastavení zůstalo zachováno.",
+      "en": "The driver rejected this setting. Previous settings were kept.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CopiesAndDuplex": {
+      "cs": "Kopie a řazení",
+      "en": "Copies and collation",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Revert": {
+      "cs": "Vrátit",
+      "en": "Revert",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CollateCopies": {
+      "cs": "Řadit kopie",
+      "en": "Collate copies",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.DuplexPrinting": {
+      "cs": "Strany listu",
+      "en": "Print sides",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.SingleSided": {
+      "cs": "Jednostranně",
+      "en": "Single-sided",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.LongEdge": {
+      "cs": "Dlouhá hrana",
+      "en": "Long edge",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ShortEdge": {
+      "cs": "Krátká hrana",
+      "en": "Short edge",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotReadCapabilitiesRevertTheCopyCount": {
+      "cs": "Možnosti nelze načíst. Vraťte počet kopií.",
+      "en": "Cannot read capabilities. Revert the copy count.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.WaitingForPrinterCapabilitiesYouCanRevertTheCount": {
+      "cs": "Čekám na možnosti tiskárny. Počet lze vrátit.",
+      "en": "Waiting for printer capabilities. You can revert the count.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Enter1ValueCopiesOrRevertTheCount": {
+      "cs": "Zadejte počet kopií 1–%d, nebo jej vraťte.",
+      "en": "Enter 1–%d copies or revert the count.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ApplyOrRevertTheCopyCount": {
+      "cs": "Potvrďte počet kopií, nebo jej vraťte.",
+      "en": "Apply or revert the copy count.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.MultipleCopiesCannotBeSetHere": {
+      "cs": "Více kopií nelze nastavit přímo.",
+      "en": "Multiple copies cannot be set here.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.LayoutAndScale": {
+      "cs": "Rozložení a měřítko",
+      "en": "Layout and scale",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.Fit": {
+      "cs": "Přizpůsobit",
+      "en": "Fit",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CustomScale": {
+      "cs": "Vlastní měřítko (%)",
+      "en": "Custom scale (%)",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.EnterAValueFrom1To1000": {
+      "cs": "Zadejte hodnotu od 1 do 1000 %.",
+      "en": "Enter a value from 1 to 1000%.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ThisScaleCannotBeUsedForTheSelectedRange": {
+      "cs": "Toto měřítko nelze použít pro vybraný rozsah.",
+      "en": "This scale cannot be used for the selected range.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ClippingValueOfValuePagesContentOutsideThePrintableArea": {
+      "cs": "Ořez: %d z %d stran. Obsah mimo tisknutelnou oblast se nevytiskne.",
+      "en": "Clipping: %d of %d pages. Content outside the printable area will not print.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintContent": {
+      "cs": "Zahrnout do tisku",
+      "en": "Print content",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.FormFieldsAndValues": {
+      "cs": "Formulářová pole včetně hodnot",
+      "en": "Form fields and values",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintableCommentsAndAnnotations": {
+      "cs": "Tisknutelné komentáře a poznámky",
+      "en": "Printable comments and annotations",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintingPreservesOnlyThePrintableAppearanceOfSignaturesAndLinks": {
+      "cs": "Tisk obsahuje pouze viditelný vzhled podpisů a odkazů, ne jejich funkce. Platí tisková viditelnost anotací. Již zploštěný obsah nelze skrýt.",
+      "en": "Printing preserves only the printable appearance of signatures and links, not their functionality. Annotation print flags apply. Flattened content cannot be hidden.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.WaitingForAPrinterDriverQuery": {
+      "cs": "Čekám na dokončení dotazu ovladače…",
+      "en": "Waiting for a printer driver query…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.LoadingPrinterCapabilities": {
+      "cs": "Načítám možnosti tiskárny…",
+      "en": "Loading printer capabilities…",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrinterCapabilitiesLoaded": {
+      "cs": "Možnosti tiskárny načteny.",
+      "en": "Printer capabilities loaded.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties": {
+      "cs": "Možnosti nelze načíst. Použijte vlastnosti tiskárny.",
+      "en": "Cannot read capabilities. Use printer properties.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.CannotSelectOutputPDF": {
+      "cs": "Výběr cílového PDF se nezdařil.",
+      "en": "Cannot select output PDF.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ChooseAnotherOutputPDFInputOrOpenDocumentsCannotBe": {
+      "cs": "Vyberte jiné cílové PDF. Vstupní ani otevřený dokument nelze přepsat.",
+      "en": "Choose another output PDF. Input or open documents cannot be overwritten.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.OverwriteThisOutputFile": {
+      "cs": "Přepsat tento výstupní soubor?",
+      "en": "Overwrite this output file?",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.OutputChangedSelectItAgain": {
+      "cs": "Cílový soubor se změnil. Vyberte jej znovu.",
+      "en": "Output changed. Select it again.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.InvalidPageOrder": {
+      "cs": "Neplatné pořadí stránek.",
+      "en": "Invalid page order.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.FitSheetChangesPreviewZoomNotPrintScale": {
+      "cs": "Celý list – změna náhledu, nikoli měřítka tisku",
+      "en": "Fit sheet – changes preview zoom, not print scale",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.InvalidSelection": {
+      "cs": "Neplatná kombinace nastavení exportu.",
+      "en": "Invalid combination of export settings.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.SelectGrayFile": {
+      "cs": "Vyberte existující šedý profil ICC nebo ICM.",
+      "en": "Choose an existing grayscale ICC or ICM profile.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.NotesNotFiltered": {
+      "cs": "Pracovní poznámky se zatím cíleně neodstraňují.",
+      "en": "Working notes are not yet selectively removed.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.RewriteWarning": {
+      "cs": "Převod může změnit formuláře a odkazy.",
+      "en": "Conversion may change form fields and links.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.RichWarning": {
+      "cs": "K100: křivky jsou neaktivní. Poznámky se nefiltrují.",
+      "en": "K100: outlining is inactive. Notes are not filtered.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.FlattenWarning": {
+      "cs": "Zploštění: text i interaktivita zaniknou.",
+      "en": "Flattening removes selectable text and interactivity.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.PDFXTransparency": {
+      "cs": "Průhlednost se zploští; interaktivita není zaručena.",
+      "en": "Transparency is flattened; interactivity is not guaranteed.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.ConfirmRewrite": {
+      "cs": "Převod vytvoří novou kopii PDF. Interaktivní formuláře, odkazy a vzhled anotací se mohou změnit. Pracovní poznámky se zatím cíleně nefiltrují.\n\nPokračovat k výběru výstupního souboru?",
+      "en": "Conversion creates a new PDF copy. Interactive form fields, links and annotation appearance may change. Working notes are not yet selectively filtered.\n\nContinue to choose an output file?",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.ConfirmFlatten": {
+      "cs": "Každá stránka se převede na obraz. Text nepůjde označit a interaktivní prvky nebudou funkční. Pracovní poznámky se zatím cíleně nefiltrují.\n\nPokračovat k výběru výstupního souboru?",
+      "en": "Each page becomes an image. Text cannot be selected and interactive elements will not function. Working notes are not yet selectively filtered.\n\nContinue to choose an output file?",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.Processing": {
+      "cs": "Další zpracování",
+      "en": "Additional processing",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportUI.ProcessingHelp": {
+      "cs": "Volitelné úpravy výstupní kopie. Nabídka závisí na zvoleném barevném převodu.",
+      "en": "Optional changes to the output copy. Available options depend on the selected color conversion.",
+      "context": "export panel",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Preset": {
+      "cs": "Zvolte účel výstupního PDF. Předvolba určuje barvy, kompresi a způsob zpracování.",
+      "en": "Choose the purpose of the output PDF. The preset determines colors, compression and processing.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Pages": {
+      "cs": "Určuje, které stránky se uloží do nové kopie PDF.",
+      "en": "Determines which pages are saved to the new PDF copy.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Range": {
+      "cs": "Zadejte čísla stran a rozsahy, například 1, 3–5. Číslování vychází z aktuálního pořadí stran.",
+      "en": "Enter page numbers and ranges, for example 1, 3–5. Numbers refer to the current page order.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Color": {
+      "cs": "Určuje, zda se původní barvy zachovají, převedou na šedou, pouze K, nebo do CMYK.",
+      "en": "Determines whether original colors are preserved, converted to gray, K only, or CMYK.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.PressICC": {
+      "cs": "ICC profil popisuje cílové tiskové podmínky, například druh papíru a tiskový proces.",
+      "en": "An ICC profile describes target printing conditions, such as paper and printing process.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.ICCPath": {
+      "cs": "Cesta k vlastnímu souboru ICC/ICM. Použijte profil odpovídající výstupnímu zařízení.",
+      "en": "Path to a custom ICC/ICM file. Use a profile matching the output device.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.GrayICC": {
+      "cs": "Profil ovlivňuje, jak světlé či tmavé budou odstíny šedi při barevném převodu.",
+      "en": "The profile affects how light or dark gray tones become during color conversion.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.KICC": {
+      "cs": "Výstupní CMYK profil pro výslovné použití jen černé desky K.",
+      "en": "Output CMYK profile for explicit use of the black K plate only.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Outline": {
+      "cs": "Převede text na vektorové obrysy. Vzhled má zůstat zachován, text však ztrácí editovatelnost.",
+      "en": "Converts text to vector outlines. Appearance is intended to be preserved, but text loses editability.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Decrypt": {
+      "cs": "Uloží novou kopii bez původního šifrování; vyžaduje oprávněný přístup k dokumentu.",
+      "en": "Saves a new copy without original encryption; requires authorized access to the document.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Raster": {
+      "cs": "Při neúspěšné kontrole K dovolí rastrovou opravu dotčených stran. Text a vektory na nich se změní na obraz.",
+      "en": "If K verification fails, allows raster repair of affected pages. Their text and vectors become an image.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Intent": {
+      "cs": "Určuje, jak převod přizpůsobí barvy, které se do cílového barevného prostoru nevejdou.",
+      "en": "Determines how conversion adapts colors outside the target color space.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.BlackPoint": {
+      "cs": "Kompenzace černého bodu upravuje převod tmavých odstínů mezi profily, aby se omezila ztráta kresby ve stínech.",
+      "en": "Black point compensation adjusts dark tones between profiles to reduce loss of shadow detail.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Images": {
+      "cs": "Cílové rozlišení bitmap. Nižší hodnota obvykle zmenší soubor; vektorový text tím není přímo převzorkován.",
+      "en": "Target bitmap resolution. Lower values generally reduce file size; vector text is not directly resampled.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Compression": {
+      "cs": "Způsob ukládání obrazových dat. Bezeztrátová komprese nevnáší další ztráty sama o sobě.",
+      "en": "How image data is encoded. Lossless compression does not itself introduce further loss.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Proof": {
+      "cs": "Rozlišení kontroly separací. Nemění rozlišení exportovaných obrázků.",
+      "en": "Resolution of separation verification. Does not change exported image resolution.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.Repair": {
+      "cs": "Rozlišení případné rastrové opravy K, ne celého běžného exportu.",
+      "en": "Resolution of optional K raster repair, not of the entire normal export.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.PresetDetail": {
+      "cs": "Vlastní nastavení – vybíráte jednotlivé parametry ručně.\nPDF pro tisk – původní barevné prostory, obrázky do 300 dpi a bezeztrátová komprese.\nPDF připravené pro tiskárnu – převod procesních barev do zvoleného CMYK profilu; použijte profil podle tiskárny.\nDigitální PDF – malá velikost: sRGB, obrázky do 150 dpi a JPEG; vhodné k prohlížení, může ztratit detaily. Vysoká kvalita: sRGB, původní rozlišení a bezeztrátová komprese.\nPDF pro další zpracování – kopie bez běžného barevného přepisu, s volbou poznámek v podporovaných případech.\nZploštěné PDF – obraz každé strany při 300 dpi; text nelze vybírat ani upravovat jako text.\nPDF/X-1a, X-3 a X-4 – tiskové předvolby; X-1a/X-3 zde zplošťují průhlednost, X-4 ji má zachovat. Předvolba sama není zárukou úplného souladu se standardem. Převody mohou změnit interaktivní obsah; sledujte upozornění.",
+      "en": "Custom settings – choose individual parameters manually.\nPDF for print – original color spaces, images up to 300 dpi, lossless compression.\nPress-ready PDF – converts process colors to the selected CMYK profile; use the profile specified by the printer.\nDigital PDF – small: sRGB, images up to 150 dpi and JPEG; suitable for viewing, may lose detail. High quality: sRGB, original resolution and lossless compression.\nPDF for further processing – copy without ordinary color rewriting, with note controls in supported cases.\nFlattened PDF – each page becomes an image at 300 dpi; text is no longer selectable or editable as text.\nPDF/X-1a, X-3 and X-4 – print presets; X-1a/X-3 here flatten transparency, X-4 is intended to preserve it. A preset alone does not guarantee full standard conformance. Conversions may change interactive content; heed warnings.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.PagesDetail": {
+      "cs": "Všechny strany – celý dokument. Vybrané strany – výběr v miniaturách. Vlastní rozsah – zadejte čísla a intervaly, např. 1, 3-5. Čísla odpovídají aktuálnímu pořadí dokumentu.\nZahrnout poznámky / Exportovat bez poznámek – dostupnost a význam závisí na předvolbě a rozpracovaných změnách. U běžného převodu bez výslovného filtru není zachování editovatelných poznámek zaručeno.",
+      "en": "All pages – the entire document. Selected pages – thumbnail selection. Custom range – enter numbers and intervals, e.g. 1, 3-5. Numbers follow the current document order.\nInclude notes / Export without notes – availability and meaning depend on the preset and pending edits. Ordinary conversion without the explicit filter does not guarantee preservation of editable notes.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.ColorDetail": {
+      "cs": "Zachovat barvy – nepožaduje barevný převod.\nDeviceGray – převádí barvy na jedinou šedotónovou složku. Tiskový výstup závisí také na zpracování tiskárnou.\nOprava složené černé – selektivní oprava podporované černé; nepřevádí celý dokument na šedou.\nPouze K v DeviceCMYK – explicitně C=0, M=0, Y=0, proměnná K; výstupní CMYK profil popisuje tiskové podmínky.\nCMYK ICC (FOGRA aj.) – vybírejte podle papíru a pokynů tiskárny; vlastní ICC/ICM musí být vhodný pro daný výstup.\nŠedý profil: automaticky – použije dostupný vhodný profil nebo výchozí řešení; Gamma 2.2 / 1.8 – rozdílné tónové křivky, nikoli síla toneru; vlastní – vyberte šedý ICC. Kontrola desek může nepodporovaný výstup zastavit.",
+      "en": "Preserve colors – no requested color conversion.\nDeviceGray – converts colors to one grayscale component. Printed output also depends on the printer workflow.\nRich black repair – selective repair of supported black content; does not convert the entire document to grayscale.\nK only in DeviceCMYK – explicit C=0, M=0, Y=0 and variable K; output CMYK profile describes print conditions.\nCMYK ICC (FOGRA etc.) – select according to paper and printer instructions; custom ICC/ICM must suit the output.\nGray profile: automatic – uses a suitable available profile or default; Gamma 2.2 / 1.8 – different tonal curves, not toner strength; custom – choose a gray ICC. Plate verification may reject unsupported output.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.ProcessingDetail": {
+      "cs": "Text na křivky – obrysy písmen místo editovatelného textu. Může omezit hledání, kopírování a přístupnost.\nPouze odstranit omezení heslem – vytvoří nešifrovanou kopii bez běžného převodu barev; nemění originál. Použijte jen u dokumentu, k němuž máte oprávnění.\nRastrová oprava K – pouze v podporovaném režimu, pokud kontrola odhalí nežádoucí desky. Dotčené strany se převádějí na obraz, což omezuje další editaci. Bez povolení se při takové chybě výstup neuloží. Některé kombinace voleb jsou nepřípustné.",
+      "en": "Text to outlines – glyph outlines instead of editable text. May limit searching, copying and accessibility.\nOnly remove password restrictions – creates an unencrypted copy without ordinary color conversion; does not change the original. Use only for documents you are authorized to access.\nK raster repair – only in the supported mode if verification detects unwanted plates. Affected pages become images, limiting further editing. Without permission, output is not saved on such a failure. Some combinations are incompatible.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.ExportHelp.ParametersDetail": {
+      "cs": "ZÁMĚR REPRODUKCE – jak mapovat barvy mimo možnosti cílového profilu.\nPodle PDF: nepřepisuje záměr výslovným parametrem. Perceptuální: přizpůsobuje vztahy barev, vhodné často pro fotografie. Relativní kolorimetrický: zachovává dosažitelné barvy vzhledem k bílé cíle, ostatní přizpůsobí. Sytost: upřednostňuje výrazné barvy, například v grafech. Absolutní kolorimetrický: zohledňuje původní bílou, vhodné např. pro simulaci papíru. Výsledek závisí na ICC profilu.\n\nČERNÝ BOD – kompenzace rozdílné nejtmavší černé zdrojového a cílového profilu. Automaticky: bez výslovného přepsání; zapnout: požaduje kompenzaci, typicky pro zachování kresby stínů; vypnout: bez této kompenzace. Není to převod na černou desku K.\n\nOBRÁZKY – nezměněno: bez požadavku na převzorkování. 150 dpi: menší soubor; 300 dpi: běžný tiskový cíl; 600 dpi: jemné bitmapy, větší soubor. Nižší rozlišení originálu tím nezíská nové detaily. Vektory tím nejsou přímo převzorkovány.\n\nKOMPRESE – automatická: výchozí volba zpracovatele; bezeztrátová (Flate): zachovává obrazová data po případném převodu či převzorkování. Neobnoví ztráty z původního JPEG. Digitální malá předvolba používá JPEG, který je ztrátový.\n\nKONTROLA DESEK – 75/150/300 dpi: rozlišení kontrolního rastru separací, vyšší může zachytit jemnější prvky, ale trvá déle. Neurčuje rozlišení výstupu ani nezaručuje úplnou předtiskovou certifikaci.\n\nOPRAVA K – 300/600 dpi: rozlišení obrazu případně opravených stran; 600 zachovává jemnější detaily za cenu většího souboru. Pouze při povolené rastrové opravě.",
+      "en": "RENDERING INTENT – how to map colors outside the target profile's gamut.\nFrom PDF: no explicit intent override. Perceptual: adapts color relationships, often useful for photos. Relative colorimetric: preserves achievable colors relative to target white and maps others. Saturation: favors vivid colors, e.g. charts. Absolute colorimetric: accounts for source white, useful e.g. for paper simulation. Results depend on the ICC profile.\n\nBLACK POINT – compensates for different darkest blacks of source and target profiles. Automatic: no explicit override; on: requests compensation, typically to retain shadow detail; off: no such compensation. This is not a conversion to the K plate.\n\nIMAGES – unchanged: no resampling request. 150 dpi: smaller file; 300 dpi: common print target; 600 dpi: fine bitmaps, larger file. Low-resolution originals gain no new detail. Vectors are not directly resampled.\n\nCOMPRESSION – automatic: processing engine defaults; lossless (Flate): preserves image data after any conversion or resampling. Does not restore losses from original JPEG. The small digital preset uses lossy JPEG.\n\nPLATE CHECK – 75/150/300 dpi: separation verification raster resolution; higher may detect finer elements but takes longer. Does not set output resolution or guarantee full prepress certification.\n\nK REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer detail at the cost of file size. Only when raster repair is allowed.",
+      "context": "export contextual help",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ColorUnavailable": {
+      "cs": "Některé volby barevnosti ovladač nenabízí. Zkontrolujte vlastnosti tiskárny.",
+      "en": "The driver does not expose some color options. Check printer properties.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.DuplexUnavailable": {
+      "cs": "Některé volby stran listu nejsou dostupné. Zkontrolujte vlastnosti tiskárny.",
+      "en": "Some print-side options are unavailable. Check printer properties.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.IncreaseValue": {
+      "cs": "Zvýšit hodnotu",
+      "en": "Increase value",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.DecreaseValue": {
+      "cs": "Snížit hodnotu",
+      "en": "Decrease value",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ScalePresetCustom": {
+      "cs": "Vlastní hodnota",
+      "en": "Custom value",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.ScalePresetHelp": {
+      "cs": "Vyberte běžné měřítko tisku. 70,7 % přibližně odpovídá A3 → A4, 141,4 % A4 → A3. Ruční zadání umožňuje 1–1000 %.",
+      "en": "Choose a common print scale. 70.7% roughly corresponds to A3 → A4, 141.4% to A4 → A3. Manual entry allows 1–1000%.",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintedSide": {
+      "cs": "Tisková strana",
+      "en": "Printed side",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PDFPagesOnSide": {
+      "cs": "stran PDF",
+      "en": "PDF pages",
+      "context": "print dialog",
+      "status": "native-ui"
     },
     "win32.layers.work.hide": {
       "cs": "Skrýt v náhledu",

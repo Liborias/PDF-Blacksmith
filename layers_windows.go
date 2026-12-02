@@ -36,6 +36,8 @@ type layerTreeRow struct {
 	depth     int
 	branch    bool
 	item      *inventoryItem
+	shortLabel, state string // PDF layer state; presentation only.
+	locked bool
 }
 
 type layerPageKey struct {
@@ -45,10 +47,12 @@ type layerPageKey struct {
 
 type layersPanel struct {
 	sidebar, toggle, heading, status, list uintptr
+	help uintptr
 	key                                    layerPageKey
 	model                                  *pageInventory
 	requested, failed                      bool
 	rows                                   []layerTreeRow
+	hoverLabel                             string
 	folded                                 map[string]bool
 	objects, text                          map[int]bool
 }
@@ -56,12 +60,17 @@ type layersPanel struct {
 func (a *app) buildLayersPanel() {
 	p := &a.layers
 	a.controlParent = 0
-	p.toggle = a.shellButton(uiLayers, idToggleLayers, sidebarRailWidth, 0)
+	p.toggle = a.shellButton(uiLayers, idToggleLayers, sidebarRailWidth, 0x04000000)
 	a.controlParent = p.sidebar
 	p.heading = a.uiLabel(uiLayersAndObjects, 0, 0, 1, true)
 	a.panelLabels[p.heading] = true
 	p.status = a.label("", 0, 0, 1, false)
 	a.panelLabels[p.status] = true
+	// A fixed explanation band follows the same presentation policy as
+	// the other auxiliary panels, without adding fake command buttons.
+	p.help=a.add("STATIC","",0,0,0,1,1,0,0,a.normalFont)
+	a.panelLabels[p.help]=true
+	a.setLayerHelp(layerHelpDefault)
 	const style = 0x0001 | 0x0010 | 0x0040 | 0x0100 // Notify, owner draw, strings, partial rows.
 	p.list = a.add("LISTBOX", "", idLayerTree, 0, 0, 1, 1, wsTabstop|style, 0, a.normalFont)
 	a.bindUILabel(p.list, uiLayersAndObjects)
@@ -80,6 +89,7 @@ func (a *app) layoutLayers() {
 	width, height := int(area.right-area.left), int(area.bottom-area.top)
 	show := width > 0 && a.visibleRightAuxiliary() == auxiliaryLayers
 	if !show {
+		a.clearLayerRowTooltip()
 		pane.arrange(rect{}, false)
 		showControl(p.sidebar, false)
 		return
@@ -87,9 +97,18 @@ func (a *app) layoutLayers() {
 	place(p.sidebar, int(area.left), int(area.top), width, height)
 	d := a.scale
 	margin := min(d(12), width/10)
+	heading:=uiLayersAndObjects
+	if a.captionWidth(a.uiText(heading),a.labelFont)>width-2*margin { heading=uiLayers }
+	setText(p.heading,a.uiText(heading))
+	a.setTooltip(p.heading,a.uiText(uiLayersAndObjects))
 	place(p.heading, margin, d(8), width-2*margin, d(22))
 	place(p.status, margin, d(34), width-2*margin, d(22))
-	pane.arrange(rect{int32(margin), int32(d(62)), int32(width - margin), int32(height - margin)}, len(p.rows) > 0)
+	listTop,helpVisible:=layerHelpLayout(width-2*margin,height-margin,d(62),d(60),d(24),d(120))
+	if helpVisible { place(p.help,margin,d(59),width-2*margin,d(56)) }
+	showControl(p.help,helpVisible)
+	bottom:=max(listTop,height-margin)
+	if height-margin<=listTop || len(p.rows)==0 { a.clearLayerRowTooltip() }
+	pane.arrange(rect{int32(margin), int32(listTop), int32(width - margin), int32(bottom)}, len(p.rows) > 0 && height-margin>listTop)
 	showControl(p.sidebar, true)
 }
 
@@ -102,6 +121,7 @@ func (a *app) syncLayersPage() {
 	if p.key == next {
 		return
 	}
+	a.clearLayerRowTooltip()
 	visible := a.visibleRightAuxiliary() == auxiliaryLayers
 	needsReset := visible || p.requested || len(p.rows) > 0
 	p.key, p.model = next, nil
@@ -144,6 +164,7 @@ func (a *app) rebuildLayerRows(keepPosition bool) {
 	if p.list == 0 {
 		return
 	}
+	a.clearLayerRowTooltip()
 	selected := p.selected()
 	_, _, top := a.scrollPanes[p.list].lines()
 	p.rows = nil
@@ -208,7 +229,9 @@ func (a *app) appendLayerRows() {
 		if layer.Locked {
 			caption += " · " + a.uiText(uiLayerLocked)
 		}
-		p.rows = append(p.rows, layerTreeRow{id: "ocg/" + layer.ID, label: caption, depth: 1})
+		shortLabel:=name
+		if layer.State!="on" && layer.State!="off" { shortLabel+=" · "+a.uiText(state) }
+		p.rows = append(p.rows, layerTreeRow{id: "ocg/" + layer.ID, label: caption, depth: 1, shortLabel:shortLabel,state:layer.State,locked:layer.Locked})
 	}
 	p.rows = append(p.rows, layerTreeRow{id: "art", label: a.uiText(uiLayerContents), branch: len(model.Items) > 0})
 	if p.folded["art"] {
@@ -226,7 +249,9 @@ func (a *app) appendLayerRows() {
 			counts[item.Kind]++
 			row := layerTreeRow{id: item.ID, depth: depth, branch: len(item.Children) > 0, item: item}
 			if visible {
-				row.label = a.uiText(layerItemNames[item.Kind]) + " " + strconv.Itoa(counts[item.Kind])
+				kindLabel:=layerItemNames[item.Kind]
+				if kindLabel=="" { kindLabel=uiObjects }
+				row.label = a.uiText(kindLabel) + " " + strconv.Itoa(counts[item.Kind])
 				if item.Name != "" {
 					row.label += " · " + item.Name
 				}
@@ -236,11 +261,15 @@ func (a *app) appendLayerRows() {
 					}
 				}
 				state := a.workingRowState(row)
-				if state&workHidden != 0 {
-					row.label += " · " + a.uiText(uiWorkingHidden)
-				}
-				if state&workLocked != 0 {
-					row.label += " · " + a.uiText(uiWorkingLocked)
+                if state&workHidden != 0 {
+                    row.label += " · " + a.uiText(uiWorkingHidden)
+                }
+                if state&workLocked != 0 {
+                    row.label += " · " + a.uiText(uiWorkingLocked)
+                }
+				// Full text remains in the native list for accessibility.
+				if layerItemUnavailable(row.branch,item.Object,item.Text) {
+					row.label += " · " + a.uiText(uiLayerItemUnavailable)
 				}
 				p.rows = append(p.rows, row)
 			}
@@ -265,43 +294,42 @@ func (p *layersPanel) selected() layerTreeRow {
 
 func (a *app) layerIndent(row layerTreeRow, width int) int {
 	d := a.scale
-	return min(d(4+row.depth*12), max(d(4), width-d(70)))
+	return min(d(4+min(max(row.depth,0),12)*12), max(d(4), width-d(70)))
 }
 
 func (a *app) drawLayerRow(item *buttonDraw) bool {
-	p := &a.layers
-	if p.list == 0 || item.handle != p.list || item.controlType != 2 {
-		return false
+	p:=&a.layers
+	if p.list==0 || item.handle!=p.list || item.controlType!=2 { return false }
+	bounds:=item.bounds
+	fillColor(item.dc,bounds,panelColor)
+	if item.itemID>=uint32(len(p.rows)) { return true }
+	row:=p.rows[item.itemID]
+	selected:=row.item!=nil && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
+	unavailable:=row.item!=nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
+	// Native list focus is not equivalent to actual canvas selection.
+	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected,item.state&1!=0)
+	fillColor(item.dc,bounds,style.fill)
+	d:=a.scale
+	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
+		fillColor(item.dc,rect{bounds.left,bounds.top+int32(d(2)),min(bounds.right,bounds.left+int32(max(1,d(2)))),bounds.bottom-int32(d(2))},selectionColor)
 	}
-	bounds, fill, ink := item.bounds, panelColor, textColor
-	if item.itemID >= uint32(len(p.rows)) {
-		fillColor(item.dc, bounds, fill)
-		return true
+	symbol:=""
+	switch {
+	case row.id=="layers" || row.id=="art": symbol="i-nav_objects"
+	case row.item!=nil:
+		symbol=layerTypeIcon(row.item.Kind)
 	}
-	row := p.rows[item.itemID]
-	selected := row.item != nil && (p.objects[row.item.Object] || p.text[row.item.Text])
-	if selected {
-		fill, ink = uiColors["selected"], selectionColor
-	} else if a.workingRowState(row)&workHidden != 0 || row.item != nil && !row.branch && row.item.workingActions() == 0 {
-		ink = mutedColor
+	states:=layerStateIcons(row.state,row.locked)
+	if row.item!=nil && row.item.Kind=="hidden_text" {
+		states=[]string{"i-guide_eye_off"}
 	}
-	fillColor(item.dc, bounds, fill)
-	d := a.scale
-	if selected {
-		fillColor(item.dc, rect{bounds.left, bounds.top, bounds.left + int32(d(2)), bounds.bottom}, selectionColor)
-	}
-	bounds.left += int32(a.layerIndent(row, int(bounds.right-bounds.left)))
-	if row.branch {
-		drawTreeChevron(item.dc, bounds.left+int32(d(6)), (bounds.top+bounds.bottom)/2, d(4), d(2), ink, p.isFolded(row))
-	}
-	font := a.normalFont
-	if row.depth == 0 {
-		font = a.labelFont
-	}
-	bounds.left += int32(d(17))
-	bounds.right -= int32(d(4))
-	if row.item.workingActions() != 0 {
-		eye, lock := a.layerControlBounds(item.bounds)
+	stateWidth:=0
+	if len(states)>0 { stateWidth=len(states)*d(14)+(len(states)-1)*d(5) }
+	iconWidth:=0
+	if symbol!="" { iconWidth=d(14) }
+	width:=int(bounds.right-bounds.left)
+    if a.layerShowWorkControls(row,bounds) {
+		eye, lock := a.layerControlBounds(bounds)
 		state := a.workingRowState(row)
 		for _, control := range []struct {
 			bounds  rect
@@ -312,7 +340,7 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 			{lock, workLocked, "i-guide_unlock", "i-guide_lock"},
 		} {
 			if row.item.workingActions()&control.action != 0 {
-				symbol, foreground := control.off, ink
+				symbol, foreground := control.off, style.ink
 				if state&control.action != 0 {
 					symbol, foreground = control.on, selectionColor
 				}
@@ -321,15 +349,33 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 				}
 				size := d(16)
 				drawUIIcon(item.dc, symbol, (int(control.bounds.left+control.bounds.right)-size)/2,
-					(int(bounds.top+bounds.bottom)-size)/2, size, foreground, fill)
+					(int(bounds.top+bounds.bottom)-size)/2, size, foreground, style.fill)
 			}
 		}
-		bounds.right = eye.left
+        width = int(eye.left-bounds.left)
+    }
+	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),iconWidth,d(5),d(4),d(24),stateWidth)
+	if row.branch && layerChevronVisible(layout,d(12)) {
+		drawTreeChevron(item.dc,bounds.left+int32(layout.branchLeft+d(6)),(bounds.top+bounds.bottom)/2,d(4),d(2),style.ink,p.isFolded(row))
 	}
-	drawText(item.dc, row.label, bounds, font, ink, 0x8000) // DT_END_ELLIPSIS
-	if item.state&16 != 0 {
-		a.drawFocus(item.dc, item.bounds)
+	y:=int(bounds.top+bounds.bottom)/2-d(14)/2
+	tall:=bounds.bottom-bounds.top>=int32(d(14))
+	if layout.iconLeft>=0 && tall {
+		drawUIIcon(item.dc,symbol,int(bounds.left)+layout.iconLeft,y,d(14),style.ink,style.fill)
 	}
+	label:=row.label
+	if layout.pageLeft>=0 && tall && len(states)>0 {
+		if row.shortLabel!="" { label=row.shortLabel }
+		for i,icon:=range states {
+			drawUIIcon(item.dc,icon,int(bounds.left)+layout.pageLeft+i*(d(14)+d(5)),y,d(14),mutedColor,style.fill)
+		}
+	}
+	font:=a.normalFont
+	if row.depth==0 { font=a.labelFont }
+	if layout.titleRight>layout.titleLeft {
+		drawText(item.dc,label,rect{bounds.left+int32(layout.titleLeft),bounds.top,bounds.left+int32(layout.titleRight),bounds.bottom},font,style.ink,0x8000)
+	}
+	if item.state&16!=0 && item.state&4==0 { a.drawFocus(item.dc,item.bounds) }
 	return true
 }
 
@@ -352,6 +398,10 @@ func (a *app) foldLayerRow(row layerTreeRow, folded bool) {
 	a.rebuildLayerRows(true)
 }
 
+func (a *app) layerShowWorkControls(row layerTreeRow, bounds rect) bool {
+	return row.item.workingActions() != 0 && int(bounds.right-bounds.left) >= a.scale(112) && int(bounds.bottom-bounds.top) >= a.scale(16)
+}
+
 func (a *app) layerControlBounds(bounds rect) (rect, rect) {
 	right := bounds.right - int32(a.scale(2))
 	width := int32(a.scale(23))
@@ -367,7 +417,7 @@ func (a *app) layerMouseAction(location uintptr, menu bool) {
 	}
 	row := p.rows[index]
 	var bounds rect
-	sendMessage.Call(p.list, 0x0198, index, uintptr(unsafe.Pointer(&bounds))) // LB_GETITEMRECT
+	if result,_,_:=sendMessage.Call(p.list, 0x0198, index, uintptr(unsafe.Pointer(&bounds))); int32(result)<0 { return } // LB_GETITEMRECT
 	x, y := int32(int16(location)), int32(int16(location>>16))
 	if !contains(bounds, x, y) {
 		return
@@ -377,6 +427,7 @@ func (a *app) layerMouseAction(location uintptr, menu bool) {
 		a.layerWorkMenu(row, point{x, y})
 		return
 	}
+	if a.layerShowWorkControls(row,bounds) {
 	eye, lock := a.layerControlBounds(bounds)
 	switch {
 	case row.item.workingActions()&workHidden != 0 && contains(eye, x, y):
@@ -386,8 +437,11 @@ func (a *app) layerMouseAction(location uintptr, menu bool) {
 		a.toggleWorkingLayer(row, workLocked)
 		return
 	}
-	indent := a.layerIndent(row, int(bounds.right-bounds.left))
-	if row.branch && (row.item == nil || row.item.Object == 0 || int(x) < indent+a.scale(16)) {
+	}
+	width:=int(bounds.right-bounds.left)
+	d:=a.scale
+	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),0,d(5),d(4),d(24),0)
+	if row.branch && (row.item == nil || row.item.Object == 0 || layerChevronHit(layout,int(x-bounds.left),d(12))) {
 		a.foldLayerRow(row, !p.isFolded(row))
 	} else {
 		a.selectLayerItem(row)

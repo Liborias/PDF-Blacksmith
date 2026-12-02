@@ -56,9 +56,33 @@ var selectionIcons = map[int]string{
 	idObjectCrop:          "i-image_crop",
 }
 
+// Reuse approved SVG-derived masks. The small preset-menu chevrons
+// intentionally remain chevrons, not direct formatting action icons.
+var typographyAtlasIcons = map[int]string{
+	idTextSmaller:      "i-font_size_down",
+	idTextLarger:       "i-font_size_up",
+	idTextRegular:      "i-regular",
+	idTextOCR:          "i-ocr_region",
+	idTextBold:         "i-bold",
+	idTextItalic:       "i-italic",
+	idTextUnderline:    "i-underline",
+	idTextAlignLeft:    "i-align_left",
+	idTextAlignCenter:  "i-align_center",
+	idTextAlignRight:   "i-align_right",
+	idTextAlignJustify: "i-align_justify",
+	idTextCopy:         "i-copy",
+	idTextUndo:         "i-undo",
+}
+
 func (a *app) drawTextIcon(item *buttonDraw) bool {
 	id := int(item.controlID)
 	paths, symbol := textIcons[id], selectionIcons[id]
+	if approved := a.propertyIconSymbol(item.handle); approved != "" {
+		symbol = approved
+	}
+	if approved := typographyAtlasIcons[id]; approved != "" {
+		symbol = approved
+	}
 	if id == idTextSelectLasso && a.textTool.mode == textCrossing || id == idObjectLasso && a.objects.mode == 3 {
 		symbol = "i-crossing_selection"
 	}
@@ -72,11 +96,21 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 	fillColor(item.dc, item.bounds, base)
 	color, background, edge := textColor, inputColor, divider
 	pressed := item.state&1 != 0
-	hovered := symbol != "" && a.navigationHot(item)
+	disabled, focused := item.state&4 != 0, item.state&16 != 0
+	hovered := !disabled && a.navigationHot(item)
 	switch {
-	case item.state&4 != 0:
+	case disabled:
 		color, background = disabledColor, panelColor
+	case a.view != nil && item.handle == a.view.deleteButton && a.view.pageDrag.overDelete:
+		// Preserve the existing visual confirmation of a thumbnail drop
+		// onto the delete target even in the icon-only renderer.
+		background, edge = uiColors["toolbarActiveHover"], uiColors["accentStrong"]
 	case a.checked(item.handle):
+		background, edge = uiColors["toolbarActive"], uiColors["accentStrong"]
+		if pressed || hovered {
+			background = uiColors["toolbarActiveHover"]
+		}
+	case a.primaryButtons[item.handle]:
 		background, edge = uiColors["toolbarActive"], uiColors["accentStrong"]
 		if pressed || hovered {
 			background = uiColors["toolbarActiveHover"]
@@ -85,6 +119,13 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 		background = divider
 	case hovered:
 		background = uiColors["hover"]
+	}
+	if focused && !disabled {
+		edge = uiColors["focus"]
+	}
+	if item.handle==a.runButton&&id==idRun {
+		style:=printDialogActionStyle(uiColors,true,disabled,pressed||hovered,focused)
+		background,edge,color=style.fill,style.edge,style.ink
 	}
 	rounded(item.dc, item.bounds, a.scale(5), background, edge)
 	var mixedMask uint32
@@ -98,16 +139,32 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 	case idTextUnderline:
 		mixedMask = inlineLine
 	}
-	if item.state&4 == 0 && a.textTool.inline.mixedFormat&mixedMask != 0 {
-		right, bottom := item.bounds.right-int32(a.scale(3)), item.bounds.bottom-int32(a.scale(3))
+	bounds := item.bounds
+	width, height := int(bounds.right-bounds.left), int(bounds.bottom-bounds.top)
+	// Preserve the mixed-format marker without drawing outside tiny controls.
+	if !disabled && a.textTool.inline.mixedFormat&mixedMask != 0 && width >= a.scale(14) && height >= a.scale(14) {
+		right, bottom := bounds.right-int32(a.scale(3)), bounds.bottom-int32(a.scale(3))
 		dot := int32(max(3, a.scale(4)))
 		rounded(item.dc, rect{right - dot, bottom - dot, right, bottom}, int(dot), selectionColor, selectionColor)
 	}
-	size := int32(a.scale(18))
-	bounds := item.bounds
-	x := (bounds.left + bounds.right - size) / 2
-	y := (bounds.top + bounds.bottom - size) / 2
-	if symbol != "" {
+	size := int32(propertyIconSize(width, height, a.scale(18), a.scale(3)))
+	if size < 4 {
+		return true
+	}
+	x := bounds.left + (bounds.right-bounds.left-size)/2
+	y := bounds.top + (bounds.bottom-bounds.top-size)/2
+
+	if symbol != "" && a.primaryButtons[item.handle] && width >= a.scale(90) {
+		// Full-width confirmation actions retain their accessible caption.
+		// Keep the icon and text inside the button at narrow widths/DPI.
+		padding, gap := int32(a.scale(10)), int32(a.scale(8))
+		x = bounds.left + padding
+		drawUIIcon(item.dc, symbol, int(x), int(y), int(size), color, background)
+		label := rect{x + size + gap, bounds.top, bounds.right - padding, bounds.bottom}
+		if label.right > label.left {
+			drawText(item.dc, getText(item.handle), label, a.labelFont, color, 0x8000)
+		}
+	} else if symbol != "" {
 		drawUIIcon(item.dc, symbol, int(x), int(y), int(size), color, background)
 	} else {
 		pen, _, _ := gdiPen.Call(0, uintptr(max(1, a.scale(2))), color.win())
@@ -122,7 +179,15 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 		gdiSelect.Call(item.dc, old)
 		gdiDelete.Call(pen)
 	}
-	if item.state&16 != 0 {
+	if id==idObjectDuplicate && size>=int32(a.scale(12)) {
+		// Differentiate duplicate from clipboard copy with a small plus.
+		cx,cy:=bounds.right-int32(a.scale(8)),bounds.bottom-int32(a.scale(8))
+		r:=int32(max(2,a.scale(3)))
+		fillColor(item.dc,rect{cx-r-1,cy-r-1,cx+r+2,cy+r+2},background)
+		fillColor(item.dc,rect{cx-r,cy,cx+r+1,cy+1},color)
+		fillColor(item.dc,rect{cx,cy-r,cx+1,cy+r+1},color)
+	}
+	if focused && !disabled && width > 2*a.scale(5) && height > 2*a.scale(5) {
 		a.drawFocus(item.dc, item.bounds)
 	}
 	return true

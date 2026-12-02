@@ -18,7 +18,7 @@ type propertySection struct {
 func (a *app) beginPropertySection(title uiMessage, y int, description uiMessage) *propertySection {
 	a.addingSection = 0
 	id := idPropertyFirst + 2*len(a.propertySections)
-	header := a.add("BUTTON", "", id, 16, y, 265, 22, wsTabstop|bsOwnerDraw, 0, a.labelFont)
+	header := a.add("BUTTON", "", id, 16, y, 274, 22, wsTabstop|bsOwnerDraw, 0, a.labelFont)
 	help := a.add("BUTTON", "", id+1, 290, y, 24, 22, wsTabstop|bsOwnerDraw, 0, a.normalFont)
 	watchNavigationHover(header)
 	watchNavigationHover(help)
@@ -34,7 +34,10 @@ func (a *app) updatePropertySectionCaption(section *propertySection) {
 	if section.collapsed {
 		action = uiExpandSection
 	}
-	setText(section.header, a.uiText(section.title)+" – "+a.uiText(action))
+	caption := a.uiText(section.title) + " – " + a.uiText(action)
+	setText(section.header, caption)
+	a.setTooltip(section.header, caption)
+	invalidate(section.header)
 }
 
 func (a *app) localizePropertySection(section *propertySection) {
@@ -84,50 +87,85 @@ func (a *app) drawPropertySectionButton(item *buttonDraw) bool {
 	if item.handle != section.header && item.handle != section.help {
 		return false
 	}
-	bounds := item.bounds
-	d := a.scale
+	bounds, d := item.bounds, a.scale
+	width, height := bounds.right-bounds.left, bounds.bottom-bounds.top
+	if width <= 0 || height <= 0 {
+		return true
+	}
+	disabled, focused := item.state&4 != 0, item.state&16 != 0
+	hot := !disabled && a.navigationHot(item)
+	ink := textColor
+	if disabled {
+		ink = mutedColor
+	}
 	fillColor(item.dc, bounds, panelColor)
+	// Reserve the bottom pixel for the section rule, not the glyph.
+	body := bounds
+	body.bottom--
+	if body.bottom <= body.top {
+		return true
+	}
 	if item.handle == section.header {
-		if a.navigationHot(item) {
-			fillColor(item.dc, bounds, uiColors["hover"])
+		if hot {
+			fillColor(item.dc, body, uiColors["hover"])
 		}
-		size := int32(d(12))
-		y := (bounds.top+bounds.bottom-size)/2 - int32(d(2))
-		icon := rect{bounds.right - int32(d(16)), y, bounds.right - int32(d(16)) + size, y + size}
-		vertices := []point{{4, 7}, {9, 12}, {14, 7}}
-		if section.collapsed {
-			vertices = []point{{7, 4}, {12, 9}, {7, 14}}
+		size := min(int32(d(12)), min(width/2, body.bottom-body.top))
+		inset := min(int32(d(4)), max(0, width-size))
+		right := body.right - inset
+		icon := rect{right - size, body.top + (body.bottom-body.top-size)/2, right, body.top + (body.bottom-body.top-size)/2 + size}
+		if size >= 4 {
+			// Center an open chevron; scale its stroke as well as its bounds.
+			vertices := []point{{2, 4}, {6, 8}, {10, 4}}
+			if section.collapsed {
+				vertices = []point{{4, 2}, {8, 6}, {4, 10}}
+			}
+			for i, p := range vertices {
+				vertices[i] = point{icon.left + p.x*size/12, icon.top + p.y*size/12}
+			}
+			chevronInk := mutedColor
+			if hot || (focused && !disabled) {
+				chevronInk = selectionColor
+			}
+			pen, _, _ := gdiPen.Call(0, uintptr(max(1, d(1))), chevronInk.win())
+			if pen != 0 {
+				old, _, _ := gdiSelect.Call(item.dc, pen)
+				gdi32.NewProc("Polyline").Call(item.dc, uintptr(unsafe.Pointer(&vertices[0])), uintptr(len(vertices)))
+				gdiSelect.Call(item.dc, old)
+				gdiDelete.Call(pen)
+			}
 		}
-		for i, p := range vertices {
-			vertices[i] = point{icon.left + p.x*size/18, icon.top + p.y*size/18}
+		caption := body
+		caption.left += int32(d(2))
+		caption.right = icon.left - int32(d(4))
+		if caption.right > caption.left {
+			drawText(item.dc, a.uiText(section.title), caption, a.labelFont, ink, 0x8000)
 		}
-		pen, _, _ := gdiPen.Call(0, 1, selectionColor.win())
-		old, _, _ := gdiSelect.Call(item.dc, pen)
-		gdi32.NewProc("Polyline").Call(item.dc, uintptr(unsafe.Pointer(&vertices[0])), uintptr(len(vertices)))
-		gdiSelect.Call(item.dc, old)
-		gdiDelete.Call(pen)
-		caption := bounds
-		caption.right = icon.left - int32(d(2))
-		drawText(item.dc, a.uiText(section.title), caption, a.labelFont, textColor, 0x8000)
-		fillColor(item.dc, rect{bounds.left, bounds.bottom - 1, bounds.right, bounds.bottom}, divider)
+		if focused && !disabled && width > int32(2*d(5)) {
+			a.drawFocus(item.dc, bounds)
+		}
 	} else {
-		size := min(int32(d(18)), min(bounds.right-bounds.left, bounds.bottom-bounds.top))
-		x, y := (bounds.left+bounds.right-size)/2, (bounds.top+bounds.bottom-size)/2
-		circle := rect{x, y, x + size, y + size}
-		fill := panelColor
-		edge := divider
-		if a.propertyHelp.anchor == section.help {
-			edge = selectionColor
+		size := min(int32(d(18)), min(width, body.bottom-body.top))
+		if size >= 4 {
+			x, y := (body.left+body.right-size)/2, (body.top+body.bottom-size)/2
+			circle := rect{x, y, x + size, y + size}
+			fill, edge := panelColor, mutedColor
+			if !disabled && a.propertyHelp.anchor == section.help {
+				fill, edge = uiColors["selected"], selectionColor
+			}
+			if hot {
+				fill, edge = uiColors["hover"], selectionColor
+			}
+			if focused && !disabled {
+				edge = uiColors["focus"]
+			}
+			rounded(item.dc, circle, int(size), fill, edge)
+			drawText(item.dc, "?", circle, a.normalFont, ink, 1)
+			if focused && !disabled && width > int32(2*d(5)) {
+				a.drawFocus(item.dc, bounds)
+			}
 		}
-		if a.navigationHot(item) {
-			fill = uiColors["hover"]
-		}
-		rounded(item.dc, circle, int(size), fill, edge)
-		drawText(item.dc, "?", circle, a.normalFont, textColor, 1)
 	}
-	if item.state&16 != 0 {
-		a.drawFocus(item.dc, bounds)
-	}
+	fillColor(item.dc, rect{bounds.left, bounds.bottom - 1, bounds.right, bounds.bottom}, divider)
 	return true
 }
 
@@ -189,6 +227,7 @@ func (a *app) localizeProperties() {
 	for handle, message := range a.uiMessages {
 		writeControlText(handle, multiline(a.uiLocale.formatMessage(message)))
 	}
+	a.refreshPropertyIconHelp()
 }
 
 func (a *app) visiblePropertyItems(tab int) []panelItem {
@@ -201,8 +240,14 @@ func (a *app) visiblePropertyItems(tab int) []panelItem {
 		}
 		if a.readOnlyFields[item.handle] {
 			// Reports remain outside folding.
-			if getText(item.handle) == "" {
+			value := getText(item.handle)
+			if value == "" {
 				continue
+			}
+			// Compact standalone full-width reports only; keep embedded hints
+			// and the special File panel at their authored dimensions.
+			if tab != idFileDetails && item.x == 16 && item.width == 298 {
+				item.height = a.propertyReadoutHeight(item, value)
 			}
 		} else if item.section > 0 && a.propertySections[item.section-1].collapsed {
 			continue
@@ -210,7 +255,42 @@ func (a *app) visiblePropertyItems(tab int) []panelItem {
 		visible = append(visible, item)
 	}
 	if tab != idFileDetails {
-		compactPropertyRows(visible)
+		headers := make(map[uintptr]bool,2*len(a.propertySections))
+		for _, section := range a.propertySections {
+			headers[section.header], headers[section.help] = true,true
+		}
+		compactPropertyRowsWithHeaders(visible,headers)
 	}
 	return visible
+}
+
+// propertyReadoutHeight uses the same font and conservative gutter allowance
+// as contextual help. Never exceed the authored height: longer reports retain
+// their native read-only edit, selection and internal scrollbar.
+func (a *app) propertyReadoutHeight(item panelItem, value string) int {
+	pane := a.scrollPanes[item.handle]
+	if pane == nil || pane.list || a.dpi <= 0 {
+		return item.height
+	}
+	width := a.scaleSettingsItem(item).width - a.scale(14) - 2*a.scale(5)
+	if width < a.scale(60) {
+		return item.height
+	}
+	dc, _, _ := user32.NewProc("GetDC").Call(item.handle)
+	if dc == 0 {
+		return item.height
+	}
+	old, _, _ := gdiSelect.Call(dc, a.normalFont)
+	bounds := rect{right: int32(width)}
+	measured, _, _ := winDrawText.Call(dc, uintptr(unsafe.Pointer(wideString(value))), ^uintptr(0),
+		uintptr(unsafe.Pointer(&bounds)), 0x0450) // DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX
+	gdiSelect.Call(dc, old)
+	user32.NewProc("ReleaseDC").Call(item.handle, dc)
+	if measured == 0 {
+		return item.height
+	}
+	// A spare line protects against differences between DrawText and the edit
+	// control's word wrapping and leaves room for visible keyboard selection.
+	pixels := int(bounds.bottom) + max(1, a.textLineHeight(item.handle)) + a.scale(4)
+	return compactReadoutHeight(item.height, pixels, a.dpi)
 }

@@ -36,6 +36,8 @@ type textSelection struct {
 	inventory                      inventoryTarget
 	source, generation, mode, tool int
 	point, tolerance               textPoint
+	dragEnd textPoint
+	textDrag, caretGesture bool
 	polygon                        []textPoint
 	box                            string
 	automatic, paragraphRequested  bool
@@ -46,6 +48,8 @@ type textSelection struct {
 type textPanel struct {
 	font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
+	inkButton uintptr
+	actionMask uint8
 	regular, bold, italic, underline, copy, undo, ocr uintptr
 	modes                                             [5]uintptr
 	alignments                                        [4]uintptr
@@ -62,6 +66,14 @@ type textPanel struct {
 	inline                                            inlineTextEditor
 	afterEdit                                         func()
 }
+
+const idTextChooseInk = 1791
+const idTextMetricHelpFirst = 1880
+const (
+ uiTextChooseInk uiMessage = "win32.text.ChooseInk"
+ uiTextChooseInkHelp uiMessage = "win32.text.ChooseInkHelp"
+ uiTextAdvancedPending uiMessage = "win32.text.AdvancedPending"
+)
 
 func (a *app) buildTextPanel() {
 	p := &a.textTool
@@ -83,44 +95,102 @@ func (a *app) buildTextPanel() {
 		watchNavigationHover(p.modes[mode.value])
 	}
 	section.instructions = uiTextSelectionInstructions
-	a.beginPropertySection(uiTextFormat, 91, uiTextFormatHelp)
-	p.original = a.add("STATIC", "", 0, 16, 137, 158, 21, 0x4000, 0, a.normalFont)
-	a.uiLabel(uiFont, 16, 161, 205, false)
-	a.uiLabel(uiFontSize, 236, 161, 78, false)
+	a.addPropertyIconHelpRow(80, uiIconHelpTextSelectDefault, []propertyIconHelpItem{
+		{p.modes[textObject], "", uiIconHelpTextCursor},
+		{p.modes[textRectangle], "", uiIconHelpTextRectangle},
+		{p.modes[textLasso], "", uiIconHelpTextLasso},
+		{p.modes[textFrame], "", uiIconHelpTextFrame},
+	})
+	a.beginPropertySection(uiTextFormat, 139, uiTextFormatHelp)
+	p.original = a.add("STATIC", "", 0, 16, 181, 158, 21, 0x4000, 0, a.normalFont)
+	a.uiLabel(uiFont, 16, 209, 205, false)
+	a.uiLabel(uiFontSize, 236, 209, 78, false)
 	p.fonts = a.installedTextFonts()
 	p.fontKeys = p.fonts
-	p.font = a.combo(idTextFont, 16, 183, 210, p.fonts)
-	p.size = a.edit(236, 183, 54, false)
-	p.typography[0] = a.uiTextIconButton(uiSmallerType, idTextSmaller, 180, 128, 32)
-	p.typography[1] = a.uiTextIconButton(uiLargerType, idTextLarger, 216, 128, 32)
-	p.typography[2] = a.uiTextIconButton(uiTypeSizes, idTextSizes, 291, 183, 23)
-	p.regular = a.uiTextIconButton(uiRegular, idTextRegular, 16, 222, 32)
-	p.bold = a.uiTextIconButton(uiBold, idTextBold, 52, 222, 32)
-	p.italic = a.uiTextIconButton(uiItalic, idTextItalic, 88, 222, 32)
-	p.underline = a.uiTextIconButton(uiUnderline, idTextUnderline, 124, 222, 32)
+	p.font = a.combo(idTextFont, 16, 231, 210, p.fonts)
+	p.size = a.edit(236, 231, 54, false)
+	a.bindUIHelp(p.font, uiFont)
+	a.bindUIHelp(p.size, uiFontSize)
+	p.typography[0] = a.uiTextIconButton(uiSmallerType, idTextSmaller, 180, 176, 32)
+	p.typography[1] = a.uiTextIconButton(uiLargerType, idTextLarger, 216, 176, 32)
+	p.typography[2] = a.uiTextIconButton(uiTypeSizes, idTextSizes, 291, 231, 23)
+	a.addPropertyIconHelpRow(263, uiIconHelpTextSizeDefault, []propertyIconHelpItem{
+		{p.typography[0], "", uiSmallerType},
+		{p.typography[1], "", uiLargerType},
+		{p.typography[2], "", uiTypeSizes},
+	})
+	p.regular = a.uiTextIconButton(uiRegular, idTextRegular, 16, 317, 32)
+	p.bold = a.uiTextIconButton(uiBold, idTextBold, 52, 317, 32)
+	p.italic = a.uiTextIconButton(uiItalic, idTextItalic, 88, 317, 32)
+	p.underline = a.uiTextIconButton(uiUnderline, idTextUnderline, 124, 317, 32)
+	p.inkButton = a.uiButton(uiTextChooseInk,idTextChooseInk,164,317,150,0)
+	a.bindUIHelp(p.inkButton,uiTextChooseInkHelp)
+	watchNavigationHover(p.inkButton)
+	a.addPropertyIconHelpRow(355, uiIconHelpTextStyleDefault, []propertyIconHelpItem{
+		{p.regular, "", uiIconHelpTextRegular},
+		{p.bold, "", uiIconHelpTextBold},
+		{p.italic, "", uiIconHelpTextItalic},
+		{p.underline, "", uiIconHelpTextUnderline},
+		{p.inkButton, "", uiTextChooseInkHelp},
+	})
+	a.iconHelpRows[len(a.iconHelpRows)-1].multipleActive = true
 	for i, name := range []uiMessage{uiAlignLeft, uiAlignCenter, uiAlignRight, uiJustify} {
-		p.alignments[i] = a.uiTextIconButton(name, idTextAlignLeft+i, 174+i*36, 222, 32)
+		p.alignments[i] = a.uiTextIconButton(name, idTextAlignLeft+i, 16+i*36, 409, 32)
 	}
-	a.uiLabel(uiTextWidth, 16, 266, 93, false)
-	a.uiLabel(uiLineSpacing, 118, 266, 94, false)
-	a.uiLabel(uiTracking, 220, 266, 94, false)
-	p.width = a.edit(16, 288, 70, false)
-	p.leading = a.edit(118, 288, 70, false)
-	p.tracking = a.edit(220, 288, 70, false)
+	a.addPropertyIconHelpRow(447, uiIconHelpTextAlignmentDefault, []propertyIconHelpItem{
+		{p.alignments[0], "", uiIconHelpTextAlignLeft},
+		{p.alignments[1], "", uiIconHelpTextAlignCenter},
+		{p.alignments[2], "", uiIconHelpTextAlignRight},
+		{p.alignments[3], "", uiIconHelpTextJustify},
+	})
+	a.uiLabel(uiTextWidth, 42, 503, 70, false)
+	a.uiLabel(uiLineSpacing, 144, 503, 70, false)
+	a.uiLabel(uiTracking, 246, 503, 68, false)
+	p.width = a.edit(16, 531, 70, false)
+	p.leading = a.edit(118, 531, 70, false)
+	p.tracking = a.edit(220, 531, 70, false)
 	descriptions := [...]uiMessage{
 		uiTextWidthHelp,
 		uiLineSpacingHelp,
 		uiTrackingHelp,
 	}
+	var metricHelp []propertyIconHelpItem
 	for i, control := range []uintptr{p.width, p.leading, p.tracking} {
 		a.bindUIHelp(control, descriptions[i])
-		p.typography[i+3] = a.uiTextIconButton(descriptions[i], idTextWidths+i, 87+i*102, 288, 23)
+		watchNavigationHover(control)
+		p.typography[i+3] = a.uiTextIconButton(descriptions[i], idTextWidths+i, 87+i*102, 531, 23)
+		a.bindUIHelp(p.typography[i+3], descriptions[i])
+		symbol := [...]string{"i-font_width","i-line_spacing","i-letter_spacing"}[i]
+		info := a.uiTextIconButton(descriptions[i],idTextMetricHelpFirst+i,16+i*102,498,23)
+		a.bindUIHelp(info,descriptions[i])
+		watchNavigationHover(info)
+		metricHelp=append(metricHelp,propertyIconHelpItem{info,symbol,descriptions[i]},
+			propertyIconHelpItem{control,"",descriptions[i]},
+			propertyIconHelpItem{p.typography[i+3],"",descriptions[i]})
 	}
+	a.addPropertyIconHelpRow(563, uiIconHelpTextMetricsDefault, metricHelp)
 	a.addingSection = 0
-	p.copy = a.uiTextIconButton(uiCopyText, idTextCopy, 16, 329, 34)
-	p.undo = a.uiTextIconButton(uiUndoTextEdit, idTextUndo, 56, 329, 34)
-	p.ocr = a.uiTextIconButton(uiOCRSelection, idTextOCR, 96, 329, 34)
-	p.report = a.readout(16, 372, 298, 82)
+	p.copy = a.uiTextIconButton(uiCopyText, idTextCopy, 16, 611, 34)
+	p.undo = a.uiTextIconButton(uiUndoTextEdit, idTextUndo, 56, 611, 34)
+	p.ocr = a.uiTextIconButton(uiOCRSelection, idTextOCR, 96, 611, 34)
+	a.addPropertyIconHelpRow(649, uiIconHelpTextActionsDefault, []propertyIconHelpItem{
+		{p.copy, "i-copy", uiIconHelpTextCopy},
+		{p.undo, "i-undo", uiIconHelpTextUndo},
+		{p.ocr, "", uiIconHelpTextOCR},
+	})
+	p.report = a.readout(16, 701, 298, 82)
+	a.beginPropertySection(uiTextAdvancedPending,800,uiTextAdvancedPending)
+	a.add("STATIC",a.uiText(uiTextAdvancedPending),0,16,828,298,80,0,0,a.normalFont)
+	// All typography controls share the existing owner-draw hover state.
+	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.copy, p.undo, p.ocr} {
+		watchNavigationHover(handle)
+	}
+	for _, handle := range p.alignments {
+		watchNavigationHover(handle)
+	}
+	for _, handle := range p.typography {
+		watchNavigationHover(handle)
+	}
 	a.syncTextSelectionModes()
 }
 
@@ -136,6 +206,10 @@ func (a *app) syncTextSelectionModes() {
 		}
 	}
 	a.updatePolygonButton(p.modes[textLasso], p.mode == textCrossing, uiTextLassoSelection)
+	detail := uiIconHelpTextLasso
+	if p.mode == textCrossing { detail = uiIconHelpTextCrossing }
+	a.updatePropertyIconHelpItem(p.modes[textLasso], "", detail)
+	a.refreshPropertyIconHelp()
 	if len(a.commandBar.controls) != 0 {
 		a.updateCommandBar()
 	}
@@ -179,7 +253,7 @@ func (a *app) updateTextActions() {
 	if p.inline.handle != 0 {
 		sendMessage.Call(p.inline.handle, 0x00cf, uintptr(boolFlag(!edit)), 0)
 	}
-	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.regular, p.bold, p.italic, p.underline} {
+	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.regular, p.bold, p.italic, p.underline, p.inkButton} {
 		setEnabled(h, edit)
 	}
 	for _, h := range p.typography {
@@ -199,6 +273,14 @@ func (a *app) updateTextActions() {
 	setEnabled(p.copy, hasText)
 	setEnabled(p.ocr, valid && p.model != nil && p.pick.mode != textFrame && !hasText && p.pick.region())
 	setEnabled(p.undo, ready && a.canDocumentCommand(a.view, docUndo, false))
+	if !a.busy {
+		mask:=contextActionMask([]uintptr{p.copy,p.undo,p.ocr})
+		if mask!=p.actionMask {
+			p.actionMask=mask
+			if a.detailsTab()==idTextTab {a.layoutPanel()}
+		}
+	}
+	a.refreshPropertyIconHelp()
 }
 
 func (a *app) textCommand(id, notification int) bool {
@@ -214,6 +296,8 @@ func (a *app) textCommand(id, notification int) bool {
 	if notification != 0 {
 		return false
 	}
+	if id==idTextChooseInk { a.chooseTextInk(); return true }
+	if id>=idTextMetricHelpFirst && id<idTextMetricHelpFirst+3 { a.refreshPropertyIconHelp(); return true }
 	if a.typographyCommand(id) {
 		return true
 	}

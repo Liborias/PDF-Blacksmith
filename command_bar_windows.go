@@ -1,5 +1,10 @@
 package main
 
+import (
+ "fmt"
+ "unsafe"
+)
+
 const (
 	commandBarHeight = 38
 	workspaceTop     = headerHeight + commandBarHeight
@@ -24,6 +29,11 @@ const (
 	idHeaderPointer
 	idHeaderRectangle
 	idHeaderLasso
+	idHeaderZoomPercent
+	idHeaderPreviousPage
+	idHeaderPageCount
+	idHeaderNextPage
+	idHeaderCollapseDocks
 )
 
 type commandBarButton struct {
@@ -39,11 +49,14 @@ type commandBarControl struct {
 }
 
 type commandBar struct {
-	controls []commandBarControl
-	openMenu int
-	fitMode  readingZoomMode
-	overview bool
-	areaMode int
+	controls   []commandBarControl
+	openMenu   int
+	fitMode    readingZoomMode
+	overview   bool
+	areaMode   int
+	searchEdit uintptr
+	searchSync bool
+	separators []rect
 }
 
 var headerButtons = []commandBarButton{
@@ -56,19 +69,26 @@ var headerButtons = []commandBarButton{
 	{id: idHeaderPointer, label: uiSwitchToCanvasText, symbol: "i-cursor"},
 	{id: idHeaderRectangle, label: uiCanvasRectangle, symbol: "i-rect_select"},
 	{id: idHeaderLasso, label: uiCanvasLasso, symbol: "i-lasso"},
+	{id: idToggleLayoutGrid, label: uiShowLayoutGrid, symbol: "i-toggle_grid"},
 	{id: idHeaderUndo, label: uiUndo, symbol: "i-undo", shortcut: "Ctrl+Z"},
 	{id: idHeaderRedo, label: uiRedo, symbol: "i-redo", shortcut: "Ctrl+Y"},
 	{id: idHeaderFlow, label: uiSwitchToContinuous, symbol: "i-view_pages"},
 	{id: idHeaderOverview, label: uiPageOverview, symbol: "i-nav_thumbnails"},
 	{id: idReaderZoomOut, label: uiZoomOut, symbol: "i-zoom_out"},
+	{id: idHeaderZoomPercent, label: uiMessage("ui.priblizeni.e4a6a87be9")},
 	{id: idReaderZoomIn, label: uiZoomIn, symbol: "i-zoom_in"},
+	{id: idHeaderActualSize, label: uiActualSize, symbol: "i-zoom_1_1"},
 	{id: idHeaderFitPage, label: uiFitPage, symbol: "i-fit_page"},
 	{id: idHeaderFitWidth, label: uiFitWidth, symbol: "i-fit_width"},
 	{id: idSearchTab, label: uiFind, symbol: "i-search", shortcut: "Ctrl+F"},
+	{id: idHeaderPreviousPage, label: uiPreviousPage, symbol: "i-page_previous"},
+	{id: idHeaderPageCount, label: uiGoToPage},
+	{id: idHeaderNextPage, label: uiNextPage, symbol: "i-page_next"},
 	{id: idCompareOpen, label: uiSideBySide, symbol: "i-side_by_side"},
+	{id: idHeaderCollapseDocks, label: uiCollapseBothDocks, symbol: "i-collapse_both_docks"},
 	{id: idHeaderSave, label: uiSave, symbol: "i-save", shortcut: "Ctrl+S"},
-	{id: idHeaderSettings, label: uiSettings, symbol: "i-nav_settings"},
 	{id: idHeaderThemeMode, label: uiSwitchToLight, symbol: themeToggleIcon},
+	{id: idHeaderSettings, label: uiSettings, symbol: "i-nav_settings"},
 	{id: idHeaderHelpIcon, label: uiHelp, symbol: "?"},
 }
 
@@ -87,6 +107,15 @@ func (a *app) commandBarCaption(button commandBarButton) string {
 	}
 	if button.id == idHeaderThemeMode && a.uiTheme.Mode == "light" {
 		key = uiSwitchToDark
+	}
+	if button.id == idHeaderFitPage && a.view.overview {
+		key = uiOverviewFit
+	}
+	if button.id == idHeaderCollapseDocks && a.docksShouldExpand() {
+		key = uiRestoreBothDocks
+	}
+	if button.id == idToggleLayoutGrid {
+		key=layoutGridCaptionKey(a.checked(a.layoutAids.grid))
 	}
 	caption := a.uiText(key)
 	if button.shortcut != "" {
@@ -107,22 +136,41 @@ func (a *app) updateThemeToggleCaption() {
 }
 
 func (a *app) localizeCommandBar() {
+	a.localizeHeaderSearch()
 	for _, control := range a.commandBar.controls {
+		if control.id == idHeaderPageCount {
+			a.setTooltip(control.handle, a.uiText(uiGoToPage))
+			continue
+		}
 		caption := a.commandBarCaption(control.commandBarButton)
 		setText(control.handle, caption)
 		if !control.menu {
-			a.setTooltip(control.handle, caption)
+			help:=caption
+			if control.id==idToggleLayoutGrid{help=a.uiText(layoutGridHelpKey(a.checked(a.layoutAids.grid)))}
+			a.setTooltip(control.handle, help)
 		}
 	}
+	a.syncHeaderZoomLabel()
+	a.syncHeaderPageNavigation()
 }
 
 func (a *app) buildCommandBar() {
 	for _, button := range headerButtons {
 		caption := a.commandBarCaption(button)
-		handle := a.button(caption, button.id, 0, 0, 1, 0x04000000)
-		watchNavigationHover(handle)
-		if !button.menu {
-			a.setTooltip(handle, caption)
+		var handle uintptr
+		if button.id == idHeaderPageCount {
+			handle = a.button("— / —", button.id, 0, 0, 1, 0x04000000)
+			watchNavigationHover(handle)
+			setEnabled(handle, false)
+			a.setTooltip(handle, a.uiText(uiGoToPage))
+		} else {
+			handle = a.button(caption, button.id, 0, 0, 1, 0x04000000)
+			watchNavigationHover(handle)
+		}
+		if !button.menu && button.id != idHeaderPageCount {
+			help:=caption
+			if button.id==idToggleLayoutGrid{help=a.uiText(layoutGridHelpKey(a.checked(a.layoutAids.grid)))}
+			a.setTooltip(handle, help)
 		}
 		a.commandBar.controls = append(a.commandBar.controls, commandBarControl{button, handle})
 		switch button.id {
@@ -134,44 +182,159 @@ func (a *app) buildCommandBar() {
 			setEnabled(handle, false)
 		}
 	}
+	a.commandBar.searchEdit = a.edit(0, 0, 1, false)
+	sendMessage.Call(a.commandBar.searchEdit, 0x00c5, 256, 0) // EM_LIMITTEXT
+	a.localizeHeaderSearch()
+	setEnabled(a.commandBar.searchEdit, false)
 }
 
 func (a *app) layoutCommandBar() {
 	d := a.scale
+	a.commandBar.separators = a.commandBar.separators[:0]
 	x := d(8)
-	menuWidth, iconCount := 0, 0
+	menuWidth := 0
+	local := a.comparisonLocalAvailable()
+	hideLocal := func(id int) bool {
+		if a.comparisonVisible() && (id==idSearchTab || id==idToggleLayoutGrid) {return true}
+		if !local {return false}
+		for _,action:=range comparisonLocalActions {if id==action {return true}}
+		return isHeaderPageNavigation(id)
+	}
+	var icons []int
 	for _, control := range a.commandBar.controls {
+		if hideLocal(control.id) || control.id == idHeaderUndo || control.id == idHeaderRedo || control.id == idHeaderZoomPercent || isHeaderPageNavigation(control.id) {
+			continue
+		}
 		if control.menu {
 			menuWidth += a.captionWidth(a.uiText(control.label), a.normalFont) + d(20) + d(1)
 		} else {
-			iconCount++
+			icons = append(icons, control.id)
 		}
 	}
-	iconWidth, iconGap := d(30), d(4)
-	if menuWidth+iconCount*iconWidth+(iconCount-1)*iconGap+d(28) > a.width {
-		iconWidth, iconGap = d(27), d(2)
+	// The HTML's optional order, omitting commands not implemented in the
+	// native bar yet. The emergency order is used only if icons alone overflow.
+	optional := []int{idHeaderHelpIcon, idHeaderSettings, idHeaderCollapseDocks, idHeaderFitWidth, idHeaderFitPage, idToggleLayoutGrid}
+	emergency := []int{idCompareOpen, idHeaderOverview, idHeaderActualSize, idHeaderFlow,
+		idHeaderThemeMode, idHeaderLasso, idHeaderRectangle, idReaderZoomOut, idReaderZoomIn,
+		idSearchTab, idHeaderSave, idHeaderPointer}
+	available := a.width-menuWidth-d(28)
+	separatorWidth := d(5)
+	makePlan := func(space int, pages bool) headerToolbarPlan {
+		return reserveHeaderSeparators(space, separatorWidth, 5, func(budget int) headerToolbarPlan {
+			zoomSize:=d(76)
+			if local {zoomSize=0}
+			small,minimum,maximum:=d(78),d(112),d(145)
+   if a.comparisonVisible() {small,minimum,maximum=0,0,0}
+   p:=planHeaderToolbar(budget, icons, optional, emergency,
+				d(30), d(4), d(27), d(2), small, minimum, maximum, zoomSize)
+			return p
+		}, func(plan headerToolbarPlan) int {
+			var groups []int
+			for _, control := range a.commandBar.controls {
+				group := headerToolbarGroup(control.id)
+				if hideLocal(control.id) || group == 0 || plan.hidden[control.id] ||
+					control.id == idHeaderZoomPercent && plan.zoom == 0 ||
+					isHeaderPageNavigation(control.id) && !pages {
+					continue
+				}
+				groups = append(groups, group)
+			}
+			return headerGroupTransitions(groups)
+		})
 	}
-	iconStart := a.width - d(8) - (iconCount*iconWidth + (iconCount-1)*iconGap)
+	plan := makePlan(available, false)
+	// Keep the navigation together, without evicting any existing icon.
+	pageArrow, pageCount := d(27), d(90)
+	pageCost := 2*pageArrow + pageCount + 3*d(4)
+	showPages := false
+	if !local && available >= pageCost {
+		candidate := makePlan(available-pageCost, true)
+		if headerPageNavigationFits(plan, candidate, d(78)) {
+			plan, showPages = candidate, true
+			plan.used += 2*pageArrow + pageCount + 3*plan.gap
+		}
+	}
+	iconStart := a.width - d(8) - plan.used
+	showSearchEdit := false
+	lastGroup := 0
 	for _, control := range a.commandBar.controls {
-		width, gap := iconWidth, iconGap
+		if control.id == idHeaderUndo || control.id == idHeaderRedo {
+			bounds, show := a.headerHistoryBounds(control.id - idHeaderUndo)
+			if show {
+				place(control.handle, int(bounds.left), int(bounds.top), int(bounds.right-bounds.left), int(bounds.bottom-bounds.top))
+				invalidate(control.handle)
+			}
+			showControl(control.handle, show)
+			continue
+		}
+		if hideLocal(control.id) || plan.hidden[control.id] || control.id == idHeaderZoomPercent && plan.zoom == 0 || isHeaderPageNavigation(control.id) && !showPages {
+			showControl(control.handle, false)
+			continue
+		}
+		width, gap := plan.iconWidth, plan.gap
+		if control.id == idHeaderZoomPercent {
+			width = plan.zoom
+		} else if control.id == idHeaderPageCount {
+			width = pageCount
+		} else if isHeaderPageNavigation(control.id) {
+			width = pageArrow
+		}
 		if control.menu {
 			width, gap = a.captionWidth(a.uiText(control.label), a.normalFont)+d(20), d(1)
-		} else if control.id == idHeaderPointer {
-			x = max(x+d(12), iconStart)
+		} else {
+			x = max(x, iconStart)
+		}
+		group := headerToolbarGroup(control.id)
+		separate := group != 0 && lastGroup != 0 && group != lastGroup
+		if separate {
+			x += separatorWidth
 		}
 		show := !a.full && x+width+d(8) <= a.width
 		if show {
+			if separate {
+				// Center a thin line in the reserved slot, leaving both controls untouched.
+				line := max(1, d(1))
+				left := x-separatorWidth+(separatorWidth-line)/2
+				top := d(headerHeight+8)
+				a.commandBar.separators = append(a.commandBar.separators,
+					rect{int32(left), int32(top), int32(left+line), int32(top+d(22))})
+			}
+			if group != 0 {
+				lastGroup = group
+			}
 			place(control.handle, x, d(headerHeight+4), width, d(30))
 			invalidate(control.handle)
 		}
 		showControl(control.handle, show)
 		x += width + gap
+		if control.id == idSearchTab && plan.search > 0 {
+			showSearchEdit = show && x+plan.search+d(8) <= a.width
+			if showSearchEdit {
+				place(a.commandBar.searchEdit, x, d(headerHeight+5), plan.search, d(28))
+				invalidate(a.commandBar.searchEdit)
+			}
+			x += plan.search + plan.gap
+		}
 	}
+	showControl(a.commandBar.searchEdit, showSearchEdit)
+ // Moving or hiding child controls can leave only a partial update
+ // region. Refresh the whole affected band (including children) after
+ // all positions and separators are final; do not invalidate the PDF.
+ a.redrawCommandBarBand()
+}
+
+func (a *app) redrawCommandBarBand() {
+ if a.window==0{return}
+ left,top,right,bottom,ok:=headerBandDamage(a.width,a.height,a.scale(headerHeight),a.scale(workspaceTop))
+ if !ok{return}
+ bounds:=rect{int32(left),int32(top),int32(right),int32(bottom)}
+ user32.NewProc("RedrawWindow").Call(a.window,uintptr(unsafe.Pointer(&bounds)),0,0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
 }
 
 func (a *app) updateCommandBar() {
 	v := a.view
 	ready := v.ready() && !a.busy
+	if a.layoutAids.grid!=0 { setEnabled(a.layoutAids.grid,ready) }
 	fitChanged := a.commandBar.fitMode != v.fitMode || a.commandBar.overview != v.overview
 	a.commandBar.fitMode = v.fitMode
 	a.commandBar.overview = v.overview
@@ -182,13 +345,21 @@ func (a *app) updateCommandBar() {
 	selectionChanged := a.commandBar.areaMode != areaMode
 	a.commandBar.areaMode = areaMode
 	canSelect := a.canUseHeaderSelection()
+	a.syncHeaderPageNavigation()
+	a.refreshFooterInfo()
+	a.syncFilePropertyIcons()
+	a.syncViewPropertyIcons()
 	for _, control := range a.commandBar.controls {
 		switch control.id {
+		case idHeaderCollapseDocks:
+			setEnabled(control.handle, !a.busy)
 		case idHeaderSave:
 			setEnabled(control.handle, a.canDocumentCommand(v, docSave, false))
 		case idCompareOpen:
 			setEnabled(control.handle, !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1))
-		case idHeaderFlow, idHeaderOverview, idReaderZoomOut, idReaderZoomIn, idHeaderFitPage, idHeaderFitWidth, idSearchTab:
+		case idHeaderFitPage:
+			setEnabled(control.handle, ready && (!v.overview || len(v.pageSelection)>0))
+		case idHeaderFlow, idHeaderOverview, idReaderZoomOut, idReaderZoomIn, idHeaderFitWidth, idHeaderActualSize, idSearchTab, idToggleLayoutGrid, idHeaderZoomPercent:
 			setEnabled(control.handle, ready)
 		case idHeaderEdit:
 			setEnabled(control.handle, ready)
@@ -198,10 +369,10 @@ func (a *app) updateCommandBar() {
 				invalidate(control.handle)
 			}
 		}
-		if fitChanged && (control.id == idHeaderFitPage || control.id == idHeaderFitWidth || control.id == idHeaderOverview || control.id == idHeaderFlow) {
+		if fitChanged && (control.id == idHeaderFitPage || control.id == idHeaderFitWidth || control.id == idHeaderActualSize || control.id == idHeaderOverview || control.id == idHeaderFlow) {
 			invalidate(control.handle)
 		}
-		if control.id == idHeaderFlow || control.id == idHeaderPointer || control.id == idHeaderLasso {
+		if control.id == idHeaderFlow || control.id == idHeaderPointer || control.id == idHeaderLasso || control.id == idHeaderFitPage {
 			label := a.commandBarCaption(control.commandBarButton)
 			if getText(control.handle) != label {
 				setText(control.handle, label)
@@ -222,8 +393,36 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 		}
 		body, ink := titleColor, textColor
 		hovered, disabled := a.navigationHot(item), item.state&4 != 0
+		if control.id == idHeaderPageCount {
+			if disabled { ink = mutedColor } else if hovered { body = uiColors["hover"] }
+			fillColor(item.dc, item.bounds, body)
+			drawText(item.dc, getText(control.handle), item.bounds, a.normalFont, ink, 1|0x8000)
+			if item.state&16 != 0 && !disabled { a.drawFocus(item.dc,item.bounds) }
+			return true
+		}
+		if control.id == idHeaderZoomPercent {
+			fillColor(item.dc, item.bounds, titleColor)
+			body = inputColor
+			if hovered && !disabled {
+				body = uiColors["hover"]
+			}
+			if disabled {
+				ink = disabledColor
+			}
+			rounded(item.dc, item.bounds, a.scale(5), body, divider)
+			bounds := item.bounds
+			a.arrow(item.dc, int(bounds.right)-a.scale(12), int(bounds.top+bounds.bottom)/2, ink)
+			bounds.left += int32(a.scale(6))
+			bounds.right -= int32(a.scale(22))
+			drawText(item.dc, getText(control.handle), bounds, a.normalFont, ink, 0x8000)
+			if item.state&16 != 0 {
+				a.drawFocus(item.dc, item.bounds)
+			}
+			return true
+		}
 		active := control.id == a.commandBar.openMenu ||
-			control.id == idHeaderFile && a.fileMenu.open && a.fileMenu.anchor == control.handle
+			control.id == idHeaderFile && a.fileMenu.open && a.fileMenu.anchor == control.handle ||
+			a.viewHover.open && a.viewHover.anchor == control.handle
 		symbol := control.symbol
 		switch control.id {
 		case idHeaderPointer:
@@ -247,17 +446,27 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 			active = a.view.overview
 		case idCompareOpen:
 			active = a.comparisonVisible()
+		case idHeaderCollapseDocks:
+			active = a.docksShouldExpand()
+			symbol = dockToggleIcon(active)
 		case idHeaderFitPage:
 			active = !a.view.overview && a.view.fitMode == readingZoomFitPage
 		case idHeaderFitWidth:
 			active = !a.view.overview && a.view.fitMode == readingZoomFitWidth
+		case idHeaderActualSize:
+			active = !a.view.overview && a.view.fitMode == readingZoomActual
+		case idToggleLayoutGrid:
+			active = a.checked(a.layoutAids.grid)
 		case idSearchTab:
 			active = a.mode == idSearchTab && a.settingsWidth > 0
+		case idHeaderHelp, idHeaderHelpIcon:
+			active = active || a.propertyHelp.anchor != 0 && a.propertyHelp.anchor == control.handle
 		}
 		if disabled {
 			ink, hovered, active = disabledColor, false, false
 		}
-		activeIcon := active && !control.menu
+		// Keep the plain help question mark unframed, even while open.
+		activeIcon := active && !control.menu && control.id != idHeaderHelpIcon
 		switch {
 		case activeIcon && hovered:
 			body = uiColors["toolbarActiveHover"]
@@ -279,7 +488,7 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 		if control.menu || symbol == "?" {
 			caption, font := a.uiText(control.label), a.normalFont
 			if symbol == "?" {
-				caption, font = "?", a.titleFont
+				caption, font = symbol, a.titleFont
 			}
 			drawText(item.dc, caption, item.bounds, font, ink, 1)
 		} else {
@@ -305,45 +514,206 @@ type headerMenuItem struct {
 }
 
 func (a *app) headerMenuCommand(id int, label string, enabled, checked bool) headerMenuItem {
-	return headerMenuItem{popupItem{label: label, disabled: !enabled, checked: checked}, func() { a.command(id, 0) }}
+	return headerMenuItem{popupItem{label: label, disabled: !enabled, checked: checked}, func() {
+		if !enabled { return }
+		switch id {
+		case idSearchTab,idBrowseTab,idPagesTab,idLayoutAids,idPageOrderTool,idProofTab,idSignTab,idSplitTab,idMergeTab,idOCRTab,idTextTab,idObjectsTab:
+			a.selectTool(id,toolHeaderMenu)
+		default:
+			a.command(id,0)
+		}
+	}}
 }
 
-func (a *app) showHeaderMenu(id int) {
+// Build the same command snapshot for explicit native menus and mouse previews.
+// This function does not change focus, tools, or document state.
+func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 	v := a.view
 	ready := v.ready() && !a.busy
 	var entries []headerMenuItem
+	var icons []string
 	run := a.headerMenuCommand
+	add := func(entry headerMenuItem, icon string) {
+		entries = append(entries, entry)
+		icons = append(icons, icon)
+	}
+	sep := func() { add(headerMenuItem{popupItem: popupItem{separator: true}}, "") }
 	switch id {
 	case idHeaderView:
-		entries = []headerMenuItem{
-			{popupItem{label: a.uiText(uiPageByPage), checked: !v.overview && !v.continuous, disabled: !ready}, func() { a.setHeaderFlow(false) }},
-			{popupItem{label: a.uiText(uiContinuous), checked: !v.overview && v.continuous, disabled: !ready}, func() { a.setHeaderFlow(true) }},
-			run(idHeaderFitPage, a.uiText(uiFitPage), ready, ready && !v.overview && v.fitMode == readingZoomFitPage),
-			run(idHeaderFitWidth, a.uiText(uiFitWidth), ready, ready && !v.overview && v.fitMode == readingZoomFitWidth),
-			run(idHeaderActualSize, a.uiText(uiActualSize), ready, ready && !v.overview && v.fitMode == readingZoomActual),
-			run(idHeaderOverview, a.uiText(uiPageOverview), ready, v.overview),
-			run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false),
-			run(idCompareOpen, getText(a.comparison.button), !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1), a.comparisonVisible()),
-			run(idLayoutAids, a.uiText(uiLayoutAids), ready, a.mode == idLayoutAids),
-			run(idToggleLayoutGrid, a.uiText(uiShowLayoutGrid), ready, a.checked(a.layoutAids.grid)),
+		navigationStart := len(entries)
+		if !a.headerVisible(idHeaderPreviousPage) {
+			add(run(idHeaderPreviousPage,a.uiText(uiPreviousPage),ready && v.page>0,false),"i-page_previous")
 		}
-	case idHeaderTools:
-		for _, tab := range workspaceTabs {
-			if tab.id != idFileTab && tab.id != idBrowseTab {
-				entries = append(entries, run(tab.id, a.uiText(tab.name), !a.busy && (!tab.needsPDF || ready), tab.id == a.tool))
+		if !a.headerVisible(idHeaderPageCount) {
+			add(run(idHeaderPageCount,a.uiText(uiGoToPage),ready,false),"")
+		}
+		if !a.headerVisible(idHeaderNextPage) {
+			add(run(idHeaderNextPage,a.uiText(uiNextPage),ready && v.page+1<len(v.order),false),"i-page_next")
+		}
+		if len(entries)>navigationStart { sep() }
+		if v.overview {
+			add(run(idFitOverviewPage,a.uiText(uiOverviewFit),ready && len(v.pageSelection)>0,false),"i-fit_page")
+		}
+		add(headerMenuItem{popupItem{label: a.uiText(uiPageByPage), checked: ready && !v.overview && !v.continuous, disabled: !ready}, func() { a.setHeaderFlow(false) }}, "i-fit_page")
+		add(headerMenuItem{popupItem{label: a.uiText(uiContinuous), checked: ready && !v.overview && v.continuous, disabled: !ready}, func() { a.setHeaderFlow(true) }}, "i-nav_view")
+		add(run(idHeaderOverview, a.uiText(uiPageOverview), ready, ready && v.overview), "i-nav_thumbnails")
+		sep()
+		add(headerMenuItem{popupItem{label:a.uiText(uiFitPage),checked:ready && !v.overview && v.fitMode==readingZoomFitPage,disabled:!ready},func(){v.setZoomMode(readingZoomFitPage)}},"i-fit_page")
+		add(run(idHeaderFitWidth, a.uiText(uiFitWidth), ready, ready && !v.overview && v.fitMode == readingZoomFitWidth), "i-fit_width")
+		add(run(idHeaderActualSize, a.uiText(uiActualSize), ready, ready && !v.overview && v.fitMode == readingZoomActual), "i-zoom_1_1")
+		add(headerMenuItem{popupItem{label:a.uiText(uiCustomZoom),checked:ready && !v.overview && v.fitMode==readingZoomManual,disabled:!ready},func(){v.setZoomMode(readingZoomManual)}},"")
+		// Retain the existing direct zoom fallback when the native toolbar
+		// control is hidden. Keep all percentages together.
+		if !a.headerVisible(idHeaderZoomPercent) {
+			for _, percent := range headerZoomPresets {
+				add(headerMenuItem{
+					popupItem{label: fmt.Sprintf("%d %%", percent), disabled: !ready,
+						checked: ready && !v.overview && fmt.Sprintf("%.0f", v.zoomPercent()) == fmt.Sprint(percent)},
+					func() { v.setZoomPercent(percent) },
+				}, "")
 			}
 		}
-		entries = append(entries, run(idToggleLayers, a.uiText(uiLayersAndObjects), ready, a.rightAux.panel == auxiliaryLayers))
+		for _, id := range []int{idReaderZoomOut, idReaderZoomIn} {
+			if !a.headerVisible(id) {
+				key, icon := uiZoomOut, "i-zoom_out"
+				if id == idReaderZoomIn {
+					key, icon = uiZoomIn, "i-zoom_in"
+				}
+				add(run(id, a.uiText(key), ready, false), icon)
+			}
+		}
+		sep()
+		add(run(idCompareOpen, getText(a.comparison.button), !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1), a.comparisonVisible()), "i-side_by_side")
+		add(run(idFullscreen, a.uiText(uiFullscreen), !a.busy, false), "i-fullscreen")
+		add(run(idHeaderCollapseDocks, a.dockCollapseCaption(), !a.busy, a.docksShouldExpand()), dockToggleIcon(a.docksShouldExpand()))
+		add(run(idToggleTools, a.uiText(uiTools), !a.busy, a.effectiveLeftDock().showsPrimary()), "")
+		add(run(idToggleDetails, a.uiText(uiProperties), !a.busy, a.effectiveRightDock().showsPrimary()), "")
+		sep()
+		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.detailsTab() == idLayoutAids && a.effectiveRightDock().showsPrimary()), "i-toggle_guides")
+		add(run(idToggleLayoutGrid, a.uiText(layoutGridCaptionKey(a.checked(a.layoutAids.grid))), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
+	case idHeaderTools:
+		// Keep the existing native tool list and its enabled-state rules.
+		// File and View already have their own header menus.
+		for _, tab := range workspaceTabs {
+			if tab.id == idFileTab || tab.id == idBrowseTab {
+				continue
+			}
+			if tab.id == idSplitTab {
+				// The page operations follow the document-editing tools.
+				add(run(idToggleLayers, a.uiText(uiLayersAndObjects), ready, a.selectedRightAuxiliary() == auxiliaryLayers), a.auxiliaryEarIcon(a.layers.toggle))
+				sep()
+			}
+			add(run(tab.id, a.uiText(tab.name), !a.busy && (!tab.needsPDF || ready), tab.id == a.tool), headerToolMenuIcon(tab.id))
+		}
+		// Keep hidden toolbar commands accessible, grouped without empty
+		// separators. Preserve their original actions and availability.
+		for _, group := range [][]int{
+			{idHeaderPointer, idHeaderRectangle, idHeaderLasso},
+			{idHeaderThemeMode, idHeaderSettings},
+		} {
+			start := len(entries)
+			for _, id := range group {
+				if a.headerVisible(id) {
+					continue
+				}
+				for _, control := range a.commandBar.controls {
+					if control.id != id {
+						continue
+					}
+					if len(entries) == start {
+						sep()
+					}
+					icon, enabled := control.symbol, true
+					switch id {
+					case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
+						enabled = a.canUseHeaderSelection()
+						if id == idHeaderPointer && a.commandBar.areaMode == 0 && a.canvasTextCursor {
+							icon = "i-text_caret"
+						}
+						if id == idHeaderLasso && a.commandBar.areaMode == textCrossing {
+							icon = "i-crossing_selection"
+						}
+					}
+					add(run(id, a.commandBarCaption(control.commandBarButton), enabled, false), icon)
+					break
+				}
+			}
+		}
 	case idHeaderEdit:
 		editing := a.inlineCurrent() != nil
-		for _, action := range []documentCommand{docUndo, docRedo, docCut, docCopy, docPaste, docDelete, docSelectAll} {
-			item := documentActions[action]
-			entries = append(entries, headerMenuItem{
-				popupItem{label: a.documentActionLabel(action), shortcut: item.shortcut, disabled: !a.canDocumentCommand(v, action, editing)},
-				func() { a.doDocumentCommand(v, action, editing) },
-			})
+		groups := [][]documentCommand{
+			{docUndo, docRedo},
+			{docCut, docCopy, docPaste},
+			{docDelete, docSelectAll},
+		}
+		for index, group := range groups {
+			if index > 0 {
+				sep()
+			}
+			for _, action := range group {
+				item := documentActions[action]
+				add(headerMenuItem{
+					popupItem{label: a.documentActionLabel(action), shortcut: item.shortcut, disabled: !a.canDocumentCommand(v, action, editing)},
+					func() { a.doDocumentCommand(v, action, editing) },
+				}, documentCommandIcon(action))
+			}
+		}
+		sep()
+		add(run(idToggleHistoryPanel,a.uiText(uiHistoryPanelTitle),ready && !a.busy,a.selectedRightAuxiliary()==auxiliaryHistory),"i-history")
+	case idHeaderHelp:
+		// Hover offers the existing help action; only selecting it may
+		// open the focusable, scrollable help panel.
+		add(run(idHeaderHelp, a.uiText(uiHelp), !a.busy, false), "i-nav_help")
+	}
+	return entries, icons
+}
+
+func headerToolMenuIcon(id int) string {
+	switch id {
+	case idSearchTab:
+		return "i-nav_search_pdf"
+	case idObjectsTab:
+		return "i-nav_objects"
+	case idTextTab:
+		return "i-nav_text"
+	case idOCRTab:
+		return "i-nav_ocr"
+	case idProofTab:
+		return "i-nav_separations"
+	case idSignTab:
+		return "i-nav_signature"
+	case idSplitTab:
+		return "i-nav_split_pdf"
+	case idMergeTab:
+		return "i-nav_merge_pdf"
+	case idPageOrderTool:
+		return "i-nav_page_order"
+	}
+	return ""
+}
+
+func (a *app) headerMenuWidth(id int, entries []headerMenuItem) int {
+	width := 286
+	if id == idHeaderView || id == idHeaderTools || id == idHeaderEdit || id == idHeaderHelp {
+		for _, entry := range entries {
+			if entry.separator {
+				continue
+			}
+			reserve := 64
+			if entry.shortcut != "" {
+				// paintPopupEntry reserves a 112 logical px shortcut column.
+				reserve += 112
+			}
+			width = max(width, (a.captionWidth(entry.label, a.normalFont)*96+a.dpi-1)/a.dpi+reserve)
 		}
 	}
+	return width
+}
+
+func (a *app) showHeaderMenu(id int) {
+	a.hideViewHover()
+	a.hideFileMenu(false)
+	entries, icons := a.headerMenuEntries(id)
 	items := make([]popupItem, len(entries))
 	for index, entry := range entries {
 		items[index] = entry.popupItem
@@ -351,12 +721,18 @@ func (a *app) showHeaderMenu(id int) {
 	anchor := a.headerControl(id)
 	a.commandBar.openMenu = id
 	invalidate(anchor)
-	choice := a.trackPopup(anchor, 286, items)
+	choice := a.trackPopup(anchor, a.headerMenuWidth(id, entries), items, icons...)
 	a.commandBar.openMenu = 0
 	invalidate(anchor)
-	if choice >= 0 {
+	if choice >= 0 && choice < len(entries) && entries[choice].run != nil {
 		entries[choice].run()
 	}
+}
+
+func (a *app) headerVisible(id int) bool {
+	handle := a.headerControl(id)
+	visible, _, _ := user32.NewProc("IsWindowVisible").Call(handle)
+	return visible != 0
 }
 
 func (a *app) headerControl(id int) uintptr {
@@ -398,6 +774,10 @@ func (a *app) commandBarCommand(id, notification int) bool {
 	case idHeaderView, idHeaderTools, idHeaderEdit:
 		a.showHeaderMenu(id)
 	case idHeaderHelp, idHeaderHelpIcon:
+		a.hideViewHover()
+		if a.fileMenu.open && a.fileMenu.hoverOnly {
+			a.hideFileMenu(false)
+		}
 		a.togglePropertyHelp(a.headerControl(id), nil)
 	case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
 		a.setHeaderSelection(id)
@@ -406,11 +786,26 @@ func (a *app) commandBarCommand(id, notification int) bool {
 	case idHeaderOverview:
 		a.togglePageOverview()
 	case idHeaderFitPage:
-		a.view.setZoomMode(readingZoomFitPage)
+		if a.view.overview { a.view.fitOverviewSelection() } else { a.view.setZoomMode(readingZoomFitPage) }
 	case idHeaderFitWidth:
 		a.view.setZoomMode(readingZoomFitWidth)
 	case idHeaderActualSize:
 		a.view.setZoomMode(readingZoomActual)
+	case idHeaderZoomPercent:
+		a.showHeaderZoom()
+	case idHeaderCollapseDocks:
+		a.toggleTemporaryDocks()
+	case idHeaderPreviousPage, idHeaderNextPage:
+		if a.busy || !a.view.ready() {
+			return true
+		}
+		if id == idHeaderPreviousPage {
+			a.command(idReaderPrevious, 0)
+		} else {
+			a.command(idReaderNext, 0)
+		}
+	case idHeaderPageCount:
+		a.showPageJumpDialog()
 	case idHeaderSave:
 		a.doDocumentCommand(a.view, docSave, false)
 	default:
@@ -467,4 +862,88 @@ func (a *app) setHeaderSelection(id int) {
 	}
 	a.activate(idObjectsTab)
 	a.objectCommand(idObjectRectangle+id-idHeaderRectangle, 0)
+}
+
+// Use the reader's displayed value, including fit modes and overview scale.
+func (a *app) syncHeaderZoomLabel() {
+	handle := a.headerControl(idHeaderZoomPercent)
+	if handle == 0 || a.view == nil {
+		return
+	}
+	label := "—"
+	if a.view.ready() {
+		label = fmt.Sprintf("%.0f %%", a.view.displayedZoomPercent())
+	}
+	if getText(handle) != label {
+		setText(handle, label)
+		invalidate(handle)
+	}
+}
+
+func (a *app) showHeaderZoom() { a.showZoomAt(a.headerControl(idHeaderZoomPercent)) }
+
+func (a *app) showZoomAt(anchor uintptr) {
+	a.showReaderZoomAt(a.view,anchor)
+}
+
+func (a *app) showReaderZoomAt(v *documentView,anchor uintptr) {
+	if a.busy || v==nil || !v.ready() {return}
+	presets := headerZoomPresets
+	items := make([]popupItem, len(presets))
+	for i, percent := range presets {
+		items[i] = popupItem{label: fmt.Sprintf("%d %%", percent),
+			checked: !v.overview && fmt.Sprintf("%.0f", v.zoomPercent()) == fmt.Sprint(percent)}
+	}
+	tab:=a.activeTab
+	if v.secondary {tab=a.comparison.tab}
+	index:=a.trackPopup(anchor,100,items)
+	if index<0 || index>=len(presets) || a.busy {return}
+	if (!v.secondary && a.activeTab==tab) || (v.secondary && a.comparisonVisible() && a.comparison.tab==tab) {v.setZoomPercent(presets[index])}
+}
+
+func isHeaderPageNavigation(id int) bool {
+	return id == idHeaderPreviousPage || id == idHeaderPageCount || id == idHeaderNextPage
+}
+
+func (a *app) syncHeaderPageNavigation() {
+	if a.view == nil {
+		return
+	}
+	v := a.view
+	count, previous, next := headerPageNavigationState(v.ready(), a.busy, v.page, len(v.order))
+	if handle := a.headerControl(idHeaderPageCount); handle != 0 {
+		setEnabled(handle, v.ready() && !a.busy)
+		if getText(handle) != count {
+			setText(handle, count)
+			invalidate(handle)
+		}
+	}
+	if handle := a.headerControl(idHeaderPreviousPage); handle != 0 {
+		setEnabled(handle, previous)
+	}
+	if handle := a.headerControl(idHeaderNextPage); handle != 0 {
+		setEnabled(handle, next)
+	}
+}
+
+// Group boundaries follow the final HTML v3.26 toolbar. History and text
+// menus belong to different bands and do not receive these separators.
+func headerToolbarGroup(id int) int {
+	switch id {
+	case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
+		return 1
+	case idToggleLayoutGrid:
+		return 2
+	case idHeaderFlow:
+		return 3
+	case idHeaderOverview, idReaderZoomOut, idHeaderZoomPercent, idReaderZoomIn,
+		idHeaderActualSize, idHeaderFitPage, idHeaderFitWidth:
+		return 4
+	case idSearchTab:
+		return 5
+	case idHeaderPreviousPage, idHeaderPageCount, idHeaderNextPage, idCompareOpen,
+		idHeaderCollapseDocks, idHeaderSave, idHeaderThemeMode, idHeaderSettings, idHeaderHelpIcon:
+		return 6
+	}
+	return 0
 }
