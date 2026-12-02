@@ -65,6 +65,9 @@ on:
       - 'docs/pracovni/i18n/ui_catalog_FINAL_v6.0.csv'
       - 'ui_text_test.go'
       - 'print_pictogram.go'
+      - 'print_pictogram_windows.go'
+      - 'print_dialog_style_test.go'
+      - 'print_dialog_style.go'
       - 'comparison_windows.go'
       - 'comparison_geometry.go'
       - 'comparison_geometry_test.go'
@@ -137,7 +140,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler)' ./...
+          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail

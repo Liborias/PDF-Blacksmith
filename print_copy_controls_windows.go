@@ -41,14 +41,14 @@ func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bo
  top+=192
  a.label(a.uiText(uiMessage("win32.PrintDialog.DuplexPrinting")),12,top,width,true)
  top+=26
- labels:=[]string{a.uiText(uiMessage("win32.PrintDialog.SingleSided")),a.uiText(uiMessage("win32.PrintDialog.LongEdge")),a.uiText(uiMessage("win32.PrintDialog.ShortEdge"))}
+ labels:=[]string{a.uiText(uiMessage("win32.PrintDialog.SingleSided")),a.uiText(uiMessage("win32.PrintDialog.DuplexLongLabel")),a.uiText(uiMessage("win32.PrintDialog.DuplexShortLabel"))}
  // Two-line labels can remain readable in a full-width narrow row.
- horizontal:=width>=264
+ horizontal:=width>=318
  for i,label:=range labels{
   x,y,w,height:=12,top,width,54
   if horizontal{
    cell:=(width-12)/3
-   x=12+i*(cell+6);w=cell;height=102
+   x=12+i*(cell+6);w=cell;height=122
    if i==2{w=12+width-x}
   }else{y+=i*60}
   c.duplex[i]=a.add("BUTTON",label,previewPrintSimplex+i,x,y,w,height,wsTabstop|bsOwnerDraw,0,a.normalFont)
@@ -56,7 +56,7 @@ func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bo
   comctl32.NewProc("SetWindowSubclass").Call(c.duplex[i],printDuplexButtonSubclass,1,0)
  }
   end:=top+184
- if horizontal{end=top+114}
+ if horizontal{end=top+134}
  c.duplexStatus=a.add("STATIC","",0,12,end,width,64,0,0,a.normalFont)
  if c.edit==0||c.apply==0||c.revert==0||c.collate==0||c.status==0||c.duplexStatus==0||c.up==0||c.down==0{return top,false}
  c.ready=true
@@ -104,9 +104,8 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  if d.session!=nil&&printerModeMatches(d.printerMode,printerFieldCollate,1){checked=1}
  sendMessage.Call(c.collate,0x00f1,checked,0)
  duplexWritable:=printerModeHasSlot(d.printerMode,printerFieldDuplex)
- _,orientationKnown:=printerModeValue(d.printerMode,printerFieldOrientation)
  for i,hwnd:=range c.duplex{
-  setEnabled(hwnd,ready&&!pending&&duplexWritable&&(i==0||orientationKnown)&&q.capabilities.accepts(printerFieldDuplex,i+1))
+  setEnabled(hwnd,ready&&!pending&&duplexWritable&&q.capabilities.accepts(printerFieldDuplex,i+1))
   invalidate(hwnd)
  }
  status:=""
@@ -117,9 +116,10 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  duplexStatus:=""
  switch{
  case pending:duplexStatus=a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))
+ case d.nupDriverLocked():duplexStatus=a.uiText(uiMessage("win32.PrintDialog.DriverChoiceLockedByNUp"))
  case q.err!=nil:duplexStatus=a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties"))
  case q.loading():duplexStatus=a.uiText(uiMessage("win32.PrintDialog.LoadingPrinterCapabilities"))
- case ready&&(!duplexWritable||!orientationKnown||!q.capabilities.accepts(printerFieldDuplex,2)||!q.capabilities.accepts(printerFieldDuplex,3)):
+ case ready&&(!duplexWritable||!q.capabilities.accepts(printerFieldDuplex,2)||!q.capabilities.accepts(printerFieldDuplex,3)):
   duplexStatus=a.uiText(uiMessage("win32.PrintDialog.DuplexUnavailable"))
  }
  if getText(c.duplexStatus)!=duplexStatus{setText(c.duplexStatus,duplexStatus)}
@@ -164,30 +164,30 @@ func (a *app) drawPrintDuplexButton(d *printPreviewDialog,item *buttonDraw)bool{
  index:=int(item.controlID)-previewPrintSimplex
  if index<0||index>=len(c.duplex)||item.handle==0||item.handle!=c.duplex[index]{return false}
  selected:=d.session!=nil&&printerModeMatches(d.printerMode,printerFieldDuplex,index+1)
- disabled:=item.state&4!=0
+ disabled:=printChoiceDisabled(item)
  hovered:=!disabled&&(c.hover==item.handle||item.state&1!=0)
- fill,edge,ink:=uiColors["control"],divider,textColor
- if selected{fill,edge=uiColors["selected"],selectionColor}else if hovered{fill=uiColors["hover"]}
- if disabled{ink=mutedColor;if !selected{fill=panelColor}}
+ style:=printChoiceStyle(uiColors,selected,disabled,hovered)
+ fill,edge,ink:=style.fill,style.edge,style.ink
  accent:=selectionColor;if disabled{accent=mutedColor}
  b:=item.bounds
  fillColor(item.dc,b,panelColor)
  rounded(item.dc,b,a.scale(6),fill,edge)
  landscape:=printerModeMatches(d.printerMode,printerFieldOrientation,2)
+ if _,known:=printerModeValue(d.printerMode,printerFieldOrientation);!known&&d.session!=nil{m:=d.session.metrics;landscape=float64(m.paperW)/float64(m.dpiX)>float64(m.paperH)/float64(m.dpiY)}
  symbol:=printPictogramDuplexSymbol(landscape,index+1)
  label:=b
  if int(b.bottom-b.top)>=a.scale(90){
   w:=min(a.scale(76),int(b.right-b.left)-a.scale(10));height:=a.scale(65)
-  if w>0{drawPrintPictogram(item.dc,symbol,int(b.left+b.right)/2-w/2,int(b.top)+a.scale(4),w,height,ink,accent,fill)}
+  if w>0{drawPrintPictogramState(item.dc,symbol,int(b.left+b.right)/2-w/2,int(b.top)+a.scale(4),w,height,ink,accent,fill,disabled)}
   label.top+=int32(a.scale(70))
  }else{
   w,height:=a.scale(52),a.scale(46)
-  drawPrintPictogram(item.dc,symbol,int(b.left)+a.scale(5),int(b.top+b.bottom)/2-height/2,w,height,ink,accent,fill)
+  drawPrintPictogramState(item.dc,symbol,int(b.left)+a.scale(5),int(b.top+b.bottom)/2-height/2,w,height,ink,accent,fill,disabled)
   label.left+=int32(a.scale(64))
  }
  // DrawText wrapping is intentional for the compact three-column cells.
  label.bottom-=int32(a.scale(4))
  drawText(item.dc,getText(item.handle),label,a.normalFont,ink,1|0x10)
- if item.state&16!=0{a.drawFocus(item.dc,b)}
+ if item.state&16!=0&&!disabled{a.drawFocus(item.dc,b)}
  return true
 }

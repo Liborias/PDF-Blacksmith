@@ -115,3 +115,15 @@ func printLeafSample(solid bool,x,y float64,ink,bg color.RGBA)color.RGBA {
  }else if edge||stroke(9,56,40,23,1.8)||stroke(22,42,20,28,1.8)||stroke(32,32,44,32,1.8){return ink}
  return bg
 }
+
+// Desaturate even the fixed CMY and black/white pictograms. Blend the
+// luminance toward the actual button background for a clearly disabled
+// appearance; leave background pixels exactly unchanged.
+func mutePrintPictogram(pixels []byte,bg color.RGBA){
+ for i:=0;i+3<len(pixels);i+=4{
+  if pixels[i]==bg.B&&pixels[i+1]==bg.G&&pixels[i+2]==bg.R{continue}
+  gray:=uint8((uint32(pixels[i])*114+uint32(pixels[i+1])*587+uint32(pixels[i+2])*299+500)/1000)
+  c:=pictogramMix(color.RGBA{gray,gray,gray,255},bg,.65)
+  pixels[i],pixels[i+1],pixels[i+2]=c.B,c.G,c.R
+ }
+}

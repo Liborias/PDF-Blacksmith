@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1181 {
-		t.Fatalf("got %d canonical entries, want 1181", len(uiTranslations))
+	if len(uiTranslations) != 1184 {
+		t.Fatalf("got %d canonical entries, want 1184", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -257,5 +257,13 @@ func TestLayoutContextHelpLocalization(t *testing.T){
   k:=uiMessage("win32.LayoutHelp."+name)
   e,ok:=uiTranslations[k]
   if !ok||strings.TrimSpace(e.Czech)==""||strings.TrimSpace(e.English)==""{t.Errorf("missing help %s",k)}
+ }
+}
+
+func TestPrintDuplexLabelLocalization(t *testing.T){
+ for _,name:=range []string{"DuplexLongLabel","DuplexShortLabel","DriverChoiceLockedByNUp"}{
+  k:=uiMessage("win32.PrintDialog."+name)
+  e,ok:=uiTranslations[k]
+  if !ok||strings.TrimSpace(e.Czech)==""||strings.TrimSpace(e.English)==""{t.Error(k)}
  }
 }

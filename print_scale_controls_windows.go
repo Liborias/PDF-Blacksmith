@@ -80,12 +80,11 @@ func (a *app) drawPrintScaleButton(d *printPreviewDialog,item *buttonDraw)bool{
  c:=&d.scaleControls
  mode:=printScaleMode(int(item.controlID)-previewPrintScaleFit)
  if mode<printScaleFit||mode>printScaleCustom||item.handle==0||c.buttons[mode]!=item.handle{return false}
- disabled:=item.state&4!=0
+ disabled:=printChoiceDisabled(item)
  selected:=d.scaleSettings.mode==mode
  hovered:=!disabled&&(c.hover==item.handle||item.state&1!=0)
- fill,edge,ink:=uiColors["control"],divider,textColor
- if selected{fill,edge=uiColors["selected"],selectionColor}else if hovered{fill=uiColors["hover"]}
- if disabled{ink=mutedColor;if !selected{fill=panelColor}}
+ style:=printChoiceStyle(uiColors,selected,disabled,hovered)
+ fill,edge,ink:=style.fill,style.edge,style.ink
  b:=item.bounds
  fillColor(item.dc,b,panelColor)
  rounded(item.dc,b,a.scale(6),fill,edge)
@@ -100,10 +99,10 @@ func (a *app) drawPrintScaleButton(d *printPreviewDialog,item *buttonDraw)bool{
  switch mode{
  case printScaleActual:drawUIIcon(item.dc,"i-zoom_1_1",x,y,size,ink,fill)
  case printScaleFit:drawUIIcon(item.dc,"i-fit_page",x,y,size,ink,fill)
- case printScaleCustom:drawPrintPictogram(item.dc,"i-print_scale_custom",x,y,size,size,ink,selectionColor,fill)
+ case printScaleCustom:drawPrintPictogramState(item.dc,"i-print_scale_custom",x,y,size,size,ink,selectionColor,fill,disabled)
  }
  drawText(item.dc,getText(item.handle),label,a.normalFont,ink,1|0x8000)
- if item.state&16!=0{a.drawFocus(item.dc,b)}
+ if item.state&16!=0&&!disabled{a.drawFocus(item.dc,b)}
  return true
 }
 func (a *app) refreshPrintScaleControls(d *printPreviewDialog){

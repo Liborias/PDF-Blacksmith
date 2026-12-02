@@ -59,3 +59,18 @@ func TestPrintLeafPictogramsSingleInk(t *testing.T){
   }
  }
 }
+
+func TestPrintPictogramDisabled(t *testing.T){
+ for _,bg:=range []color.RGBA{{32,32,32,255},{244,244,244,255}}{
+  for _,symbol:=range []string{"i-print_color","i-print_mono","i-print_portrait","i-print_duplex_long_portrait"}{
+   pixels:=rasterPrintPictogram(symbol,48,48,color.RGBA{180,180,180,255},color.RGBA{173,91,128,255},bg)
+   original:=append([]byte(nil),pixels...)
+   mutePrintPictogram(pixels,bg)
+   if bytes.Equal(original,pixels){t.Fatal("not muted",symbol)}
+   for i:=0;i<len(pixels);i+=4{
+    if pixels[i]!=pixels[i+1]||pixels[i]!=pixels[i+2]||pixels[i+3]!=255{t.Fatal("not gray",symbol)}
+    if original[i]==bg.B&&original[i+1]==bg.G&&original[i+2]==bg.R&&pixels[i]!=bg.B{t.Fatal("changed background")}
+   }
+  }
+ }
+}

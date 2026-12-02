@@ -172,3 +172,9 @@ func (a *app) releasePrintDialogTooltips(d *printPreviewDialog){
  }
  d.printTooltipTexts=nil
 }
+
+func printChoiceDisabled(item *buttonDraw)bool{
+ if item.state&4!=0{return true}
+ enabled,_,_:=user32.NewProc("IsWindowEnabled").Call(item.handle)
+ return enabled==0
+}

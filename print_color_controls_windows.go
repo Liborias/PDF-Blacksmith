@@ -84,6 +84,7 @@ func (a *app) refreshPrintColorControls(d *printPreviewDialog){
   if ready&&len(c.options)<=1{status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.SetQualityInPrinterProperties"))}
   switch{
   case printCopiesPending(d):status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))
+  case d.nupDriverLocked():status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.DriverChoiceLockedByNUp"))
   case q.err!=nil:status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties"))
   case q.loading():status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.LoadingPrinterCapabilities"))
   case ready&&(!writable||!q.capabilities.accepts(printerFieldColor,2)||!q.capabilities.accepts(printerFieldColor,1)):
@@ -98,19 +99,18 @@ func (a *app) drawPrintColorButton(d *printPreviewDialog,item *buttonDraw)bool{
  value,symbol:=2,"i-print_color"
  if item.handle==c.mono{value,symbol=1,"i-print_mono"}
  selected:=d.session!=nil&&printerModeMatches(d.printerMode,printerFieldColor,value)
- disabled:=item.state&4!=0
+ disabled:=printChoiceDisabled(item)
  hovered:=!disabled&&(c.hover==item.handle||item.state&1!=0)
- fill,edge,ink:=uiColors["control"],divider,textColor
- if selected{fill,edge=uiColors["selected"],selectionColor}else if hovered{fill=uiColors["hover"]}
- if disabled{ink=mutedColor;if !selected{fill=panelColor}}
+ style:=printChoiceStyle(uiColors,selected,disabled,hovered)
+ fill,edge,ink:=style.fill,style.edge,style.ink
  b:=item.bounds
  fillColor(item.dc,b,panelColor)
  rounded(item.dc,b,a.scale(6),fill,edge)
  size:=min(a.scale(42),int(b.right-b.left)-a.scale(10))
- if size>0{drawPrintPictogram(item.dc,symbol,int(b.left+b.right)/2-size/2,int(b.top)+a.scale(5),size,size,ink,selectionColor,fill)}
+ if size>0{drawPrintPictogramState(item.dc,symbol,int(b.left+b.right)/2-size/2,int(b.top)+a.scale(5),size,size,ink,selectionColor,fill,disabled)}
  label:=b;label.top+=int32(a.scale(48));label.bottom-=int32(a.scale(4))
  drawText(item.dc,getText(item.handle),label,a.normalFont,ink,1|0x8000)
- if item.state&16!=0{a.drawFocus(item.dc,b)}
+ if item.state&16!=0&&!disabled{a.drawFocus(item.dc,b)}
  return true
 }
 func (a *app) handlePrintColorCommand(d *printPreviewDialog,id int,code uintptr)bool{

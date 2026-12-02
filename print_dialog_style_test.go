@@ -32,3 +32,14 @@ func TestPrintDialogFieldPalette(t *testing.T){
   }
  }}
 }
+
+func TestPrintChoiceDisabledPalette(t *testing.T){
+ for name:=range uiPalettes.Palettes{for _,mode:=range []string{"dark","light"}{
+  c:=uiPalettes.colors(uiTheme{name,mode})
+  for _,selected:=range []bool{false,true}{
+   s:=printChoiceStyle(c,selected,true,true)
+   if s!=printChoiceStyle(c,selected,true,false)||s.fill!=c["panel"]||s.ink!=c["muted"]{t.Fatal(name,mode,selected)}
+   if s==printChoiceStyle(c,selected,false,false){t.Fatal("no disabled distinction")}
+  }
+ }}
+}

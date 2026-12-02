@@ -68,11 +68,10 @@ func (a *app) drawPrintNUpButton(d *printPreviewDialog,item *buttonDraw)bool{
  i:=int(item.controlID)-previewPrintNUpFirst
  if i<0||i>=len(c.buttons)||item.handle==0||c.buttons[i]!=item.handle{return false}
  n:=printNUpChoices[i]
- disabled:=item.state&4!=0
+ disabled:=printChoiceDisabled(item)
  selected:=d.nupCount()==n
- fill,edge,ink:=uiColors["control"],divider,textColor
- if selected{fill,edge=uiColors["selected"],selectionColor}else if !disabled&&(c.hover==item.handle||item.state&1!=0){fill=uiColors["hover"]}
- if disabled{ink=mutedColor;if !selected{fill=panelColor}}
+ style:=printChoiceStyle(uiColors,selected,disabled,!disabled&&(c.hover==item.handle||item.state&1!=0))
+ fill,edge,ink:=style.fill,style.edge,style.ink
  b:=item.bounds
  fillColor(item.dc,b,panelColor)
  rounded(item.dc,b,a.scale(6),fill,edge)
@@ -101,7 +100,7 @@ func (a *app) drawPrintNUpButton(d *printPreviewDialog,item *buttonDraw)bool{
  }
  label:=b;label.top+=int32(a.scale(50));label.bottom-=int32(a.scale(4))
  drawText(item.dc,getText(item.handle),label,a.normalFont,ink,1|0x8000)
- if item.state&16!=0{a.drawFocus(item.dc,b)}
+ if item.state&16!=0&&!disabled{a.drawFocus(item.dc,b)}
  return true
 }
 func (a *app) refreshPrintNUpControls(d *printPreviewDialog){

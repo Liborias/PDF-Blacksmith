@@ -109,19 +109,18 @@ func (a *app) drawPrintPaperButton(d *printPreviewDialog,item *buttonDraw)bool {
  value,symbol:=1,"i-print_portrait"
  if item.handle==p.landscape{value,symbol=2,"i-print_landscape"}
  selected:=d.session!=nil&&printerModeMatches(d.printerMode,printerFieldOrientation,value)
- disabled:=item.state&4!=0
+ disabled:=printChoiceDisabled(item)
  hovered:=!disabled&&(p.hover==item.handle||item.state&1!=0)
- fill,edge,ink:=uiColors["control"],divider,textColor
- if selected{fill,edge=uiColors["selected"],selectionColor}else if hovered{fill=uiColors["hover"]}
- if disabled{ink=mutedColor;if !selected{fill=panelColor}}
+ style:=printChoiceStyle(uiColors,selected,disabled,hovered)
+ fill,edge,ink:=style.fill,style.edge,style.ink
  b:=item.bounds
  fillColor(item.dc,b,panelColor)
  rounded(item.dc,b,a.scale(6),fill,edge)
  size:=min(a.scale(34),int(b.right-b.left)-a.scale(10))
- if size>0{drawPrintPictogram(item.dc,symbol,int(b.left+b.right)/2-size/2,int(b.top)+a.scale(8),size,size,ink,selectionColor,fill)}
+ if size>0{drawPrintPictogramState(item.dc,symbol,int(b.left+b.right)/2-size/2,int(b.top)+a.scale(8),size,size,ink,selectionColor,fill,disabled)}
  label:=b;label.top+=int32(a.scale(43));label.bottom-=int32(a.scale(5))
  drawText(item.dc,getText(item.handle),label,a.normalFont,ink,1|0x8000)
- if item.state&16!=0{a.drawFocus(item.dc,b)}
+ if item.state&16!=0&&!disabled{a.drawFocus(item.dc,b)}
  return true
 }
 
