@@ -127,11 +127,12 @@ func spoolPDF(s *printSession) response {
  defer runtime.UnlockOSThread()
  defer s.close()
  dc,req,pages,original:=s.dc,s.req,s.pages,s.original
- if dc==0 || len(pages)==0 || len(s.placements)!=len(pages) || s.sidePlan.columns!=1 || s.sidePlan.rows!=1 || len(s.sidePlan.sides)!=len(pages) {return operationError("Tisková relace není platná.")}
+ // Until the driver transaction and UI are integrated, reject N>1 at
+ // this final boundary as well as in the dialog.
+ if dc==0 || s.sidePlan.columns!=1 || s.sidePlan.rows!=1 || !validPrintSpoolPlan(s.metrics,s.sidePlan,s.placements,len(pages)) {return operationError("Tisková relace není platná.")}
  if !unchanged(req.Input,original) {return operationError("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
  // Do not silently diverge from the geometry accepted by the user.
  if printerPaperMetrics(dc)!=s.metrics {return operationError("Parametry tiskárny se změnily. Připravte tisk znovu.")}
- for _,placement:=range s.placements {if _,ok:=printVisibleBounds(s.metrics,placement);!ok{return operationError("Neplatná tisknutelná oblast.")}}
 	info := printDocInfo{name: wideString(filepath.Base(req.Input))}
  if s.output!=nil {
   if s.output.recheck()!=nil {return operationError("Cílový PDF soubor se změnil nebo koliduje se vstupem. Připravte tisk znovu.")}
@@ -150,49 +151,44 @@ func spoolPDF(s *printSession) response {
 	startPage, endPage := gdi32.NewProc("StartPage"), gdi32.NewProc("EndPage")
 	engine := &readerEngine{}
 	defer engine.close()
-	for i := range pages {
-		if !unchanged(req.Input, original) {
-			return operationError("Vstupní PDF se při tisku změnilo. Otevřete je znovu.")
-		}
-		placement:=s.placements[i]
-		result := engine.run(s.pageRequest(i))
-		if result.Status != "ok" {
-			return result
-		}
-		if result.View == nil {
-			return operationError("Tiskový obraz stránky chybí.")
-		}
-		if !unchanged(req.Input, original) {
-			return operationError("Vstupní PDF se při vykreslování změnilo. Otevřete je znovu.")
-		}
-		if !validPrintSpoolPNG(result.View.Image) {
-			return operationError("Tiskový obraz stránky má neplatné nebo příliš velké rozměry.")
-		}
-		bitmap, err := decodePrintBitmap(result.View.Image)
-		if err != nil || bitmap == nil || !validPrintSpoolBitmap(bitmap.width, bitmap.height) || len(bitmap.pixels) != bitmap.width*bitmap.height*4 {
-			return operationError("Tiskový obraz stránky se nepodařilo načíst.")
-		}
-		if !unchanged(req.Input, original) {
-			return operationError("Vstupní PDF se před odesláním stránky změnilo. Otevřete je znovu.")
-		}
-		if ok, _, _ := startPage.Call(dc); int32(ok) <= 0 {
-			return operationError("Tiskárna nepřijala další stránku.")
-		}
-  visible,ok:=printVisibleBounds(s.metrics,placement)
-  if !ok{return operationError("Neplatná tisknutelná oblast.")}
-  saved,ok:=beginPrintClip(dc,visible.left,visible.top,visible.right,visible.bottom)
-  if !ok{return operationError("Tisknutelnou oblast nelze nastavit.")}
-		gdi32.NewProc("SetStretchBltMode").Call(dc, 4) // HALFTONE
-		gdi32.NewProc("SetBrushOrgEx").Call(dc, 0, 0, 0)
-  drawn:=drawBitmap(dc,bitmap,placement.x,placement.y,placement.width,placement.height)
-  endPrintClip(dc,saved)
-		if drawn <= 0 {
-			return operationError("Stránku se nepodařilo vykreslit na tiskárnu.")
-		}
-		if ok, _, _ := endPage.Call(dc); int32(ok) <= 0 {
-			return operationError("Tiskárna nedokončila aktuální stránku.")
-		}
-	}
+ var renderFailure *response
+ err:=runPrintSpoolSides(s.sidePlan,func()bool{return unchanged(req.Input,original)},
+  func(cell printNUpCell)(*printBitmap,error){
+   result:=engine.run(s.pageRequest(cell.index))
+   if result.Status!="ok"{renderFailure=&result;return nil,fmt.Errorf("Tiskový obraz stránky se nepodařilo vykreslit.")}
+   if result.View==nil{return nil,fmt.Errorf("Tiskový obraz stránky chybí.")}
+   if !unchanged(req.Input,original){return nil,fmt.Errorf("Vstupní PDF se při vykreslování změnilo. Otevřete je znovu.")}
+   if !validPrintSpoolPNG(result.View.Image){return nil,fmt.Errorf("Tiskový obraz stránky má neplatné nebo příliš velké rozměry.")}
+   bitmap,err:=decodePrintBitmap(result.View.Image)
+   if err!=nil||bitmap==nil||!validPrintSpoolBitmap(bitmap.width,bitmap.height)||len(bitmap.pixels)!=bitmap.width*bitmap.height*4{return nil,fmt.Errorf("Tiskový obraz stránky se nepodařilo načíst.")}
+   return bitmap,nil
+  },
+  func()error{
+   if ok,_,_:=startPage.Call(dc);int32(ok)<=0{return fmt.Errorf("Tiskárna nepřijala další stránku.")}
+   return nil
+  },
+  func(cell printNUpCell,bitmap *printBitmap)error{
+   p:=cell.placement
+   visible,ok:=printNUpVisibleBounds(s.metrics,cell)
+   if !ok{return fmt.Errorf("Neplatná tisknutelná oblast.")}
+   saved,ok:=beginPrintClip(dc,visible.left,visible.top,visible.right,visible.bottom)
+   if !ok{return fmt.Errorf("Tisknutelnou oblast nelze nastavit.")}
+   gdi32.NewProc("SetStretchBltMode").Call(dc,4)
+   gdi32.NewProc("SetBrushOrgEx").Call(dc,0,0,0)
+   drawn:=drawBitmap(dc,bitmap,p.x,p.y,p.width,p.height)
+   restored:=endPrintClip(dc,saved)
+   if !restored{return fmt.Errorf("Nastavení tisknutelné oblasti nelze obnovit.")}
+   if drawn<=0{return fmt.Errorf("Stránku se nepodařilo vykreslit na tiskárnu.")}
+   return nil
+  },
+  func()error{
+   if ok,_,_:=endPage.Call(dc);int32(ok)<=0{return fmt.Errorf("Tiskárna nedokončila aktuální stránku.")}
+   return nil
+  })
+ if err!=nil{
+  if renderFailure!=nil{return *renderFailure}
+  return operationError(err.Error())
+ }
 	if ok, _, _ := gdi32.NewProc("EndDoc").Call(dc); int32(ok) <= 0 {
 		return operationError("Tiskovou úlohu se nepodařilo dokončit.")
 	}

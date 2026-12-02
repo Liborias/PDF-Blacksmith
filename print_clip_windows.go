@@ -11,6 +11,7 @@ func beginPrintClip(dc uintptr,left,top,right,bottom int)(uintptr,bool){
  if int32(result)<=1 {endPrintClip(dc,saved);return 0,false}
  return saved,true
 }
-func endPrintClip(dc,saved uintptr) {
- gdi32.NewProc("RestoreDC").Call(dc,saved)
+func endPrintClip(dc,saved uintptr)bool {
+ ok,_,_:=gdi32.NewProc("RestoreDC").Call(dc,saved)
+ return ok!=0
 }
