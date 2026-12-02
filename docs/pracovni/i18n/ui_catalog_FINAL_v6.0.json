@@ -10,6 +10,13 @@
   "fallback_locale": "cs-CZ",
   "integration_notes": "Preserve old IDs. Added keys for form inspector and all appearance settings. Production should use semantic stable IDs and message formatting, not runtime source-text matching.",
   "entries": {
+    "win32.PrintDialog.NUpHeading": {"cs":"Stránky na tiskovou stranu","en":"Pages per printed side","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpChoiceHelp": {"cs":"Počet PDF stránek na tiskovou stranu. Více stránek se přizpůsobí polím; původní měřítko se obnoví při návratu k jedné.","en":"PDF pages per printed side. Multiple pages fit their cells; returning to one restores the previous scale.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpChecking": {"cs":"Ověřuji ovladač. Volbou 1 lze ověřování zrušit.","en":"Checking the driver. Choose 1 to cancel the check.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpRejected": {"cs":"Změnu se nepodařilo bezpečně použít. Původní nastavení zůstalo zachováno.","en":"The change could not be applied safely. Previous settings were kept.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpActivePreview": {"cs":"Přizpůsobení polím. Pro změnu nastavení tiskárny a měřítka zvolte 1. Zatím pouze náhled.","en":"Fit to cells. Choose 1 to change printer settings and scale. Preview only for now.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpUnavailable": {"cs":"Ovladač nepotvrdil podporu rozložení více stránek aplikací.","en":"The driver did not confirm support for application-managed page layout.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.NUpHelp": {"cs":"Více PDF stránek na jednu tiskovou stranu, s automatickým přizpůsobením polím.","en":"Multiple PDF pages on one printed side, automatically fitted to their cells.","context":"print dialog","status":"native-ui"},
     "win32.ExportUI.RemovePrintNotes": {"cs":"Exportovat bez poznámek","en":"Export without notes","context":"export panel","status":"native-ui"},
     "win32.ExportUI.PrintNotesHelp": {"cs":"Poznámky se odstraní před převodem. Složitý nebo nepodporovaný obsah může export zastavit. Originál zůstane nezměněný.","en":"Notes are removed before conversion. Complex or unsupported content may stop export. The source remains unchanged.","context":"export panel","status":"native-ui"},
     "win32.ExportUI.PrintNotesLegacy": {"cs":"Běžný převod bez této ochrany: zachování editovatelných poznámek, formulářů a odkazů není zaručeno.","en":"Standard conversion without this protection: preservation of editable notes, forms and links is not guaranteed.","context":"export panel","status":"native-ui"},

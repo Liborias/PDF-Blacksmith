@@ -82,6 +82,7 @@ func (a *app) installPrintDialogPresentation(d *printPreviewDialog){
   a.setPrintDialogTooltip(d,hwnd,getText(hwnd))
  }
  for _,hwnd:=range d.scaleControls.buttons{a.setPrintDialogTooltip(d,hwnd,getText(hwnd))}
+ for _,hwnd:=range d.nupControls.buttons{a.setPrintDialogTooltip(d,hwnd,getText(hwnd)+" · "+a.uiText(uiMessage("win32.PrintDialog.NUpChoiceHelp")))}
  a.setPrintDialogTooltip(d,d.scaleControls.preset,a.uiText(uiMessage("win32.PrintDialog.ScalePresetHelp")))
  for _,hwnd:=range d.copyControls.duplex{a.setPrintDialogTooltip(d,hwnd,getText(hwnd))}
  for _,hwnd:=range []uintptr{d.scaleControls.up,d.copyControls.up}{a.setPrintDialogTooltip(d,hwnd,a.uiText(uiMessage("win32.PrintDialog.IncreaseValue")))}

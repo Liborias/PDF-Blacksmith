@@ -52,6 +52,9 @@ type printPreviewDialog struct {
  capabilityResults chan printCapabilityResult
  nupPending printNUpPending
  nupErr error
+ nupControls printNUpControls
+ nupOriginalMode []byte
+ nupOriginalScale printScaleSettings
  capabilityStatus uintptr
  listResult chan printPrinterListResult
  listLoading,opening bool
@@ -166,7 +169,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if d.setup&&lParam!=0 {
    var item buttonDraw
    copyDrawItem.Call(uintptr(unsafe.Pointer(&item)),lParam,unsafe.Sizeof(item))
-   if a.drawPrintCombo(&item)||a.drawPrintDialogAction(d,&item)||a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item)||a.drawPrintColorButton(d,&item){return 1}
+   if a.drawPrintCombo(&item)||a.drawPrintDialogAction(d,&item)||a.drawPrintPaperButton(d,&item)||a.drawPrintScaleButton(d,&item)||a.drawPrintDuplexButton(d,&item)||a.drawPrintColorButton(d,&item)||a.drawPrintNUpButton(d,&item){return 1}
   }
  case 0x004e: // WM_NOTIFY
   if a.positionPrintTooltip(d,lParam){
@@ -189,6 +192,8 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintNUpSession(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
   if d.opening {return 1}
+  if d.setup&&a.handlePrintNUpCommand(d,int(wParam&0xffff),wParam>>16&0xffff){return 1}
+  if d.setup&&d.nupDriverLocked()&&printNUpLockedCommand(int(wParam&0xffff)){return 1}
   if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintCopyCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintColorCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintContentCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
   if d.setup && d.rangeReady {
    id,code:=int(wParam&0xffff),wParam>>16&0xffff
@@ -319,6 +324,8 @@ func (a *app) buildPrintPreview(d *printPreviewDialog) {
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   nextTop,ok=a.buildPrintScaleControls(d,nextTop,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
+  nextTop,ok=a.buildPrintNUpControls(d,nextTop,scopeWidth)
+  if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   nextTop,ok=a.buildPrintCopyControls(d,nextTop,scopeWidth)
   if !ok{user32.NewProc("EndDialog").Call(d.hwnd,previewPrintCancel);return}
   nextTop,ok=a.buildPrintColorControls(d,nextTop,scopeWidth)
@@ -413,7 +420,11 @@ func (a *app) pollPrintPrinterList(d *printPreviewDialog) {
 
 func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  if !d.setup || d.opening || d.listLoading || index<0 || index>=len(d.printers) {return}
- if d.printerIndex!=index {d.printerMode=nil;d.viewport.reset();a.stopPrintPreviewDrag(d)}
+ if d.printerIndex!=index {
+  if d.nupOriginalMode!=nil{d.scaleSettings=d.nupOriginalScale}
+  d.nupOriginalMode=nil;d.nupPending=printNUpPending{};d.nupErr=nil
+  d.printerMode=nil;d.viewport.reset();a.stopPrintPreviewDrag(d)
+ }
  d.printerIndex=index
  a.resetPrintCapabilities(d)
  d.generation++
@@ -523,7 +534,7 @@ func (d *printPreviewDialog) previewReady()bool{
 // Multi-cell preview is internal until the side-based spool and driver
 // guard are integrated. Keep submission disabled even if preview succeeds.
 func (d *printPreviewDialog) previewCanSubmit()bool{
- return d.session!=nil&&d.session.sidePlan.columns==1&&d.session.sidePlan.rows==1&&printPreviewCanSubmit(d.previewReady(),d.failed,d.running)
+ return d.nupPending.results==nil&&d.session!=nil&&d.session.sidePlan.columns==1&&d.session.sidePlan.rows==1&&printPreviewCanSubmit(d.previewReady(),d.failed,d.running)
 }
 
 func (a *app) refreshPrintPreview(d *printPreviewDialog) {
@@ -540,6 +551,7 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
   if getText(d.print)!=caption{setText(d.print,caption);invalidate(d.print);a.setPrintDialogTooltip(d,d.print,caption)}
   setEnabled(d.properties,!d.opening && !d.listLoading && d.printerIndex>=0 && d.printerIndex<len(d.printers))
   setEnabled(d.cancel,!d.opening)
+  a.refreshPrintNUpControls(d)
  }
  if d.rangeError!=nil {
   message:=a.uiText(uiMessage("win32.PrintDialog.InvalidPageRange"))
