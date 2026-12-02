@@ -87,6 +87,42 @@ func (a *app) installPrintDialogPresentation(d *printPreviewDialog){
  for _,hwnd:=range d.copyControls.duplex{a.setPrintDialogTooltip(d,hwnd,getText(hwnd))}
  for _,hwnd:=range []uintptr{d.scaleControls.up,d.copyControls.up}{a.setPrintDialogTooltip(d,hwnd,a.uiText(uiMessage("win32.PrintDialog.IncreaseValue")))}
  for _,hwnd:=range []uintptr{d.scaleControls.down,d.copyControls.down}{a.setPrintDialogTooltip(d,hwnd,a.uiText(uiMessage("win32.PrintDialog.DecreaseValue")))}
+ // Explanations augment the existing icon captions; no change to commands.
+ for _,item:=range []struct{handle uintptr;key uiMessage}{
+  {d.printerCombo,"win32.PrintHelp.Printer"},
+  {d.properties,"win32.PrintHelp.Properties"},
+  {d.scopeButtons[printScopeAll],"win32.PrintHelp.All"},
+  {d.scopeButtons[printScopeCurrent],"win32.PrintHelp.Current"},
+  {d.scopeButtons[printScopeSelected],"win32.PrintHelp.Selected"},
+  {d.scopeButtons[printScopeCustom],"win32.PrintHelp.Custom"},
+  {d.rangeEdit,"win32.PrintHelp.Range"},
+  {d.parityCombo,"win32.PrintHelp.Parity"},
+  {d.paperControls.paper,"win32.PrintHelp.Paper"},
+  {d.paperControls.source,"win32.PrintHelp.Source"},
+  {d.paperControls.portrait,"win32.PrintHelp.Portrait"},
+  {d.paperControls.landscape,"win32.PrintHelp.Landscape"},
+  {d.scaleControls.buttons[printScaleFit],"win32.PrintHelp.Fit"},
+  {d.scaleControls.buttons[printScaleActual],"win32.PrintHelp.Actual"},
+  {d.scaleControls.buttons[printScaleCustom],"win32.PrintHelp.CustomScale"},
+  {d.scaleControls.percent,"win32.PrintHelp.Percent"},
+  {d.copyControls.edit,"win32.PrintHelp.Copies"},
+  {d.copyControls.apply,"win32.PrintHelp.ApplyCopies"},
+  {d.copyControls.revert,"win32.PrintHelp.RevertCopies"},
+  {d.copyControls.collate,"win32.PrintHelp.Collate"},
+  {d.copyControls.duplex[0],"win32.PrintHelp.Simplex"},
+  {d.copyControls.duplex[1],"win32.PrintHelp.LongEdge"},
+  {d.copyControls.duplex[2],"win32.PrintHelp.ShortEdge"},
+  {d.colorControls.color,"win32.PrintHelp.Color"},
+  {d.colorControls.mono,"win32.PrintHelp.Mono"},
+  {d.colorControls.resolution,"win32.PrintHelp.Resolution"},
+  {d.contentControls.forms,"win32.PrintHelp.Forms"},
+  {d.contentControls.notes,"win32.PrintHelp.Notes"},
+  {d.prev,"win32.PrintHelp.Prev"},
+  {d.next,"win32.PrintHelp.Next"},
+  {d.zoomControls.minus,"win32.PrintHelp.ZoomOut"},
+  {d.zoomControls.plus,"win32.PrintHelp.ZoomIn"},
+  {d.retry,"win32.PrintHelp.Retry"},
+ }{a.setPrintDialogTooltip(d,item.handle,a.uiText(item.key))}
 }
 func (a *app) setPrintDialogTooltip(d *printPreviewDialog,handle uintptr,label string){
  if handle==0||label==""{return}
