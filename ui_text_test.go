@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1213 {
-		t.Fatalf("got %d canonical entries, want 1213", len(uiTranslations))
+	if len(uiTranslations) != 1215 {
+		t.Fatalf("got %d canonical entries, want 1215", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -26,6 +26,7 @@ func TestUICatalogMessages(t *testing.T) {
 		{uiTextStrike, "Přeškrtnutí", "Strikethrough"},
 		{uiTextSuperscript, "Horní index", "Superscript"},
 		{uiTextSubscript, "Dolní index", "Subscript"},
+		{uiTextSmallCaps, "Kapitálky", "Small caps"},
 		{uiRecognitionLanguage, "Jazyk rozpoznávání", "Recognition language"},
 		{uiWarnFlattenedText, "Pozor: text ve zploštěném PDF nepůjde označit.", "Text in the flattened PDF cannot be selected."},
 	} {

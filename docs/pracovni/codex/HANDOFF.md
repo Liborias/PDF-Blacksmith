@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 2. prosince 2026 · C1.3 Kapitálky
+
+Schválená dávka navazuje na indexy v commitu `b58f18a`. **Text → Pokročilá typografie → Kapitálky** používá původní symbol `i-small_caps` z HTML v3.26. Volba působí na označené znaky nebo na celý aktivní rámeček při prázdném výběru. Smíšený výběr používá stávající značku palety.
+
+Zapisovač PDF vybírá jednoduchou záměnu OpenType `smcp` v písmu a výchozím jazyce příslušného skriptu. Kde tvar chybí, použije dostupné velké písmeno v 80 % velikosti. U znaků bez odpovídajícího samostatného velkého písmene zachová původní tvar. Šířka se odvozuje z použitého glyfu. Mapování ToUnicode zajišťuje původní znaky. Při dalším otevření aplikace obnoví základní mapování vloženého písma i přepínač pro jednotlivé úseky. V editoru RichEdit se tvar projeví v kresbě stránky po potvrzení úpravy. [Dokumentace RichEdit](https://learn.microsoft.com/windows/win32/api/richedit/ns-richedit-charformat2w)
+
+Test PDF ověřuje nativní záměnu OpenType přes rozšiřující lookup, syntetický tvar, různé varianty téhož znaku ve stejném písmu, českou diakritiku, zachování dostupného párového písmene u staršího PDF a návrat ke skutečným malým písmenům po otevření zapsaného PDF. Noto Serif poskytl vlastní tvary a Poppler extrahoval původní český text. V okně aplikace ve Wine prošel smíšený výběr, Zpět a Znovu, znovuotevření v samostatné instanci a vypnutí kapitálek pro část slova. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 je samostatný posun účaří. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
 ## 2. prosince 2026 · C1.2 Horní a dolní index
 
 Schválená dávka navazuje na přeškrtnutí v commitu `9bde43d`. **Text → Pokročilá typografie** používá původní symboly `i-superscript` a `i-subscript` z HTML v3.26. Volba působí na označené znaky nebo na celý aktivní rámeček při prázdném výběru. Horní a dolní index se navzájem vylučují. Opakované stisknutí aktivní volby vrací znaky na účaří. Smíšený výběr používá stávající značku palety.

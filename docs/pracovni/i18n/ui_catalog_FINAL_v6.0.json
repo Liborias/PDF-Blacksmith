@@ -5495,8 +5495,20 @@
       "status": "native-ui"
     },
     "win32.text.ScriptScope": {
-      "cs": "Nastavte index pro vybrané znaky. Bez výběru se mění celý textový rámeček.",
-      "en": "Set the script for selected characters. With no selection, change the entire text frame.",
+      "cs": "Nastavte kapitálky nebo index pro vybrané znaky. Bez výběru se mění celý textový rámeček.",
+      "en": "Apply small caps or a script to selected characters. With no selection, change the entire text frame.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.SmallCaps": {
+      "cs": "Kapitálky",
+      "en": "Small caps",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.SmallCapsHelp": {
+      "cs": "Použije kapitálky z písma. Chybějící znaky nahradí zmenšenými velkými písmeny, pokud jsou dostupná.",
+      "en": "Use the font’s small caps. Where they are missing, use scaled capitals when available.",
       "context": "property icon explanation",
       "status": "native-ui"
     },
@@ -5525,8 +5537,8 @@
       "status": "native-ui"
     },
     "win32.text.AdvancedPending": {
-      "cs": "Připravujeme: kapitálky, mezery mezi slovy, posun účaří a odsazení odstavců.",
-      "en": "Planned: small caps, word spacing, baseline shift and paragraph indents.",
+      "cs": "Připravujeme: mezery mezi slovy, posun účaří a odsazení odstavců.",
+      "en": "Planned: word spacing, baseline shift and paragraph indents.",
       "context": "property control",
       "status": "native-ui"
     },

@@ -7,7 +7,7 @@ from typing import NamedTuple
 
 import pikepdf as pdf
 
-from block_fonts import embed_face, encoded_fragment, fonts_for_block
+from block_fonts import embed_face, embed_glyphs, encoded_fragment, fonts_for_block, small_cap_glyphs
 from text_edit import (SCRIPT_SCALE, STRIKE, UNDERLINE, TextError, code_size, instruction, show_items,
                        strike_fragment, strike_marks)
 
@@ -84,6 +84,7 @@ class RichStyle(NamedTuple):
     strike: bool
     ink: int
     script: int
+    small_caps: bool
 
     @property
     def painted_size(self):
@@ -114,9 +115,14 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         script = run.get("script", 0)
         if type(script) is not int or script not in (-1, 0, 1):
             raise TextError("Textový úsek obsahuje neplatný horní nebo dolní index.")
-        layout_style = RichStyle(key, span_size, tracking, bool(run.get("underline")), bool(run.get("strike")), ink, script)
+        small_caps = run.get("small_caps", False)
+        if type(small_caps) is not bool:
+            raise TextError("Textový úsek obsahuje neplatné nastavení kapitálek.")
+        layout_style = RichStyle(key, span_size, tracking, bool(run.get("underline")),
+                                 bool(run.get("strike")), ink, script, small_caps)
         value = content[start:end].replace("\t", "    ")
-        style_keys.setdefault(key, set()).update(" " if char.isspace() else char for char in value if char != "\n")
+        style_keys.setdefault(key, set()).update((" " if char.isspace() else char, small_caps)
+                                                 for char in value if char != "\n")
         for index in range(start, end):
             letters[index] = layout_style
         cursor = end
@@ -127,16 +133,20 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
     resources.Font = pdf.Dictionary(resources.get("/Font", pdf.Dictionary()))
     page.obj.Resources = resources
     fonts = {}
-    for key, chars in style_keys.items():
+    for key, variants in style_keys.items():
         family, bold, italic = key
-        faces, assigned, advances = fonts_for_block(dict(font=family, bold=bold, italic=italic), "".join(chars),
-                                                  folder, embedded.get(family))
-        references = {}
+        faces, assigned, _ = fonts_for_block(dict(font=family, bold=bold, italic=italic),
+                                             "".join(char for char, _ in variants), folder, embedded.get(family))
+        references, glyphs = {}, {}
         for index, face in enumerate(faces):
-            used = sorted(char for char in chars if assigned.get(char) == index)
+            used = sorted((char, caps) for char, caps in variants if assigned.get(char) == index)
             if used:
-                references[index] = embed_face(document, page, face, used)
-        fonts[key] = faces, assigned, advances, references
+                capitals = small_cap_glyphs(face, [char for char, caps in used if caps])
+                face_glyphs = {(char, caps): capitals[char] if caps else face.glyph(char) for char, caps in used}
+                glyphs.update(face_glyphs)
+                name, cids = embed_glyphs(document, page, face, face_glyphs.values(), base_cmap=True)
+                references[index] = name, {variant: cids[glyph] for variant, glyph in face_glyphs.items()}
+        fonts[key] = faces, assigned, glyphs, references
 
     rows = [[]]
     for index, char in enumerate(content):
@@ -144,11 +154,12 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
             rows.append([])
             continue
         style = letters[index]
-        advances = fonts[style.font][2]
+        glyphs = fonts[style.font][2]
         painted_size = style.painted_size
         for letter in ("    " if char == "\t" else char):
             letter = " " if letter.isspace() else letter
-            rows[-1].append((letter, style, advances[letter]*painted_size+style.tracking))
+            glyph = glyphs[letter, style.small_caps]
+            rows[-1].append((letter, style, glyph.width*glyph.scale*painted_size/1000+style.tracking))
     lines = list(rich_lines(rows, width, block.get("wrap", False)))
     if len(lines) > 256:
         raise TextError("Zmenšete počet řádků v bloku.")
@@ -195,48 +206,58 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
             key, span_size, tracking, ink = style.font, style.painted_size, style.tracking, style.ink
             rise = style.rise
             _, bold, italic = key
-            faces, assigned, advances, references = fonts[key]
+            faces, assigned, glyphs, references = fonts[key]
             span = list(spans)
             paint = palette.get(ink, color if ink == first_ink else (
                 pdf.ContentStreamInstruction(*instruction("rg", *((ink >> shift & 255)/255 for shift in (0, 8, 16)))),
             ))
-            for index, letters in groupby(span, key=lambda glyph: assigned[glyph[0]]):
-                piece = "".join(glyph[0] for glyph in letters)
+            def placement(glyph):
+                char = glyph[0]
+                return assigned[char], glyphs[char, style.small_caps].scale
+
+            for (index, cap_scale), letters in groupby(span, key=placement):
+                chars = list(letters)
+                piece = "".join(glyph[0] for glyph in chars)
+                actual_size = span_size * cap_scale
                 face = faces[index]
-                name, cids = references[index]
+                name, variants = references[index]
+                cids = {char: variants[char, style.small_caps] for char in set(piece)}
                 row_mark = pdf.Dictionary(PBRow=row, PBParagraph=paragraph, PBWordWrap=int(wrapped),
                                           PBSpaceAfter=int(wrapped and line[-1][0] == " "),
                                           PBBold=int(bold), PBItalic=int(italic), PBTracking=round(tracking*1000))
                 if style.script:
                     row_mark.PBScript = style.script
                     row_mark.PBScriptRise = round(rise*1000)
-                length = sum(advances[char]*span_size+tracking for char in piece) + extra*piece.count(" ")
+                if style.small_caps:
+                    row_mark.PBSmallCaps = 1
+                    row_mark.PBSmallCapsScale = round(cap_scale*1000)
+                length = sum(glyph[2] for glyph in chars) + extra*piece.count(" ")
                 result.extend((instruction("BDC", pdf.Name.Span, row_mark), instruction("q"), *paint))
                 if face.fake_bold:
                     result.extend(instruction(stroke[str(op.operator)], *op.operands)
                                   for op in paint if str(op.operator) in stroke)
-                    result.append(instruction("w", span_size*.035))
+                    result.append(instruction("w", actual_size*.035))
                 result.extend((instruction("BT"), instruction("Tr", 2 if face.fake_bold else 0),
-                               instruction("Tc", tracking), instruction("Tf", name, span_size),
+                               instruction("Tc", tracking), instruction("Tf", name, actual_size),
                                instruction("Tm", 1, 0, .21 if face.fake_italic else 0, 1, x, -baseline),
                                instruction("Ts", rise),
-                               encoded_fragment(piece, cids, extra, span_size), instruction("ET")))
+                               encoded_fragment(piece, cids, extra, actual_size), instruction("ET")))
                 stroke_x = x + (.21*rise if face.fake_italic else 0)
                 ink_baseline = -baseline+rise
                 if style.underline:
                     result.extend((instruction("BMC", UNDERLINE),
-                                   instruction("re", stroke_x, ink_baseline-span_size*.13,
-                                               max(0., length-tracking), span_size*.055),
+                                   instruction("re", stroke_x, ink_baseline-actual_size*.13,
+                                               max(0., length-tracking), actual_size*.055),
                                    instruction("f"), instruction("EMC")))
                 if style.strike:
                     # The rectangles are filled together. Keeping one per character
                     # code lets a later edit remove only its part of the decoration.
                     result.append(instruction("BMC", STRIKE))
-                    for offset, char in enumerate(piece):
-                        advance = advances[char]*span_size+tracking+(extra if char == " " else 0.)
+                    for offset, (char, _, base_advance) in enumerate(chars):
+                        advance = base_advance+(extra if char == " " else 0.)
                         stroke_width = advance if offset < len(piece)-1 else advance-tracking
-                        result.append(instruction("re", stroke_x, ink_baseline+span_size*.27,
-                                                  max(0., stroke_width), span_size*.055))
+                        result.append(instruction("re", stroke_x, ink_baseline+actual_size*.27,
+                                                  max(0., stroke_width), actual_size*.055))
                         stroke_x += advance
                     result.extend((instruction("f"), instruction("EMC")))
                 result.extend((instruction("Q"), instruction("EMC")))

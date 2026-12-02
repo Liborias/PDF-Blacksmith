@@ -501,6 +501,96 @@ def check_scripts(folder, fonts):
         raise AssertionError("Invalid script format was written.")
 
 
+def check_small_caps(folder, fonts):
+    from io import BytesIO
+    import shutil
+
+    from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+    from fontTools.ttLib import TTFont
+
+    from block_fonts import block_face, embed_face, small_cap_glyphs
+    from embedded_fonts import embedded_truetype, unicode_codes
+    from text_edit import show_items, text_tree
+
+    local_fonts = folder / "small-caps-fonts"
+    local_fonts.mkdir()
+    font_path = local_fonts / "LiberationSans-Regular.ttf"
+    shutil.copyfile(fonts / font_path.name, font_path)
+    with TTFont(font_path) as font:
+        # Deliberately distinctive substitutions with a supported default
+        # Latin feature. The b is left alone to exercise synthetic fallback.
+        addOpenTypeFeaturesFromString(font, """
+            languagesystem latn dflt;
+            lookup caps useExtension { sub a by A; sub ccaron by Ccaron; } caps;
+            feature smcp { lookup caps; } smcp;
+        """)
+        font.save(font_path)
+
+    # Older app PDFs may use a complete font but include only lowercase
+    # characters in the PDF mapping. The uppercase fallback still exists.
+    with pdf.Pdf.new() as document:
+        page = document.add_blank_page()
+        face = block_face("Liberation Sans", {}, fonts)
+        name, _ = embed_face(document, page, face, ["b"])
+        embedded_font = page.Resources.Font[name]
+        alias, _, data = embedded_truetype(embedded_font, unicode_codes(embedded_font))
+        recovered = block_face(alias, {}, fonts, data)
+        assert small_cap_glyphs(recovered, "b")["b"].glyph == "B"
+
+    source, target, revised = (folder / f"small-caps-{name}.pdf" for name in ("source", "inserted", "revised"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "aA čab"
+    normal = dict(font="Liberation Sans", size=20, tracking=.3, color=0)
+    block = dict(text=content, align="left", width=135, height=125, leading=1.2,
+                 tracking=.3, baseline_offset=18, origin=[35, 185], rotation=0, wrap=True,
+                 runs=[dict(normal, start=0, end=1), dict(normal, start=1, end=6, small_caps=True)])
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(local_fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    probe = dict(action="text_probe", input=str(target))
+    description = dispatch(probe)["text_page"]
+    runs = [run for run in description["objects"] if run["block"]]
+    assert [run["text"] for run in runs] == ["a", "A ča", "b"], runs
+    assert [run.get("small_caps", False) for run in runs] == [False, True, True]
+    assert runs[1]["size"] == 20 and runs[2]["size"] == 16 and runs[2]["base_size"] == 20
+    assert all(run["editable"] for run in runs)
+    aliases = {run["face"] for run in runs}
+    assert len(aliases) == 1
+    alias = aliases.pop()
+    assert alias in description["fonts"]
+
+    def painted_glyphs(path, spans):
+        painted = []
+        with pdf.Pdf.open(path) as document:
+            assert not document.check_pdf_syntax()
+            page = document.pages[0]
+            _, shows = text_tree(page)
+            for run in spans:
+                operators, index, state, *_ = shows[run["block_token"]]
+                font = state[0].DescendantFonts[0]
+                mapping = font.CIDToGIDMap.read_bytes()
+                with TTFont(BytesIO(font.FontDescriptor.FontFile2.read_bytes())) as embedded:
+                    codes = b"".join(bytes(value) for value in show_items(operators[index-1])
+                                     if isinstance(value, pdf.String))
+                    for start in range(0, len(codes), 2):
+                        cid = int.from_bytes(codes[start:start+2], "big")
+                        painted.append(embedded.getGlyphName(int.from_bytes(mapping[2*cid:2*cid+2], "big")))
+        return painted
+
+    assert painted_glyphs(target, runs) == ["a", "A", "space", "Ccaron", "A", "B"]
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in runs]
+    dispatch({**request, "input": str(target), "output": str(revised), "text_fonts": str(fonts), "text_edit": {
+        "size": 20, "block": {**block, "selection": selection,
+                               "runs": [dict(normal, font=alias, start=0, end=len(content))]}}})
+    reopened = [run for run in dispatch({**probe, "input": str(revised)})["text_page"]["objects"] if run["block"]]
+    assert len(reopened) == 1 and reopened[0]["text"] == content and reopened[0]["size"] == 20
+    assert not reopened[0].get("small_caps", False)
+    assert painted_glyphs(revised, reopened) == ["a", "A", "space", "ccaron", "a", "b"]
+    assert source.read_bytes() == original
+
+
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
     from fontTools.ttLib import TTFont
@@ -606,6 +696,7 @@ if __name__ == "__main__":
         check_rich_text_in_shared_form(Path(tmp), fonts)
         check_strikethrough(Path(tmp), fonts)
         check_scripts(Path(tmp), fonts)
+        check_small_caps(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

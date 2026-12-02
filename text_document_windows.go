@@ -37,6 +37,7 @@ type textRun struct {
 	Script                   textScript
 	ScriptRise               float64 `json:"script_rise"`
 	BaseSize                 float64 `json:"base_size"`
+	SmallCaps                bool `json:"small_caps"`
 	Glyphs                  []textGlyph
 }
 

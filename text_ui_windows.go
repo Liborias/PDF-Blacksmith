@@ -67,6 +67,7 @@ var typographyAtlasIcons = map[int]string{
 	idTextItalic:       "i-italic",
 	idTextUnderline:    "i-underline",
 	idTextStrike:       "i-strikethrough",
+	idTextSmallCaps:    "i-small_caps",
 	idTextSuperscript:  "i-superscript",
 	idTextSubscript:    "i-subscript",
 	idTextAlignLeft:    "i-align_left",
@@ -143,6 +144,8 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 		mixedMask = inlineLine
 	case idTextStrike:
 		mixedMask = inlineStrike
+	case idTextSmallCaps:
+		mixedMask = inlineSmallCaps
 	case idTextSuperscript, idTextSubscript:
 		mixedMask = inlineScript
 	}

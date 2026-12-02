@@ -591,7 +591,7 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                         if embedded[font_key] is not None:
                             face, display, data = embedded[font_key]
                             font_catalog.setdefault(face, {"name": display, "data": b64encode(data).decode("ascii")})
-            metadata = integer_marks(text, ("PBTextBlock", "PBScript", "PBScriptRise"))
+            metadata = integer_marks(text, ("PBTextBlock", "PBScript", "PBScriptRise", "PBSmallCaps", "PBSmallCapsScale"))
             block = stored_block(text, metadata.get("PBTextBlock", 0))
             bold = font.get_weight() >= 600 or "bold" in generic or "bold" in base_name
             italic = any(word in base_name for word in ("italic", "oblique"))
@@ -608,8 +608,19 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 underline=bool(token and has_underline(operator_list, index)),
                                 strike=bool(token and strike_marks(operator_list, index))))
             script, rise = metadata.get("PBScript"), metadata.get("PBScriptRise", 0)/1000
-            if script in (-1, 1) and 0 < script*rise <= 200 and .75 <= size <= 450:
-                objects[-1].update(script=script, script_rise=rise, base_size=size/SCRIPT_SCALE)
+            caps = metadata.get("PBSmallCaps") == 1
+            cap_scale = metadata.get("PBSmallCapsScale", 1000)
+            if caps and cap_scale in (800, 1000):
+                objects[-1]["small_caps"] = True
+            else:
+                cap_scale = 1000
+            has_script = script in (-1, 1) and 0 < script*rise <= 200
+            if has_script or cap_scale != 1000:
+                base_size = size/(cap_scale/1000)/(SCRIPT_SCALE if has_script else 1.)
+                if 1-1e-6 <= base_size <= 600+1e-6:
+                    objects[-1]["base_size"] = base_size
+                    if has_script:
+                        objects[-1].update(script=script, script_rise=rise)
     counts = Counter(item["block_token"] for item in objects)
     for item in objects:
         if counts[item["block_token"]] != 1 or item["size"] <= 0 or not all(map(isfinite, item["matrix"])):

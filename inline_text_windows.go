@@ -350,6 +350,7 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 	a.setChecked(p.italic, first.Italic)
 	a.setChecked(p.underline, first.Underline)
 	a.setChecked(p.strike, first.Strike)
+	a.setChecked(p.smallCaps, first.SmallCaps)
 	a.setInlineScriptChecks(first.Script)
 	if saved := frame.stored; saved != nil && saved.Rotation == p.rotation {
 		anchor := pdfPointToText(saved.Origin, p.model.Boxes[p.pick.box], p.rotation)

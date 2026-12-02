@@ -75,14 +75,12 @@ func (a *app) syncInlineControls(edited uintptr) {
 		selectInline(e.handle, 0, -1)
 	}
 	format := readInlineFormat(e.handle)
-	if format.mask&inlineTracking != 0 && (wholeFrame || end-start > 1) {
+	if format.mask&(inlineTracking|inlineSmallCaps) != 0 && (wholeFrame || end-start > 1) {
 		document := inlineTextDocument(e.handle)
 		defer document.release()
 		selection := document.selection()
 		defer selection.release()
-		if selection.mixedSpacing() {
-			format.mask &^= inlineTracking
-		}
+		format.mask &^= selection.mixedCharacterMask(format.mask)
 	}
 	if wholeFrame {
 		selectInline(e.handle, start, end)
@@ -121,7 +119,8 @@ func (a *app) syncInlineControls(edited uintptr) {
 			}
 		}
 	}
-	for flag, control := range map[uint32]uintptr{inlineBold: p.bold, inlineItalic: p.italic, inlineLine: p.underline, inlineStrike: p.strike} {
+	for flag, control := range map[uint32]uintptr{inlineBold: p.bold, inlineItalic: p.italic,
+		inlineLine: p.underline, inlineStrike: p.strike, inlineSmallCaps: p.smallCaps} {
 		a.setChecked(control, format.mask&flag != 0 && format.effects&flag != 0)
 	}
 	script := scriptNormal

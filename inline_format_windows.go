@@ -18,10 +18,11 @@ const (
 	inlineItalic   = 2
 	inlineLine     = 4
 	inlineStrike   = 8
+	inlineSmallCaps = 0x40
 	inlineSub      = 0x00010000 // CFE_SUBSCRIPT
 	inlineSuper    = 0x00020000 // CFE_SUPERSCRIPT
 	inlineScript   = inlineSub | inlineSuper
-	inlineBaseMask = inlineFace | inlineSize | inlineColor | inlineTracking | inlineBold | inlineItalic | inlineLine | inlineStrike | inlineScript
+	inlineBaseMask = inlineFace | inlineSize | inlineColor | inlineTracking | inlineBold | inlineItalic | inlineLine | inlineStrike | inlineScript | inlineSmallCaps
 )
 
 type textScript int8
@@ -44,6 +45,7 @@ type inlineTextRun struct {
 	Underline bool    `json:"underline"`
 	Strike    bool    `json:"strike,omitempty"`
 	Script    textScript `json:"script,omitempty"`
+	SmallCaps bool       `json:"small_caps,omitempty"`
 }
 
 func (a *app) inlineValue() string {
@@ -71,7 +73,8 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 			Size:     max(1, math.Round(source.nominalSize()*20)/20),
 			Tracking: source.Tracking,
 			Color:    uint32(paletteColor{source.Fill[0], source.Fill[1], source.Fill[2]}.win()),
-			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline, Strike: source.Strike, Script: source.Script}
+			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline,
+			Strike: source.Strike, Script: source.Script, SmallCaps: source.SmallCaps}
 		if source.Block != nil {
 			style.Tracking = source.Block.Tracking
 		}
@@ -141,8 +144,8 @@ func readInlineFormat(handle uintptr) inlineCharFormat {
 func visitInlineFormats(handle uintptr, left, right int, mask uint32, selection *richTextInterface, visit func(int, int, inlineCharFormat)) {
 	selectInline(handle, left, right)
 	format := readInlineFormat(handle)
-	if right-left > 1 && format.mask&mask == mask && selection.mixedSpacing() {
-		format.mask &^= inlineTracking
+	if right-left > 1 && format.mask&mask == mask {
+		format.mask &^= selection.mixedCharacterMask(mask)
 	}
 	if format.mask&mask != mask && right-left > 1 {
 		mid := (left + right) / 2
@@ -182,23 +185,38 @@ func (document *richTextInterface) selection() *richTextInterface {
 	return selection
 }
 
-// EM_GETCHARFORMAT misses mixed character spacing in some RichEdit implementations.
-func (selection *richTextInterface) mixedSpacing() bool {
-	if selection == nil {
-		return false
+// EM_GETCHARFORMAT misses some mixed values, including spacing and small caps.
+func (selection *richTextInterface) mixedCharacterMask(mask uint32) uint32 {
+	mask &= inlineTracking | inlineSmallCaps
+	if selection == nil || mask == 0 {
+		return 0
 	}
 	var font *richTextInterface
 	syscall.SyscallN(selection.methods[18], uintptr(unsafe.Pointer(selection)),
 		uintptr(unsafe.Pointer(&font))) // ITextRange::GetFont
 	if font == nil {
-		return false
+		return 0
 	}
 	defer font.release()
-	var spacing float32
-	result, _, _ := syscall.SyscallN(font.methods[50], uintptr(unsafe.Pointer(font)),
-		uintptr(unsafe.Pointer(&spacing))) // ITextFont::GetSpacing
 	const tomUndefined = -9999999
-	return int32(result) >= 0 && spacing == tomUndefined
+	var mixed uint32
+	if mask&inlineTracking != 0 {
+		var spacing float32
+		result, _, _ := syscall.SyscallN(font.methods[50], uintptr(unsafe.Pointer(font)),
+			uintptr(unsafe.Pointer(&spacing))) // ITextFont::GetSpacing
+		if int32(result) >= 0 && spacing == tomUndefined {
+			mixed |= inlineTracking
+		}
+	}
+	if mask&inlineSmallCaps != 0 {
+		var caps int32
+		result, _, _ := syscall.SyscallN(font.methods[48], uintptr(unsafe.Pointer(font)),
+			uintptr(unsafe.Pointer(&caps))) // ITextFont::GetSmallCaps
+		if int32(result) >= 0 && caps == tomUndefined {
+			mixed |= inlineSmallCaps
+		}
+	}
+	return mixed
 }
 
 // Group the individual format changes as one Undo operation in Windows RichEdit.
@@ -236,6 +254,9 @@ func inlineCharacterFormat(style inlineTextRun, mask uint32) inlineCharFormat {
 		format.effects |= inlineSuper
 	case scriptSub:
 		format.effects |= inlineSub
+	}
+	if style.SmallCaps {
+		format.effects |= inlineSmallCaps
 	}
 	format.size = uint32(unsafe.Sizeof(format))
 	copy(format.face[:len(format.face)-1], syscall.StringToUTF16(style.Font))
@@ -284,7 +305,8 @@ func (a *app) changeInlineCharacters(mask uint32) {
 	}
 	start, end := inlineSelection(e.handle)
 	change := inlineTextRun{Font: style.font, Size: style.size, Tracking: style.tracking,
-		Bold: style.bold, Italic: style.italic, Underline: style.underline, Strike: a.checked(a.textTool.strike)}
+		Bold: style.bold, Italic: style.italic, Underline: style.underline,
+		Strike: a.checked(a.textTool.strike), SmallCaps: a.checked(a.textTool.smallCaps)}
 	if a.checked(a.textTool.superscript) {
 		change.Script = scriptSuper
 	} else if a.checked(a.textTool.subscript) {
@@ -333,7 +355,8 @@ func (a *app) inlineRuns(content string) []inlineTextRun {
 		style := inlineTextRun{Font: syscall.UTF16ToString(format.face[:]), Size: float64(format.height) / 20,
 			Color: format.color & 0xffffff, Tracking: float64(format.spacing) / 20,
 			Bold: format.effects&inlineBold != 0, Italic: format.effects&inlineItalic != 0,
-			Underline: format.effects&inlineLine != 0, Strike: format.effects&inlineStrike != 0, Script: inlineScriptValue(format)}
+			Underline: format.effects&inlineLine != 0, Strike: format.effects&inlineStrike != 0,
+			Script: inlineScriptValue(format), SmallCaps: format.effects&inlineSmallCaps != 0}
 		if style.Font == "" {
 			style.Font = e.initialStyle.font
 		}
