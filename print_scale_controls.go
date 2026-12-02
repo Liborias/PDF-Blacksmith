@@ -53,7 +53,7 @@ func stepPrintScalePercent(raw string,step int)string{
 
 // Common manual reproduction ratios; the decimal ISO A-series ratios
 // are rounded linear approximations, not an automatic fit-to-paper mode.
-// Index zero in the combo is a non-actionable "custom value" entry.
+// Helpers use one-based preset IDs; native editable combo rows are zero-based.
 var printScalePresets = [...]float64{25,50,70.7,75,90,95,100,110,125,141.4,150,200,300,400}
 
 func printScalePresetIndex(raw string)int{
@@ -68,4 +68,15 @@ func printScalePresetText(index int,decimalComma bool)(string,bool){
  s:=strconv.FormatFloat(printScalePresets[index-1],'f',-1,64)
  if decimalComma{s=strings.ReplaceAll(s,".",",")}
  return s,true
+}
+
+func printScaleDraftValue(raw string)float64{
+ v,err:=parsePrintScalePercent(raw)
+ if err!=nil{return 0}
+ return v
+}
+func localizedPrintScaleStep(raw string,step int,decimalComma bool)string{
+ s:=stepPrintScalePercent(raw,step)
+ if decimalComma{s=strings.ReplaceAll(s,".",",")}
+ return s
 }

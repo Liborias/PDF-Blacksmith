@@ -13,11 +13,11 @@ const (
  previewPrintScalePercent=37
  previewPrintScaleUp=53
  previewPrintScaleDown=54
- previewPrintScalePreset=57
 )
 type printScaleControls struct {
  buttons [3]uintptr // indexed by printScaleMode
- label,percent,status,up,down,preset uintptr
+ label,percent,percentEdit,status,up,down uintptr
+ updating bool
  compactDelta,fullHeight int
  downstream []printScaleChildPosition
  layoutReady,expanded bool
@@ -47,22 +47,33 @@ func (a *app) buildPrintScaleControls(d *printPreviewDialog,top,width int)(int,b
  }
  if horizontal{top+=82}else{top+=150}
  c.label=a.label(a.uiText(uiMessage("win32.PrintDialog.CustomScale")),12,top,width,true)
- c.compactDelta=a.scale(top+92)-a.scale(top)
- c.preset=a.add("COMBOBOX","",previewPrintScalePreset,12,top+24,width,220,a.printComboStyle(),0,a.normalFont)
- c.percent=a.add("EDIT","100",previewPrintScalePercent,12,top+58,width-68,28,wsTabstop|esAutoHscroll,wsExEdge,a.normalFont)
- c.up=a.add("BUTTON","▲",previewPrintScaleUp,12+width-64,top+58,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
- c.down=a.add("BUTTON","▼",previewPrintScaleDown,12+width-30,top+58,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
- c.status=a.add("STATIC","",0,12,top+92,width,48,0,0,a.normalFont)
- if c.label==0||c.percent==0||c.status==0||c.up==0||c.down==0||c.preset==0{return top,false}
- for i:=0;i<=len(printScalePresets);i++{
-  label:=a.uiText(uiMessage("win32.PrintDialog.ScalePresetCustom"))
-  if text,ok:=printScalePresetText(i,a.uiLocale!=uiEnglish);ok{label=text+" %"}
-  idx,_,_:=sendMessage.Call(c.preset,0x0143,0,uintptr(unsafe.Pointer(wideString(label))))
+ c.compactDelta=a.scale(top+58)-a.scale(top)
+ // One native CBS_DROPDOWN with editable text, no duplicate preset field.
+ c.percent=a.add("COMBOBOX","",previewPrintScalePercent,12,top+24,width-68,220,(a.printComboStyle() &^ 3)|2,0,a.normalFont)
+ c.up=a.add("BUTTON","▲",previewPrintScaleUp,12+width-64,top+24,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.down=a.add("BUTTON","▼",previewPrintScaleDown,12+width-30,top+24,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.status=a.add("STATIC","",0,12,top+58,width,48,0,0,a.normalFont)
+ if c.label==0||c.percent==0||c.status==0||c.up==0||c.down==0{return top,false}
+ // COMBOBOXINFO exposes the real edit child for native text/focus and dark theme.
+ info:=struct{
+  size uint32
+  item,button rect
+  buttonState uint32
+  combo,edit,list uintptr
+ }{}
+ info.size=uint32(unsafe.Sizeof(info))
+ if ok,_,_:=user32.NewProc("GetComboBoxInfo").Call(c.percent,uintptr(unsafe.Pointer(&info)));ok==0||info.edit==0{return top,false}
+ c.percentEdit=info.edit
+ sendMessage.Call(c.percent,0x0141,16,0) // CB_LIMITTEXT
+ for i:=range printScalePresets{
+  label,_:=printScalePresetText(i+1,a.uiLocale!=uiEnglish)
+  idx,_,_:=sendMessage.Call(c.percent,0x0143,0,uintptr(unsafe.Pointer(wideString(label))))
   if int32(idx)!=int32(i){return top,false}
  }
+ c.setPercentText("100")
  c.ready=true
  a.refreshPrintScaleControls(d)
- return top+146,true
+ return top+112,true
 }
 var printScaleButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)uintptr{
  if d:=activePrintPreview;d!=nil{
@@ -111,17 +122,13 @@ func (a *app) refreshPrintScaleControls(d *printPreviewDialog){
  for _,hwnd:=range c.buttons{setEnabled(hwnd,!d.opening);invalidate(hwnd)}
  custom:=d.scaleSettings.mode==printScaleCustom
  showControl(c.label,custom)
- for _,h:=range []uintptr{c.percent,c.up,c.down,c.preset}{
+ for _,h:=range []uintptr{c.percent,c.up,c.down}{
   showControl(h,custom)
   setEnabled(h,!d.opening&&custom)
  }
  a.relayoutPrintScaleControls(d,custom)
- // Do not touch the native selection while its popup is open.
- if dropped,_,_:=sendMessage.Call(c.preset,0x0157,0,0);dropped==0{
-  want:=printScalePresetIndex(getText(c.percent))
-  current,_,_:=sendMessage.Call(c.preset,0x0147,0,0)
-  if int32(current)!=int32(want){sendMessage.Call(c.preset,0x014e,uintptr(want),0)}
- }
+ // The edit owns the draft. Never select a list row during refresh:
+ // that would overwrite arbitrary typed text or move the caret.
  status:=""
  if d.scaleSettings.mode==printScaleCustom&&d.scaleSettings.percent==0 {
   status=a.uiText(uiMessage("win32.PrintDialog.EnterAValueFrom1To1000"))
@@ -132,44 +139,52 @@ func (a *app) refreshPrintScaleControls(d *printPreviewDialog){
  }
  if getText(c.status)!=status{setText(c.status,status)}
 }
+func (c *printScaleControls) setPercentText(raw string){
+ c.updating=true
+ setText(c.percentEdit,raw)
+ c.updating=false
+}
+func (c *printScaleControls) focusPercent(){
+ setFocus.Call(c.percentEdit)
+ sendMessage.Call(c.percentEdit,0x00b1,0,^uintptr(0)) // EM_SETSEL
+}
 func (a *app) handlePrintScaleCommand(d *printPreviewDialog,id int,code uintptr)bool{
  c:=&d.scaleControls
  if !c.ready{return false}
  focusPercent:=false
+ previous:=d.scaleSettings
  switch{
  case id>=previewPrintScaleFit&&id<=previewPrintScaleCustom&&code==0:
+  if d.opening{return true}
   mode:=printScaleMode(id-previewPrintScaleFit)
-  if d.scaleSettings.mode==mode{
-   if mode==printScaleCustom{setFocus.Call(c.percent);sendMessage.Call(c.percent,0x00b1,0,^uintptr(0))}
+  if previous.mode==mode{
+   if mode==printScaleCustom{c.focusPercent()}
    return true
   }
   d.scaleSettings.mode=mode
   focusPercent=mode==printScaleCustom
  case (id==previewPrintScaleUp||id==previewPrintScaleDown)&&code==0:
-  if d.scaleSettings.mode!=printScaleCustom||d.opening{return true}
+  if previous.mode!=printScaleCustom||d.opening{return true}
   step:=1;if id==previewPrintScaleDown{step=-1}
-  setText(c.percent,stepPrintScalePercent(getText(c.percent),step))
-  return true
- case id==previewPrintScalePreset&&(code==1||code==8): // CBN_SELCHANGE / CBN_CLOSEUP
-  if d.scaleSettings.mode!=printScaleCustom||d.opening{return true}
-  if code==8{a.refreshPrintScaleControls(d);return true}
-  i,_,_:=sendMessage.Call(c.preset,0x0147,0,0)
-  if raw,ok:=printScalePresetText(int(int32(i)),a.uiLocale!=uiEnglish);ok{
-   setText(c.percent,raw) // same EN_CHANGE path as typing and stepping
-  }else if int32(i)==0{
-   setFocus.Call(c.percent);sendMessage.Call(c.percent,0x00b1,0,^uintptr(0))
+  c.setPercentText(localizedPrintScaleStep(getText(c.percentEdit),step,a.uiLocale!=uiEnglish))
+ case id==previewPrintScalePercent:
+  if c.updating||previous.mode!=printScaleCustom||d.opening{return true}
+  switch code{
+  case 1: // CBN_SELCHANGE can precede the native edit update.
+   i,_,_:=sendMessage.Call(c.percent,0x0147,0,0)
+   if raw,ok:=printScalePresetText(int(int32(i))+1,a.uiLocale!=uiEnglish);ok{c.setPercentText(raw)}else{return true}
+  case 5: // CBN_EDITCHANGE
+  case 8,9,10: // CLOSEUP / SELENDOK / SELENDCANCEL: read final native text.
+  default:return true
   }
-  return true
- case id==previewPrintScalePercent&&code==0x0300:
-  if d.scaleSettings.mode!=printScaleCustom{return true}
  default:return false
  }
  if d.scaleSettings.mode==printScaleCustom{
-  value,err:=parsePrintScalePercent(getText(c.percent))
-  if err!=nil{value=0}
-  d.scaleSettings.percent=value
+  d.scaleSettings.percent=printScaleDraftValue(getText(c.percentEdit))
  }
- a.applyPrintRange(d)
- if focusPercent{setFocus.Call(c.percent);sendMessage.Call(c.percent,0x00b1,0,^uintptr(0))}
+ // Native combo notifications can repeat for one gesture; do not
+ // invalidate the raster or re-enter the planner if nothing changed.
+ if previous!=d.scaleSettings{a.applyPrintRange(d)}
+ if focusPercent{c.focusPercent()}
  return true
 }

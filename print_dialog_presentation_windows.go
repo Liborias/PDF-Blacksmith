@@ -83,7 +83,7 @@ func (a *app) installPrintDialogPresentation(d *printPreviewDialog){
  }
  for _,hwnd:=range d.scaleControls.buttons{a.setPrintDialogTooltip(d,hwnd,getText(hwnd))}
  for _,hwnd:=range d.nupControls.buttons{a.setPrintDialogTooltip(d,hwnd,getText(hwnd)+" · "+a.uiText(uiMessage("win32.PrintDialog.NUpChoiceHelp")))}
- a.setPrintDialogTooltip(d,d.scaleControls.preset,a.uiText(uiMessage("win32.PrintDialog.ScalePresetHelp")))
+ a.setPrintDialogTooltip(d,d.scaleControls.percentEdit,a.uiText(uiMessage("win32.PrintHelp.Percent")))
  for _,hwnd:=range d.copyControls.duplex{a.setPrintDialogTooltip(d,hwnd,getText(hwnd))}
  for _,hwnd:=range []uintptr{d.scaleControls.up,d.copyControls.up}{a.setPrintDialogTooltip(d,hwnd,a.uiText(uiMessage("win32.PrintDialog.IncreaseValue")))}
  for _,hwnd:=range []uintptr{d.scaleControls.down,d.copyControls.down}{a.setPrintDialogTooltip(d,hwnd,a.uiText(uiMessage("win32.PrintDialog.DecreaseValue")))}

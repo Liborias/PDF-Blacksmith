@@ -36,7 +36,7 @@
     "win32.PrintHelp.Fit": {"cs":"Proporcionálně přizpůsobí stránku tisknutelné ploše, bez změny poměru stran. U více stránek se přizpůsobuje každé pole.","en":"Fits the page proportionally to the printable area. In multi-page layout each page fits its own cell.","context":"print dialog help","status":"native-ui"},
     "win32.PrintHelp.Actual": {"cs":"Tisk v původní fyzické velikosti (100 %). Obsah přesahující tisknutelnou plochu se může oříznout.","en":"Prints at original physical size (100%). Content outside the printable area may be clipped.","context":"print dialog help","status":"native-ui"},
     "win32.PrintHelp.CustomScale": {"cs":"Zvolte vlastní procentuální měřítko. Při zvětšení se může část stránky oříznout.","en":"Choose a custom percentage. Enlargement may clip part of the page.","context":"print dialog help","status":"native-ui"},
-    "win32.PrintHelp.Percent": {"cs":"Zadejte měřítko od 1 do 1000 %. Desetinná čárka i tečka jsou povolené.","en":"Enter a scale from 1 to 1000%. Decimal comma and point are accepted.","context":"print dialog help","status":"native-ui"},
+    "win32.PrintHelp.Percent": {"cs":"Zadejte měřítko 1 až 1000 % nebo vyberte hodnotu ze seznamu. Desetinná čárka i tečka jsou povolené.","en":"Enter a scale from 1 to 1000% or select a preset from the list. Decimal comma and point are accepted.","context":"print dialog help","status":"native-ui"},
     "win32.PrintHelp.Copies": {"cs":"Počet kopií v rozsahu podporovaném ovladačem. Změnu potvrďte tlačítkem Použít nebo ji vraťte.","en":"Number of copies within the driver's supported range. Apply or revert the change.","context":"print dialog help","status":"native-ui"},
     "win32.PrintHelp.ApplyCopies": {"cs":"Ověří nový počet kopií v ovladači a použije jej, pokud jej ovladač přijme.","en":"Checks the new copy count with the driver and applies it if accepted.","context":"print dialog help","status":"native-ui"},
     "win32.PrintHelp.RevertCopies": {"cs":"Zruší neaplikovanou změnu počtu kopií a obnoví poslední potvrzenou hodnotu.","en":"Discards the unapplied copy-count change and restores the last confirmed value.","context":"print dialog help","status":"native-ui"},
@@ -6516,8 +6516,8 @@
       "status": "native-ui"
     },
     "win32.PrintDialog.CustomScale": {
-      "cs": "Vlastní měřítko (%)",
-      "en": "Custom scale (%)",
+      "cs": "Vlastní měřítko (%) (%)",
+      "en": "Custom scale (%) (%)",
       "context": "print dialog",
       "status": "native-ui"
     },

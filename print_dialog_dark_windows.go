@@ -15,7 +15,7 @@ func (a *app) printComboStyle()uintptr{
  return style
 }
 func isPrintComboID(id uint32)bool{
- switch id{case previewPrintPrinter,previewPrintParity,previewPrintPaper,previewPrintSource,previewPrintResolution,previewPrintScalePreset:return true}
+ switch id{case previewPrintPrinter,previewPrintParity,previewPrintPaper,previewPrintSource,previewPrintResolution,previewPrintScalePercent:return true}
  return false
 }
 func (a *app) measurePrintCombo(param uintptr)bool{
@@ -48,7 +48,7 @@ func (a *app) drawPrintCombo(item *buttonDraw)bool{
 }
 
 func (d *printPreviewDialog) isPrintEdit(hwnd uintptr)bool{
- return hwnd!=0&&(hwnd==d.rangeEdit||hwnd==d.scaleControls.percent||hwnd==d.copyControls.edit)
+ return hwnd!=0&&(hwnd==d.rangeEdit||hwnd==d.scaleControls.percentEdit||hwnd==d.copyControls.edit)
 }
 func (a *app) printNativeFieldColor(d *printPreviewDialog,msg uint32,dc,hwnd uintptr)(uintptr,bool){
  if a.uiTheme.Mode!="dark"{return 0,false}
@@ -150,7 +150,7 @@ func printDarkControlProc(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)
 }
 func (a *app) installPrintDarkControls(d *printPreviewDialog)bool{
  if a.uiTheme.Mode!="dark"{return true}
- handles:=[]uintptr{d.copyControls.collate,d.contentControls.forms,d.contentControls.notes,d.rangeEdit,d.scaleControls.percent,d.copyControls.edit}
+ handles:=[]uintptr{d.copyControls.collate,d.contentControls.forms,d.contentControls.notes,d.rangeEdit,d.scaleControls.percentEdit,d.copyControls.edit}
  handles=append(handles,d.scopeButtons[:]...)
  for _,h:=range handles{
   if h==0{continue}
@@ -162,7 +162,7 @@ func (a *app) installPrintDarkControls(d *printPreviewDialog)bool{
  // honors WM_CTLCOLORLISTBOX. Native frame/arrow remains OS-controlled.
  empty:=wideString("")
  theme:=syscall.NewLazyDLL("uxtheme.dll").NewProc("SetWindowTheme")
- for _,h:=range []uintptr{d.printerCombo,d.parityCombo,d.paperControls.paper,d.paperControls.source,d.colorControls.resolution,d.scaleControls.preset}{
+ for _,h:=range []uintptr{d.printerCombo,d.parityCombo,d.paperControls.paper,d.paperControls.source,d.colorControls.resolution,d.scaleControls.percent}{
   if h==0{continue}
   theme.Call(h,uintptr(unsafe.Pointer(empty)),uintptr(unsafe.Pointer(empty)))
   // Apply item heights explicitly as some drivers/Windows versions

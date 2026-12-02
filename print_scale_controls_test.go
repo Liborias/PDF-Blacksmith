@@ -50,3 +50,12 @@ func TestPrintScalePresets(t *testing.T){
  if s,_:=printScalePresetText(3,true);s!="70,7"{t.Fatal(s)}
  if s,_:=printScalePresetText(10,false);s!="141.4"{t.Fatal(s)}
 }
+
+func TestPrintScaleEditableDraft(t *testing.T){
+ for _,c:=range []struct{raw string;want float64}{{"70,7",70.7},{"141.4",141.4},{"97,25",97.25},{"",0},{"1001",0},{"100 %",0}}{
+  if got:=printScaleDraftValue(c.raw);got!=c.want{t.Fatal(c,got)}
+ }
+ for _,c:=range []struct{raw string;step int;comma bool;want string}{{"70,7",1,true,"71,7"},{"70.7",-1,false,"69.7"},{"1000",1,true,"1000"},{"1",-1,true,"1"}}{
+  if got:=localizedPrintScaleStep(c.raw,c.step,c.comma);got!=c.want{t.Fatal(c,got)}
+ }
+}

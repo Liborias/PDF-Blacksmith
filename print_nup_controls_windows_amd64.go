@@ -27,7 +27,7 @@ func (d *printPreviewDialog) nupDriverLocked()bool{
 func printNUpLockedCommand(id int)bool{
  switch id{
  case previewPrintProperties,previewPrintPaper,previewPrintSource,previewPrintPortrait,previewPrintLandscape,
- previewPrintScaleFit,previewPrintScaleActual,previewPrintScaleCustom,previewPrintScalePercent,previewPrintScaleUp,previewPrintScaleDown,previewPrintScalePreset,
+ previewPrintScaleFit,previewPrintScaleActual,previewPrintScaleCustom,previewPrintScalePercent,previewPrintScaleUp,previewPrintScaleDown,
  previewPrintCopies,previewPrintApplyCopies,previewPrintRevertCopies,previewPrintCopiesUp,previewPrintCopiesDown,previewPrintCollate,previewPrintSimplex,previewPrintLongEdge,previewPrintShortEdge,
  previewPrintColor,previewPrintMono,previewPrintResolution:return true
  }
@@ -114,7 +114,7 @@ func (a *app) refreshPrintNUpControls(d *printPreviewDialog){
   invalidate(h)
  }
  if d.nupDriverLocked(){
-  for _,h:=range []uintptr{d.properties,d.paperControls.paper,d.paperControls.source,d.paperControls.portrait,d.paperControls.landscape,d.copyControls.edit,d.copyControls.up,d.copyControls.down,d.copyControls.apply,d.copyControls.revert,d.copyControls.collate,d.colorControls.color,d.colorControls.mono,d.colorControls.resolution,d.scaleControls.percent,d.scaleControls.up,d.scaleControls.down,d.scaleControls.preset}{setEnabled(h,false)}
+  for _,h:=range []uintptr{d.properties,d.paperControls.paper,d.paperControls.source,d.paperControls.portrait,d.paperControls.landscape,d.copyControls.edit,d.copyControls.up,d.copyControls.down,d.copyControls.apply,d.copyControls.revert,d.copyControls.collate,d.colorControls.color,d.colorControls.mono,d.colorControls.resolution,d.scaleControls.percent,d.scaleControls.up,d.scaleControls.down}{setEnabled(h,false)}
   for _,h:=range d.copyControls.duplex{setEnabled(h,false)}
   for _,h:=range d.scaleControls.buttons{setEnabled(h,false)}
  }

@@ -28,7 +28,7 @@ func (a *app) installPrintWheelRouting(d *printPreviewDialog)bool{
  return d.wheelRoutingOK
 }
 func (d *printPreviewDialog) printComboDropped()bool{
- for _,hwnd:=range []uintptr{d.printerCombo,d.parityCombo,d.paperControls.paper,d.paperControls.source,d.colorControls.resolution,d.scaleControls.preset}{
+ for _,hwnd:=range []uintptr{d.printerCombo,d.parityCombo,d.paperControls.paper,d.paperControls.source,d.colorControls.resolution,d.scaleControls.percent}{
   if hwnd==0{continue}
   if dropped,_,_:=sendMessage.Call(hwnd,0x0157,0,0);dropped!=0{return true} // CB_GETDROPPEDSTATE
  }
