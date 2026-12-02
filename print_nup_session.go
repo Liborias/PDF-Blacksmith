@@ -34,4 +34,6 @@ type printNUpPending struct {
  perSide int
  change printNUpModeChange // zero field for the initial N-up transition
  baseline []byte // exact expected ordinary-print mode after the requested change
+ properties bool // explicit native modal acceptance, not a single-field edit
+ previousMode []byte // immutable active mode at modal entry
 }

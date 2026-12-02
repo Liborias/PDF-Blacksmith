@@ -468,6 +468,8 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
 // dialog or failed replacement leaves them untouched.
 func (a *app) editPrintPrinterProperties(d *printPreviewDialog) {
  if !d.setup || d.opening || d.listLoading || d.printerIndex<0 || d.printerIndex>=len(d.printers) {return}
+ if d.nupOriginalMode!=nil{a.editPrintNUpPrinterProperties(d);return}
+ if d.nupPending.results!=nil{return}
  d.opening=true
  a.refreshPrintPreview(d)
  defer func(){d.opening=false;a.refreshPrintPreview(d)}()

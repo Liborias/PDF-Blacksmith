@@ -60,7 +60,10 @@ func (a *app) pollPrintNUpSession(d *printPreviewDialog){
   if result.generation!=pending.generation||result.name!=name{return}
   if result.err!=nil{d.nupErr=result.err;return}
   baseline:=d.printerMode
-  if pending.change.field!=0{
+  if pending.properties{
+   if !d.nupScaleChangeAvailable()||d.nupCount()!=pending.perSide||!bytes.Equal(d.printerMode,pending.previousMode)||!printerNUpConfirmed(pending.baseline){d.nupErr=errPrinterCapability;return}
+   baseline=pending.baseline
+  }else if pending.change.field!=0{
    if !d.nupModeChangeAvailable()||d.nupCount()!=pending.perSide{d.nupErr=errPrinterCapability;return}
    expected,err:=pending.change.candidate(d.nupOriginalMode,d.capabilityQueue.capabilities)
    if err!=nil||!bytes.Equal(expected,pending.baseline){d.nupErr=errPrinterCapability;return}
@@ -92,7 +95,7 @@ func (a *app) replacePrintNUpSession(d *printPreviewDialog,pending printNUpPendi
  if d.nupOriginalMode==nil{
   d.nupOriginalMode=append([]byte(nil),d.printerMode...)
   d.nupOriginalScale=d.scaleSettings
- }else if pending.change.field!=0{
+ }else if pending.change.field!=0||pending.properties{
   d.nupOriginalMode=append([]byte(nil),pending.baseline...)
  }
  replacement.nupDeviceName=proof.name
@@ -149,4 +152,46 @@ func (a *app) exitPrintNUpForScale(d *printPreviewDialog,next printScaleSettings
  a.requestPrintCapabilities(d)
  a.updatePrintPreview(d)
  return nil
+}
+
+// Keep the old session and its preview intact while the driver modal is
+// open and while its returned mode is checked by the bounded worker.
+func (a *app) editPrintNUpPrinterProperties(d *printPreviewDialog){
+ if !d.nupScaleChangeAvailable()||d.listLoading||!unchanged(d.session.req.Input,d.session.original){return}
+ name:=d.printers[d.printerIndex].name
+ if !printCapabilityWorkerSlots.tryAcquire(name){
+  d.nupErr=errPrinterCapability
+  a.refreshPrintPreview(d)
+  return
+ }
+ transferred:=false
+ defer func(){if !transferred{printCapabilityWorkerSlots.release(name)}}()
+ old,generation:=d.session,d.generation
+ previous:=append([]byte(nil),d.printerMode...)
+ d.opening=true
+ a.refreshPrintPreview(d)
+ defer func(){d.opening=false;a.refreshPrintPreview(d)}()
+ mode,accepted,err:=printerDocumentMode(d.hwnd,name,previous,true)
+ if err==nil&&!accepted{return} // Cancel does not change settings or status.
+ if err!=nil{
+  d.nupErr=err
+  notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.CannotApplyPrinterSettingsPreviousStateWasKept")),0x30)
+  return
+ }
+ if d.session!=old||d.generation!=generation||!bytes.Equal(previous,d.printerMode)||!unchanged(old.req.Input,old.original)||d.printerIndex<0||d.printerIndex>=len(d.printers)||d.printers[d.printerIndex].name!=name{
+  d.nupErr=errPrinterCapability
+  return
+ }
+ if !exactPrintNUpMode(mode)||!printerNUpConfirmed(mode){
+  d.nupErr=errPrinterCapability
+  notice(d.hwnd,a.uiText(uiMessage("win32.PrintDialog.NUpPropertiesConflict")),0x30)
+  return
+ }
+ // Even an unchanged modal result is verified again: the driver may
+ // have changed its capabilities or ticket interpretation.
+ out,ok:=beginWindowsPrintNUpPropertiesWithPermit(printNUpDriverRequest{generation,name,mode})
+ if !ok{d.nupErr=errPrinterCapability;return}
+ transferred=true
+ d.nupErr=nil
+ d.nupPending=printNUpPending{results:out,generation:generation,perSide:d.nupCount(),properties:true,baseline:append([]byte(nil),mode...),previousMode:previous}
 }

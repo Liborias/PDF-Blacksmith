@@ -197,3 +197,44 @@ func TestPrintNUpCopiesAndCollation(t *testing.T){
  caps.maxCopies=1
  if _,err:=(printNUpModeChange{field:printerFieldCopies,value:2}).candidate(base,caps);err==nil{t.Fatal("driver limit")}
 }
+
+func TestPrintNUpModalProperties(t *testing.T){
+ old:=make([]byte,240)
+ binary.LittleEndian.PutUint16(old[68:],220)
+ binary.LittleEndian.PutUint16(old[70:],20)
+ binary.LittleEndian.PutUint32(old[72:],printerFieldColor|printerFieldCopies)
+ binary.LittleEndian.PutUint16(old[92:],2)
+ binary.LittleEndian.PutUint16(old[86:],1)
+ old[239]=42
+ accepted,err:=candidatePrinterOneUp(old,true)
+ if err!=nil{t.Fatal(err)}
+ // User explicitly confirmed both public and vendor-private changes.
+ accepted[92]=1;accepted[86]=3;accepted[239]=71
+ original:=append([]byte(nil),accepted...)
+ for _,kind:=range []string{"ok","no bit","driver nup","trailing","unsupported","cap error","normalize error","normalized private","normalized color","ticket four","ticket error","wrong printer","stale ticket"}{
+  t.Run(kind,func(t *testing.T){
+   mode:=append([]byte(nil),original...)
+   switch kind{case "no bit":mode[72]&^=byte(printerFieldNUp);case "driver nup":mode[180]=1;case "trailing":mode=append(mode,0)}
+   before:=append([]byte(nil),mode...)
+   calls:=0
+   result:=preparePrintNUpProperties(printNUpDriverRequest{19,"Printer",mode},
+    func(name string,m []byte)(bool,error){calls++;m[239]=0;if kind=="cap error"{return false,errPrinterCapability};return kind!="unsupported",nil},
+    func(name string,m []byte)([]byte,error){calls++;switch kind{case "normalize error":return nil,errPrinterCapability;case "normalized private":m[239]=0;case "normalized color":m[92]=2};return m,nil},
+    func(name string,m []byte)(printNUpEvidence,error){calls++;if kind=="ticket error"{return printNUpEvidence{},errPrinterCapability};v:="1";if kind=="ticket four"{v="4"};if kind=="wrong printer"{name="Other"};if kind=="stale ticket"{m[239]=0};return newPrintNUpEvidence(name,m,[]byte(ticketFixture("PrintTicket",nupTicketFeature("DocumentNUp",nupTicketOption(v))))),nil})
+   if !bytes.Equal(mode,before)||old[239]!=42{t.Fatal("input modified")}
+   proof,ok:=verifiedPrintNUpProof(result,19,"Printer",mode)
+   if ok!=(kind=="ok"){t.Fatal(kind,result.err)}
+   if kind=="no bit"||kind=="driver nup"||kind=="trailing"{if calls!=0{t.Fatal("conflict reached provider")}}
+   if !ok{if result.err==nil||result.mode!=nil{t.Fatal("partial publication")};return}
+   if calls!=3||!bytes.Equal(proof.mode,original)||!printerModeMatches(proof.mode,printerFieldCopies,3)||!printerModeMatches(proof.mode,printerFieldColor,1){t.Fatal("modal settings lost")}
+   if _,ok:=verifiedPrintNUpProof(result,20,"Printer",mode);ok{t.Fatal("stale")}
+   if _,ok:=verifiedPrintNUpProof(result,19,"Other",mode);ok{t.Fatal("wrong printer")}
+   m:=printPaperMetrics{2481,3509,40,60,2401,3389,300,300}
+   dims:=[][2]float64{{595,842},{842,595},{300,500}}
+   for _,n:=range []int{2,4,6,9,16}{
+    plan,placements,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{mode:printScaleFit},n,proof)
+    if !ok||plan.columns*plan.rows!=n||!validPrintSubmissionPlan(m,plan,placements,len(dims),"Printer",proof.mode,proof){t.Fatal(n)}
+   }
+  })
+ }
+}

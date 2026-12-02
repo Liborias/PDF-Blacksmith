@@ -45,3 +45,25 @@ func beginWindowsPrintNUpModeChange(req printNUpDriverRequest,change printNUpMod
  }()
  return out,true
 }
+
+// Caller already owns the same-queue permit acquired before showing the
+// native property sheet. Ownership transfers to this worker on success.
+func beginWindowsPrintNUpPropertiesWithPermit(req printNUpDriverRequest)(<-chan printNUpDriverResult,bool){
+ if req.name==""||!exactPrintNUpMode(req.mode)||!printerNUpConfirmed(req.mode){return nil,false}
+ req.mode=append([]byte(nil),req.mode...)
+ out:=make(chan printNUpDriverResult,1)
+ go func(){
+  defer close(out)
+  defer printCapabilityWorkerSlots.release(req.name)
+  out<-preparePrintNUpProperties(req,
+   func(name string,mode []byte)(bool,error){
+    c,err:=windowsPrinterCapabilities(name,mode)
+    return c.nupModeSupported,err
+   },normalizePrinterMode,
+   func(name string,mode []byte)(printNUpEvidence,error){
+    s,err:=windowsPrintTicketSnapshot(name,mode)
+    return s.nup,err
+   })
+ }()
+ return out,true
+}

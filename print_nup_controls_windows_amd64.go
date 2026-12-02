@@ -26,7 +26,7 @@ func (d *printPreviewDialog) nupDriverLocked()bool{
 // incompatible scale instead leaves N-up through a verified one-up DC.
 func (d *printPreviewDialog) printNUpLockedCommand(id int)bool{
  if d.nupScaleChangeAvailable(){
-  switch id{case previewPrintScaleFit,previewPrintScaleActual,previewPrintScaleCustom:return false}
+  switch id{case previewPrintScaleFit,previewPrintScaleActual,previewPrintScaleCustom,previewPrintProperties:return false}
  }
  // Revert must never be stranded by an invalid range or capability error.
  if d.nupOriginalMode!=nil&&d.nupPending.results==nil&&id==previewPrintRevertCopies&&printCopiesPending(d){return false}
@@ -129,7 +129,7 @@ func (a *app) refreshPrintNUpControls(d *printPreviewDialog){
   invalidate(h)
  }
  if d.nupDriverLocked(){
-  for _,h:=range []uintptr{d.properties,d.scaleControls.percent,d.scaleControls.up,d.scaleControls.down}{setEnabled(h,false)}
+  for _,h:=range []uintptr{d.scaleControls.percent,d.scaleControls.up,d.scaleControls.down}{setEnabled(h,false)}
   if !d.nupModeChangeBaseAvailable(){
    for _,h:=range []uintptr{d.copyControls.edit,d.copyControls.up,d.copyControls.down,d.copyControls.apply,d.copyControls.collate}{setEnabled(h,false)}
   }
@@ -139,7 +139,7 @@ func (a *app) refreshPrintNUpControls(d *printPreviewDialog){
    for _,h:=range []uintptr{d.paperControls.paper,d.paperControls.source,d.paperControls.portrait,d.paperControls.landscape,d.colorControls.color,d.colorControls.mono,d.colorControls.resolution}{setEnabled(h,false)}
    for _,h:=range d.copyControls.duplex{setEnabled(h,false)}
   }
-  if !d.nupScaleChangeAvailable(){for _,h:=range d.scaleControls.buttons{setEnabled(h,false);invalidate(h)}}
+  if !d.nupScaleChangeAvailable(){setEnabled(d.properties,false);for _,h:=range d.scaleControls.buttons{setEnabled(h,false);invalidate(h)}}
  }
  status:=""
  switch{

@@ -114,3 +114,13 @@ func preparePrintNUpModeChange(req printNUpDriverRequest,change printNUpModeChan
   func(name string,mode []byte)(bool,error){c,err:=capabilities(name,mode);return c.nupModeSupported,err},
   normalize,snapshot)
 }
+
+// A modal property sheet explicitly authorizes changes to multiple fields
+// including vendor-private bytes. Verify the exact returned mode, rather
+// than treating changes against the old mode as unauthorized. Never
+// silently overwrite a driver-side N-up choice made in that dialog.
+func preparePrintNUpProperties(req printNUpDriverRequest,supports func(string,[]byte)(bool,error),normalize func(string,[]byte)([]byte,error),snapshot func(string,[]byte)(printNUpEvidence,error))printNUpDriverResult{
+ fail:=printNUpDriverResult{generation:req.generation,name:req.name,original:sha256.Sum256(req.mode),err:errPrinterCapability}
+ if req.name==""||!exactPrintNUpMode(req.mode)||!printerNUpConfirmed(req.mode){return fail}
+ return preparePrintNUpDriver(req,supports,normalize,snapshot)
+}
