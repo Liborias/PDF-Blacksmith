@@ -1069,7 +1069,7 @@
 "win32.PrintDialog.MultipleCopiesCannotBeSetHere","Více kopií nelze nastavit přímo.","Multiple copies cannot be set here.","print dialog","native-ui"
 "win32.PrintDialog.LayoutAndScale","Rozložení a měřítko","Layout and scale","print dialog","native-ui"
 "win32.PrintDialog.Fit","Přizpůsobit","Fit","print dialog","native-ui"
-"win32.PrintDialog.CustomScale","Vlastní měřítko (%) (%)","Custom scale (%) (%)","print dialog","native-ui"
+"win32.PrintDialog.CustomScale","Vlastní měřítko (%)","Custom scale (%)","print dialog","native-ui"
 "win32.PrintDialog.EnterAValueFrom1To1000","Zadejte hodnotu od 1 do 1000 %.","Enter a value from 1 to 1000%.","print dialog","native-ui"
 "win32.PrintDialog.ThisScaleCannotBeUsedForTheSelectedRange","Toto měřítko nelze použít pro vybraný rozsah.","This scale cannot be used for the selected range.","print dialog","native-ui"
 "win32.PrintDialog.ClippingValueOfValuePagesContentOutsideThePrintableArea","Ořez: %d z %d stran. Obsah mimo tisknutelnou oblast se nevytiskne.","Clipping: %d of %d pages. Content outside the printable area will not print.","print dialog","native-ui"

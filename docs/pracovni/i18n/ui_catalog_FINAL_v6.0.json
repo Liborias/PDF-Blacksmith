@@ -6516,8 +6516,8 @@
       "status": "native-ui"
     },
     "win32.PrintDialog.CustomScale": {
-      "cs": "Vlastní měřítko (%) (%)",
-      "en": "Custom scale (%) (%)",
+      "cs": "Vlastní měřítko (%)",
+      "en": "Custom scale (%)",
       "context": "print dialog",
       "status": "native-ui"
     },
