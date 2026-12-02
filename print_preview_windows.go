@@ -229,6 +229,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
     d.opening=false;a.refreshPrintPreview(d)
     if !accepted {return 1}
    }
+   if !d.previewCanSubmit()||!validPrintSubmissionPlan(d.session.metrics,d.session.sidePlan,d.session.placements,len(d.session.pages),d.session.nupDeviceName,d.session.nupDeviceMode,d.session.nupProof){return 1}
    user32.NewProc("EndDialog").Call(hwnd,previewPrintOK)
   case previewPrintCancel:
    user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
@@ -420,6 +421,7 @@ func (a *app) pollPrintPrinterList(d *printPreviewDialog) {
 
 func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  if !d.setup || d.opening || d.listLoading || index<0 || index>=len(d.printers) {return}
+ if d.printerIndex==index&&d.session!=nil{return}
  if d.printerIndex!=index {
   if d.nupOriginalMode!=nil{d.scaleSettings=d.nupOriginalScale}
   d.nupOriginalMode=nil;d.nupPending=printNUpPending{};d.nupErr=nil
@@ -485,6 +487,7 @@ func (a *app) editPrintPrinterProperties(d *printPreviewDialog) {
 // immutable page sequence and placements are replaced, on the UI thread.
 func (a *app) applyPrintRange(d *printPreviewDialog) {
  if !d.setup || !d.rangeReady {return}
+ d.nupPending=printNUpPending{} // old driver result cannot apply to the new range/content
  for i,handle:=range d.scopeButtons {
   checked:=uintptr(0);if printScope(i)==d.scope {checked=1}
   sendMessage.Call(handle,0x00f1,checked,0)
@@ -514,6 +517,7 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
 }
 
 func (a *app) updatePrintPreview(d *printPreviewDialog) {
+ d.nupPending=printNUpPending{}
  d.generation++
  d.previewGeneration.Store(d.generation)
  d.bitmaps=nil
@@ -531,10 +535,13 @@ func (d *printPreviewDialog) previewReady()bool{
  side,ok:=d.currentSide()
  return ok&&printPreviewBatchReady(len(side.cells),d.bitmaps)
 }
-// Multi-cell preview is internal until the side-based spool and driver
-// guard are integrated. Keep submission disabled even if preview succeeds.
+// A complete current preview is mandatory. N-up additionally requires
+// the accepted mode, selected queue and binding to the prepared DC.
 func (d *printPreviewDialog) previewCanSubmit()bool{
- return d.nupPending.results==nil&&d.session!=nil&&d.session.sidePlan.columns==1&&d.session.sidePlan.rows==1&&printPreviewCanSubmit(d.previewReady(),d.failed,d.running)
+ if d.nupPending.results!=nil||d.session==nil||!printPreviewCanSubmit(d.previewReady(),d.failed,d.running){return false}
+ if d.session.sidePlan.columns==1&&d.session.sidePlan.rows==1{return true}
+ if d.printerIndex<0||d.printerIndex>=len(d.printers)||d.capabilityQueue.loading()||d.scaleSettings.mode!=printScaleFit{return false}
+ return d.nupOriginalMode!=nil&&d.session.nupProof.matchesDevice(d.printers[d.printerIndex].name,d.printerMode)&&d.session.nupProof.matchesDevice(d.session.nupDeviceName,d.session.nupDeviceMode)
 }
 
 func (a *app) refreshPrintPreview(d *printPreviewDialog) {

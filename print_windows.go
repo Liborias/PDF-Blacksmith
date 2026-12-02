@@ -31,6 +31,8 @@ type printSession struct {
  placements []printPlacement
  sidePlan printNUpPlan
  nupProof printNUpSessionProof
+ nupDeviceName string
+ nupDeviceMode []byte
  output *printOutputTarget
 }
 
@@ -132,9 +134,10 @@ func spoolPDF(s *printSession) response {
  defer runtime.UnlockOSThread()
  defer s.close()
  dc,req,pages,original:=s.dc,s.req,s.pages,s.original
- // Until the driver transaction and UI are integrated, reject N>1 at
- // this final boundary as well as in the dialog.
- if dc==0 || s.sidePlan.columns!=1 || s.sidePlan.rows!=1 || !validPrintSpoolPlan(s.metrics,s.sidePlan,s.placements,len(pages)) {return operationError("Tisková relace není platná.")}
+ if dc==0 || !validPrintSubmissionPlan(s.metrics,s.sidePlan,s.placements,len(pages),s.nupDeviceName,s.nupDeviceMode,s.nupProof) {return operationError("Tisková relace není platná.")}
+ // Recheck the accepted mode and ticket on the spool worker.
+ // Never silently rebuild a different DC or plan after confirmation.
+ if s.sidePlan.columns*s.sidePlan.rows>1&&!recheckWindowsPrintNUp(s.nupDeviceName,s.nupDeviceMode,s.nupProof){return operationError("Ovladač již nepotvrdil bezpečný tisk více stránek. Připravte tisk znovu.")}
  if !unchanged(req.Input,original) {return operationError("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
  // Do not silently diverge from the geometry accepted by the user.
  if printerPaperMetrics(dc)!=s.metrics {return operationError("Parametry tiskárny se změnily. Připravte tisk znovu.")}
@@ -198,5 +201,5 @@ func spoolPDF(s *printSession) response {
 		return operationError("Tiskovou úlohu se nepodařilo dokončit.")
 	}
 	complete = true
-	return response{Status: "ok", Message: fmt.Sprintf("Odesláno do tiskové fronty. Počet stran %d.", len(pages))}
+	return response{Status: "ok", Message: fmt.Sprintf("Odesláno do tiskové fronty. PDF stránek: %d; tiskových stran před kopiemi: %d.", len(pages),len(s.sidePlan.sides))}
 }

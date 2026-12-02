@@ -2,7 +2,7 @@
 
 package main
 
-// Explicit N-up selection; submission remains blocked until the final guard.
+// Explicit N-up selection, with proof attached to the replacement DC.
 func (a *app) beginPrintNUpSession(d *printPreviewDialog,perSide int)bool{
  if !d.setup||d.opening||d.nupPending.results!=nil||!d.rangeReady||d.rangeError!=nil||d.session==nil||printCopiesPending(d)||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
  if perSide==1{return false}
@@ -52,6 +52,8 @@ func (a *app) replacePrintNUpSession(d *printPreviewDialog,pending printNUpPendi
   d.nupOriginalMode=append([]byte(nil),d.printerMode...)
   d.nupOriginalScale=d.scaleSettings
  }
+ replacement.nupDeviceName=proof.name
+ replacement.nupDeviceMode=append([]byte(nil),proof.mode...)
  d.scaleSettings=printScaleSettings{mode:printScaleFit}
  d.session=replacement
  d.printerMode=append([]byte(nil),proof.mode...)
