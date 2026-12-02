@@ -43,6 +43,8 @@ jobs:
           sha="$(git rev-parse HEAD)"
           name="PDFBlacksmith-review-${sha:0:12}.exe"
           bash build.sh "review-output/$name"
+          # Distribute the ISC notice with the review executable containing the Lucide mask.
+          cp docs/pracovni/rozhrani/ikony/lucide/LICENSE review-output/LICENSE-LUCIDE.txt
           (
             cd review-output
             sha256sum "$name" > SHA256SUMS.txt
