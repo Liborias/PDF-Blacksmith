@@ -192,6 +192,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintNUpSession(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
   if d.opening {return 1}
+  if d.setup&&a.handlePrintGapCommand(d,int(wParam&0xffff),wParam>>16&0xffff){return 1}
   if d.setup&&a.handlePrintNUpCommand(d,int(wParam&0xffff),wParam>>16&0xffff){return 1}
   if d.setup&&d.nupDriverLocked()&&d.printNUpLockedCommand(int(wParam&0xffff)){return 1}
   if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintCopyCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintColorCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintContentCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
@@ -425,6 +426,7 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  if d.printerIndex!=index {
   if d.nupOriginalMode!=nil{d.scaleSettings=d.nupOriginalScale}
   d.nupOriginalMode=nil;d.nupPending=printNUpPending{};d.nupErr=nil
+  a.restoreConfirmedPrintGapText(d)
   d.printerMode=nil;d.viewport.reset();a.stopPrintPreviewDrag(d)
  }
  d.printerIndex=index
@@ -511,7 +513,7 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
   dimensions=append(dimensions,[2]float64{page.size.width,page.size.height})
  }
  perSide:=d.session.sidePlan.columns*d.session.sidePlan.rows
- plan,placements,ok:=planVerifiedPrintNUp(d.session.metrics,dimensions,d.scaleSettings,perSide,d.session.nupProof)
+ plan,placements,ok:=planVerifiedPrintNUpWithGaps(d.session.metrics,dimensions,d.scaleSettings,perSide,d.session.nupProof,effectivePrintNUpGaps(perSide,d.nupControls.gaps))
  if !ok {d.rangeError=errPrintScaleGeometry;a.refreshPrintPreview(d);return}
  d.session.pages,d.session.placements,d.session.sidePlan=pages,placements,plan
  d.clippedPages=printClippedPageCount(d.session.metrics,placements)
@@ -540,7 +542,7 @@ func (d *printPreviewDialog) previewReady()bool{
 // A complete current preview is mandatory. N-up additionally requires
 // the accepted mode, selected queue and binding to the prepared DC.
 func (d *printPreviewDialog) previewCanSubmit()bool{
- if d.nupPending.results!=nil||d.session==nil||!printPreviewCanSubmit(d.previewReady(),d.failed,d.running){return false}
+ if d.nupControls.gapInvalid||d.nupPending.results!=nil||d.session==nil||!printPreviewCanSubmit(d.previewReady(),d.failed,d.running){return false}
  if d.session.sidePlan.columns==1&&d.session.sidePlan.rows==1{return true}
  if d.printerIndex<0||d.printerIndex>=len(d.printers)||d.capabilityQueue.loading()||d.scaleSettings.mode!=printScaleFit{return false}
  return d.nupOriginalMode!=nil&&d.session.nupProof.matchesDevice(d.printers[d.printerIndex].name,d.printerMode)&&d.session.nupProof.matchesDevice(d.session.nupDeviceName,d.session.nupDeviceMode)

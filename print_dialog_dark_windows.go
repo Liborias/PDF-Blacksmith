@@ -48,7 +48,7 @@ func (a *app) drawPrintCombo(item *buttonDraw)bool{
 }
 
 func (d *printPreviewDialog) isPrintEdit(hwnd uintptr)bool{
- return hwnd!=0&&(hwnd==d.rangeEdit||hwnd==d.scaleControls.percentEdit||hwnd==d.copyControls.edit)
+ return hwnd!=0&&(hwnd==d.rangeEdit||hwnd==d.scaleControls.percentEdit||hwnd==d.copyControls.edit||hwnd==d.nupControls.gapEdit[0]||hwnd==d.nupControls.gapEdit[1])
 }
 func (a *app) printNativeFieldColor(d *printPreviewDialog,msg uint32,dc,hwnd uintptr)(uintptr,bool){
  if a.uiTheme.Mode!="dark"{return 0,false}
@@ -68,7 +68,7 @@ func (a *app) printNativeFieldColor(d *printPreviewDialog,msg uint32,dc,hwnd uin
 func (d *printPreviewDialog) printToggleKind(hwnd uintptr)(radio,ok bool){
  if hwnd==0{return false,false}
  for _,h:=range d.scopeButtons{if hwnd==h{return true,true}}
- return false,hwnd==d.copyControls.collate||hwnd==d.contentControls.forms||hwnd==d.contentControls.notes
+ return false,hwnd==d.copyControls.collate||hwnd==d.contentControls.forms||hwnd==d.contentControls.notes||hwnd==d.nupControls.gapLink
 }
 func (a *app) paintPrintToggle(hwnd,dc uintptr,radio bool){
  var b rect
@@ -152,6 +152,8 @@ func (a *app) installPrintDarkControls(d *printPreviewDialog)bool{
  if a.uiTheme.Mode!="dark"{return true}
  handles:=[]uintptr{d.copyControls.collate,d.contentControls.forms,d.contentControls.notes,d.rangeEdit,d.scaleControls.percentEdit,d.copyControls.edit}
  handles=append(handles,d.scopeButtons[:]...)
+ handles=append(handles,d.nupControls.gapEdit[:]...)
+ handles=append(handles,d.nupControls.gapLink)
  for _,h:=range handles{
   if h==0{continue}
   ok,_,_:=comctl32.NewProc("SetWindowSubclass").Call(h,printDarkControlSubclass,178,0)

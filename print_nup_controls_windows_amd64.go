@@ -12,6 +12,10 @@ const previewPrintNUpFirst=58
 type printNUpControls struct{
  buttons [6]uintptr
  status,hover uintptr
+ gapEdit,gapUp,gapDown [2]uintptr
+ gapLink,gapReset,gapStatus uintptr
+ gaps printNUpGaps
+ gapInvalid,gapUpdating,linked bool
  ready bool
 }
 func (d *printPreviewDialog) nupCount()int{
@@ -64,7 +68,8 @@ func (a *app) buildPrintNUpControls(d *printPreviewDialog,top,width int)(int,boo
  }
  c.status=a.add("STATIC","",0,12,top+164,width,96,0,0,a.normalFont)
  c.ready=c.status!=0
- return top+268,c.ready
+ if !c.ready{return top,false}
+ return a.buildPrintNUpGapControls(d,top+268,width)
 }
 var printNUpButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)uintptr{
  if d:=activePrintPreview;d!=nil{
@@ -123,7 +128,7 @@ func (a *app) refreshPrintNUpControls(d *printPreviewDialog){
  if !c.ready{return}
  active,pending:=d.nupOriginalMode!=nil,d.nupPending.results!=nil
  q:=&d.capabilityQueue
- available:=d.session!=nil&&!d.opening&&!pending&&d.rangeError==nil&&!printCopiesPending(d)&&(active||q.ready&&q.capabilities.nupModeSupported)
+ available:=d.session!=nil&&!d.opening&&!pending&&d.rangeError==nil&&!printCopiesPending(d)&&!c.gapInvalid&&(active||q.ready&&q.capabilities.nupModeSupported)
  for i,h:=range c.buttons{
   setEnabled(h,!d.opening&&d.session!=nil&&!printCopiesPending(d)&&(i==0||available))
   invalidate(h)
@@ -150,16 +155,18 @@ func (a *app) refreshPrintNUpControls(d *printPreviewDialog){
  default:status=a.uiText(uiMessage("win32.PrintDialog.NUpHelp"))
  }
  if getText(c.status)!=status{setText(c.status,status)}
+ a.refreshPrintNUpGapControls(d)
 }
 func (a *app) handlePrintNUpCommand(d *printPreviewDialog,id int,code uintptr)bool{
  i:=id-previewPrintNUpFirst
  if !d.nupControls.ready||i<0||i>=len(printNUpChoices)||code!=0{return false}
  n:=printNUpChoices[i]
- if d.session==nil||d.opening||printCopiesPending(d){return true}
+ if d.session==nil||d.opening||printCopiesPending(d)||d.nupControls.gapInvalid&&n!=1{return true}
  d.nupErr=nil
  if n==1{
   if d.nupPending.results!=nil{d.nupPending=printNUpPending{}}
   if d.nupOriginalMode!=nil{d.nupErr=a.restorePrintOneUp(d)}
+  if d.nupErr==nil{a.restoreConfirmedPrintGapText(d)}
  }else if d.nupPending.results==nil&&d.rangeError==nil&&!printCopiesPending(d)&&n!=d.nupCount(){
   if d.nupOriginalMode!=nil{
    d.nupErr=a.changePrintNUpGrid(d,n)
@@ -173,7 +180,7 @@ func (a *app) changePrintNUpGrid(d *printPreviewDialog,n int)error{
  if !unchanged(s.req.Input,s.original){return errPrinterCapability}
  dims:=make([][2]float64,len(s.pages))
  for i,p:=range s.pages{dims[i]=[2]float64{p.size.width,p.size.height}}
- plan,placements,ok:=planVerifiedPrintNUp(s.metrics,dims,d.scaleSettings,n,s.nupProof)
+ plan,placements,ok:=planVerifiedPrintNUpWithGaps(s.metrics,dims,d.scaleSettings,n,s.nupProof,effectivePrintNUpGaps(n,d.nupControls.gaps))
  if !ok{return errPrintScaleGeometry}
  s.sidePlan,s.placements=plan,placements
  d.index=0;d.clippedPages=0
@@ -196,4 +203,112 @@ func (a *app) restorePrintOneUp(d *printPreviewDialog)error{
  a.requestPrintCapabilities(d)
  a.applyPrintRange(d)
  return nil
+}
+
+const (
+ previewPrintGapX=70
+ previewPrintGapY=71
+ previewPrintGapXUp=72
+ previewPrintGapYUp=73
+ previewPrintGapXDown=74
+ previewPrintGapYDown=75
+ previewPrintGapLink=76
+ previewPrintGapReset=77
+)
+func (a *app) buildPrintNUpGapControls(d *printPreviewDialog,top,width int)(int,bool){
+ c:=&d.nupControls
+ a.label(a.uiText(uiMessage("win32.PrintDialog.NUpGapHeading")),12,top,width,true)
+ top+=26
+ for i,key:=range []uiMessage{"win32.PrintDialog.NUpGapX","win32.PrintDialog.NUpGapY"}{
+  a.label(a.uiText(key),12,top,width,false)
+  c.gapEdit[i]=a.add("EDIT","0",previewPrintGapX+i,12,top+22,width-68,28,wsTabstop|esAutoHscroll,wsExEdge,a.normalFont)
+  c.gapUp[i]=a.add("BUTTON","▲",previewPrintGapXUp+i,12+width-64,top+22,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+  c.gapDown[i]=a.add("BUTTON","▼",previewPrintGapXDown+i,12+width-30,top+22,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+  if c.gapEdit[i]==0||c.gapUp[i]==0||c.gapDown[i]==0{return top,false}
+  sendMessage.Call(c.gapEdit[i],0x00c5,16,0) // EM_SETLIMITTEXT
+  top+=56
+ }
+ c.gapLink=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.NUpGapLink")),previewPrintGapLink,12,top,width,26,wsTabstop|bsAutoCheck,0,a.normalFont)
+ c.gapReset=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.NUpGapReset")),previewPrintGapReset,12,top+32,width,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
+ c.gapStatus=a.add("STATIC","",0,12,top+64,width,64,0,0,a.normalFont)
+ c.linked=true
+ return top+136,c.gapLink!=0&&c.gapReset!=0&&c.gapStatus!=0
+}
+func (d *printPreviewDialog) printGapEditable()bool{
+ return d.nupControls.ready&&d.nupOriginalMode!=nil&&d.nupCount()>1&&!d.opening&&d.nupPending.results==nil&&!printCopiesPending(d)&&d.rangeError==nil
+}
+func (a *app) refreshPrintNUpGapControls(d *printPreviewDialog){
+ c:=&d.nupControls
+ if c.gapStatus==0{return}
+ enabled:=d.printGapEditable()
+ for i,h:=range c.gapEdit{setEnabled(h,enabled);setEnabled(c.gapUp[i],enabled);setEnabled(c.gapDown[i],enabled)}
+ setEnabled(c.gapLink,enabled);setEnabled(c.gapReset,enabled)
+ checked:=uintptr(0);if c.linked{checked=1}
+ sendMessage.Call(c.gapLink,0x00f1,checked,0)
+ status:=a.uiText(uiMessage("win32.PrintDialog.NUpGapHelp"))
+ if c.gapInvalid{status=a.uiText(uiMessage("win32.PrintDialog.NUpGapInvalid"))}
+ if d.nupCount()==1{status=a.uiText(uiMessage("win32.PrintDialog.NUpGapInactive"))}
+ if getText(c.gapStatus)!=status{setText(c.gapStatus,status)}
+}
+func (a *app) restoreConfirmedPrintGapText(d *printPreviewDialog){
+ c:=&d.nupControls
+ c.gapUpdating=true
+ setText(c.gapEdit[0],printNUpGapText(c.gaps.xMM,a.uiLocale!=uiEnglish))
+ setText(c.gapEdit[1],printNUpGapText(c.gaps.yMM,a.uiLocale!=uiEnglish))
+ c.gapUpdating=false;c.gapInvalid=false
+}
+func (a *app) applyPrintGapDraft(d *printPreviewDialog){
+ c:=&d.nupControls
+ x,okX:=parsePrintNUpGap(getText(c.gapEdit[0]))
+ y,okY:=parsePrintNUpGap(getText(c.gapEdit[1]))
+ g:=printNUpGaps{x,y}
+ c.gapInvalid=true
+ if okX&&okY&&(!c.linked||x==y)&&unchanged(d.session.req.Input,d.session.original){
+  s:=d.session
+  dims:=make([][2]float64,len(s.pages))
+  for i,p:=range s.pages{dims[i]=[2]float64{p.size.width,p.size.height}}
+  plan,placements,ok:=planVerifiedPrintNUpWithGaps(s.metrics,dims,d.scaleSettings,d.nupCount(),s.nupProof,g)
+  if ok{
+   c.gapInvalid=false;d.nupErr=nil
+   if c.gaps!=g{
+    c.gaps=g;s.sidePlan,s.placements=plan,placements
+    d.clippedPages=0
+    a.updatePrintPreview(d)
+    return
+   }
+  }
+ }
+ a.refreshPrintPreview(d)
+}
+func (a *app) handlePrintGapCommand(d *printPreviewDialog,id int,code uintptr)bool{
+ if id<previewPrintGapX||id>previewPrintGapReset{return false}
+ c:=&d.nupControls
+ if c.gapUpdating||!d.printGapEditable(){return true}
+ axis:=-1
+ switch{
+ case id>=previewPrintGapX&&id<=previewPrintGapY&&code==0x0300:
+  axis=id-previewPrintGapX
+ case id>=previewPrintGapXUp&&id<=previewPrintGapYDown&&code==0:
+  axis=(id-previewPrintGapXUp)%2
+  step:=1;if id>=previewPrintGapXDown{step=-1}
+  confirmed:=c.gaps.xMM;if axis==1{confirmed=c.gaps.yMM}
+  c.gapUpdating=true
+  setText(c.gapEdit[axis],printNUpGapStep(getText(c.gapEdit[axis]),confirmed,step,a.uiLocale!=uiEnglish))
+  c.gapUpdating=false
+ case id==previewPrintGapLink&&code==0:
+  c.linked=!c.linked
+  if c.linked{axis=0}
+ case id==previewPrintGapReset&&code==0:
+  c.gapUpdating=true
+  for _,h:=range c.gapEdit{setText(h,"0")}
+  c.gapUpdating=false
+ default:return true
+ }
+ if c.linked&&axis>=0{
+  c.gapUpdating=true
+  setText(c.gapEdit[1-axis],getText(c.gapEdit[axis]))
+  c.gapUpdating=false
+ }
+ a.applyPrintGapDraft(d)
+ return true
 }

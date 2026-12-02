@@ -19,7 +19,7 @@ func (a *app) printDialogActionSymbol(d *printPreviewDialog,handle uintptr)(stri
  case d.print:
   if d.printerIndex>=0&&d.printerIndex<len(d.printers)&&isMicrosoftPDFPrinter(d.printers[d.printerIndex].name){return "i-save",false,true}
   return "i-print",false,true
- case d.retry,d.properties,d.copyControls.apply,d.copyControls.revert,d.scaleControls.up,d.scaleControls.down,d.copyControls.up,d.copyControls.down:return "",false,true
+ case d.retry,d.properties,d.copyControls.apply,d.copyControls.revert,d.scaleControls.up,d.scaleControls.down,d.copyControls.up,d.copyControls.down,d.nupControls.gapUp[0],d.nupControls.gapUp[1],d.nupControls.gapDown[0],d.nupControls.gapDown[1],d.nupControls.gapReset:return "",false,true
  }
  return "",false,false
 }
@@ -72,6 +72,9 @@ var printDialogHoverSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wP
 })
 func (a *app) installPrintDialogPresentation(d *printPreviewDialog){
  actions:=[]uintptr{d.prev,d.next,d.zoomControls.minus,d.zoomControls.plus,d.zoomControls.fit,d.print,d.retry,d.properties,d.copyControls.apply,d.copyControls.revert,d.scaleControls.up,d.scaleControls.down,d.copyControls.up,d.copyControls.down}
+ actions=append(actions,d.nupControls.gapUp[:]...)
+ actions=append(actions,d.nupControls.gapDown[:]...)
+ actions=append(actions,d.nupControls.gapReset)
  for _,hwnd:=range actions{
   if hwnd==0{continue}
   comctl32.NewProc("SetWindowSubclass").Call(hwnd,printDialogHoverSubclass,173,0)
@@ -83,6 +86,13 @@ func (a *app) installPrintDialogPresentation(d *printPreviewDialog){
  }
  for _,hwnd:=range d.scaleControls.buttons{a.setPrintDialogTooltip(d,hwnd,getText(hwnd))}
  for _,hwnd:=range d.nupControls.buttons{a.setPrintDialogTooltip(d,hwnd,getText(hwnd)+" · "+a.uiText(uiMessage("win32.PrintDialog.NUpChoiceHelp")))}
+ for i,key:=range []uiMessage{"win32.PrintDialog.NUpGapXHelp","win32.PrintDialog.NUpGapYHelp"}{
+  a.setPrintDialogTooltip(d,d.nupControls.gapEdit[i],a.uiText(key))
+  a.setPrintDialogTooltip(d,d.nupControls.gapUp[i],a.uiText(uiMessage("win32.PrintDialog.IncreaseValue")))
+  a.setPrintDialogTooltip(d,d.nupControls.gapDown[i],a.uiText(uiMessage("win32.PrintDialog.DecreaseValue")))
+ }
+ a.setPrintDialogTooltip(d,d.nupControls.gapLink,a.uiText(uiMessage("win32.PrintDialog.NUpGapLink")))
+ a.setPrintDialogTooltip(d,d.nupControls.gapReset,a.uiText(uiMessage("win32.PrintDialog.NUpGapReset")))
  a.setPrintDialogTooltip(d,d.scaleControls.percentEdit,a.uiText(uiMessage("win32.PrintHelp.Percent")))
  for _,hwnd:=range d.copyControls.duplex{a.setPrintDialogTooltip(d,hwnd,getText(hwnd))}
  for _,hwnd:=range []uintptr{d.scaleControls.up,d.copyControls.up}{a.setPrintDialogTooltip(d,hwnd,a.uiText(uiMessage("win32.PrintDialog.IncreaseValue")))}

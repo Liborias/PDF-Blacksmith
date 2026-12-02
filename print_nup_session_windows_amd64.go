@@ -6,7 +6,7 @@ import "bytes"
 
 // Explicit N-up selection, with proof attached to the replacement DC.
 func (a *app) beginPrintNUpSession(d *printPreviewDialog,perSide int)bool{
- if !d.setup||d.opening||d.nupPending.results!=nil||!d.rangeReady||d.rangeError!=nil||d.session==nil||printCopiesPending(d)||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
+ if !d.setup||d.opening||d.nupPending.results!=nil||!d.rangeReady||d.rangeError!=nil||d.session==nil||printCopiesPending(d)||d.nupControls.gapInvalid||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
  if perSide==1{return false}
  if _,_,ok:=printNUpGrid(d.session.metrics,perSide);!ok{return false}
  if !unchanged(d.session.req.Input,d.session.original){return false}
@@ -19,7 +19,7 @@ func (a *app) beginPrintNUpSession(d *printPreviewDialog,perSide int)bool{
 }
 
 func (d *printPreviewDialog) nupModeChangeAvailable()bool{
- return d.nupModeChangeBaseAvailable()&&!printCopiesPending(d)
+ return d.nupModeChangeBaseAvailable()&&!printCopiesPending(d)&&!d.nupControls.gapInvalid
 }
 // Copy draft controls remain usable while dirty; other mode changes do not.
 func (d *printPreviewDialog) nupModeChangeBaseAvailable()bool{
@@ -55,7 +55,7 @@ func (a *app) pollPrintNUpSession(d *printPreviewDialog){
  case result,ok:=<-pending.results:
   d.nupPending=printNUpPending{}
   defer a.refreshPrintPreview(d)
-  if !ok||pending.generation!=d.generation||d.session==nil||d.rangeError!=nil||printCopiesPending(d)||d.printerIndex<0||d.printerIndex>=len(d.printers){return}
+  if !ok||pending.generation!=d.generation||d.session==nil||d.rangeError!=nil||printCopiesPending(d)||d.nupControls.gapInvalid||d.printerIndex<0||d.printerIndex>=len(d.printers){return}
   name:=d.printers[d.printerIndex].name
   if result.generation!=pending.generation||result.name!=name{return}
   if result.err!=nil{d.nupErr=result.err;return}
@@ -84,11 +84,11 @@ func (a *app) replacePrintNUpSession(d *printPreviewDialog,pending printNUpPendi
  // single-page setup. A remote CreateDCW may still block here.
  device,err:=openConfiguredPrintDevice(proof.name,append([]byte(nil),proof.mode...))
  if err!=nil{return err}
- replacement,err:=preparePrintSessionScaled(device.takeDC(),old.req,old.pages,old.original,printScaleSettings{mode:printScaleFit},pending.perSide,proof)
+ replacement,err:=preparePrintSessionScaledWithGaps(device.takeDC(),old.req,old.pages,old.original,printScaleSettings{mode:printScaleFit},pending.perSide,proof,d.nupControls.gaps)
  device.close()
  if err!=nil{return err}
  // Do not publish a stale replacement after a native call.
- if d.session!=old||d.generation!=pending.generation||d.rangeError!=nil||printCopiesPending(d)||!unchanged(old.req.Input,old.original){
+ if d.session!=old||d.generation!=pending.generation||d.rangeError!=nil||printCopiesPending(d)||d.nupControls.gapInvalid||!unchanged(old.req.Input,old.original){
   replacement.close()
   return errPrinterCapability
  }
@@ -115,14 +115,14 @@ func (a *app) replacePrintNUpSession(d *printPreviewDialog,pending printNUpPendi
 // it retains the exact already verified DMNUP_ONEUP mode. Do not restore
 // the pre-N-up baseline here, which could contain driver-side N-up.
 func (d *printPreviewDialog) nupScaleChangeAvailable()bool{
- if d.opening||d.nupPending.results!=nil||d.nupOriginalMode==nil||d.session==nil||!d.rangeReady||d.rangeError!=nil||printCopiesPending(d)||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
+ if d.opening||d.nupPending.results!=nil||d.nupOriginalMode==nil||d.session==nil||!d.rangeReady||d.rangeError!=nil||printCopiesPending(d)||d.nupControls.gapInvalid||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
  name:=d.printers[d.printerIndex].name
  return d.nupCount()>1&&d.session.nupProof.matchesDevice(name,d.printerMode)&&d.session.nupProof.matchesDevice(d.session.nupDeviceName,d.session.nupDeviceMode)&&printNUpPreservesMode(d.nupOriginalMode,d.printerMode)
 }
 
 func (a *app) exitPrintNUpForScale(d *printPreviewDialog,next printScaleSettings)error{
  old:=d.session
- if old==nil||d.nupOriginalMode==nil||d.nupPending.results!=nil||d.rangeError!=nil||printCopiesPending(d)||!unchanged(old.req.Input,old.original)||d.printerIndex<0||d.printerIndex>=len(d.printers){return errPrinterCapability}
+ if old==nil||d.nupOriginalMode==nil||d.nupPending.results!=nil||d.rangeError!=nil||printCopiesPending(d)||d.nupControls.gapInvalid||!unchanged(old.req.Input,old.original)||d.printerIndex<0||d.printerIndex>=len(d.printers){return errPrinterCapability}
  if next.mode!=printScaleActual&&next.mode!=printScaleCustom{return errPrintScaleValue}
  name:=d.printers[d.printerIndex].name
  proof:=old.nupProof
@@ -134,7 +134,7 @@ func (a *app) exitPrintNUpForScale(d *printPreviewDialog,next printScaleSettings
  replacement,err:=preparePrintSessionScaled(device.takeDC(),old.req,old.pages,old.original,next,1,proof)
  device.close()
  if err!=nil{return err}
- if d.session!=old||d.generation!=generation||d.rangeError!=nil||printCopiesPending(d)||!bytes.Equal(mode,d.printerMode)||!unchanged(old.req.Input,old.original)||!validPrintSpoolPlan(replacement.metrics,replacement.sidePlan,replacement.placements,len(replacement.pages)){
+ if d.session!=old||d.generation!=generation||d.rangeError!=nil||printCopiesPending(d)||d.nupControls.gapInvalid||!bytes.Equal(mode,d.printerMode)||!unchanged(old.req.Input,old.original)||!validPrintSpoolPlan(replacement.metrics,replacement.sidePlan,replacement.placements,len(replacement.pages)){
   replacement.close()
   return errPrinterCapability
  }

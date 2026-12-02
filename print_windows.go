@@ -110,13 +110,16 @@ func preparePrintSession(dc uintptr, req request, pages []printPage, original os
 
 // Owns DC even if driver evidence or geometry is rejected.
 func preparePrintSessionScaled(dc uintptr, req request, pages []printPage, original os.FileInfo,settings printScaleSettings,perSide int,proof printNUpSessionProof) (*printSession,error) {
+ return preparePrintSessionScaledWithGaps(dc,req,pages,original,settings,perSide,proof,printNUpGaps{})
+}
+func preparePrintSessionScaledWithGaps(dc uintptr, req request, pages []printPage, original os.FileInfo,settings printScaleSettings,perSide int,proof printNUpSessionProof,gaps printNUpGaps) (*printSession,error) {
  s:=&printSession{dc:dc,original:original,nupProof:proof}
  if dc==0 || req.View==nil || original==nil {s.close();return nil,fmt.Errorf("Tisková relace není platná.")}
  s.metrics=printerPaperMetrics(dc)
  s.pages=append([]printPage(nil),pages...)
  dimensions:=make([][2]float64,len(s.pages))
  for i,page:=range s.pages {dimensions[i]=[2]float64{page.size.width,page.size.height}}
- plan,placements,ok:=planVerifiedPrintNUp(s.metrics,dimensions,settings,perSide,proof)
+ plan,placements,ok:=planVerifiedPrintNUpWithGaps(s.metrics,dimensions,settings,perSide,proof,gaps)
  if !ok {s.close();return nil,fmt.Errorf("Tiskárna nebo dokument nevrátily platné rozměry pro tisk.")}
  if !unchanged(req.Input,original) {s.close();return nil,fmt.Errorf("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
  // Copy the mutable view fields; the print request does not need export
