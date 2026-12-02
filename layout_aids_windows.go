@@ -12,9 +12,10 @@ type layoutAidsPanel struct {
 }
 
 func (a *app) buildLayoutAidsPanel() {
-	a.beginPropertySection(uiLayoutGrid, 15, uiLayoutGridHelp)
+	section:=a.beginPropertySection(uiLayoutGrid, 15, uiLayoutGridHelp)
+	section.detail=func()string{return a.uiText(uiMessage("win32.LayoutHelp.GridDetail"))+"\n\n"+a.uiText(uiMessage("win32.LayoutHelp.Planned"))}
 	a.layoutAids.grid = a.uiButton(uiShowLayoutGrid, idToggleLayoutGrid, 16, 43, 34, bsAutoCheck)
-	a.bindUIHelp(a.layoutAids.grid, uiShowLayoutGrid)
+	a.bindUIHelp(a.layoutAids.grid, layoutGridHelpKey(false))
 	a.addPropertyIconHelpRow(81, uiIconHelpGridDefault, []propertyIconHelpItem{
 		{a.layoutAids.grid, "i-toggle_grid", uiIconHelpGridToggle},
 	})
@@ -26,6 +27,11 @@ func layoutGridCaptionKey(checked bool) uiMessage {
 	return uiShowLayoutGrid
 }
 
+func layoutGridHelpKey(checked bool) uiMessage {
+ if checked{return "win32.LayoutHelp.HideGrid"}
+ return "win32.LayoutHelp.ShowGrid"
+}
+
 func (a *app) syncLayoutGridIcon() {
 	handle := a.layoutAids.grid
 	if handle == 0 { return }
@@ -33,10 +39,12 @@ func (a *app) syncLayoutGridIcon() {
 	if a.checked(handle) { detail = uiIconHelpGridShown }
 	a.updatePropertyIconHelpItem(handle, "i-toggle_grid", detail)
 	a.syncPropertyIconCaption(handle, caption)
+	a.bindUIHelp(handle,layoutGridHelpKey(a.checked(handle)))
 	if header:=a.headerControl(idToggleLayoutGrid); header!=0 {
 		label:=a.uiText(caption)
 		if getText(header)!=label { setText(header,label) }
-		if a.tooltipCaptions[header].label!=label { a.setTooltip(header,label) }
+		help:=a.uiText(layoutGridHelpKey(a.checked(handle)))
+		if a.tooltipCaptions[header].label!=help { a.setTooltip(header,help) }
 		invalidate(header)
 	}
 	a.refreshPropertyIconHelp()

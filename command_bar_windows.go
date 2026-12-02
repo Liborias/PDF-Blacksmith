@@ -145,7 +145,9 @@ func (a *app) localizeCommandBar() {
 		caption := a.commandBarCaption(control.commandBarButton)
 		setText(control.handle, caption)
 		if !control.menu {
-			a.setTooltip(control.handle, caption)
+			help:=caption
+			if control.id==idToggleLayoutGrid{help=a.uiText(layoutGridHelpKey(a.checked(a.layoutAids.grid)))}
+			a.setTooltip(control.handle, help)
 		}
 	}
 	a.syncHeaderZoomLabel()
@@ -166,7 +168,9 @@ func (a *app) buildCommandBar() {
 			watchNavigationHover(handle)
 		}
 		if !button.menu && button.id != idHeaderPageCount {
-			a.setTooltip(handle, caption)
+			help:=caption
+			if button.id==idToggleLayoutGrid{help=a.uiText(layoutGridHelpKey(a.checked(a.layoutAids.grid)))}
+			a.setTooltip(handle, help)
 		}
 		a.commandBar.controls = append(a.commandBar.controls, commandBarControl{button, handle})
 		switch button.id {
