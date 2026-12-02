@@ -80,3 +80,24 @@ func localizedPrintScaleStep(raw string,step int,decimalComma bool)string{
  if decimalComma{s=strings.ReplaceAll(s,".",",")}
  return s
 }
+
+// Explicit scale selection has priority over the grid. A remembered
+// valid custom percentage survives temporary invalid edit text.
+func printNUpScaleSelection(perSide int,mode printScaleMode,raw string,lastValid float64)(printScaleSettings,int,bool){
+ switch perSide{case 1,2,4,6,9,16:default:return printScaleSettings{},0,false}
+ switch mode{
+ case printScaleFit:return printScaleSettings{mode:mode},perSide,true
+ case printScaleActual:return printScaleSettings{mode:mode},1,true
+ case printScaleCustom:
+  v:=printScaleDraftValue(raw)
+  if v==0{v=lastValid}
+  if !finitePositivePrintValue(v)||v<1||v>1000{return printScaleSettings{},0,false}
+  return printScaleSettings{mode:mode,percent:v},1,true
+ }
+ return printScaleSettings{},0,false
+}
+func localizedPrintScaleValue(value float64,decimalComma bool)string{
+ s:=strconv.FormatFloat(value,'f',-1,64)
+ if decimalComma{s=strings.ReplaceAll(s,".",",")}
+ return s
+}

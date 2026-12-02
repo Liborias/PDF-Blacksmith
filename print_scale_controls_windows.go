@@ -18,6 +18,7 @@ type printScaleControls struct {
  buttons [3]uintptr // indexed by printScaleMode
  label,percent,percentEdit,status,up,down uintptr
  updating bool
+ lastValidPercent float64
  compactDelta,fullHeight int
  downstream []printScaleChildPosition
  layoutReady,expanded bool
@@ -70,6 +71,7 @@ func (a *app) buildPrintScaleControls(d *printPreviewDialog,top,width int)(int,b
   idx,_,_:=sendMessage.Call(c.percent,0x0143,0,uintptr(unsafe.Pointer(wideString(label))))
   if int32(idx)!=int32(i){return top,false}
  }
+ c.lastValidPercent=100
  c.setPercentText("100")
  c.ready=true
  a.refreshPrintScaleControls(d)
@@ -157,6 +159,22 @@ func (a *app) handlePrintScaleCommand(d *printPreviewDialog,id int,code uintptr)
  case id>=previewPrintScaleFit&&id<=previewPrintScaleCustom&&code==0:
   if d.opening{return true}
   mode:=printScaleMode(id-previewPrintScaleFit)
+  if d.nupOriginalMode!=nil{
+   if !d.nupScaleChangeAvailable(){return true}
+   next,n,ok:=printNUpScaleSelection(d.nupCount(),mode,getText(c.percentEdit),c.lastValidPercent)
+   if !ok{d.nupErr=errPrintScaleValue;a.refreshPrintPreview(d);return true}
+   if n>1{return true} // Fit already applies to each cell.
+   d.opening=true
+   d.nupErr=a.exitPrintNUpForScale(d,next)
+   d.opening=false
+   if d.nupErr==nil&&mode==printScaleCustom{
+    c.lastValidPercent=next.percent
+    c.setPercentText(localizedPrintScaleValue(next.percent,a.uiLocale!=uiEnglish))
+   }
+   a.refreshPrintPreview(d)
+   if d.nupErr==nil&&mode==printScaleCustom{c.focusPercent()}
+   return true
+  }
   if previous.mode==mode{
    if mode==printScaleCustom{c.focusPercent()}
    return true
@@ -181,6 +199,7 @@ func (a *app) handlePrintScaleCommand(d *printPreviewDialog,id int,code uintptr)
  }
  if d.scaleSettings.mode==printScaleCustom{
   d.scaleSettings.percent=printScaleDraftValue(getText(c.percentEdit))
+  if d.scaleSettings.percent!=0{c.lastValidPercent=d.scaleSettings.percent}
  }
  // Native combo notifications can repeat for one gesture; do not
  // invalidate the raster or re-enter the planner if nothing changed.

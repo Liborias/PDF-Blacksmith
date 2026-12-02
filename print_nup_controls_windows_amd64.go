@@ -22,9 +22,12 @@ func (d *printPreviewDialog) nupDriverLocked()bool{
  return d.nupPending.results!=nil||d.nupOriginalMode!=nil
 }
 
-// Verified compatible mode changes preserve the active grid. Only
-// native modal properties and incompatible scale remain separate.
+// Verified compatible mode changes preserve the active grid. An explicit
+// incompatible scale instead leaves N-up through a verified one-up DC.
 func (d *printPreviewDialog) printNUpLockedCommand(id int)bool{
+ if d.nupScaleChangeAvailable(){
+  switch id{case previewPrintScaleFit,previewPrintScaleActual,previewPrintScaleCustom:return false}
+ }
  // Revert must never be stranded by an invalid range or capability error.
  if d.nupOriginalMode!=nil&&d.nupPending.results==nil&&id==previewPrintRevertCopies&&printCopiesPending(d){return false}
  if d.nupModeChangeBaseAvailable(){
@@ -136,7 +139,7 @@ func (a *app) refreshPrintNUpControls(d *printPreviewDialog){
    for _,h:=range []uintptr{d.paperControls.paper,d.paperControls.source,d.paperControls.portrait,d.paperControls.landscape,d.colorControls.color,d.colorControls.mono,d.colorControls.resolution}{setEnabled(h,false)}
    for _,h:=range d.copyControls.duplex{setEnabled(h,false)}
   }
-  for _,h:=range d.scaleControls.buttons{setEnabled(h,false)}
+  if !d.nupScaleChangeAvailable(){for _,h:=range d.scaleControls.buttons{setEnabled(h,false);invalidate(h)}}
  }
  status:=""
  switch{

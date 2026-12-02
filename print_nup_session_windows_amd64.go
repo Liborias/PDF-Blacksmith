@@ -107,3 +107,46 @@ func (a *app) replacePrintNUpSession(d *printPreviewDialog,pending printNUpPendi
  a.updatePrintPreview(d)
  return nil
 }
+
+// Explicit scale selection does not need a new driver capability query:
+// it retains the exact already verified DMNUP_ONEUP mode. Do not restore
+// the pre-N-up baseline here, which could contain driver-side N-up.
+func (d *printPreviewDialog) nupScaleChangeAvailable()bool{
+ if d.opening||d.nupPending.results!=nil||d.nupOriginalMode==nil||d.session==nil||!d.rangeReady||d.rangeError!=nil||printCopiesPending(d)||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
+ name:=d.printers[d.printerIndex].name
+ return d.nupCount()>1&&d.session.nupProof.matchesDevice(name,d.printerMode)&&d.session.nupProof.matchesDevice(d.session.nupDeviceName,d.session.nupDeviceMode)&&printNUpPreservesMode(d.nupOriginalMode,d.printerMode)
+}
+
+func (a *app) exitPrintNUpForScale(d *printPreviewDialog,next printScaleSettings)error{
+ old:=d.session
+ if old==nil||d.nupOriginalMode==nil||d.nupPending.results!=nil||d.rangeError!=nil||printCopiesPending(d)||!unchanged(old.req.Input,old.original)||d.printerIndex<0||d.printerIndex>=len(d.printers){return errPrinterCapability}
+ if next.mode!=printScaleActual&&next.mode!=printScaleCustom{return errPrintScaleValue}
+ name:=d.printers[d.printerIndex].name
+ proof:=old.nupProof
+ if !proof.matchesDevice(name,d.printerMode)||!proof.matchesDevice(old.nupDeviceName,old.nupDeviceMode)||!printNUpPreservesMode(d.nupOriginalMode,d.printerMode){return errPrinterCapability}
+ generation:=d.generation
+ mode:=append([]byte(nil),d.printerMode...)
+ device,err:=openConfiguredPrintDevice(name,append([]byte(nil),mode...))
+ if err!=nil{return err}
+ replacement,err:=preparePrintSessionScaled(device.takeDC(),old.req,old.pages,old.original,next,1,proof)
+ device.close()
+ if err!=nil{return err}
+ if d.session!=old||d.generation!=generation||d.rangeError!=nil||printCopiesPending(d)||!bytes.Equal(mode,d.printerMode)||!unchanged(old.req.Input,old.original)||!validPrintSpoolPlan(replacement.metrics,replacement.sidePlan,replacement.placements,len(replacement.pages)){
+  replacement.close()
+  return errPrinterCapability
+ }
+ // No published state changes until the new DC and complete plan exist.
+ replacement.nupDeviceName=name
+ replacement.nupDeviceMode=append([]byte(nil),mode...)
+ d.session=replacement
+ d.printerMode=mode
+ d.scaleSettings=next
+ d.nupOriginalMode=nil
+ d.nupOriginalScale=printScaleSettings{}
+ old.close()
+ d.index=0
+ d.clippedPages=printClippedPageCount(replacement.metrics,replacement.placements)
+ a.requestPrintCapabilities(d)
+ a.updatePrintPreview(d)
+ return nil
+}

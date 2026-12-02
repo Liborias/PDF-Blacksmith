@@ -59,3 +59,23 @@ func TestPrintScaleEditableDraft(t *testing.T){
   if got:=localizedPrintScaleStep(c.raw,c.step,c.comma);got!=c.want{t.Fatal(c,got)}
  }
 }
+
+func TestPrintNUpExplicitScaleSelection(t *testing.T){
+ for _,n:=range []int{1,2,4,6,9,16}{
+  for _,tc:=range []struct{mode printScaleMode;raw string;last,want float64;count int}{
+   {printScaleFit,"",100,0,n},
+   {printScaleActual,"",100,0,1},
+   {printScaleCustom,"70,7",100,70.7,1},
+   {printScaleCustom,"141.4",100,141.4,1},
+   {printScaleCustom,"invalid",125,125,1},
+   {printScaleCustom,"",100,100,1},
+  }{
+   got,count,ok:=printNUpScaleSelection(n,tc.mode,tc.raw,tc.last)
+   if !ok||count!=tc.count||got.mode!=tc.mode||got.percent!=tc.want{t.Fatal(n,tc,got,count,ok)}
+  }
+ }
+ for _,tc:=range []struct{n int;mode printScaleMode;raw string;last float64}{{3,printScaleActual,"",100},{4,99,"",100},{4,printScaleCustom,"",0},{4,printScaleCustom,"bad",1001}}{
+  if _,_,ok:=printNUpScaleSelection(tc.n,tc.mode,tc.raw,tc.last);ok{t.Fatal("invalid selection accepted",tc)}
+ }
+ if localizedPrintScaleValue(70.7,true)!="70,7"||localizedPrintScaleValue(141.4,false)!="141.4"{t.Fatal("localization")}
+}

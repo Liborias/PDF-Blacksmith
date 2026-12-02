@@ -40,3 +40,31 @@ func TestPrintNUpSessionProofAndPlan(t *testing.T){
  proof.mode[239]=0
  if _,_,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{},4,proof);ok{t.Fatal("corrupt proof")}
 }
+
+func TestPrintNUpExplicitScalePlan(t *testing.T){
+ m:=printPaperMetrics{2481,3509,40,60,2401,3389,300,300}
+ dims:=[][2]float64{{595,842},{842,595},{300,500},{595,842},{595,842}}
+ mode:=make([]byte,240)
+ binary.LittleEndian.PutUint16(mode[68:],220)
+ binary.LittleEndian.PutUint16(mode[70:],20)
+ binary.LittleEndian.PutUint32(mode[72:],printerFieldColor|printerFieldCopies)
+ binary.LittleEndian.PutUint16(mode[92:],2)
+ binary.LittleEndian.PutUint16(mode[86:],3)
+ accepted,err:=candidatePrinterOneUp(mode,true)
+ if err!=nil{t.Fatal(err)}
+ evidence:=newPrintNUpEvidence("Printer",accepted,[]byte(ticketFixture("PrintTicket",nupTicketFeature("DocumentNUp",nupTicketOption("1")))))
+ proof:=printNUpSessionProof{"Printer",accepted,evidence}
+ for _,n:=range []int{2,4,6,9,16}{
+  old,_,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{mode:printScaleFit},n,proof)
+  if !ok{t.Fatal(n)}
+  for _,choice:=range []printScaleMode{printScaleActual,printScaleCustom}{
+   next,count,ok:=printNUpScaleSelection(n,choice,"125",100)
+   if !ok{t.Fatal(choice)}
+   p,placements,ok:=planVerifiedPrintNUp(m,dims,next,count,proof)
+   if !ok||p.columns!=1||p.rows!=1||len(p.sides)!=len(dims)||!validPrintSpoolPlan(m,p,placements,len(dims)){t.Fatal(n,choice)}
+   want:=1.;if choice==printScaleCustom{want=1.25}
+   for _,v:=range placements{if v.scale!=want{t.Fatal("silent fit",v.scale,want)}}
+   if old.columns*old.rows!=n||!proof.matchesDevice("Printer",accepted)||!printerModeMatches(accepted,printerFieldCopies,3)||!printerModeMatches(accepted,printerFieldColor,2){t.Fatal("old state mutated")}
+  }
+ }
+}
