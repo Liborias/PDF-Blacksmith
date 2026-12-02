@@ -1,5 +1,10 @@
 package main
 
+import (
+ "math"
+ "strconv"
+)
+
 // Each reader receives its own available rectangle, after toolbars,
 // thumbnails and dock reservations. All coordinates are device pixels.
 type rulerStripLayout struct {
@@ -52,4 +57,29 @@ func rulerLabelGap(measuredExtent,scaledPadding float64) float64 {
  gap:=measuredExtent+scaledPadding
  if !rulerFinite(gap){return 0}
  return gap
+}
+
+// Fixed decimal representation avoids exponent notation and negative zero.
+// The tick generator uses decimal steps down to 1e-9 and inch fractions.
+func rulerTickLabel(value float64) string {
+ if !rulerFinite(value)||value<0{return ""}
+ if value==0{return "0"}
+ return strconv.FormatFloat(value,'f',-1,64)
+}
+
+func rulerTickDisplayLabel(value float64) string {
+ if !rulerFinite(value)||value<0{return ""}
+ // Suppress binary floating-point noise in 1/2/5 subdivisions.
+ if value<1e6 {value=math.Round(value*1e10)/1e10}
+ return rulerTickLabel(value)
+}
+
+func rulerUnitLabel(unit layoutRulerUnit) string {
+ switch unit {
+ case rulerMillimetre:return "mm"
+ case rulerCentimetre:return "cm"
+ case rulerInch:return "in"
+ case rulerPoint:return "pt"
+ }
+ return ""
 }

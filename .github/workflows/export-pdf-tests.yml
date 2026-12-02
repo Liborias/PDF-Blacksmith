@@ -44,6 +44,8 @@ on:
       - 'viewer_windows.go'
       - 'ocr_windows.go'
       - 'reader_damage_windows.go'
+      - 'layout_ruler_paint_windows.go'
+      - 'viewport_surface_windows.go'
       - 'layout_ruler_strips.go'
       - 'layout_ruler_strips_test.go'
       - 'layout_ruler_reservation_windows.go'

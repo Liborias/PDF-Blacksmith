@@ -55,3 +55,10 @@ func TestLayoutRulerStripVisiblePages(t *testing.T){
 func TestLayoutRulerLabelBudget(t *testing.T){
  if rulerLabelGap(48,8)!=56||rulerLabelGap(72,12)!=84||rulerLabelGap(math.Inf(1),4)!=0||rulerLabelGap(10,-1)!=0{t.Fatal("invalid budget")}
 }
+
+func TestLayoutRulerDisplayLabels(t *testing.T){
+ for _,tc:=range []struct{v float64;want string}{{0,"0"},{.125,"0.125"},{.1+.2,"0.3"},{12345,"12345"},{-1,""},{math.NaN(),""}}{
+  if got:=rulerTickDisplayLabel(tc.v);got!=tc.want{t.Fatal(tc,got)}
+ }
+ for i,want:=range []string{"mm","cm","in","pt"}{if rulerUnitLabel(layoutRulerUnit(i))!=want{t.Fatal(i)}}
+}

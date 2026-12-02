@@ -30,6 +30,7 @@ type documentTab struct {
 	restartSearch bool
  gridVisible bool
  rulerVisible bool // local presentation preference; UI activation follows paint
+ rulerUnit layoutRulerUnit
 }
 
 type documentClose struct {
