@@ -39,6 +39,11 @@ on:
       - 'workspace_windows.go'
       - 'command_bar_windows.go'
       - 'layout_aids_windows.go'
+      - 'reader_page_geometry.go'
+      - 'reader_page_geometry_test.go'
+      - 'viewer_windows.go'
+      - 'ocr_windows.go'
+      - 'reader_damage_windows.go'
       - 'layout_ruler.go'
       - 'layout_ruler_test.go'
       - 'tools/generate_ui_icons.py'
@@ -142,7 +147,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
+          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|ReaderPageGeometry|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail

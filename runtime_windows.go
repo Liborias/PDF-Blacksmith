@@ -111,6 +111,7 @@ type viewResponse struct {
 	ObjectPage   *objectPage            `json:"object_page,omitempty"`
 	ObjectClipboard []byte              `json:"object_clipboard,omitempty"`
 	Sizes        []map[string][2]float64 `json:"sizes"`
+	PageGeometry json.RawMessage `json:"page_geometry,omitempty"`
 	Pages        int                     `json:"pages"`
 	ChangedPages []int                  `json:"changed_pages,omitempty"`
 	DPI          int                     `json:"dpi"`

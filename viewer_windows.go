@@ -296,6 +296,7 @@ type documentContent struct {
 	path, password, draft                        string
 	original, draftInfo                          os.FileInfo
 	sizes                                        []map[string][2]float64
+	geometry                                     []readerPageGeometry // immutable, indexed by source page
 	intent                                       string
 	order, rotations, savedOrder, savedRotations  []int
 	history                                      []pageEdit
@@ -1445,6 +1446,7 @@ func (v *documentView) finished(job readerJob) {
 
 func (v *documentView) applyDescription(data *viewResponse) {
 	v.sizes, v.intent, v.bookmarks = data.Sizes, data.OutputIntent, data.Bookmarks
+	v.geometry = decodeReaderGeometry(data.PageGeometry, data.Sizes)
 	v.order, v.rotations = make([]int, len(v.sizes)), make([]int, len(v.sizes))
 	for i := range v.order {
 		v.order[i] = i + 1
