@@ -1,0 +1,55 @@
+package main
+
+// Each reader receives its own available rectangle, after toolbars,
+// thumbnails and dock reservations. All coordinates are device pixels.
+type rulerStripLayout struct {
+ canvas, horizontal, vertical, corner searchRect
+ visible bool
+}
+func planRulerStrips(available searchRect, enabled, overview bool, stripWidth, stripHeight, minCanvas float64) rulerStripLayout {
+ p:=rulerStripLayout{canvas:available}
+ if !enabled||overview||!rulerRectValid(available)||!rulerFinite(stripWidth)||!rulerFinite(stripHeight)||!rulerFinite(minCanvas)||stripWidth<=0||stripHeight<=0||minCanvas<=0{return p}
+ l,t,r,b:=available[0],available[1],available[2],available[3]
+ x,y:=l+stripWidth,t+stripHeight
+ if !rulerFinite(x)||!rulerFinite(y)||x<=l||y<=t||r-x<minCanvas||b-y<minCanvas{return p}
+ return rulerStripLayout{canvas:searchRect{x,y,r,b},horizontal:searchRect{x,t,r,y},vertical:searchRect{l,y,x,b},corner:searchRect{l,t,x,y},visible:true}
+}
+
+type rulerVisiblePage struct {
+ index int // display index, not source number
+ page layoutRulerPage
+}
+type rulerStripTicks struct {
+ index int
+ axis layoutRulerAxis
+ ticks []layoutRulerTick
+}
+
+// The native caller supplies only visible pages, with verified geometry
+// and actual painted bounds. Horizontal scale belongs to the active
+// page; vertical scale restarts at each visible page in continuous mode.
+// No fallback to a different page when the active one is not visible.
+func planRulerStripTicks(plan rulerStripLayout,pages []rulerVisiblePage,active int,continuous bool,unit layoutRulerUnit,majorX,majorY,minorGap float64) []rulerStripTicks {
+ if !plan.visible||!rulerRectValid(plan.canvas){return nil}
+ var result []rulerStripTicks
+ for _,entry:=range pages{
+  p:=entry.page
+  if !rulerRectValid(p.bounds)||p.bounds[2]<=plan.canvas[0]||p.bounds[0]>=plan.canvas[2]||p.bounds[3]<=plan.canvas[1]||p.bounds[1]>=plan.canvas[3]{continue}
+  if entry.index==active{
+   if ticks:=p.ticks(rulerHorizontal,unit,plan.canvas[0],plan.canvas[2],majorX,minorGap);len(ticks)>0{result=append(result,rulerStripTicks{entry.index,rulerHorizontal,ticks})}
+  }
+  if continuous||entry.index==active{
+   if ticks:=p.ticks(rulerVertical,unit,plan.canvas[1],plan.canvas[3],majorY,minorGap);len(ticks)>0{result=append(result,rulerStripTicks{entry.index,rulerVertical,ticks})}
+  }
+ }
+ return result
+}
+
+// Label budgets are measured in device pixels by the native font
+// caller. Padding scales with DPI; no assumed fixed character width.
+func rulerLabelGap(measuredExtent,scaledPadding float64) float64 {
+ if !rulerFinite(measuredExtent)||!rulerFinite(scaledPadding)||measuredExtent<=0||scaledPadding<0{return 0}
+ gap:=measuredExtent+scaledPadding
+ if !rulerFinite(gap){return 0}
+ return gap
+}
