@@ -124,8 +124,18 @@ func (a *app) syncInlineControls(edited uintptr) {
 	for flag, control := range map[uint32]uintptr{inlineBold: p.bold, inlineItalic: p.italic, inlineLine: p.underline, inlineStrike: p.strike} {
 		a.setChecked(control, format.mask&flag != 0 && format.effects&flag != 0)
 	}
+	script := scriptNormal
+	if format.mask&inlineScript == inlineScript {
+		script = inlineScriptValue(format)
+	}
+	a.setInlineScriptChecks(script)
 	a.setChecked(p.regular, format.mask&(inlineBold|inlineItalic) == inlineBold|inlineItalic &&
 		format.effects&(inlineBold|inlineItalic) == 0)
+}
+
+func (a *app) setInlineScriptChecks(script textScript) {
+	a.setChecked(a.textTool.superscript, script == scriptSuper)
+	a.setChecked(a.textTool.subscript, script == scriptSub)
 }
 
 func (a *app) stepInlineSizes(larger bool) {

@@ -334,7 +334,7 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 		original = first.Font
 	}
 	setText(p.original, original)
-	setText(p.size, formatTextNumber(first.Size*math.Hypot(first.Matrix[2], first.Matrix[3])))
+	setText(p.size, formatTextNumber(first.nominalSize()))
 	leading := 1.2
 	if lines := frame.flow.paragraphs[0]; len(lines) >= 2 {
 		size, _ := readTextNumber(p.size, 1, 600)
@@ -350,6 +350,7 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 	a.setChecked(p.italic, first.Italic)
 	a.setChecked(p.underline, first.Underline)
 	a.setChecked(p.strike, first.Strike)
+	a.setInlineScriptChecks(first.Script)
 	if saved := frame.stored; saved != nil && saved.Rotation == p.rotation {
 		anchor := pdfPointToText(saved.Origin, p.model.Boxes[p.pick.box], p.rotation)
 		x, y := anchor[0]*p.dim[0], anchor[1]*p.dim[1]

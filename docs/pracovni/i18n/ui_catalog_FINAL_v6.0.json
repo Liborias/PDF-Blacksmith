@@ -5488,9 +5488,45 @@
       "context": "property icon explanation",
       "status": "native-ui"
     },
+    "win32.text.AdvancedTypography": {
+      "cs": "Pokročilá typografie",
+      "en": "Advanced typography",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ScriptScope": {
+      "cs": "Nastavte index pro vybrané znaky. Bez výběru se mění celý textový rámeček.",
+      "en": "Set the script for selected characters. With no selection, change the entire text frame.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.Superscript": {
+      "cs": "Horní index",
+      "en": "Superscript",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.Subscript": {
+      "cs": "Dolní index",
+      "en": "Subscript",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.SuperscriptHelp": {
+      "cs": "Přepne horní index. Dalším stisknutím vrátí znaky na účaří.",
+      "en": "Toggle superscript. Click again to return the characters to the baseline.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.SubscriptHelp": {
+      "cs": "Přepne dolní index. Dalším stisknutím vrátí znaky na účaří.",
+      "en": "Toggle subscript. Click again to return the characters to the baseline.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
     "win32.text.AdvancedPending": {
-      "cs": "Připravujeme: kapitálky, indexy, mezery mezi slovy, posun účaří a odsazení odstavců.",
-      "en": "Planned: small caps, scripts, word spacing, baseline shift and paragraph indents.",
+      "cs": "Připravujeme: kapitálky, mezery mezi slovy, posun účaří a odsazení odstavců.",
+      "en": "Planned: small caps, word spacing, baseline shift and paragraph indents.",
       "context": "property control",
       "status": "native-ui"
     },

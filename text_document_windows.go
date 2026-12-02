@@ -34,7 +34,30 @@ type textRun struct {
 	Size, Tracking          float64
 	Matrix                  [6]float64
 	Bold, Italic, Underline, Strike bool
+	Script                   textScript
+	ScriptRise               float64 `json:"script_rise"`
+	BaseSize                 float64 `json:"base_size"`
 	Glyphs                  []textGlyph
+}
+
+func (run textRun) nominalSize() float64 {
+	m := run.Matrix
+	size := run.Size
+	if run.BaseSize > 0 {
+		size = run.BaseSize
+	}
+	if horizontal := math.Hypot(m[0], m[1]); horizontal > 0 && (run.Block != nil || run.BaseSize > 0) {
+		// In our frames the italic shear does not change the point size.
+		return size * math.Abs(m[0]*m[3]-m[1]*m[2]) / horizontal
+	}
+	return size * math.Hypot(m[2], m[3])
+}
+
+func (run textRun) lineOrigin(origin textPoint) textPoint {
+	if run.ScriptRise == 0 {
+		return origin
+	}
+	return textPoint{origin[0] - run.Matrix[2]*run.ScriptRise, origin[1] - run.Matrix[3]*run.ScriptRise}
 }
 
 type textPage struct {
@@ -88,10 +111,10 @@ func (v *documentView) nativeTextGeometry(model *textPage, pick textSelection) (
 	}
 	var glyphs []layoutGlyph
 	for i, run := range model.Objects {
-		em := max(1., run.Size*math.Hypot(run.Matrix[2], run.Matrix[3]))
+		em := max(1., run.nominalSize())
 		for j, glyph := range run.Glyphs {
 			if b, ok := searchDisplayRect(glyph.Bounds, box, rotation); ok {
-				baseline := pdfPointToText(glyph.Origin, box, rotation)[1] * dim[1]
+				baseline := pdfPointToText(run.lineOrigin(glyph.Origin), box, rotation)[1] * dim[1]
 				glyphs = append(glyphs, layoutGlyph{i, j, glyph.Text,
 					searchRect{b[0] * dim[0], b[1] * dim[1], b[2] * dim[0], b[3] * dim[1]}, baseline, em})
 			}

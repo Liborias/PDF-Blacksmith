@@ -23,6 +23,7 @@ POSITION = {"Tm", "Td", "TD", "T*", "'", '"', "ET"}
 FAMILIES = ("LiberationSans", "LiberationSerif", "LiberationMono")
 UNDERLINE = pdf.Name.PBUnderline
 STRIKE = pdf.Name.PBStrike
+SCRIPT_SCALE = .75
 
 
 class TextError(ValueError):
@@ -304,8 +305,7 @@ def integer_marks(text, names):
     return result
 
 
-def stored_block(text):
-    group = integer_marks(text, ("PBTextBlock",)).get("PBTextBlock", 0)
+def stored_block(text, group):
     if group <= 0:
         return None
     block = integer_marks(text, ("PBWidth", "PBFirstX", "PBFirstY", "PBAngle", "PBAlign",
@@ -591,7 +591,8 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                         if embedded[font_key] is not None:
                             face, display, data = embedded[font_key]
                             font_catalog.setdefault(face, {"name": display, "data": b64encode(data).decode("ascii")})
-            block = stored_block(text)
+            metadata = integer_marks(text, ("PBTextBlock", "PBScript", "PBScriptRise"))
+            block = stored_block(text, metadata.get("PBTextBlock", 0))
             bold = font.get_weight() >= 600 or "bold" in generic or "bold" in base_name
             italic = any(word in base_name for word in ("italic", "oblique"))
             if block:
@@ -606,6 +607,9 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 size=size, tracking=tracking, bold=bold, italic=italic,
                                 underline=bool(token and has_underline(operator_list, index)),
                                 strike=bool(token and strike_marks(operator_list, index))))
+            script, rise = metadata.get("PBScript"), metadata.get("PBScriptRise", 0)/1000
+            if script in (-1, 1) and 0 < script*rise <= 200 and .75 <= size <= 450:
+                objects[-1].update(script=script, script_rise=rise, base_size=size/SCRIPT_SCALE)
     counts = Counter(item["block_token"] for item in objects)
     for item in objects:
         if counts[item["block_token"]] != 1 or item["size"] <= 0 or not all(map(isfinite, item["matrix"])):

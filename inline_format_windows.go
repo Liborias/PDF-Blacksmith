@@ -18,7 +18,18 @@ const (
 	inlineItalic   = 2
 	inlineLine     = 4
 	inlineStrike   = 8
-	inlineBaseMask = inlineFace | inlineSize | inlineColor | inlineTracking | inlineBold | inlineItalic | inlineLine | inlineStrike
+	inlineSub      = 0x00010000 // CFE_SUBSCRIPT
+	inlineSuper    = 0x00020000 // CFE_SUPERSCRIPT
+	inlineScript   = inlineSub | inlineSuper
+	inlineBaseMask = inlineFace | inlineSize | inlineColor | inlineTracking | inlineBold | inlineItalic | inlineLine | inlineStrike | inlineScript
+)
+
+type textScript int8
+
+const (
+	scriptSub    textScript = -1
+	scriptNormal textScript = 0
+	scriptSuper  textScript = 1
 )
 
 type inlineTextRun struct {
@@ -32,6 +43,7 @@ type inlineTextRun struct {
 	Italic    bool    `json:"italic"`
 	Underline bool    `json:"underline"`
 	Strike    bool    `json:"strike,omitempty"`
+	Script    textScript `json:"script,omitempty"`
 }
 
 func (a *app) inlineValue() string {
@@ -56,10 +68,10 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 	appendText := func(value string, glyph layoutGlyph) {
 		source := p.model.Objects[glyph.run]
 		style := inlineTextRun{Font: a.inlineFontForRun(source),
-			Size:     max(1, math.Round(source.Size*math.Hypot(source.Matrix[2], source.Matrix[3])*20)/20),
+			Size:     max(1, math.Round(source.nominalSize()*20)/20),
 			Tracking: source.Tracking,
 			Color:    uint32(paletteColor{source.Fill[0], source.Fill[1], source.Fill[2]}.win()),
-			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline, Strike: source.Strike}
+			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline, Strike: source.Strike, Script: source.Script}
 		if source.Block != nil {
 			style.Tracking = source.Block.Tracking
 		}
@@ -219,9 +231,26 @@ func (a *app) setInlineCharacters(start, end int, style inlineTextRun, mask uint
 func inlineCharacterFormat(style inlineTextRun, mask uint32) inlineCharFormat {
 	format := inlineCharFormat{mask: mask, color: style.Color, height: int32(math.Round(style.Size * 20)), charset: 1,
 		spacing: int16(math.Round(style.Tracking * 20)), effects: boolFlag(style.Bold) | boolFlag(style.Italic)<<1 | boolFlag(style.Underline)<<2 | boolFlag(style.Strike)<<3}
+	switch style.Script {
+	case scriptSuper:
+		format.effects |= inlineSuper
+	case scriptSub:
+		format.effects |= inlineSub
+	}
 	format.size = uint32(unsafe.Sizeof(format))
 	copy(format.face[:len(format.face)-1], syscall.StringToUTF16(style.Font))
 	return format
+}
+
+func inlineScriptValue(format inlineCharFormat) textScript {
+	switch format.effects & inlineScript {
+	case inlineSuper:
+		return scriptSuper
+	case inlineSub:
+		return scriptSub
+	default:
+		return scriptNormal
+	}
 }
 
 func (a *app) formatEmptyTextFrame(style inlineTextRun, mask uint32) {
@@ -256,6 +285,11 @@ func (a *app) changeInlineCharacters(mask uint32) {
 	start, end := inlineSelection(e.handle)
 	change := inlineTextRun{Font: style.font, Size: style.size, Tracking: style.tracking,
 		Bold: style.bold, Italic: style.italic, Underline: style.underline, Strike: a.checked(a.textTool.strike)}
+	if a.checked(a.textTool.superscript) {
+		change.Script = scriptSuper
+	} else if a.checked(a.textTool.subscript) {
+		change.Script = scriptSub
+	}
 	e.loading = true
 	sendMessage.Call(e.handle, 0x0458, 0, 0) // EM_STOPGROUPTYPING
 	switch {
@@ -299,7 +333,7 @@ func (a *app) inlineRuns(content string) []inlineTextRun {
 		style := inlineTextRun{Font: syscall.UTF16ToString(format.face[:]), Size: float64(format.height) / 20,
 			Color: format.color & 0xffffff, Tracking: float64(format.spacing) / 20,
 			Bold: format.effects&inlineBold != 0, Italic: format.effects&inlineItalic != 0,
-			Underline: format.effects&inlineLine != 0, Strike: format.effects&inlineStrike != 0}
+			Underline: format.effects&inlineLine != 0, Strike: format.effects&inlineStrike != 0, Script: inlineScriptValue(format)}
 		if style.Font == "" {
 			style.Font = e.initialStyle.font
 		}

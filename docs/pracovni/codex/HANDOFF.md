@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 2. prosince 2026 · C1.2 Horní a dolní index
+
+Schválená dávka navazuje na přeškrtnutí v commitu `9bde43d`. **Text → Pokročilá typografie** používá původní symboly `i-superscript` a `i-subscript` z HTML v3.26. Volba působí na označené znaky nebo na celý aktivní rámeček při prázdném výběru. Horní a dolní index se navzájem vylučují. Opakované stisknutí aktivní volby vrací znaky na účaří. Smíšený výběr používá stávající značku palety.
+
+RichEdit nese index jako vlastnost úseku. PDF používá `Tf` a `Ts` a uchovává logický druh indexu ve značce úseku. Výchozí velikost je 75 % a posun je +32 % pro horní nebo −20 % pro dolní index. Při dalším otevření se pro sestavení řádků použije společné účaří, pro výběr zůstává směrodatná viditelná geometrie znaků. Podtržení a přeškrtnutí sledují posunuté znaky. Editor rozpoznává indexy vytvořené aplikací podle její značky v PDF.
+
+Test PDF ověřuje oba indexy na otočené stránce, zalomení, zachování přeškrtnutí, další editaci a kontrolu ostatních stran. Poppler potvrdil vykreslení a čtení obou znaků. Test skutečného okna ve Wine ověřil různé indexy v jednom řádku, smíšený stav, Zpět a Znovu, obnovení při otevření PDF v nové instanci a uložení po návratu vybraného znaku na účaří. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev a vykreslení a všech 107 exportních testů.
+
+Další navržená dávka C1 jsou kapitálky přes OpenType a ověření zachování znaků a fontu po uložení. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
 ## 2. prosince 2026 · C1.1 Přeškrtnutí
 
 Schválená dávka vychází ze sloučení `961218c`. **Text → Typografie → Přeškrtnutí** používá původní symbol `i-strikethrough` z HTML v3.26, paletu aplikace a české a anglické popisky. Volba pracuje s vybranými znaky nebo s celým aktivním rámečkem při prázdném výběru. U smíšeného výběru se používá stejná značka jako u ostatních stylů.

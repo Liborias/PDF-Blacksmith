@@ -434,6 +434,73 @@ def check_strikethrough(folder, fonts):
 
 
 
+def check_scripts(folder, fonts):
+    source, target, revised, invalid = (folder / f"script-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "H2O x3"
+    regular = dict(font="Liberation Sans", size=20, tracking=.35, color=0, bold=True)
+    runs = [dict(regular, start=start, end=end, script=script) for start, end, script in
+            ((0, 1, 0), (1, 2, -1), (2, 5, 0), (5, 6, 1))]
+    runs[-1]["strike"] = True
+    block = dict(text=content, align="left", width=140, height=140, leading=1.2,
+                 tracking=.35, baseline_offset=18, origin=[180, 95], rotation=90, wrap=True,
+                 runs=runs)
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return {run["text"]: run for run in desc["objects"] if run["block"]}
+
+    inserted = frame(target)
+    assert set(inserted) == {"H", "2", "O x", "3"}
+    assert all(run["editable"] and run["bold"] for run in inserted.values())
+    base = inserted["H"]["glyphs"][0]["origin"][0]
+    for digit, kind, expected_rise in (("2", -1, -4.), ("3", 1, 6.4)):
+        run = inserted[digit]
+        assert run["script"] == kind and run["base_size"] == 20 and run["size"] == 15
+        assert run["script_rise"] == expected_rise
+        # A quarter turn maps positive rise to decreasing page X.
+        assert abs(run["glyphs"][0]["origin"][0] + expected_rise - base) < .001
+        assert run["block"]["row"] == inserted["H"]["block"]["row"]
+    assert inserted["3"]["strike"] and "script" not in inserted["O x"]
+
+    wrapped = folder / "script-wrapped.pdf"
+    dispatch({**request, "output": str(wrapped), "text_edit": {
+        "insert": True, "size": 20, "block": {**block, "width": 48}}})
+    wrapped_runs = frame(wrapped)
+    assert wrapped_runs["2"]["block"]["row"] == 0 and wrapped_runs["3"]["block"]["row"] == 1
+    assert wrapped_runs["2"]["block"]["paragraph"] == wrapped_runs["3"]["block"]["paragraph"]
+
+    full_frame = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))
+                  for run in inserted.values()]
+    replacement = [dict(run) for run in runs]
+    replacement[-1]["script"] = 0
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 20, "block": {**block, "selection": full_frame, "runs": replacement}}})
+    reopened = frame(revised)
+    assert reopened["2"]["script"] == -1 and reopened["2"]["glyphs"] == inserted["2"]["glyphs"]
+    assert reopened["3"]["size"] == 20 and reopened["3"]["strike"] and "script" not in reopened["3"]
+    assert abs(reopened["3"]["glyphs"][0]["origin"][0] - base) < .001
+    assert source.read_bytes() == original
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+    with pdfium.PdfDocument(source) as a, pdfium.PdfDocument(revised) as b:
+        assert ImageChops.difference(read_page(a, 1)[1], read_page(b, 1)[1]).getbbox() is None
+
+    replacement[-1]["script"] = 2
+    try:
+        dispatch({**request, "output": str(invalid), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "runs": replacement}}})
+    except UserError:
+        assert not invalid.exists()
+    else:
+        raise AssertionError("Invalid script format was written.")
+
+
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
     from fontTools.ttLib import TTFont
@@ -538,6 +605,7 @@ if __name__ == "__main__":
         check_catalog(Path(tmp), fonts)
         check_rich_text_in_shared_form(Path(tmp), fonts)
         check_strikethrough(Path(tmp), fonts)
+        check_scripts(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

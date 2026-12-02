@@ -86,4 +86,5 @@ func (a *app) configureNewTextFrame(frame *inlineTextFrame) {
 	for _, control := range []uintptr{p.bold, p.italic, p.underline, p.strike} {
 		a.setChecked(control, false)
 	}
+	a.setInlineScriptChecks(scriptNormal)
 }

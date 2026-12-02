@@ -3,12 +3,15 @@
 from itertools import groupby
 from math import isfinite
 import re
+from typing import NamedTuple
 
 import pikepdf as pdf
 
 from block_fonts import embed_face, encoded_fragment, fonts_for_block
-from text_edit import (STRIKE, UNDERLINE, TextError, code_size, instruction, show_items,
+from text_edit import (SCRIPT_SCALE, STRIKE, UNDERLINE, TextError, code_size, instruction, show_items,
                        strike_fragment, strike_marks)
+
+SCRIPT_RISE = {1: .32, -1: -.20, 0: 0.}
 
 
 def numeric(value, low, high, message):
@@ -73,6 +76,24 @@ def rich_lines(glyphs, width, wrap):
         yield line, row, False
 
 
+class RichStyle(NamedTuple):
+    font: tuple[str, bool, bool]
+    size: float
+    tracking: float
+    underline: bool
+    strike: bool
+    ink: int
+    script: int
+
+    @property
+    def painted_size(self):
+        return self.size*SCRIPT_SCALE if self.script else self.size
+
+    @property
+    def rise(self):
+        return round(self.size*SCRIPT_RISE[self.script]*1000)/1000
+
+
 def rich_block_commands(document, page, block, content, folder, size, width, height,
                         leading, alignment, origin, angle, color, group, palette, embedded):
     ranges = block.get("runs")
@@ -90,7 +111,10 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         span_size = numeric(run.get("size"), 1, 600, "Zadejte platnou velikost písma.")
         tracking = numeric(run.get("tracking"), -72, 72, "Zadejte platný proklad písmen.")
         ink = int(numeric(run.get("color"), 0, 0xffffff, "Zadejte platnou barvu textu."))
-        layout_style = key, span_size, tracking, bool(run.get("underline")), bool(run.get("strike")), ink
+        script = run.get("script", 0)
+        if type(script) is not int or script not in (-1, 0, 1):
+            raise TextError("Textový úsek obsahuje neplatný horní nebo dolní index.")
+        layout_style = RichStyle(key, span_size, tracking, bool(run.get("underline")), bool(run.get("strike")), ink, script)
         value = content[start:end].replace("\t", "    ")
         style_keys.setdefault(key, set()).update(" " if char.isspace() else char for char in value if char != "\n")
         for index in range(start, end):
@@ -120,10 +144,11 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
             rows.append([])
             continue
         style = letters[index]
-        advances = fonts[style[0]][2]
+        advances = fonts[style.font][2]
+        painted_size = style.painted_size
         for letter in ("    " if char == "\t" else char):
             letter = " " if letter.isspace() else letter
-            rows[-1].append((letter, style, advances[letter]*style[1]+style[2]))
+            rows[-1].append((letter, style, advances[letter]*painted_size+style.tracking))
     lines = list(rich_lines(rows, width, block.get("wrap", False)))
     if len(lines) > 256:
         raise TextError("Zmenšete počet řádků v bloku.")
@@ -147,16 +172,17 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
     first_ink = ranges[0]["color"]
     baseline = ascent
     for row, (line, paragraph, wrapped) in enumerate(lines):
-        line_size = max((style[1] for _, style, _ in line), default=size)
+        line_size = max((style.size for _, style, _ in line), default=size)
+        descent = max((style.painted_size*.22-style.rise for _, style, _ in line if style.script < 0), default=0.)
         indent = 0.
         if original:
             indent, baseline = original[row]
-        if baseline + line_size*.22 > height:
+        if baseline + max(line_size*.22, descent) > height:
             raise TextError("Text se nevejde na stránku. Zmenšete řádkování nebo písmo.")
         if not line:
             baseline += line_size*leading
             continue
-        extent = sum(advance for _, _, advance in line) - line[-1][1][2]
+        extent = sum(advance for _, _, advance in line) - line[-1][1].tracking
         left = indent
         if alignment == "center":
             left = max(0., (width-extent)/2)
@@ -166,7 +192,8 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         extra = max(0., width-extent)/spaces if spaces and alignment == "justify" and wrapped else 0.
         x = left
         for style, spans in groupby(line, key=lambda glyph: glyph[1]):
-            key, span_size, tracking, underlined, struck, ink = style
+            key, span_size, tracking, ink = style.font, style.painted_size, style.tracking, style.ink
+            rise = style.rise
             _, bold, italic = key
             faces, assigned, advances, references = fonts[key]
             span = list(spans)
@@ -180,6 +207,9 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                 row_mark = pdf.Dictionary(PBRow=row, PBParagraph=paragraph, PBWordWrap=int(wrapped),
                                           PBSpaceAfter=int(wrapped and line[-1][0] == " "),
                                           PBBold=int(bold), PBItalic=int(italic), PBTracking=round(tracking*1000))
+                if style.script:
+                    row_mark.PBScript = style.script
+                    row_mark.PBScriptRise = round(rise*1000)
                 length = sum(advances[char]*span_size+tracking for char in piece) + extra*piece.count(" ")
                 result.extend((instruction("BDC", pdf.Name.Span, row_mark), instruction("q"), *paint))
                 if face.fake_bold:
@@ -189,21 +219,23 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                 result.extend((instruction("BT"), instruction("Tr", 2 if face.fake_bold else 0),
                                instruction("Tc", tracking), instruction("Tf", name, span_size),
                                instruction("Tm", 1, 0, .21 if face.fake_italic else 0, 1, x, -baseline),
+                               instruction("Ts", rise),
                                encoded_fragment(piece, cids, extra, span_size), instruction("ET")))
-                if underlined:
+                stroke_x = x + (.21*rise if face.fake_italic else 0)
+                ink_baseline = -baseline+rise
+                if style.underline:
                     result.extend((instruction("BMC", UNDERLINE),
-                                   instruction("re", x, -baseline-span_size*.13,
+                                   instruction("re", stroke_x, ink_baseline-span_size*.13,
                                                max(0., length-tracking), span_size*.055),
                                    instruction("f"), instruction("EMC")))
-                if struck:
+                if style.strike:
                     # The rectangles are filled together. Keeping one per character
                     # code lets a later edit remove only its part of the decoration.
                     result.append(instruction("BMC", STRIKE))
-                    stroke_x = x
                     for offset, char in enumerate(piece):
                         advance = advances[char]*span_size+tracking+(extra if char == " " else 0.)
                         stroke_width = advance if offset < len(piece)-1 else advance-tracking
-                        result.append(instruction("re", stroke_x, -baseline+span_size*.27,
+                        result.append(instruction("re", stroke_x, ink_baseline+span_size*.27,
                                                   max(0., stroke_width), span_size*.055))
                         stroke_x += advance
                     result.extend((instruction("f"), instruction("EMC")))

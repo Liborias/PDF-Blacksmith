@@ -49,6 +49,7 @@ type textPanel struct {
 	font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
 	inkButton, strike uintptr
+	superscript, subscript                           uintptr
 	actionMask uint8
 	regular, bold, italic, underline, copy, undo, ocr uintptr
 	modes                                             [5]uintptr
@@ -70,6 +71,8 @@ type textPanel struct {
 const (
 	idTextChooseInk = 1791
 	idTextStrike     = 1792
+	idTextSuperscript = 1793
+	idTextSubscript   = 1794
 )
 const idTextMetricHelpFirst = 1880
 const (
@@ -184,10 +187,17 @@ func (a *app) buildTextPanel() {
 		{p.ocr, "", uiIconHelpTextOCR},
 	})
 	p.report = a.readout(16, 701, 298, 82)
-	a.beginPropertySection(uiTextAdvancedPending,800,uiTextAdvancedPending)
-	a.add("STATIC",a.uiText(uiTextAdvancedPending),0,16,828,298,80,0,0,a.normalFont)
+	a.beginPropertySection(uiTextAdvancedTypography, 800, uiTextScriptScope)
+	p.superscript = a.uiTextIconButton(uiTextSuperscript, idTextSuperscript, 16, 828, 32)
+	p.subscript = a.uiTextIconButton(uiTextSubscript, idTextSubscript, 52, 828, 32)
+	a.addPropertyIconHelpRow(866, uiTextScriptScope, []propertyIconHelpItem{
+		{p.superscript, "", uiTextSuperscriptHelp},
+		{p.subscript, "", uiTextSubscriptHelp},
+	})
+	pending := a.add("STATIC", "", 0, 16, 917, 298, 70, 0, 0, a.normalFont)
+	a.bindUILabel(pending, uiTextAdvancedPending)
 	// All typography controls share the existing owner-draw hover state.
-	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.copy, p.undo, p.ocr} {
+	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.superscript, p.subscript, p.copy, p.undo, p.ocr} {
 		watchNavigationHover(handle)
 	}
 	for _, handle := range p.alignments {
@@ -240,6 +250,7 @@ func (a *app) clearTextSelection() {
 	for _, option := range []uintptr{p.bold, p.italic, p.underline, p.strike} {
 		a.setChecked(option, false)
 	}
+	a.setInlineScriptChecks(scriptNormal)
 	a.updateTextActions()
 	a.syncLayerSelection()
 	a.view.invalidateCanvas()
@@ -261,6 +272,8 @@ func (a *app) updateTextActions() {
 	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton} {
 		setEnabled(h, edit)
 	}
+	setEnabled(p.superscript, edit)
+	setEnabled(p.subscript, edit)
 	for _, h := range p.typography {
 		setEnabled(h, edit)
 	}
@@ -344,6 +357,15 @@ func (a *app) textCommand(id, notification int) bool {
 			control := map[int]uintptr{idTextBold: p.bold, idTextItalic: p.italic, idTextUnderline: p.underline, idTextStrike: p.strike}[id]
 			a.setChecked(control, !a.checked(control))
 			a.updateTextActions()
+		case idTextSuperscript, idTextSubscript:
+			script, control := scriptSuper, p.superscript
+			if id == idTextSubscript {
+				script, control = scriptSub, p.subscript
+			}
+			if a.checked(control) {
+				script = scriptNormal
+			}
+			a.setInlineScriptChecks(script)
 		case idTextCopy:
 			a.copyTextSelection()
 		case idTextUndo:
@@ -365,6 +387,8 @@ func (a *app) textCommand(id, notification int) bool {
 		a.changeInlineCharacters(inlineLine)
 	case idTextStrike:
 		a.changeInlineCharacters(inlineStrike)
+	case idTextSuperscript, idTextSubscript:
+		a.changeInlineCharacters(inlineScript)
 	case idTextAlignLeft, idTextAlignCenter, idTextAlignRight, idTextAlignJustify:
 		p.inline.loading = true
 		a.formatInlineParagraph(a.inlineStyle())
@@ -373,7 +397,7 @@ func (a *app) textCommand(id, notification int) bool {
 	a.layoutInlineEditor()
 	a.view.invalidateCanvas()
 	switch id {
-	case idTextRegular, idTextBold, idTextItalic, idTextUnderline, idTextStrike,
+	case idTextRegular, idTextBold, idTextItalic, idTextUnderline, idTextStrike, idTextSuperscript, idTextSubscript,
 		idTextAlignLeft, idTextAlignCenter, idTextAlignRight, idTextAlignJustify:
 		a.focusInlineEditor()
 	}
@@ -492,7 +516,8 @@ func (a *app) startTextEdit() {
 							break
 						}
 					}
-					origin := p.model.Objects[first.run].Glyphs[first.index].Origin
+					run := p.model.Objects[first.run]
+					origin := run.lineOrigin(run.Glyphs[first.index].Origin)
 					left = pdfPointToText(origin, p.model.Boxes[p.pick.box], p.rotation)[0]*p.dim[0] - b[0]
 				}
 				block.Lines = append(block.Lines, textPoint{left, line.baseline - b[1]})
