@@ -83,13 +83,14 @@ def drag_preview(document, page, number, operators, candidates, edit, selected, 
     view = {**view, "region": region}
     if selected:
         try:
-            paint, remove, keep, underline = selected_text_paint(page, items, selected)
+            paint, remove, keep, discard, clean_strikes, selected_strikes = selected_text_paint(page, items, selected)
             graphics = {index: [] for index in paint[0]}
             with temporary_contents(page):
-                clean, _ = text_tree(page, document, replacements=remove, discard=underline, graphics=graphics)
+                clean, _ = text_tree(page, document, replacements=remove, discard=discard, graphics=graphics,
+                                     strike_edits=clean_strikes)
                 background = paint_layer(document, page, number, clean, view, False, widgets)
             with temporary_contents(page):
-                isolated, _ = text_tree(page, document, replacements=keep, paint_only=paint)
+                isolated, _ = text_tree(page, document, replacements=keep, paint_only=paint, strike_edits=selected_strikes)
                 foreground = paint_layer(document, page, number, isolated, view, True, widgets)
         except TextError as exc:
             raise ObjectError(str(exc)) from exc

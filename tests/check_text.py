@@ -362,6 +362,77 @@ def check_rich_text_in_shared_form(folder, fonts):
     assert all(run["block"] and run["editable"] for run in (first, second, heading))
 
 
+def check_strikethrough(folder, fonts):
+    source, target, revised = (folder / f"strike-{name}.pdf" for name in ("source", "inserted", "revised"))
+    fixture(source)
+    original = source.read_bytes()
+    word = "Přeškrtnutí"
+    content = "Úvod " + word + " závěr"
+    regular = dict(font="Liberation Sans", size=16, tracking=.35, color=0, bold=True)
+    start, end = 5, 5+len(word)
+    block = dict(text=content, align="left", width=265, height=110, leading=1.2,
+                 tracking=.35, baseline_offset=15, origin=[35, 185], rotation=0,
+                 runs=[dict(regular, start=0, end=start, underline=True),
+                       dict(regular, start=start, end=end, strike=True, underline=True),
+                       dict(regular, start=end, end=len(content))])
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=16, block=block))
+    dispatch(request)
+
+    def decorations(path):
+        from text_edit import source_objects, strike_marks, text_tree
+        with pdf.Pdf.open(path) as document:
+            assert not document.check_pdf_syntax()
+            page = document.pages[0]
+            _, shows = text_tree(page)
+            runs = source_objects(page, shows)
+            marks = []
+            for run in runs:
+                if run["strike"]:
+                    operators, token, *_ = shows[run["block_token"]]
+                    span = strike_marks(operators, token)
+                    marks.extend(tuple(map(float, op.operands)) for op in operators[span.start:span.stop-3])
+            return runs, marks
+
+    initial, rectangles = decorations(target)
+    run = next(run for run in initial if run["text"] == word)
+    assert run["strike"] and run["bold"] and run["underline"]
+    assert len(rectangles) == len(word)
+    assert next(run for run in initial if run["text"] == "Úvod")["underline"]
+    assert not next(run for run in initial if run["text"] == "závěr")["strike"]
+    moved = folder / "strike-moved.pdf"
+    dispatch(dict(action="object_edit", input=str(target), output=str(moved),
+                  text_selection=[dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))],
+                  object_edit=dict(operation="move_selection", delta=[15, -20], tokens=[])))
+    moved_runs, moved_rectangles = decorations(moved)
+    assert next(item for item in moved_runs if item["text"] == word)["strike"]
+    for (x, y, width, height), actual in zip(rectangles, moved_rectangles, strict=True):
+        assert all(abs(a-b) < .001 for a, b in zip(actual, (x+15, y-20, width, height)))
+
+    left, right = 3, 6
+    glyphs = run["glyphs"]
+    replacement = word[left:right]
+    block = {**block, "text": replacement, "origin": [glyphs[left]["origin"][0], 185],
+             "selection": [dict(token=run["block_token"], glyphs=list(range(left, right)))],
+             "runs": [dict(regular, start=0, end=len(replacement), underline=True)]}
+    dispatch({**request, "input": str(target), "output": str(revised),
+              "text_edit": dict(size=16, block=block)})
+    reopened, retained = decorations(revised)
+    assert retained == rectangles[:left] + rectangles[right:]
+    plain = next(run for run in reopened if run["text"] == replacement and not run["strike"])
+    assert plain["bold"] and plain["underline"]
+    assert abs(plain["glyphs"][0]["origin"][0] - glyphs[left]["origin"][0]) < .001
+    assert next(run for run in reopened if run["text"] == "Úvod")["underline"]
+    assert source.read_bytes() == original
+    before_probe = dispatch(dict(action="object_probe", input=str(source)))["object_page"]["objects"]
+    after_probe = dispatch(dict(action="object_probe", input=str(target)))["object_page"]["objects"]
+    # Strikethrough stays attached to the text. Only the two existing-style
+    # underlines are exposed as independent paths by the object probe.
+    assert len(after_probe) == len(before_probe) + 2
+    with pdfium.PdfDocument(source) as a, pdfium.PdfDocument(revised) as b:
+        assert ImageChops.difference(read_page(a, 1)[1], read_page(b, 1)[1]).getbbox() is None
+
+
 
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
@@ -466,6 +537,7 @@ if __name__ == "__main__":
         check_font_fallback(Path(tmp), fonts)
         check_catalog(Path(tmp), fonts)
         check_rich_text_in_shared_form(Path(tmp), fonts)
+        check_strikethrough(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

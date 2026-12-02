@@ -34,6 +34,7 @@ EXTRA_ICONS = {
     "i-bold": ROOT / "assets" / "ui_bold.png",
     "i-italic": ROOT / "assets" / "ui_italic.png",
     "i-underline": ROOT / "assets" / "ui_underline.png",
+    "i-strikethrough": ROOT / "assets" / "ui_strikethrough.png",
     "i-duplicate": ROOT / "assets" / "ui_duplicate.png",
     "i-page_previous": ROOT / "assets" / "ui_page_previous.png",
     "i-page_next": ROOT / "assets" / "ui_page_next.png",

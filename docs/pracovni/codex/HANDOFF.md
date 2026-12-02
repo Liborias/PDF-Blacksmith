@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 2. prosince 2026 · C1.1 Přeškrtnutí
+
+Schválená dávka vychází ze sloučení `961218c`. **Text → Typografie → Přeškrtnutí** používá původní symbol `i-strikethrough` z HTML v3.26, paletu aplikace a české a anglické popisky. Volba pracuje s vybranými znaky nebo s celým aktivním rámečkem při prázdném výběru. U smíšeného výběru se používá stejná značka jako u ostatních stylů.
+
+RichEdit ukládá přeškrtnutí jako samostatnou vlastnost úseku. PDF obsahuje vektorovou čáru stejné barvy jako text. Při dalším otevření se načte příznak z vlastní značky PDF. Úprava části slova ponechá odpovídající části původní čáry i polohu zbylých znaků. Přehled objektů nevyděluje čáru z textu. Přesun vyžaduje celý přeškrtnutý úsek. Čáry z jiných PDF se načítají jako původní grafika.
+
+Rozšířený test textu ověřuje české znaky, podtržení současně s přeškrtnutím, částečnou úpravu po opětovném otevření, přesun celého úseku a neporušenou sousední stránku. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev a vykreslení a všech 107 exportních testů. Poppler nezávisle potvrdil kresbu v očekávaném rozsahu. Test skutečného okna ve Wine ověřil tlačítko, smíšený stav, Zpět a Znovu v editoru i po zápisu úpravy, otevření zapsaného PDF v nové instanci a vypnutí přeškrtnutí uvnitř dříve označeného úseku.
+
+Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků. Pro další dávku C1 navrhnout společný návratový zápis a čtení horního a dolního indexu. Samostatnou volbu posunu účaří posoudit podle podpory původních textových operátorů PDF.
+
 ## 2. prosince 2026 · Pracovní viditelnost a zámky
 
 Funkční blok je v commitu [`fc230cb`](https://github.com/Liborias/PDF-Blacksmith/commit/fc230cb) na větvi `codex/ui-palette-v6`. Navazuje na přehled PDF vrstev a objektů z commitu `89a7c4c`.

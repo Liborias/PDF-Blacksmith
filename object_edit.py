@@ -12,7 +12,7 @@ from PIL import Image
 
 from proof import BOXES, page_box
 from reader_render import render_screen
-from text_edit import IDENTITY, compose, instruction, integer_marks, invert, pikepdf_operators, TextError
+from text_edit import IDENTITY, STRIKE, compose, instruction, integer_marks, invert, pikepdf_operators, strike_end, TextError
 
 
 class ObjectError(ValueError):
@@ -78,6 +78,11 @@ def draws(page, operators):
 
         if in_text:
             continue
+        if first is None and name == "BMC" and tuple(args) == (STRIKE,):
+            end = strike_end(operators, index)
+            if end > index:
+                skip = end
+                continue
         if first is None and name == "BMC" and list(args) == [IMAGE_CROP]:
             if cropped := cropped_image_draw(operators, index, matrix, xobjects):
                 skip = cropped.end

@@ -121,7 +121,7 @@ func (a *app) syncInlineControls(edited uintptr) {
 			}
 		}
 	}
-	for flag, control := range map[uint32]uintptr{inlineBold: p.bold, inlineItalic: p.italic, inlineLine: p.underline} {
+	for flag, control := range map[uint32]uintptr{inlineBold: p.bold, inlineItalic: p.italic, inlineLine: p.underline, inlineStrike: p.strike} {
 		a.setChecked(control, format.mask&flag != 0 && format.effects&flag != 0)
 	}
 	a.setChecked(p.regular, format.mask&(inlineBold|inlineItalic) == inlineBold|inlineItalic &&

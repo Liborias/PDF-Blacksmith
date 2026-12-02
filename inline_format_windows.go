@@ -17,7 +17,8 @@ const (
 	inlineBold     = 1
 	inlineItalic   = 2
 	inlineLine     = 4
-	inlineBaseMask = inlineFace | inlineSize | inlineColor | inlineTracking | inlineBold | inlineItalic | inlineLine
+	inlineStrike   = 8
+	inlineBaseMask = inlineFace | inlineSize | inlineColor | inlineTracking | inlineBold | inlineItalic | inlineLine | inlineStrike
 )
 
 type inlineTextRun struct {
@@ -30,6 +31,7 @@ type inlineTextRun struct {
 	Bold      bool    `json:"bold"`
 	Italic    bool    `json:"italic"`
 	Underline bool    `json:"underline"`
+	Strike    bool    `json:"strike,omitempty"`
 }
 
 func (a *app) inlineValue() string {
@@ -57,7 +59,7 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 			Size:     max(1, math.Round(source.Size*math.Hypot(source.Matrix[2], source.Matrix[3])*20)/20),
 			Tracking: source.Tracking,
 			Color:    uint32(paletteColor{source.Fill[0], source.Fill[1], source.Fill[2]}.win()),
-			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline}
+			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline, Strike: source.Strike}
 		if source.Block != nil {
 			style.Tracking = source.Block.Tracking
 		}
@@ -216,7 +218,7 @@ func (a *app) setInlineCharacters(start, end int, style inlineTextRun, mask uint
 
 func inlineCharacterFormat(style inlineTextRun, mask uint32) inlineCharFormat {
 	format := inlineCharFormat{mask: mask, color: style.Color, height: int32(math.Round(style.Size * 20)), charset: 1,
-		spacing: int16(math.Round(style.Tracking * 20)), effects: boolFlag(style.Bold) | boolFlag(style.Italic)<<1 | boolFlag(style.Underline)<<2}
+		spacing: int16(math.Round(style.Tracking * 20)), effects: boolFlag(style.Bold) | boolFlag(style.Italic)<<1 | boolFlag(style.Underline)<<2 | boolFlag(style.Strike)<<3}
 	format.size = uint32(unsafe.Sizeof(format))
 	copy(format.face[:len(format.face)-1], syscall.StringToUTF16(style.Font))
 	return format
@@ -253,7 +255,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 	}
 	start, end := inlineSelection(e.handle)
 	change := inlineTextRun{Font: style.font, Size: style.size, Tracking: style.tracking,
-		Bold: style.bold, Italic: style.italic, Underline: style.underline}
+		Bold: style.bold, Italic: style.italic, Underline: style.underline, Strike: a.checked(a.textTool.strike)}
 	e.loading = true
 	sendMessage.Call(e.handle, 0x0458, 0, 0) // EM_STOPGROUPTYPING
 	switch {
@@ -297,7 +299,7 @@ func (a *app) inlineRuns(content string) []inlineTextRun {
 		style := inlineTextRun{Font: syscall.UTF16ToString(format.face[:]), Size: float64(format.height) / 20,
 			Color: format.color & 0xffffff, Tracking: float64(format.spacing) / 20,
 			Bold: format.effects&inlineBold != 0, Italic: format.effects&inlineItalic != 0,
-			Underline: format.effects&inlineLine != 0}
+			Underline: format.effects&inlineLine != 0, Strike: format.effects&inlineStrike != 0}
 		if style.Font == "" {
 			style.Font = e.initialStyle.font
 		}

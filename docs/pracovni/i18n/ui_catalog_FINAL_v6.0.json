@@ -5297,8 +5297,8 @@
       "status": "native-ui"
     },
     "win32.properties.iconHelpTextStyleDefault": {
-      "cs": "Zvolte řez písma a případné podtržení.",
-      "en": "Choose a font style and optional underlining.",
+      "cs": "Zvolte řez písma, podtržení nebo přeškrtnutí.",
+      "en": "Choose a font style, underline or strikethrough.",
       "context": "property icon explanation",
       "status": "native-ui"
     },
@@ -5476,9 +5476,21 @@
       "context": "property icon explanation",
       "status": "native-ui"
     },
+    "win32.text.Strike": {
+      "cs": "Přeškrtnutí",
+      "en": "Strikethrough",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.StrikeHelp": {
+      "cs": "Přepne přeškrtnutí vybraných znaků. Bez výběru se mění celý textový rámeček.",
+      "en": "Toggle strikethrough for selected characters. With no selection, change the entire text frame.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
     "win32.text.AdvancedPending": {
-      "cs": "Připravujeme: přeškrtnutí, kapitálky, indexy, mezery mezi slovy, posun účaří a odsazení odstavců.",
-      "en": "Planned: strikethrough, small caps, scripts, word spacing, baseline shift and paragraph indents.",
+      "cs": "Připravujeme: kapitálky, indexy, mezery mezi slovy, posun účaří a odsazení odstavců.",
+      "en": "Planned: small caps, scripts, word spacing, baseline shift and paragraph indents.",
       "context": "property control",
       "status": "native-ui"
     },

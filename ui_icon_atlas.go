@@ -90,6 +90,9 @@ var uiItalicIcon []byte
 //go:embed assets/ui_underline.png
 var uiUnderlineIcon []byte
 
+//go:embed assets/ui_strikethrough.png
+var uiStrikethroughIcon []byte
+
 //go:embed assets/ui_duplicate.png
 var uiDuplicateIcon []byte
 
@@ -227,6 +230,7 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-bold", uiBoldIcon},
 		{"i-italic", uiItalicIcon},
 		{"i-underline", uiUnderlineIcon},
+		{"i-strikethrough", uiStrikethroughIcon},
 		{"i-duplicate", uiDuplicateIcon},
 		{"i-page_previous", uiPagePreviousIcon},
 		{"i-page_next", uiPageNextIcon},

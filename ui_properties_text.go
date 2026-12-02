@@ -372,6 +372,8 @@ const (
 	uiIconHelpTextBold uiMessage = "win32.properties.iconHelpTextBold"
 	uiIconHelpTextItalic uiMessage = "win32.properties.iconHelpTextItalic"
 	uiIconHelpTextUnderline uiMessage = "win32.properties.iconHelpTextUnderline"
+	uiTextStrike uiMessage = "win32.text.Strike"
+	uiTextStrikeHelp uiMessage = "win32.text.StrikeHelp"
 	uiIconHelpTextAlignmentDefault uiMessage = "win32.properties.iconHelpTextAlignmentDefault"
 	uiIconHelpTextAlignLeft uiMessage = "win32.properties.iconHelpTextAlignLeft"
 	uiIconHelpTextAlignCenter uiMessage = "win32.properties.iconHelpTextAlignCenter"
@@ -581,7 +583,7 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiIconHelpTextCrossing: {Czech: "Otevřenou čárou vyberete protnuté prvky.", English: "Select intersected items with an open line."},
 	uiIconHelpTextFrame: {Czech: "Tažením vymezíte nový odstavcový textový rámec.", English: "Drag to create a paragraph text frame."},
 	uiIconHelpTextSizeDefault: {Czech: "Zvolte písmo a velikost v bodech; šipka nabídne předvolby.", English: "Choose font and size in points; the arrow opens presets."},
-	uiIconHelpTextStyleDefault: {Czech: "Zvolte řez písma a případné podtržení.", English: "Choose a font style and optional underlining."},
+	uiIconHelpTextStyleDefault: {Czech: "Zvolte řez písma, podtržení nebo přeškrtnutí.", English: "Choose a font style, underline or strikethrough."},
 	uiIconHelpTextRegular: {Czech: "Běžný řez písma.", English: "Regular font style."},
 	uiIconHelpTextBold: {Czech: "Tučné písmo.", English: "Bold type."},
 	uiIconHelpTextItalic: {Czech: "Kurzíva.", English: "Italic type."},

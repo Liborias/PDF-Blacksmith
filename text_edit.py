@@ -22,6 +22,7 @@ PAINT = {"Tj", "TJ", "'", '"'}
 POSITION = {"Tm", "Td", "TD", "T*", "'", '"', "ET"}
 FAMILIES = ("LiberationSans", "LiberationSerif", "LiberationMono")
 UNDERLINE = pdf.Name.PBUnderline
+STRIKE = pdf.Name.PBStrike
 
 
 class TextError(ValueError):
@@ -138,6 +139,42 @@ def underline_marks(operators, token):
 
 def has_underline(operators, token):
     return bool(underline_marks(operators, token))
+
+
+def strike_end(operators, start):
+    """Return the exclusive, zero-based end of a well-formed strike span."""
+    cursor = start+1
+    while cursor < len(operators) and str(operators[cursor].operator) == "re" and len(operators[cursor].operands) == 4:
+        cursor += 1
+    if cursor > start+1 and [str(op.operator) for op in operators[cursor:cursor+2]] == ["f", "EMC"]:
+        return cursor+2
+    return start
+
+
+def strike_marks(operators, token):
+    if token == 0:
+        return range(0)
+    underline = underline_marks(operators, token)
+    start = underline.stop-1 if underline else token
+    if not underline:
+        while start < len(operators) and str(operators[start].operator) == "Ts":
+            start += 1
+        if start >= len(operators) or str(operators[start].operator) != "ET":
+            return range(0)
+        start += 1
+    if (start < len(operators) and str(operators[start].operator) == "BMC"
+            and tuple(operators[start].operands) == (STRIKE,)):
+        return range(start+1, strike_end(operators, start)+1)
+    return range(0)
+
+
+def strike_fragment(operators, marks, code_count, keep):
+    """Keep rectangles for retained PDF character codes in the original coordinates."""
+    rectangles = operators[marks.start:marks.stop-3]
+    if len(rectangles) != code_count:
+        raise TextError("Část tohoto přeškrtnutého úseku nelze bezpečně upravit.")
+    retained = [rect for index, rect in enumerate(rectangles) if index in keep]
+    return [operators[marks.start-1], *retained, *operators[marks.stop-3:marks.stop-1]] if retained else []
 
 
 def source_styles(operators, resources, marked, initial_color=()):
@@ -286,8 +323,8 @@ def stored_block(text):
                 bold=block.get("PBBold"), italic=block.get("PBItalic"))
 
 def text_tree(page, document=None, *, probe=False, replacements=None, discard=(),
-              move_context=None, translations=None, graphics=None, blocks=None, underlines=None, paint_only=None,
-              form_roots=None):
+              move_context=None, translations=None, graphics=None, blocks=None, decoration_offsets=None,
+              paint_only=None, strike_edits=None, form_roots=None):
     """Assign each show an ID in page paint order, including instances of shared Forms."""
     root_operators = pikepdf_operators(page)
     sources, serial, forms = {}, len(root_operators), 0
@@ -314,16 +351,30 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
             if parameters is not None:
                 ctm, line = block_states[index]
                 move_context[token] = compose(outer, compose(ctm, line)), parameters[index], root_form, compose(outer, ctm)
-        underline_offsets = {underline_marks(operators, index).start+1: underlines[token] for index, token in mapping.items()
-                             if underlines and token in underlines}
-        skip = {offset for index, token in mapping.items() if token in discard
-                for offset in underline_marks(operators, index)}
+        edited_strikes, strike_skip, translated_rects, skip, selected_marks = {}, set(), {}, set(), set()
         output, new_resources, changed = [], None, False
         retained = False
         render_mode, saved_modes = initial_mode, []
         shapes, shows = paint_only if paint_only is not None else ((), ())
-        underlined = {i for index, token in mapping.items() if token in shows and token not in (replacements or {})
-                      for i in underline_marks(operators, index)}
+        for index, token in mapping.items():
+            if token not in discard and token not in shows and not (
+                    decoration_offsets and token in decoration_offsets or strike_edits and token in strike_edits):
+                continue
+            underline, strike = underline_marks(operators, index), strike_marks(operators, index)
+            if token in discard:
+                skip.update(underline)
+                skip.update(strike)
+            if token in shows and token not in (replacements or {}):
+                selected_marks.update(underline)
+                selected_marks.update(strike)
+            if strike and strike_edits and token in strike_edits:
+                edited_strikes[strike.start] = strike_edits[token]
+                strike_skip.update(strike)
+            if decoration_offsets and token in decoration_offsets:
+                if underline:
+                    translated_rects[underline.start+1] = decoration_offsets[token]
+                for rect in range(strike.start+1, strike.stop-2):
+                    translated_rects[rect] = decoration_offsets[token]
         xobjects = resources.get("/XObject", {})
         ctm, matrices = outer, []
         for index, op in enumerate(operators, 1):
@@ -338,7 +389,7 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                 ctm = compose(ctm, tuple(map(float, operands)))
             elif name == "Tr":
                 render_mode = int(operands[0])
-            selected_shape = not parents and index in shapes or index in underlined
+            selected_shape = not parents and index in shapes or index in selected_marks
             child_paints = False
             if (name == "Do" and not selected_shape and len(parents) < 8 and forms < 256 and hasattr(xobjects, "get")):
                 form = xobjects.get(operands[0])
@@ -378,6 +429,12 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                             op = instruction("Do", key)
                             changed = True
             token = mapping.get(index)
+            if index in strike_skip:
+                fragment = edited_strikes.get(index, ())
+                output.extend(fragment)
+                retained |= paint_only is not None and bool(fragment)
+                changed = True
+                continue
             if paint_only is not None:
                 if selected_shape or child_paints or token in shows:
                     output.append(replacements.get(token, op) if replacements else op)
@@ -398,8 +455,8 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
             if graphics is not None and not parents and index in graphics:
                 output.extend(graphics[index])
                 changed = True
-            elif index in underline_offsets:
-                dx, dy = underline_offsets[index]
+            elif index in translated_rects:
+                dx, dy = translated_rects[index]
                 x, y, width, height = operands
                 output.append(instruction("re", float(x)+dx, float(y)+dy, width, height))
                 changed = True
@@ -547,7 +604,8 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 glyphs=characters, block=block, text=value, bounds=bounds, matrix=matrix, font=name, family=family,
                                 fill=[red.value, green.value, blue.value],
                                 size=size, tracking=tracking, bold=bold, italic=italic,
-                                underline=bool(token and has_underline(operator_list, index))))
+                                underline=bool(token and has_underline(operator_list, index)),
+                                strike=bool(token and strike_marks(operator_list, index))))
     counts = Counter(item["block_token"] for item in objects)
     for item in objects:
         if counts[item["block_token"]] != 1 or item["size"] <= 0 or not all(map(isfinite, item["matrix"])):
@@ -689,6 +747,7 @@ def replace_runs(document, page, edits, font_dir):
             updated.append(entry)
             continue
         discard.update(underline_marks(operators, token))
+        discard.update(strike_marks(operators, token))
         if token in drawing:
             ctm, line = states[token]
             local = compose(invert(ctm), indexed[token]["matrix"])

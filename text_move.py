@@ -7,7 +7,8 @@ import pikepdf as pdf
 
 from object_edit import ObjectError, clip_point, isolated_move_span, move_widgets, selected_page_items, translated_draw
 from text_block import remove_glyphs
-from text_edit import TextError, code_size, instruction, invert, show_items, source_objects, text_tree, underline_marks
+from text_edit import (TextError, code_size, instruction, invert, show_items, source_objects,
+                       strike_fragment, strike_marks, text_tree, underline_marks)
 
 
 def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical):
@@ -66,7 +67,7 @@ def selected_text_paint(page, items, selected):
     """Generate opposite text selections while preserving each show operation's advance."""
     _, choices, sources, context = selected_text_runs(page, selected)
     shapes = {index for item in items for index in range(item.first+1, item.end+1)}
-    show, remove, keep, underline = set(), {}, {}, set()
+    show, remove, keep, discard, clean_strikes, selected_strikes = set(), {}, {}, set(), {}, {}
     for token, (run, chosen) in choices.items():
         if context[token][2] in shapes:
             continue  # The selected Form already includes this text and its appearance.
@@ -78,15 +79,19 @@ def selected_text_paint(page, items, selected):
             step, entry = code_size(style[0]), operators[index-1]
             remove[token] = remove_glyphs(entry, step, advances, codes)
             if not complete:
-                keep[token] = remove_glyphs(entry, step, advances, set(range(len(advances)))-codes)
+                others = set(range(len(advances)))-codes
+                keep[token] = remove_glyphs(entry, step, advances, others)
+                if marks := strike_marks(operators, index):
+                    clean_strikes[token] = strike_fragment(operators, marks, len(advances), others)
+                    selected_strikes[token] = strike_fragment(operators, marks, len(advances), codes)
         elif complete and independent:
             remove[token] = instruction("TJ", pdf.Array())
         else:
             raise ObjectError("Náhled části tohoto písma nelze sestavit.")
         if complete:
-            underline.add(token)
+            discard.add(token)
         show.add(token)
-    return (shapes, show), remove, keep, underline
+    return (shapes, show), remove, keep, discard, clean_strikes, selected_strikes
 
 
 def move_selection(document, page, operators, candidates, edit, selected):
@@ -101,7 +106,7 @@ def move_selection(document, page, operators, candidates, edit, selected):
         graphics[item.first+1] = translated_draw(operators, item, delta)
 
     runs, chosen_runs, sources, context = selected_text_runs(page, selected)
-    translations, moved_glyphs, blocks, underlines = {}, {}, {}, {}
+    translations, moved_glyphs, blocks, decoration_offsets = {}, {}, {}, {}
     for token, (run, chosen) in chosen_runs.items():
         count = len(run["glyphs"])
         matrix, (scale, rise), root, graphic_matrix = context[token]
@@ -124,11 +129,14 @@ def move_selection(document, page, operators, candidates, edit, selected):
             raw_codes = {run["glyph_indices"][i] for i in chosen}
         try:
             underline = underline_marks(source, index)
-            if underline and (root or underline.start+1 not in graphics):
+            strike = strike_marks(source, index)
+            if strike or underline and (root or underline.start+1 not in graphics):
                 if len(chosen) != count:
+                    if strike:
+                        raise ObjectError("Pro přesun vyberte celý přeškrtnutý úsek textu.")
                     raise ObjectError("Pro přesun vyberte celý podtržený úsek textu.")
                 a, b, c, d, _, _ = invert(graphic_matrix)
-                underlines[token] = a*delta[0]+c*delta[1], b*delta[0]+d*delta[1]
+                decoration_offsets[token] = a*delta[0]+c*delta[1], b*delta[0]+d*delta[1]
             a, b, c, d, _, _ = invert(matrix)
         except TextError as exc:
             raise ObjectError(str(exc)) from exc
@@ -154,5 +162,6 @@ def move_selection(document, page, operators, candidates, edit, selected):
             if moved_glyphs.get(token, 0) != len(run["glyphs"]):
                 blocks[key] = None  # A split block will be inferred from its new layout.
 
-    content, _ = text_tree(page, document, translations=translations, graphics=graphics, blocks=blocks, underlines=underlines)
+    content, _ = text_tree(page, document, translations=translations, graphics=graphics, blocks=blocks,
+                           decoration_offsets=decoration_offsets)
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))

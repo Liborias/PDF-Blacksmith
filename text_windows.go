@@ -48,7 +48,7 @@ type textSelection struct {
 type textPanel struct {
 	font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
-	inkButton uintptr
+	inkButton, strike uintptr
 	actionMask uint8
 	regular, bold, italic, underline, copy, undo, ocr uintptr
 	modes                                             [5]uintptr
@@ -67,7 +67,10 @@ type textPanel struct {
 	afterEdit                                         func()
 }
 
-const idTextChooseInk = 1791
+const (
+	idTextChooseInk = 1791
+	idTextStrike     = 1792
+)
 const idTextMetricHelpFirst = 1880
 const (
  uiTextChooseInk uiMessage = "win32.text.ChooseInk"
@@ -123,7 +126,8 @@ func (a *app) buildTextPanel() {
 	p.bold = a.uiTextIconButton(uiBold, idTextBold, 52, 317, 32)
 	p.italic = a.uiTextIconButton(uiItalic, idTextItalic, 88, 317, 32)
 	p.underline = a.uiTextIconButton(uiUnderline, idTextUnderline, 124, 317, 32)
-	p.inkButton = a.uiButton(uiTextChooseInk,idTextChooseInk,164,317,150,0)
+	p.strike = a.uiTextIconButton(uiTextStrike, idTextStrike, 160, 317, 32)
+	p.inkButton = a.uiButton(uiTextChooseInk,idTextChooseInk,200,317,114,0)
 	a.bindUIHelp(p.inkButton,uiTextChooseInkHelp)
 	watchNavigationHover(p.inkButton)
 	a.addPropertyIconHelpRow(355, uiIconHelpTextStyleDefault, []propertyIconHelpItem{
@@ -131,6 +135,7 @@ func (a *app) buildTextPanel() {
 		{p.bold, "", uiIconHelpTextBold},
 		{p.italic, "", uiIconHelpTextItalic},
 		{p.underline, "", uiIconHelpTextUnderline},
+		{p.strike, "", uiTextStrikeHelp},
 		{p.inkButton, "", uiTextChooseInkHelp},
 	})
 	a.iconHelpRows[len(a.iconHelpRows)-1].multipleActive = true
@@ -182,7 +187,7 @@ func (a *app) buildTextPanel() {
 	a.beginPropertySection(uiTextAdvancedPending,800,uiTextAdvancedPending)
 	a.add("STATIC",a.uiText(uiTextAdvancedPending),0,16,828,298,80,0,0,a.normalFont)
 	// All typography controls share the existing owner-draw hover state.
-	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.copy, p.undo, p.ocr} {
+	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.copy, p.undo, p.ocr} {
 		watchNavigationHover(handle)
 	}
 	for _, handle := range p.alignments {
@@ -232,7 +237,7 @@ func (a *app) clearTextSelection() {
 	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.report} {
 		setText(control, "")
 	}
-	for _, option := range []uintptr{p.bold, p.italic, p.underline} {
+	for _, option := range []uintptr{p.bold, p.italic, p.underline, p.strike} {
 		a.setChecked(option, false)
 	}
 	a.updateTextActions()
@@ -253,7 +258,7 @@ func (a *app) updateTextActions() {
 	if p.inline.handle != 0 {
 		sendMessage.Call(p.inline.handle, 0x00cf, uintptr(boolFlag(!edit)), 0)
 	}
-	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.regular, p.bold, p.italic, p.underline, p.inkButton} {
+	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton} {
 		setEnabled(h, edit)
 	}
 	for _, h := range p.typography {
@@ -335,8 +340,8 @@ func (a *app) textCommand(id, notification int) bool {
 			a.setChecked(p.bold, false)
 			a.setChecked(p.italic, false)
 			a.updateTextActions()
-		case idTextBold, idTextItalic, idTextUnderline:
-			control := map[int]uintptr{idTextBold: p.bold, idTextItalic: p.italic, idTextUnderline: p.underline}[id]
+		case idTextBold, idTextItalic, idTextUnderline, idTextStrike:
+			control := map[int]uintptr{idTextBold: p.bold, idTextItalic: p.italic, idTextUnderline: p.underline, idTextStrike: p.strike}[id]
 			a.setChecked(control, !a.checked(control))
 			a.updateTextActions()
 		case idTextCopy:
@@ -358,6 +363,8 @@ func (a *app) textCommand(id, notification int) bool {
 		a.changeInlineCharacters(inlineItalic)
 	case idTextUnderline:
 		a.changeInlineCharacters(inlineLine)
+	case idTextStrike:
+		a.changeInlineCharacters(inlineStrike)
 	case idTextAlignLeft, idTextAlignCenter, idTextAlignRight, idTextAlignJustify:
 		p.inline.loading = true
 		a.formatInlineParagraph(a.inlineStyle())
@@ -366,7 +373,7 @@ func (a *app) textCommand(id, notification int) bool {
 	a.layoutInlineEditor()
 	a.view.invalidateCanvas()
 	switch id {
-	case idTextRegular, idTextBold, idTextItalic, idTextUnderline,
+	case idTextRegular, idTextBold, idTextItalic, idTextUnderline, idTextStrike,
 		idTextAlignLeft, idTextAlignCenter, idTextAlignRight, idTextAlignJustify:
 		a.focusInlineEditor()
 	}

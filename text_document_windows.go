@@ -33,7 +33,7 @@ type textRun struct {
 	Fill                    [3]uint8
 	Size, Tracking          float64
 	Matrix                  [6]float64
-	Bold, Italic, Underline bool
+	Bold, Italic, Underline, Strike bool
 	Glyphs                  []textGlyph
 }
 

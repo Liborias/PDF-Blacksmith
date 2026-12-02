@@ -7,7 +7,8 @@ import re
 import pikepdf as pdf
 
 from block_fonts import embed_face, encoded_fragment, fonts_for_block
-from text_edit import TextError, UNDERLINE, code_size, has_underline, instruction, show_items
+from text_edit import (STRIKE, UNDERLINE, TextError, code_size, instruction, show_items,
+                       strike_fragment, strike_marks)
 
 
 def numeric(value, low, high, message):
@@ -89,7 +90,7 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         span_size = numeric(run.get("size"), 1, 600, "Zadejte platnou velikost písma.")
         tracking = numeric(run.get("tracking"), -72, 72, "Zadejte platný proklad písmen.")
         ink = int(numeric(run.get("color"), 0, 0xffffff, "Zadejte platnou barvu textu."))
-        layout_style = key, span_size, tracking, bool(run.get("underline")), ink
+        layout_style = key, span_size, tracking, bool(run.get("underline")), bool(run.get("strike")), ink
         value = content[start:end].replace("\t", "    ")
         style_keys.setdefault(key, set()).update(" " if char.isspace() else char for char in value if char != "\n")
         for index in range(start, end):
@@ -165,7 +166,7 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         extra = max(0., width-extent)/spaces if spaces and alignment == "justify" and wrapped else 0.
         x = left
         for style, spans in groupby(line, key=lambda glyph: glyph[1]):
-            key, span_size, tracking, underlined, ink = style
+            key, span_size, tracking, underlined, struck, ink = style
             _, bold, italic = key
             faces, assigned, advances, references = fonts[key]
             span = list(spans)
@@ -194,6 +195,18 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                                    instruction("re", x, -baseline-span_size*.13,
                                                max(0., length-tracking), span_size*.055),
                                    instruction("f"), instruction("EMC")))
+                if struck:
+                    # The rectangles are filled together. Keeping one per character
+                    # code lets a later edit remove only its part of the decoration.
+                    result.append(instruction("BMC", STRIKE))
+                    stroke_x = x
+                    for offset, char in enumerate(piece):
+                        advance = advances[char]*span_size+tracking+(extra if char == " " else 0.)
+                        stroke_width = advance if offset < len(piece)-1 else advance-tracking
+                        result.append(instruction("re", stroke_x, -baseline+span_size*.27,
+                                                  max(0., stroke_width), span_size*.055))
+                        stroke_x += advance
+                    result.extend((instruction("f"), instruction("EMC")))
                 result.extend((instruction("Q"), instruction("EMC")))
                 x += length
         baseline += line_size*leading
@@ -325,7 +338,7 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
     if not isinstance(selected, list) or not 1 <= len(selected) <= 4000:
         raise TextError("Vyberte platnou oblast textu.")
     indexed = {run["block_token"]: run for run in objects if run["block_token"]}
-    replacements, discard, examined = {}, set(), set()
+    replacements, strike_edits, discard, examined = {}, {}, set(), set()
     glyph_count = 0
     for item in selected:
         token, glyphs = item.get("token"), item.get("glyphs")
@@ -366,10 +379,14 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
             replacements[token] = instruction("TJ", pdf.Array())
         else:
             raise TextError("U tohoto kódování písma vyberte celý textový objekt.")
-        if len(chosen) == count and has_underline(operators, index):
+        complete = len(chosen) == count
+        if complete:
             discard.add(token)
+        elif marks := strike_marks(operators, index):
+            strike_edits[token] = strike_fragment(
+                operators, marks, len(advances), set(range(len(advances)))-raw_glyphs)
 
-    original, _ = text_tree(page, document, replacements=replacements, discard=discard)
+    original, _ = text_tree(page, document, replacements=replacements, discard=discard, strike_edits=strike_edits)
     group = max((run["block"]["id"] for run in objects if run["block"]), default=0) + 1
     return original, first_color, group
 
