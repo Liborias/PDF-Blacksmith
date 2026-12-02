@@ -5578,9 +5578,33 @@
       "context": "validation",
       "status": "native-ui"
     },
+    "win32.text.WordSpace": {
+      "cs": "Mezery mezi slovy (pt)",
+      "en": "Word spacing (pt)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.WordSpaceHelp": {
+      "cs": "Přidá nebo ubere prostor u mezer mezi slovy. Nula obnoví běžný rozestup. Výsledek uvidíte po potvrzení úpravy.",
+      "en": "Add or remove space between words. Zero restores the standard spacing. The result appears after confirming the edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidWordSpace": {
+      "cs": "Zadejte mezery mezi slovy v rozsahu −5 až 40 bodů.",
+      "en": "Enter word spacing between −5 and 40 points.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.WordSpaceCapacity": {
+      "cs": "Tento textový rámeček už obsahuje příliš mnoho různých hodnot mezer mezi slovy. Použijte některou ze stávajících hodnot nebo hodnotu po 0,5 bodu.",
+      "en": "This text frame already contains too many different word spacing values. Use an existing value or a half-point increment.",
+      "context": "validation",
+      "status": "native-ui"
+    },
     "win32.text.AdvancedPending": {
-      "cs": "Připravujeme: mezery mezi slovy a odsazení odstavců.",
-      "en": "Planned: word spacing and paragraph indents.",
+      "cs": "Připravujeme pokročilé nastavení odstavců.",
+      "en": "Advanced paragraph settings are planned.",
       "context": "property control",
       "status": "native-ui"
     },

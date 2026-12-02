@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 2. prosince 2026 · C1.6 Mezery mezi slovy
+
+Schválená dávka navazuje na šířku znaků v commitu `41bd10f`. **Text → Pokročilá typografie → Mezery mezi slovy (pt)** používá původní ikonu `i-word_spacing` z HTML v3.26. Rozsah je −5 až 40 bodů, nula obnoví běžný rozestup. Bez výběru se mění celý aktivní rámeček. Smíšený výběr se značí pomlčkou. Přesná kresba a zalomení se projeví po potvrzení úpravy.
+
+Do PDF se mezery pro vložené fonty CID zapisují jako posun `TJ` u skutečného kódu mezery a normalizují se podle `Tz`. Značka `PBWordSpacing` uchovává ruční rozestup pro další editaci. U externích jednoduchých fontů se v podporovaném rozsahu čte `Tw`. PDFium může samostatný znak mezery z textové vrstvy vynechat, proto se v uložených blocích obnoví jeho geometrie z kódu fontu. Šířka znaků a proklad písmen mají vlastní nastavení.
+
+Test PDF ověřuje desetinné a záporné hodnoty, zalomení v pevném rámečku, samostatně formátovanou mezeru, otočenou stránku, podtržení, návrat na nulu a odmítnutí hodnoty mimo rozsah. Poppler nezávisle potvrdil očekávaný posun při 150% šířce znaků. V okně aplikace ve Wine prošel smíšený výběr, Zpět a Znovu pro celou desetinnou hodnotu, opětovné otevření v samostatné instanci a vynulování jediné mezery kliknutím mimo pole. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 je zarovnání do bloku s rozdělením mezer mezi slova na zalomených řádcích. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
 ## 2. prosince 2026 · C1.5 Šířka znaků
 
 Schválená dávka navazuje na posun účaří v commitu `5496396`. **Text → Pokročilá typografie → Šířka znaků (%)** přijímá hodnoty od 50 do 200 %. Šipka nabízí předvolby. Hodnota 100 % obnoví základní šířku. Prázdný výběr znamená celý aktivní rámeček a u smíšeného výběru se zobrazuje pomlčka. V přímé editaci nese hodnotu nativní styl znaků. Přesná kresba se zobrazí po potvrzení úpravy.

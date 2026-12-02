@@ -55,6 +55,7 @@ EXTRA_ICONS = {
     "i-image_edit": ROOT / "assets" / "ui_image_edit.png",
     "i-group_objects": ROOT / "assets" / "ui_group_objects.png",
     "i-nav_forms": ROOT / "assets" / "ui_nav_forms.png",
+    "i-word_spacing": ROOT / "assets" / "ui_word_spacing.png",
 }
 # Keep existing slots unchanged; these five masks form a separate strip.
 STEP82_SYMBOLS = ("i-font_size_down", "i-font_size_up", "i-regular", "i-ocr_region", "i-signature_verify")

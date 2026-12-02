@@ -178,9 +178,9 @@ def strike_fragment(operators, marks, code_count, keep):
     return [operators[marks.start-1], *retained, *operators[marks.stop-3:marks.stop-1]] if retained else []
 
 
-def source_styles(operators, resources, marked, initial_color=()):
+def source_styles(operators, resources, marked, initial_color=(), initial_spacing=0.):
     fonts = resources.get("/Font", pdf.Dictionary())
-    font, size, tracking, spacing, color = None, 0, 0, 0, initial_color
+    font, size, tracking, spacing, color = None, 0, 0, initial_spacing, initial_color
     stack, output = [], {}
     for token, entry in enumerate(operators, 1):
         name, args = str(entry.operator), entry.operands
@@ -292,6 +292,43 @@ def glyph_advances(entry, style, font, glyphs, matrix, code_text):
     return (advances, indices) if count == len(glyphs) else None
 
 
+def authored_space_glyphs(entry, style, size, matrix, code_maps):
+    """Keep editable whitespace-only spans that PDFium omits from the text layer."""
+    font, _, tracking, *_ = style
+    step = code_size(font)
+    if step != 2 or "/ToUnicode" not in font:
+        return []
+    key = font.objgen
+    if key not in code_maps:
+        code_maps[key] = unicode_codes(font)
+    codes = code_maps[key]
+    items = show_items(entry)
+    spaces = {code for code, text in codes.items() if text == " "}
+    if not spaces:
+        return []
+    widths = source_widths(font, step, spaces)
+    result, x = [], 0.
+    for item in items:
+        if not isinstance(item, pdf.String):
+            x -= float(item)*size/1000
+            continue
+        data = bytes(item)
+        if len(data) % step:
+            return []
+        for offset in range(0, len(data), step):
+            code = int.from_bytes(data[offset:offset+step], "big")
+            if code not in widths:
+                return []
+            advance = widths[code]*size/1000
+            corners = [compose(matrix, (1, 0, 0, 1, cx, cy))[4:]
+                       for cx in (x, x+max(.01, advance)) for cy in (-.22*size, .78*size)]
+            xs, ys = zip(*corners)
+            origin = compose(matrix, (1, 0, 0, 1, x, 0))[4:]
+            result.append(dict(text=" ", origin=origin, bounds=(min(xs), min(ys), max(xs), max(ys))))
+            x += advance + tracking
+    return result
+
+
 def integer_marks(text, names):
     result = {}
     for mark_index in range(raw.FPDFPageObj_CountMarks(text)):
@@ -329,14 +366,15 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
     root_operators = pikepdf_operators(page)
     sources, serial, forms = {}, len(root_operators), 0
 
-    def visit(operators, resources, parents, outer, initial_color, root_form=0, inherited=(100., 0.), initial_mode=0):
+    def visit(operators, resources, parents, outer, initial_color, root_form=0, inherited=(100., 0.), initial_mode=0,
+              initial_spacing=0.):
         nonlocal serial, forms
         states = positions(operators, resources)
         parameters = {}
         block_states = positions(operators, resources, include_dependent=True,
                                  paint_parameters=parameters, inherited=inherited)
         form_calls = {i for i, op in enumerate(operators, 1) if str(op.operator) == "Do"}
-        styles = source_styles(operators, resources, block_states.keys() | form_calls, initial_color)
+        styles = source_styles(operators, resources, block_states.keys() | form_calls, initial_color, initial_spacing)
         mapping = {}
         for index in block_states:
             if parents:
@@ -410,7 +448,7 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                         child, child_resources, update, child_paints = visit(
                             child_ops, child_resources, (*parents, form.objgen),
                             child_matrix, styles[index][4], root_form or index,
-                            parameters[index], render_mode)
+                            parameters[index], render_mode, styles[index][3])
                         if update and (paint_only is None or child_paints):
                             clone = document.make_stream(pdf.unparse_content_stream(child))
                             for key, value in form.stream_dict.items():
@@ -536,47 +574,59 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                     dict(text=chr(code), bounds=bounds, origin=(x.value, y.value)))
         for text in native_objects:
             mode = raw.FPDFTextObj_GetTextRenderMode(text)
+            number = integer_marks(text, ("PBTextToken",)).get("PBTextToken", 0) if excluded or mode in (0, 2) else 0
+            if number in excluded:
+                continue
+            token = number if mode in (0, 2) and number in sources else 0
+            metadata = integer_marks(text, ("PBTextBlock", "PBScript", "PBScriptRise", "PBSmallCaps",
+                                            "PBSmallCapsScale", "PBBaselineShift", "PBWordSpacing"))
             characters = glyphs.get(object_key(text), [])
             bounds = text.get_bounds() if not text.level else None
             if text.level:
                 for character in characters:
                     bounds = union(bounds, character["bounds"])
-            if not bounds or not all(map(isfinite, bounds)) or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
-                continue
             try:
                 value = text.extract().strip()
             except (UnicodeError, pdfium.PdfiumError):
                 continue
+            size = text.get_font_size()
+            matrix = text.get_matrix().get()
+            if token and not sources[token][-1]:
+                matrix = compose(sources[token][4], matrix)
             if not value:
+                if not token or not metadata.get("PBTextBlock"):
+                    continue
+                operators, index, style, *_ = sources[token]
+                characters = authored_space_glyphs(operators[index-1], style, size, matrix, code_maps)
+                bounds = None
+                for character in characters:
+                    bounds = union(bounds, character["bounds"])
+            if not bounds or not all(map(isfinite, bounds)) or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
                 continue
-            number = integer_marks(text, ("PBTextToken",)).get("PBTextToken", 0) if excluded or mode in (0, 2) else 0
-            if number in excluded:
-                continue
-            token = number if mode in (0, 2) and number in sources else 0
             font = text.get_font()
             name = font.get_family_name() or font.get_base_name()
             generic = name.casefold()
             base_name = font.get_base_name().casefold()
             family = 2 if any(word in generic for word in ("courier", "mono", "consolas")) else 1 if any(
                 word in generic for word in ("times", "serif", "georgia")) and "sans" not in generic else 0
-            size = text.get_font_size()
-            matrix = text.get_matrix().get()
             advance, glyph_indices, whole, root = [], [], False, False
             face = ""
             tracking = 0.0
+            word_spacing = 0.0
             horizontal_scale = 100.0
             operator_list, index = (), 0
             if token:
-                operator_list, index, style, whole, outer, root = sources[token]
+                operator_list, index, style, whole, _, root = sources[token]
                 if 50 <= style[5] <= 200:
                     horizontal_scale = style[5]
-                if not root:
-                    matrix = compose(outer, matrix)
-                spacing = style[2] * hypot(*matrix[:2])
+                horizontal = hypot(*matrix[:2])
+                spacing = style[2] * horizontal
                 if -72 <= spacing <= 72:
                     tracking = spacing
                 source = style[0]
                 if source is not None:
+                    if "PBWordSpacing" not in metadata and code_size(source) == 1:
+                        word_spacing = round(style[3] * horizontal, 3)
                     base_name = str(source.get("/BaseFont", base_name)).casefold()
                     if re.fullmatch(r"PB[0-9a-f]{16}", name):
                         name = str(source.get("/BaseFont", name)).lstrip("/")
@@ -594,8 +644,8 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                         if embedded[font_key] is not None:
                             face, display, data = embedded[font_key]
                             font_catalog.setdefault(face, {"name": display, "data": b64encode(data).decode("ascii")})
-            metadata = integer_marks(text, ("PBTextBlock", "PBScript", "PBScriptRise", "PBSmallCaps",
-                                            "PBSmallCapsScale", "PBBaselineShift"))
+            if "PBWordSpacing" in metadata:
+                word_spacing = metadata["PBWordSpacing"]/1000
             block = stored_block(text, metadata.get("PBTextBlock", 0))
             bold = font.get_weight() >= 600 or "bold" in generic or "bold" in base_name
             italic = any(word in base_name for word in ("italic", "oblique"))
@@ -613,6 +663,8 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 strike=bool(token and strike_marks(operator_list, index))))
             if horizontal_scale != 100:
                 objects[-1]["horizontal_scale"] = horizontal_scale
+            if -5 <= word_spacing <= 40 and word_spacing:
+                objects[-1]["word_spacing"] = word_spacing
             script, rise = metadata.get("PBScript"), metadata.get("PBScriptRise", 0)/1000
             shift = metadata.get("PBBaselineShift", 0)/1000
             if 0 < abs(shift) <= 20:

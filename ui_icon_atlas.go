@@ -177,6 +177,9 @@ var uiStep97IconStrip []byte
 
 var uiStep97IconNames = []string{"i-font_width", "i-line_spacing", "i-letter_spacing"}
 
+//go:embed assets/ui_word_spacing.png
+var uiWordSpaceIcon []byte
+
 // Approved Lucide magnet v0.456.0. ISC license in docs/pracovni/rozhrani/ikony/lucide/LICENSE.
 //go:embed assets/ui_snap_magnet.png
 var uiSnapMagnetIcon []byte
@@ -285,6 +288,7 @@ func loadUIIconAtlas() uiIconAtlas {
 	atlas.appendStrip(uiStep97IconStrip,uiStep97IconNames)
  atlas.appendPDFDocument()
  atlas.appendStrip(uiSnapMagnetIcon,[]string{"i-snap_magnet"})
+	atlas.appendStrip(uiWordSpaceIcon, []string{"i-word_spacing"})
 	return atlas
 }
 

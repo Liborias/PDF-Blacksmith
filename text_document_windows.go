@@ -38,6 +38,7 @@ type textRun struct {
 	ScriptRise               float64 `json:"script_rise"`
 	BaselineShift            float64 `json:"baseline_shift"`
 	HorizontalScale          float64 `json:"horizontal_scale"`
+	WordSpace                float64 `json:"word_spacing"`
 	BaseSize                 float64 `json:"base_size"`
 	SmallCaps                bool `json:"small_caps"`
 	Glyphs                  []textGlyph

@@ -50,6 +50,7 @@ type textPanel struct {
 	width, leading, tracking                          uintptr
 	baselineShift                                     uintptr
 	charScale, charScalePresets                       uintptr
+	wordSpace                                         uintptr
 	inkButton, strike uintptr
 	superscript, subscript, smallCaps                 uintptr
 	actionMask uint8
@@ -79,6 +80,7 @@ const (
 	idTextBaselineHelp = 1796
 	idTextCharScaleHelp = 1797
 	idTextCharScalePresets = 1798
+	idTextWordSpaceHelp = 1799
 )
 const idTextMetricHelpFirst = 1880
 const (
@@ -211,6 +213,12 @@ func (a *app) buildTextPanel() {
 	a.bindUIHelp(charScaleHelp, uiTextCharScaleHelp)
 	watchNavigationHover(charScaleHelp)
 	watchNavigationHover(p.charScalePresets)
+	wordSpaceHelp := a.uiTextIconButton(uiTextWordSpace, idTextWordSpaceHelp, 16, 988, 23)
+	a.uiLabel(uiTextWordSpace, 45, 988, 170, false)
+	p.wordSpace = a.edit(218, 983, 90, false)
+	a.bindUIHelp(p.wordSpace, uiTextWordSpaceHelp)
+	a.bindUIHelp(wordSpaceHelp, uiTextWordSpaceHelp)
+	watchNavigationHover(wordSpaceHelp)
 	a.addPropertyIconHelpRow(866, uiTextAdvancedScope, []propertyIconHelpItem{
 		{p.smallCaps, "", uiTextSmallCapsHelp},
 		{p.superscript, "", uiTextSuperscriptHelp},
@@ -220,8 +228,10 @@ func (a *app) buildTextPanel() {
 		{charScaleHelp, "i-font_width", uiTextCharScaleHelp},
 		{p.charScale, "", uiTextCharScaleHelp},
 		{p.charScalePresets, "", uiTextCharScalePresets},
+		{wordSpaceHelp, "i-word_spacing", uiTextWordSpaceHelp},
+		{p.wordSpace, "", uiTextWordSpaceHelp},
 	})
-	pending := a.add("STATIC", "", 0, 16, 990, 298, 70, 0, 0, a.normalFont)
+	pending := a.add("STATIC", "", 0, 16, 1026, 298, 70, 0, 0, a.normalFont)
 	a.bindUILabel(pending, uiTextAdvancedPending)
 	// All typography controls share the existing owner-draw hover state.
 	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.undo, p.ocr} {
@@ -271,7 +281,7 @@ func (a *app) clearTextSelection() {
 	p.pick = textSelection{}
 	a.view.nativeText.next = textSelection{}
 	a.view.nativeText.flight = textSelection{}
-	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.report} {
+	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.wordSpace, p.report} {
 		setText(control, "")
 	}
 	for _, option := range []uintptr{p.bold, p.italic, p.underline, p.strike, p.smallCaps} {
@@ -296,7 +306,7 @@ func (a *app) updateTextActions() {
 	if p.inline.handle != 0 {
 		sendMessage.Call(p.inline.handle, 0x00cf, uintptr(boolFlag(!edit)), 0)
 	}
-	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.charScalePresets,
+	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.charScalePresets, p.wordSpace,
 		p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton} {
 		setEnabled(h, edit)
 	}
@@ -344,7 +354,7 @@ func (a *app) textCommand(id, notification int) bool {
 		return false
 	}
 	if id==idTextChooseInk { a.chooseTextInk(); return true }
-	if id == idTextBaselineHelp || id == idTextCharScaleHelp {
+	if id == idTextBaselineHelp || id == idTextCharScaleHelp || id == idTextWordSpaceHelp {
 		a.refreshPropertyIconHelp()
 		return true
 	}
@@ -527,6 +537,9 @@ func (a *app) startTextEdit() {
 	}
 	if _, ok := a.inlineMetric(p.charScale, inlineCharScale, minCharScale, maxCharScale, 100); !ok {
 		a.reportUI(uiTextInvalidCharScale)
+		return
+	}
+	if !a.applyPendingWordSpace() {
 		return
 	}
 	if style.size <= 0 || e.fixedWidth && style.width <= 0 || style.leading <= 0 || !trackingOK {

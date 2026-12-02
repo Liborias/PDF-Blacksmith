@@ -23,8 +23,10 @@ type inlineTextEditor struct {
 	active                int
 	original              string
 	initialStyle          inlineTextStyle
-	hasCharScale          bool
-	charScales            []inlineScaleSpan
+	hasExtraTypography    bool
+	typographySpans       []inlineTypographySpan
+	importedWordSpaces    []float64
+	wordSpacePending      bool
 	sourceBounds, bounds  searchRect
 	firstBaseline         float64
 	leftLimit, rightLimit float64
@@ -144,7 +146,7 @@ func (a *app) inlineDirty() bool {
 	}
 	modified, _, _ := sendMessage.Call(e.handle, 0x00c6, 0, 0) // EM_CANUNDO
 	style := a.inlineStyle()
-	return a.inlineValue() != e.original || modified != 0 || e.fixedWidth != e.initialFixedWidth ||
+	return a.inlineValue() != e.original || e.wordSpacePending || modified != 0 || e.fixedWidth != e.initialFixedWidth ||
 		e.fixedWidth && style.width != e.initialStyle.width ||
 		style.leading != e.initialStyle.leading || style.alignment != e.initialStyle.alignment
 }
@@ -274,7 +276,9 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	}
 	frame := &e.frames[index]
 	e.active, e.loading, e.fixedWidth, e.pixels = index, true, false, 0
-	e.hasCharScale, e.charScales = false, nil
+	e.hasExtraTypography, e.typographySpans = false, nil
+	e.importedWordSpaces = nil
+	e.wordSpacePending = false
 	e.mixedFormat = 0
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
@@ -293,15 +297,18 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	sendMessage.Call(e.handle, 0x00cf, 0, 0)
 	setText(e.handle, multiline(e.original))
 	for _, run := range runs {
-		e.hasCharScale = e.hasCharScale || run.HorizontalScale != 0 && run.HorizontalScale != 100
-		a.setInlineCharacters(run.Start, run.End, run, inlineBaseMask|inlineCharScale, true)
+		e.hasExtraTypography = e.hasExtraTypography || run.WordSpace != 0 || run.HorizontalScale != 0 && run.HorizontalScale != 100
+		if _, ok := e.wordSpaceTag(run.WordSpace); !ok {
+			frame.editable = false
+		}
+		a.setInlineCharacters(run.Start, run.End, run, inlineBaseMask|inlineExtraMask, true)
 	}
 	a.formatInlineParagraph(e.initialStyle)
 	sendMessage.Call(e.handle, 0x00b1, 0, 0)
 	sendMessage.Call(e.handle, 0x00cf, uintptr(boolFlag(!frame.editable)), 0) // EM_SETREADONLY
 	if frame.newBounds != nil {
 		style := inlineTextRun{Font: e.initialStyle.font, Size: e.initialStyle.size, Color: uint32(e.foreground)}
-		a.formatEmptyTextFrame(style, inlineBaseMask|inlineCharScale)
+		a.formatEmptyTextFrame(style, inlineBaseMask|inlineExtraMask)
 	}
 	sendMessage.Call(e.handle, 0x00cd, 0, 0) // EM_EMPTYUNDOBUFFER
 	sendMessage.Call(e.handle, 0x00b9, 0, 0) // EM_SETMODIFY
@@ -354,6 +361,7 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 		width = 100
 	}
 	setText(p.charScale, formatTextNumber(width))
+	setText(p.wordSpace, formatTextNumber(first.WordSpace))
 	setText(p.width, formatTextNumber(max(1, e.sourceBounds[2]-e.sourceBounds[0])))
 	p.alignment = 0
 	a.setChecked(p.bold, first.Bold)
@@ -546,10 +554,18 @@ func (a *app) inlineControlChange(handle uintptr) {
 	if e.loading || a.inlineCurrent() == nil {
 		return
 	}
+	if handle == p.wordSpace {
+		e.wordSpacePending = true
+		if a.activeTab != nil {
+			invalidate(a.activeTab.button)
+		}
+		a.refreshFooterInfo()
+		return
+	}
 	switch handle {
 	case e.handle, p.size, p.leading, p.tracking, p.width, p.baselineShift, p.charScale:
 		if handle == e.handle {
-			e.charScales = nil
+			e.typographySpans = nil
 		}
 		if a.activeTab != nil { invalidate(a.activeTab.button) }
 		a.refreshFooterInfo()
@@ -561,6 +577,15 @@ func (a *app) inlineControlChange(handle uintptr) {
 			postMessage.Call(a.window, wmInlineLayout, handle, 0)
 		}
 	}
+}
+
+// Commit a complete decimal value as one native edit, after the field loses focus.
+func (a *app) applyPendingWordSpace() bool {
+	e := &a.textTool.inline
+	if e.wordSpacePending && !e.loading && !a.busy {
+		a.changeInlineCharacters(inlineWordSpace)
+	}
+	return !e.wordSpacePending
 }
 
 func (a *app) paintInlineFrames(dc uintptr, area rect) {

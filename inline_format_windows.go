@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"syscall"
 	"unicode/utf16"
@@ -16,6 +17,8 @@ const (
 	inlineTracking = 0x00200000
 	inlineBaseline = 0x10000000 // CFM_OFFSET
 	inlineCharScale = 0x00080000 // CFM_STYLE
+	inlineWordSpace = 0x00008000 // CFM_REVAUTHOR
+	inlineExtraMask = inlineCharScale | inlineWordSpace
 	inlineBold     = 1
 	inlineItalic   = 2
 	inlineLine     = 4
@@ -50,6 +53,7 @@ type inlineTextRun struct {
 	SmallCaps bool       `json:"small_caps,omitempty"`
 	BaselineShift float64 `json:"baseline_shift,omitempty"`
 	HorizontalScale float64 `json:"horizontal_scale,omitempty"`
+	WordSpace     float64 `json:"word_spacing,omitempty"`
 }
 
 func (a *app) inlineValue() string {
@@ -79,7 +83,7 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 			Color:    uint32(paletteColor{source.Fill[0], source.Fill[1], source.Fill[2]}.win()),
 			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline,
 			Strike: source.Strike, Script: source.Script, SmallCaps: source.SmallCaps,
-			BaselineShift: source.BaselineShift, HorizontalScale: source.HorizontalScale}
+			BaselineShift: source.BaselineShift, HorizontalScale: source.HorizontalScale, WordSpace: source.WordSpace}
 		if source.Block != nil {
 			style.Tracking = source.Block.Tracking
 		}
@@ -101,16 +105,35 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 					before := p.model.Objects[previous.run].Block
 					next := p.model.Objects[line.glyphs[0].run].Block
 					separator = savedFrameLineBreak(before, next)
+					if separator == " " && previous.text == " " {
+						separator = ""
+					}
 				}
 				if separator != "" {
 					appendText(separator, previous)
 				}
 				row++
 			}
-			writeGlyphLine(line, func(value string, glyph layoutGlyph) {
+			write := func(value string, glyph layoutGlyph) {
 				appendText(value, glyph)
 				previous = glyph
+			}
+			if frame.stored == nil {
+				writeGlyphLine(line, write)
+				continue
+			}
+			// Stored rows have real space codes. Preserve their order even
+			// when narrowly spaced glyphs overlap or PDFium sorts by position.
+			ordered := slices.Clone(line.glyphs)
+			slices.SortFunc(ordered, func(a, b layoutGlyph) int {
+				if a.run != b.run {
+					return a.run - b.run
+				}
+				return a.index - b.index
 			})
+			for _, glyph := range ordered {
+				write(glyph.text, glyph)
+			}
 		}
 	}
 	return content.String(), runs
@@ -257,11 +280,11 @@ func (a *app) setInlineCharacters(start, end int, style inlineTextRun, mask uint
 	if selectRange {
 		selectInline(h, start, end)
 	}
-	format := inlineCharacterFormat(style, mask)
+	format := a.textTool.inline.characterFormat(style, mask)
 	sendMessage.Call(h, 0x0444, 1, uintptr(unsafe.Pointer(&format))) // EM_SETCHARFORMAT, SCF_SELECTION
 }
 
-func inlineCharacterFormat(style inlineTextRun, mask uint32) inlineCharFormat {
+func (e *inlineTextEditor) characterFormat(style inlineTextRun, mask uint32) inlineCharFormat {
 	format := inlineCharFormat{mask: mask, color: style.Color, height: int32(math.Round(style.Size * 20)), charset: 1,
 		offset: int32(math.Round(style.BaselineShift * 20)), spacing: int16(math.Round(style.Tracking * 20)),
 		effects: boolFlag(style.Bold) | boolFlag(style.Italic)<<1 | boolFlag(style.Underline)<<2 | boolFlag(style.Strike)<<3}
@@ -270,6 +293,9 @@ func inlineCharacterFormat(style inlineTextRun, mask uint32) inlineCharFormat {
 	}
 	if style.HorizontalScale != 0 && style.HorizontalScale != 100 {
 		format.style = int16(-inlineScaleStyleBase - int(math.Round(style.HorizontalScale*20)))
+	}
+	if mask&inlineWordSpace != 0 {
+		format.author, _ = e.wordSpaceTag(style.WordSpace)
 	}
 	switch style.Script {
 	case scriptSuper:
@@ -297,7 +323,7 @@ func inlineScriptValue(format inlineCharFormat) textScript {
 }
 
 func (a *app) formatEmptyTextFrame(style inlineTextRun, mask uint32) {
-	format := inlineCharacterFormat(style, mask)
+	format := a.textTool.inline.characterFormat(style, mask)
 	handle := a.textTool.inline.handle
 	// Set the default, the terminal paragraph mark, and the insertion format.
 	for _, scope := range [...]uintptr{0, 4, 1} { // SCF_DEFAULT, SCF_ALL, SCF_SELECTION
@@ -315,6 +341,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 	var edited uintptr
 	var baselineShift float64
 	var horizontalScale float64
+	var wordSpace float64
 	switch mask {
 	case inlineSize:
 		edited = a.textTool.size
@@ -340,14 +367,29 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		if !ok {
 			return
 		}
-		e.hasCharScale = e.hasCharScale || horizontalScale != 100
-		e.charScales = nil
+		e.hasExtraTypography = e.hasExtraTypography || horizontalScale != 100
+		e.typographySpans = nil
+	case inlineWordSpace:
+		edited = a.textTool.wordSpace
+		var ok bool
+		wordSpace, ok = readTextNumber(edited, minWordSpace, maxWordSpace)
+		if !ok {
+			a.reportUI(uiTextInvalidWordSpace)
+			return
+		}
+		if _, ok := e.wordSpaceTag(wordSpace); !ok {
+			a.reportUI(uiTextWordSpaceCapacity)
+			return
+		}
+		e.hasExtraTypography = e.hasExtraTypography || wordSpace != 0
+		e.typographySpans = nil
+		e.wordSpacePending = false
 	}
 	start, end := inlineSelection(e.handle)
 	change := inlineTextRun{Font: style.font, Size: style.size, Tracking: style.tracking,
 		Bold: style.bold, Italic: style.italic, Underline: style.underline,
 		Strike: a.checked(a.textTool.strike), SmallCaps: a.checked(a.textTool.smallCaps),
-		BaselineShift: baselineShift, HorizontalScale: horizontalScale}
+		BaselineShift: baselineShift, HorizontalScale: horizontalScale, WordSpace: wordSpace}
 	if a.checked(a.textTool.superscript) {
 		change.Script = scriptSuper
 	} else if a.checked(a.textTool.subscript) {
@@ -392,7 +434,7 @@ func (a *app) inlineRuns(content string) []inlineTextRun {
 	selection := document.selection()
 	defer selection.release()
 	var runs []inlineTextRun
-	spans := a.inlineScaleSpans(length)
+	spans := a.inlineTypographySpans(length)
 	for _, span := range spans {
 		visitInlineFormats(e.handle, span.start, span.end, inlineBaseMask, selection, func(left, right int, format inlineCharFormat) {
 			style := inlineTextRun{Font: syscall.UTF16ToString(format.face[:]), Size: float64(format.height) / 20,
@@ -400,8 +442,8 @@ func (a *app) inlineRuns(content string) []inlineTextRun {
 				Bold: format.effects&inlineBold != 0, Italic: format.effects&inlineItalic != 0,
 				Underline: format.effects&inlineLine != 0, Strike: format.effects&inlineStrike != 0,
 				Script: inlineScriptValue(format), SmallCaps: format.effects&inlineSmallCaps != 0,
-				BaselineShift: float64(format.offset) / 20, HorizontalScale: span.value}
-			if span.value == 100 {
+				BaselineShift: float64(format.offset) / 20, HorizontalScale: span.metrics.scale, WordSpace: span.metrics.wordSpace}
+			if span.metrics.scale == 100 {
 				style.HorizontalScale = 0
 			}
 			if style.Font == "" {

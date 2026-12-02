@@ -175,6 +175,7 @@ def check_block(folder, fonts):
     assert run["token"] == 0 and run["editable"] and run["block_token"] > 0
     assert abs(run["tracking"] - 0.243) < 0.00001
     assert run["horizontal_scale"] == 81
+    assert run["word_spacing"] == .891
     original_bytes = original.read_bytes()
     selection = [{"token": run["block_token"], "glyphs": list(range(start, end))}]
     output = folder / "laid-out.pdf"
@@ -730,6 +731,77 @@ def check_character_width(folder, fonts):
         raise AssertionError("Invalid character scale was written.")
 
 
+def check_word_spacing(folder, fonts):
+    from block_fonts import block_face
+
+    source, target, revised, invalid = (folder / f"word-space-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "A B C D"
+    style = dict(font="Liberation Sans", size=20, tracking=1.5, color=0)
+    runs = [dict(style, start=0, end=4, horizontal_scale=150, word_spacing=7.25, underline=True),
+            dict(style, start=4, end=7, horizontal_scale=75, word_spacing=-2.5)]
+    block = dict(text=content, align="left", width=160, height=140, leading=1.2, tracking=1.5,
+                 baseline_offset=18, origin=[180, 95], rotation=90, wrap=True, runs=runs)
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return [run for run in desc["objects"] if run["block"]]
+
+    def spacing(run, glyph):
+        widths = block_face("Liberation Sans", {}, fonts).widths
+        scale = run["horizontal_scale"]/100
+        displayed = run["glyphs"][2]["origin"][1] - run["glyphs"][0]["origin"][1]
+        return displayed - (widths[glyph] + widths[" "])*.02*scale - 3
+
+    before = frame(target)
+    assert [run["text"] for run in before] == ["A B", "C D"]
+    assert all(run["editable"] for run in before)
+    assert before[0]["underline"]
+    for run, glyph, expected in zip(before, "AC", (7.25, -2.5)):
+        assert run["word_spacing"] == expected
+        assert abs(spacing(run, glyph) - expected) < .001
+
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in before]
+    changed = [dict(run, font=source_run["face"]) for run, source_run in zip(runs, before)]
+    changed[1]["word_spacing"] = 0
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 20, "block": {**block, "selection": selection, "runs": changed}}})
+    reopened = frame(revised)
+    assert reopened[0]["glyphs"] == before[0]["glyphs"]
+    assert reopened[1].get("word_spacing", 0) == 0
+    assert abs(spacing(reopened[1], "C")) < .001
+    assert all(run["tracking"] == 1.5 for run in reopened)
+    assert source.read_bytes() == original
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+        assert any(str(op) == "TJ" for _, op in pdf.parse_content_stream(document.pages[0]))
+
+    for gap, rows in ((0, [0, 0, 0]), (15.5, [0, 0, 1])):
+        tight = folder / f"word-space-wrap-{gap}.pdf"
+        separate = [dict(style, start=index, end=index+1, word_spacing=gap if index == 1 else 0,
+                         horizontal_scale=75 if index == 1 else 100) for index in range(3)]
+        dispatch({**request, "output": str(tight), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "width": 40, "text": "A B", "runs": separate}}})
+        spans = frame(tight)
+        assert [run["block"]["row"] for run in spans] == rows
+        assert "".join(glyph["text"] for run in spans for glyph in run["glyphs"]) == "A B"
+        assert spans[1].get("word_spacing", 0) == gap and spans[1]["editable"]
+
+    changed[0]["word_spacing"] = 40.1
+    try:
+        dispatch({**request, "output": str(invalid), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "runs": changed}}})
+    except UserError:
+        assert not invalid.exists()
+    else:
+        raise AssertionError("Invalid word spacing was written.")
+
+
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
     from fontTools.ttLib import TTFont
@@ -838,6 +910,7 @@ if __name__ == "__main__":
         check_small_caps(Path(tmp), fonts)
         check_baseline_shift(Path(tmp), fonts)
         check_character_width(Path(tmp), fonts)
+        check_word_spacing(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")
