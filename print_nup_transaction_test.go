@@ -152,9 +152,48 @@ func TestPrintNUpCompatibleModeChanges(t *testing.T){
   }
   base=want // sequential edits must preserve earlier accepted choices
  }
- for _,bad:=range []printNUpModeChange{{field:printerFieldCopies,value:2},{field:printerFieldDuplex,value:4},{field:printerFieldPaper,value:99},{field:printerResolutionFields,resolution:printerResolution{1200,1200}},{field:printerFieldColor,value:2,resolution:printerResolution{300,300}}}{
+ for _,bad:=range []printNUpModeChange{{field:printerFieldCopies,value:0},{field:printerFieldDuplex,value:4},{field:printerFieldPaper,value:99},{field:printerResolutionFields,resolution:printerResolution{1200,1200}},{field:printerFieldColor,value:2,resolution:printerResolution{300,300}}}{
   if _,err:=bad.candidate(base,caps);err==nil{t.Fatal("unsupported change",bad)}
  }
  caps.diagnostics.color=-1
  if _,err:=(printNUpModeChange{field:printerFieldColor,value:1}).candidate(base,caps);err==nil{t.Fatal("unknown driver")}
+}
+
+func TestPrintNUpCopiesAndCollation(t *testing.T){
+ base:=make([]byte,240)
+ binary.LittleEndian.PutUint16(base[68:],220)
+ binary.LittleEndian.PutUint16(base[70:],20)
+ fields:=printerFieldCopies|printerFieldCollate|printerFieldOrientation|printerFieldDuplex
+ binary.LittleEndian.PutUint32(base[72:],fields)
+ binary.LittleEndian.PutUint16(base[86:],1)
+ binary.LittleEndian.PutUint16(base[76:],2)
+ binary.LittleEndian.PutUint16(base[94:],3)
+ base[239]=42
+ caps:=printerCapabilities{fields:fields,maxCopies:12,collate:true,nupModeSupported:true}
+ if _,err:=(printNUpModeChange{field:printerFieldCollate,value:1}).candidate(base,caps);err==nil{t.Fatal("collation with one copy")}
+ for _,change:=range []printNUpModeChange{{field:printerFieldCopies,value:3},{field:printerFieldCollate,value:1},{field:printerFieldCopies,value:12},{field:printerFieldCollate,value:0},{field:printerFieldCopies,value:1}}{
+  before:=append([]byte(nil),base...)
+  expected,err:=change.candidate(base,caps)
+  if err!=nil{t.Fatal(change,err)}
+  for _,kind:=range []string{"ok","reject","reset","private","ticket"}{
+   result:=preparePrintNUpModeChange(printNUpDriverRequest{7,"Printer",base},change,
+    func(name string,mode []byte)(printerCapabilities,error){return caps,nil},
+    func(name string,mode []byte)([]byte,error){switch kind{case "reject":return nil,errPrinterCapability;case "reset":mode[94]=1;case "private":mode[239]=0};return mode,nil},
+    func(name string,mode []byte)(printNUpEvidence,error){v:="1";if kind=="ticket"{v="2"};return newPrintNUpEvidence(name,mode,[]byte(ticketFixture("PrintTicket",nupTicketFeature("DocumentNUp",nupTicketOption(v))))),nil})
+   proof,ok:=verifiedPrintNUpProof(result,7,"Printer",expected)
+   if ok!=(kind=="ok")||!bytes.Equal(base,before){t.Fatal(change,kind,ok)}
+   if !ok{if result.err==nil||result.mode!=nil{t.Fatal("partial result")};continue}
+   if !printerModeMatches(proof.mode,change.field,change.value)||!printerModeMatches(proof.mode,printerFieldOrientation,2)||!printerModeMatches(proof.mode,printerFieldDuplex,3){t.Fatal("lost settings")}
+   m:=printPaperMetrics{3509,2481,60,40,3389,2401,300,300}
+   dims:=[][2]float64{{595,842},{595,842},{842,595},{300,500},{595,842}}
+   for _,n:=range []int{2,4,6,9,16}{
+    p,placements,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{mode:printScaleFit},n,proof)
+    if !ok||len(placements)!=len(dims)||len(p.sides)!=(len(dims)+n-1)/n||!validPrintSubmissionPlan(m,p,placements,len(dims),"Printer",proof.mode,proof){t.Fatal("copies multiplied logical sequence",n)}
+   }
+  }
+  base=expected
+ }
+ for _,bad:=range []int{0,13,32768}{if _,err:=(printNUpModeChange{field:printerFieldCopies,value:bad}).candidate(base,caps);err==nil{t.Fatal("invalid copy count",bad)}}
+ caps.maxCopies=1
+ if _,err:=(printNUpModeChange{field:printerFieldCopies,value:2}).candidate(base,caps);err==nil{t.Fatal("driver limit")}
 }

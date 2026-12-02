@@ -22,12 +22,19 @@ func (d *printPreviewDialog) nupDriverLocked()bool{
  return d.nupPending.results!=nil||d.nupOriginalMode!=nil
 }
 
-// Verified compatible mode changes preserve the active grid. Copies,
-// collate, properties and incompatible scale remain separate work.
+// Verified compatible mode changes preserve the active grid. Only
+// native modal properties and incompatible scale remain separate.
 func (d *printPreviewDialog) printNUpLockedCommand(id int)bool{
+ // Revert must never be stranded by an invalid range or capability error.
+ if d.nupOriginalMode!=nil&&d.nupPending.results==nil&&id==previewPrintRevertCopies&&printCopiesPending(d){return false}
+ if d.nupModeChangeBaseAvailable(){
+  switch id{
+  case previewPrintCopies,previewPrintCopiesUp,previewPrintCopiesDown,previewPrintApplyCopies:return false
+  }
+ }
  if d.nupModeChangeAvailable(){
   switch id{
-  case previewPrintPaper,previewPrintSource,previewPrintPortrait,previewPrintLandscape,previewPrintColor,previewPrintMono,previewPrintResolution,previewPrintSimplex,previewPrintLongEdge,previewPrintShortEdge:return false
+  case previewPrintPaper,previewPrintSource,previewPrintPortrait,previewPrintLandscape,previewPrintColor,previewPrintMono,previewPrintResolution,previewPrintSimplex,previewPrintLongEdge,previewPrintShortEdge,previewPrintCollate:return false
   }
  }
  switch id{
@@ -115,11 +122,16 @@ func (a *app) refreshPrintNUpControls(d *printPreviewDialog){
  q:=&d.capabilityQueue
  available:=d.session!=nil&&!d.opening&&!pending&&d.rangeError==nil&&!printCopiesPending(d)&&(active||q.ready&&q.capabilities.nupModeSupported)
  for i,h:=range c.buttons{
-  setEnabled(h,!d.opening&&d.session!=nil&&(i==0||available))
+  setEnabled(h,!d.opening&&d.session!=nil&&!printCopiesPending(d)&&(i==0||available))
   invalidate(h)
  }
  if d.nupDriverLocked(){
-  for _,h:=range []uintptr{d.properties,d.copyControls.edit,d.copyControls.up,d.copyControls.down,d.copyControls.apply,d.copyControls.revert,d.copyControls.collate,d.scaleControls.percent,d.scaleControls.up,d.scaleControls.down}{setEnabled(h,false)}
+  for _,h:=range []uintptr{d.properties,d.scaleControls.percent,d.scaleControls.up,d.scaleControls.down}{setEnabled(h,false)}
+  if !d.nupModeChangeBaseAvailable(){
+   for _,h:=range []uintptr{d.copyControls.edit,d.copyControls.up,d.copyControls.down,d.copyControls.apply,d.copyControls.collate}{setEnabled(h,false)}
+  }
+  if d.nupPending.results!=nil{setEnabled(d.copyControls.revert,false)}
+  if !d.nupModeChangeAvailable(){setEnabled(d.copyControls.collate,false)}
   if !d.nupModeChangeAvailable(){
    for _,h:=range []uintptr{d.paperControls.paper,d.paperControls.source,d.paperControls.portrait,d.paperControls.landscape,d.colorControls.color,d.colorControls.mono,d.colorControls.resolution}{setEnabled(h,false)}
    for _,h:=range d.copyControls.duplex{setEnabled(h,false)}
@@ -140,7 +152,7 @@ func (a *app) handlePrintNUpCommand(d *printPreviewDialog,id int,code uintptr)bo
  i:=id-previewPrintNUpFirst
  if !d.nupControls.ready||i<0||i>=len(printNUpChoices)||code!=0{return false}
  n:=printNUpChoices[i]
- if d.session==nil||d.opening{return true}
+ if d.session==nil||d.opening||printCopiesPending(d){return true}
  d.nupErr=nil
  if n==1{
   if d.nupPending.results!=nil{d.nupPending=printNUpPending{}}

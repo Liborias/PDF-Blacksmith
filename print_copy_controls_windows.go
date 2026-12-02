@@ -111,6 +111,8 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  status:=""
  if pending{
   if q.err!=nil{status=a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesRevertTheCopyCount"))} else if !q.ready{status=a.uiText(uiMessage("win32.PrintDialog.WaitingForPrinterCapabilitiesYouCanRevertTheCount"))} else if !valid{status=fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.Enter1ValueCopiesOrRevertTheCount")),limit)} else{status=a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))}
+ }else if d.nupPending.change.field==printerFieldCopies||d.nupPending.change.field==printerFieldCollate{
+  status=a.uiText(uiMessage("win32.PrintDialog.NUpChecking"))
  }else if ready&&limit<=1{status=a.uiText(uiMessage("win32.PrintDialog.MultipleCopiesCannotBeSetHere"))}
  if getText(c.status)!=status{setText(c.status,status)}
  duplexStatus:=""
@@ -147,9 +149,11 @@ func (a *app) handlePrintCopyCommand(d *printPreviewDialog,id int,code uintptr)b
  case id==previewPrintRevertCopies&&code==0:
   c.dirty=false;a.refreshPrintPreview(d);return true
  case id==previewPrintApplyCopies&&code==0:
-  if !d.capabilityQueue.ready||d.session==nil{return true}
+  if !d.capabilityQueue.ready||d.session==nil||d.nupDriverLocked()&&!d.nupModeChangeBaseAvailable(){return true}
   value,ok:=parsePrintCopies(getText(c.edit),printCopyLimit(d.printerMode,d.capabilityQueue.capabilities))
   if !ok{return true}
+  // Consume the validated draft only at Apply. The confirmed value is
+  // displayed while the worker runs; pending blocks submission.
   c.dirty=false
   a.applyPrintModeField(d,printerFieldCopies,value)
   a.refreshPrintPreview(d);return true

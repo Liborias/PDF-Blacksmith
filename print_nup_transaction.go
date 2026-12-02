@@ -57,8 +57,8 @@ func exactPrintNUpMode(mode []byte) bool {
  return validPrinterMode(mode)&&int(binary.LittleEndian.Uint16(mode[68:70]))+int(binary.LittleEndian.Uint16(mode[70:72]))==len(mode)
 }
 
-// Only explicitly routed, compatible fields are accepted here. Copy drafts
-// and native modal properties require their own transaction policy.
+// Only explicitly routed, compatible fields are accepted here. Native
+// modal properties still require their own transaction policy.
 type printNUpModeChange struct{
  field uint32
  value int
@@ -70,6 +70,8 @@ func (c printNUpModeChange) valid()bool{
  switch c.field{
  case printerFieldOrientation,printerFieldColor:return c.value==1||c.value==2
  case printerFieldDuplex:return c.value>=1&&c.value<=3
+ case printerFieldCopies:return c.value>=1&&c.value<=32767
+ case printerFieldCollate:return c.value==0||c.value==1
  case printerFieldPaper,printerFieldSource:return c.value>0&&c.value<=65535
  }
  return false
@@ -82,6 +84,10 @@ func (c printNUpModeChange) candidate(mode []byte,caps printerCapabilities)([]by
   return candidatePrinterResolution(mode,caps,c.resolution)
  case printerFieldColor,printerFieldDuplex:
   if !printDriverFeatureWritable(mode,caps,c.field,c.value){return nil,errPrinterCapability}
+ case printerFieldCopies:
+  if c.value>printCopyLimit(mode,caps){return nil,errPrinterCapability}
+ case printerFieldCollate:
+  if !printCollateAvailable(mode,caps){return nil,errPrinterCapability}
  }
  return candidatePrinterMode(mode,caps,c.field,c.value)
 }

@@ -19,7 +19,11 @@ func (a *app) beginPrintNUpSession(d *printPreviewDialog,perSide int)bool{
 }
 
 func (d *printPreviewDialog) nupModeChangeAvailable()bool{
- if d.opening||d.nupPending.results!=nil||d.nupOriginalMode==nil||d.session==nil||!d.rangeReady||d.rangeError!=nil||printCopiesPending(d)||!d.capabilityQueue.ready||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
+ return d.nupModeChangeBaseAvailable()&&!printCopiesPending(d)
+}
+// Copy draft controls remain usable while dirty; other mode changes do not.
+func (d *printPreviewDialog) nupModeChangeBaseAvailable()bool{
+ if d.opening||d.nupPending.results!=nil||d.nupOriginalMode==nil||d.session==nil||!d.rangeReady||d.rangeError!=nil||!d.capabilityQueue.ready||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
  name:=d.printers[d.printerIndex].name
  return d.nupCount()>1&&d.session.nupProof.matchesDevice(name,d.printerMode)&&printNUpPreservesMode(d.nupOriginalMode,d.printerMode)
 }
