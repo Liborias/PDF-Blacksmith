@@ -353,6 +353,8 @@ type documentView struct {
 	overviewBar                                                                *panelScrollbar
 	overviewFit                                                                uintptr
 	viewport                                                                   rect
+	readerArea                                                                 rect // unreserved local reader bounds
+	rulerStrips                                                                rulerStripLayout
 	spread                                                                     readingLayout
 	scrollX, scrollY                                                           float64
 	dragging                                                                   bool
@@ -775,6 +777,7 @@ func (v *documentView) rebuild(keep bool) {
 	anchor, have := v.spread.anchor(v.scrollX+width/2, v.scrollY+height/2)
 	v.buildLayout()
 	if keep && have {
+		width, height = v.viewportSize()
 		v.restore(anchor, width/2, height/2)
 	} else {
 		v.centerPage(false)
@@ -783,6 +786,7 @@ func (v *documentView) rebuild(keep bool) {
 }
 
 func (v *documentView) buildLayout() {
+	v.applyRulerReservation()
 	width, height := v.viewportSize()
 	if len(v.order) == 0 || width <= 0 || height <= 0 {
 		v.spread = readingLayout{}
@@ -808,10 +812,15 @@ func (v *documentView) setZoomMode(mode readingZoomMode) {
 		v.syncZoomChoice()
 		return
 	}
+	wasOverview := v.overview
 	v.overview = false
 	v.reference, v.fitMode = v.page, mode
 	v.syncZoomChoice()
 	if mode == readingZoomManual {
+		if wasOverview && v.rulerReservationChanged() {
+			v.rebuild(true)
+			v.changedViewport()
+		}
 		v.app.updateCommandBar()
 		return
 	}
@@ -824,13 +833,13 @@ func (v *documentView) syncZoomChoice() {
 }
 
 func (v *documentView) resize(bounds rect) {
-	if v.viewport == bounds {
+	v.readerArea = bounds
+	if !v.rulerReservationChanged() {
 		return
 	}
 	v.pageWheel = pageWheelGesture{}
 	oldWidth, oldHeight := v.viewportSize()
 	anchor, ok := v.spread.anchor(v.scrollX+oldWidth/2, v.scrollY+oldHeight/2)
-	v.viewport = bounds
 	v.buildLayout()
 	if ok {
 		width, height := v.viewportSize()
@@ -887,6 +896,7 @@ func (v *documentView) gotoPageAt(index int, atEnd bool, anchor *readingAnchor) 
 	v.page = index
 	if v.overview && anchor != nil {
 		v.overview = false
+		if v.rulerReservationChanged() { v.buildLayout() }
 		v.rebuildOverview()
 	}
 	if v.overview {

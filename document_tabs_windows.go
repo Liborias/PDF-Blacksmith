@@ -29,6 +29,7 @@ type documentTab struct {
 	parkedSearch *parkedSearch
 	restartSearch bool
  gridVisible bool
+ rulerVisible bool // local presentation preference; UI activation follows paint
 }
 
 type documentClose struct {
