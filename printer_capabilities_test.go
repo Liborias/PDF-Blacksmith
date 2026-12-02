@@ -69,3 +69,42 @@ func TestPrinterColorDuplexInactiveFields(t *testing.T){
   if _,err:=candidatePrinterMode(mode,cap,printerFieldColor,1);err==nil{t.Fatal("short write")}
  }
 }
+
+func TestPrinterFeatureDiagnosticStates(t *testing.T){
+ mode:=make([]byte,240)
+ binary.LittleEndian.PutUint16(mode[68:],220)
+ binary.LittleEndian.PutUint16(mode[70:],20)
+ for _,field:=range []uint32{printerFieldColor,printerFieldDuplex}{
+  binary.LittleEndian.PutUint32(mode[72:],field)
+  binary.LittleEndian.PutUint16(mode[printerModeFieldOffset(field):],1)
+  for _,raw:=range []int32{-1,0,1,2}{
+   c:=printerCapabilities{fields:field,color:raw==1,duplex:raw==1,diagnostics:printerCapabilityDiagnostics{captured:true,fields:field,color:raw,duplex:raw}}
+   expected:=printDriverUnknown
+   basic:=printDriverUnknown
+   if raw==0{expected,basic=printDriverUnsupported,printDriverFixed}
+   if raw==1{expected,basic=printDriverAvailable,printDriverAvailable}
+   if got:=printerFeatureChoice(mode,c,field,2);got!=expected{t.Fatal(field,raw,got,expected)}
+   if got:=printerFeatureChoice(mode,c,field,1);got!=basic{t.Fatal(field,raw,got,basic)}
+   c.fields=0
+   if raw==1&&printerFeatureChoice(mode,c,field,2)!=printDriverNoField{t.Fatal("missing field")}
+   c.diagnostics.captured=false
+   if printerFeatureChoice(mode,c,field,2)!=printDriverUnknown{t.Fatal("absent diagnostics")}
+  }
+ }
+}
+func TestPrinterResolutionDiagnosticStates(t *testing.T){
+ mode:=make([]byte,240)
+ binary.LittleEndian.PutUint16(mode[68:],220)
+ binary.LittleEndian.PutUint16(mode[70:],20)
+ binary.LittleEndian.PutUint32(mode[72:],printerResolutionFields)
+ binary.LittleEndian.PutUint16(mode[90:],600)
+ binary.LittleEndian.PutUint16(mode[96:],600)
+ c:=printerCapabilities{fields:printerResolutionFields,diagnostics:printerCapabilityDiagnostics{captured:true,resolutionCount:1}}
+ one:=[]printerResolution{{600,600}}
+ if printResolutionChoiceState(mode,c,one)!=printDriverFixed{t.Fatal("fixed")}
+ if printResolutionChoiceState(mode,c,[]printerResolution{{300,300}})!=printDriverAvailable{t.Fatal("alternative")}
+ if printResolutionChoiceState(mode,c,[]printerResolution{{600,600},{300,300}})!=printDriverAvailable{t.Fatal("alternatives")}
+ if printResolutionChoiceState(mode,c,nil)!=printDriverUnknown{t.Fatal("missing list")}
+ c.diagnostics.resolutionCount=-1
+ if printResolutionChoiceState(mode,c,one)!=printDriverUnknown{t.Fatal("query failure")}
+}

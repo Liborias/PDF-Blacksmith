@@ -57,11 +57,11 @@ func (a *app) buildPrintCopyControls(d *printPreviewDialog,top,width int)(int,bo
  }
   end:=top+184
  if horizontal{end=top+134}
- c.duplexStatus=a.add("STATIC","",0,12,end,width,64,0,0,a.normalFont)
+ c.duplexStatus=a.add("STATIC","",0,12,end,width,112,0,0,a.normalFont)
  if c.edit==0||c.apply==0||c.revert==0||c.collate==0||c.status==0||c.duplexStatus==0||c.up==0||c.down==0{return top,false}
  c.ready=true
  a.refreshPrintCopyControls(d)
- return end+72,true
+ return end+120,true
 }
 var printDuplexButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)uintptr{
  if d:=activePrintPreview;d!=nil{
@@ -103,9 +103,9 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  checked:=uintptr(0)
  if d.session!=nil&&printerModeMatches(d.printerMode,printerFieldCollate,1){checked=1}
  sendMessage.Call(c.collate,0x00f1,checked,0)
- duplexWritable:=printerModeHasSlot(d.printerMode,printerFieldDuplex)
+ duplexState:=printerFeatureChoice(d.printerMode,q.capabilities,printerFieldDuplex,2)
  for i,hwnd:=range c.duplex{
-  setEnabled(hwnd,ready&&!pending&&duplexWritable&&q.capabilities.accepts(printerFieldDuplex,i+1))
+  setEnabled(hwnd,ready&&!pending&&printDriverFeatureWritable(d.printerMode,q.capabilities,printerFieldDuplex,i+1))
   invalidate(hwnd)
  }
  status:=""
@@ -119,8 +119,13 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  case d.nupDriverLocked():duplexStatus=a.uiText(uiMessage("win32.PrintDialog.DriverChoiceLockedByNUp"))
  case q.err!=nil:duplexStatus=a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties"))
  case q.loading():duplexStatus=a.uiText(uiMessage("win32.PrintDialog.LoadingPrinterCapabilities"))
- case ready&&(!duplexWritable||!q.capabilities.accepts(printerFieldDuplex,2)||!q.capabilities.accepts(printerFieldDuplex,3)):
-  duplexStatus=a.uiText(uiMessage("win32.PrintDialog.DuplexUnavailable"))
+ case ready&&duplexState!=printDriverAvailable:
+  duplexStatus=a.uiText(printDriverStateMessage(duplexState))
+ }
+ if ready{
+  raw:=q.capabilities.diagnostics
+  if duplexStatus!=""{duplexStatus+="\r\n"}
+  duplexStatus+=fmt.Sprintf("DC_DUPLEX=%d · DC_FIELDS=%08X",raw.duplex,raw.fields)
  }
  if getText(c.duplexStatus)!=duplexStatus{setText(c.duplexStatus,duplexStatus)}
 }
@@ -154,7 +159,7 @@ func (a *app) handlePrintCopyCommand(d *printPreviewDialog,id int,code uintptr)b
   if !printerModeMatches(d.printerMode,printerFieldCollate,1){value=1}
   a.applyPrintModeField(d,printerFieldCollate,value);return true
  case id>=previewPrintSimplex&&id<=previewPrintShortEdge&&code==0:
-  if !printCopiesPending(d){a.applyPrintModeField(d,printerFieldDuplex,id-previewPrintSimplex+1)}
+  if !printCopiesPending(d)&&printDriverFeatureWritable(d.printerMode,d.capabilityQueue.capabilities,printerFieldDuplex,id-previewPrintSimplex+1){a.applyPrintModeField(d,printerFieldDuplex,id-previewPrintSimplex+1)}
   return true
  }
  return false

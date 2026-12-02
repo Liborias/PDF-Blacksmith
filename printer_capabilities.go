@@ -28,6 +28,7 @@ type printerCapabilities struct {
  resolutions []printerResolution
  nupModeSupported bool
  nupCounts []uint32
+ diagnostics printerCapabilityDiagnostics
 }
 
 func printerModeFieldOffset(field uint32) int {
@@ -162,4 +163,58 @@ func decodePrinterResolutions(raw []byte) []printerResolution {
   seen[r]=true;result=append(result,r)
  }
  return result
+}
+
+// Preserve scalar outcomes separately from the normalized booleans.
+// DeviceCapabilitiesW: 0 means no support for these specific flags,
+// -1 is ambiguous (unsupported or error), not proof of no hardware.
+type printerCapabilityDiagnostics struct {
+ captured bool
+ fields uint32
+ color,duplex,orientation,resolutionCount int32
+}
+type printDriverChoiceState uint8
+const (
+ printDriverAvailable printDriverChoiceState=iota
+ printDriverFixed
+ printDriverUnsupported
+ printDriverUnknown
+ printDriverNoField
+)
+
+func printerFeatureChoice(mode []byte,c printerCapabilities,field uint32,value int)printDriverChoiceState{
+ raw:=c.diagnostics
+ if !raw.captured{return printDriverUnknown}
+ var reported int32
+ switch field{
+ case printerFieldColor:reported=raw.color
+ case printerFieldDuplex:reported=raw.duplex
+ default:return printDriverUnknown
+ }
+ if reported!=0&&reported!=1{return printDriverUnknown}
+ if reported==0&&value!=1{return printDriverUnsupported}
+ if !printerModeHasSlot(mode,field)||c.fields&field==0{return printDriverNoField}
+ if !c.accepts(field,value){return printDriverUnsupported}
+ if reported==0{
+  if current,known:=printerModeValue(mode,field);known&&current==1{return printDriverFixed}
+ }
+ return printDriverAvailable
+}
+
+func printDriverFeatureWritable(mode []byte,c printerCapabilities,field uint32,value int)bool{
+ return printerFeatureChoice(mode,c,field,value)==printDriverAvailable
+}
+
+// A sole confirmed DPI pair is a read-only current value. A sole
+// candidate that differs from (or is not confirmed by) the current mode
+// remains selectable; it still needs DocumentProperties verification.
+func printResolutionChoiceState(mode []byte,c printerCapabilities,options []printerResolution)printDriverChoiceState{
+ if !c.diagnostics.captured{return printDriverUnknown}
+ if c.diagnostics.resolutionCount<0{return printDriverUnknown}
+ if !printerResolutionWritable(mode,c.fields){return printDriverNoField}
+ if len(options)==0{return printDriverUnknown}
+ if len(options)==1{
+  if actual,ok:=confirmedPrintResolution(mode);ok&&actual==options[0]{return printDriverFixed}
+ }
+ return printDriverAvailable
 }

@@ -10,6 +10,10 @@
   "fallback_locale": "cs-CZ",
   "integration_notes": "Preserve old IDs. Added keys for form inspector and all appearance settings. Production should use semantic stable IDs and message formatting, not runtime source-text matching.",
   "entries": {
+    "win32.PrintDialog.DriverFixed": {"cs":"Ovladač nabízí pouze aktuální hodnotu.","en":"The driver offers only the current value.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DriverUnsupported": {"cs":"Ovladač tuto možnost nepodporuje.","en":"The driver does not support this option.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DriverNoField": {"cs":"Ovladač neposkytuje potřebné nastavitelné pole. Zkuste Vlastnosti tiskárny.","en":"The driver does not expose the required writable field. Try Printer properties.","context":"print dialog","status":"native-ui"},
+    "win32.PrintDialog.DriverUnknown": {"cs":"Podporu se nepodařilo potvrdit. Zkontrolujte Vlastnosti tiskárny.","en":"Support could not be confirmed. Check Printer properties.","context":"print dialog","status":"native-ui"},
     "win32.PrintDialog.DuplexLongLabel": {"cs":"Oboustranně – dlouhá hrana","en":"Double-sided – long edge","context":"print dialog","status":"native-ui"},
     "win32.PrintDialog.DuplexShortLabel": {"cs":"Oboustranně – krátká hrana","en":"Double-sided – short edge","context":"print dialog","status":"native-ui"},
     "win32.PrintDialog.DriverChoiceLockedByNUp": {"cs":"Tyto volby jsou dočasně uzamčené při rozložení více stránek. Volba 1 je znovu zpřístupní.","en":"These choices are temporarily locked in multi-page layout. Select 1 to make them available again.","context":"print dialog","status":"native-ui"},

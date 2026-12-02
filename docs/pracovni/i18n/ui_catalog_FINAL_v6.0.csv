@@ -1241,3 +1241,7 @@ K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer 
 "win32.PrintDialog.DuplexLongLabel","Oboustranně – dlouhá hrana","Double-sided – long edge","print dialog","native-ui"
 "win32.PrintDialog.DuplexShortLabel","Oboustranně – krátká hrana","Double-sided – short edge","print dialog","native-ui"
 "win32.PrintDialog.DriverChoiceLockedByNUp","Tyto volby jsou dočasně uzamčené při rozložení více stránek. Volba 1 je znovu zpřístupní.","These choices are temporarily locked in multi-page layout. Select 1 to make them available again.","print dialog","native-ui"
+"win32.PrintDialog.DriverFixed","Ovladač nabízí pouze aktuální hodnotu.","The driver offers only the current value.","print dialog","native-ui"
+"win32.PrintDialog.DriverUnsupported","Ovladač tuto možnost nepodporuje.","The driver does not support this option.","print dialog","native-ui"
+"win32.PrintDialog.DriverNoField","Ovladač neposkytuje potřebné nastavitelné pole. Zkuste Vlastnosti tiskárny.","The driver does not expose the required writable field. Try Printer properties.","print dialog","native-ui"
+"win32.PrintDialog.DriverUnknown","Podporu se nepodařilo potvrdit. Zkontrolujte Vlastnosti tiskárny.","Support could not be confirmed. Check Printer properties.","print dialog","native-ui"

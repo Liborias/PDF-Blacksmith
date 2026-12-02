@@ -178,3 +178,12 @@ func printChoiceDisabled(item *buttonDraw)bool{
  enabled,_,_:=user32.NewProc("IsWindowEnabled").Call(item.handle)
  return enabled==0
 }
+
+func printDriverStateMessage(state printDriverChoiceState)uiMessage{
+ switch state{
+ case printDriverFixed:return "win32.PrintDialog.DriverFixed"
+ case printDriverUnsupported:return "win32.PrintDialog.DriverUnsupported"
+ case printDriverNoField:return "win32.PrintDialog.DriverNoField"
+ default:return "win32.PrintDialog.DriverUnknown"
+ }
+}

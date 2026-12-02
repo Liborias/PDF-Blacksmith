@@ -27,12 +27,12 @@ func (a *app) buildPrintColorControls(d *printPreviewDialog,top,width int)(int,b
  top+=90
  a.label(a.uiText(uiMessage("win32.PrintDialog.PrinterResolution")),12,top,width,false)
  c.resolution=a.add("COMBOBOX","",previewPrintResolution,12,top+24,width,180,a.printComboStyle(),0,a.normalFont)
- c.status=a.add("STATIC","",0,12,top+58,width,230,0,0,a.normalFont)
+ c.status=a.add("STATIC","",0,12,top+58,width,290,0,0,a.normalFont)
  for _,hwnd:=range []uintptr{c.color,c.mono,c.resolution,c.status}{if hwnd==0{return top,false}}
  for _,hwnd:=range []uintptr{c.color,c.mono}{comctl32.NewProc("SetWindowSubclass").Call(hwnd,printColorButtonSubclass,1,0)}
  c.ready=true
  a.refreshPrintColorControls(d)
- return top+296,true
+ return top+356,true
 }
 var printColorButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wParam,lParam,id,data uintptr)uintptr{
  if d:=activePrintPreview;d!=nil{
@@ -64,13 +64,24 @@ func (a *app) refreshPrintColorControls(d *printPreviewDialog){
     if int32(n)!=int32(i){sendMessage.Call(c.resolution,0x014b,0,0);c.options=nil;break}
    }
    if selected>=0&&selected<len(c.options){sendMessage.Call(c.resolution,0x014e,uintptr(selected),0)}else{sendMessage.Call(c.resolution,0x014e,^uintptr(0),0)}
+   // Read-only DC value, never a synthetic selectable driver option.
+   if len(c.options)==0{
+    m:=d.session.metrics
+    if m.dpiX>0&&m.dpiY>0{
+     label:=fmt.Sprintf("%d × %d DPI",m.dpiX,m.dpiY)
+     sendMessage.Call(c.resolution,0x0143,0,uintptr(unsafe.Pointer(wideString(label))))
+     sendMessage.Call(c.resolution,0x014e,0,0)
+    }
+   }
   }
  }
  enabled:=ready&&!d.opening&&!printCopiesPending(d)
- writable:=printerModeHasSlot(d.printerMode,printerFieldColor)
- setEnabled(c.color,enabled&&writable&&q.capabilities.accepts(printerFieldColor,2))
- setEnabled(c.mono,enabled&&writable&&q.capabilities.accepts(printerFieldColor,1))
- setEnabled(c.resolution,enabled&&len(c.options)>0)
+ colorState:=printerFeatureChoice(d.printerMode,q.capabilities,printerFieldColor,2)
+ monoState:=printerFeatureChoice(d.printerMode,q.capabilities,printerFieldColor,1)
+ dpiState:=printResolutionChoiceState(d.printerMode,q.capabilities,c.options)
+ setEnabled(c.color,enabled&&colorState==printDriverAvailable)
+ setEnabled(c.mono,enabled&&monoState==printDriverAvailable)
+ setEnabled(c.resolution,enabled&&dpiState==printDriverAvailable)
  invalidate(c.color);invalidate(c.mono)
  status:=""
  if d.session!=nil{
@@ -81,14 +92,20 @@ func (a *app) refreshPrintColorControls(d *printPreviewDialog){
   }
   status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.RendererMax300DPIRelativeToThePDFPrintedDPI"))
   if printerModeMatches(d.printerMode,printerFieldColor,1){status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.GrayscalePreviewIsApproximate"))}
-  if ready&&len(c.options)<=1{status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.SetQualityInPrinterProperties"))}
+  if ready&&dpiState!=printDriverAvailable{status+="\r\n"+a.uiText(printDriverStateMessage(dpiState))}
+  if ready{
+   raw:=q.capabilities.diagnostics
+   status+="\r\n"+fmt.Sprintf("DC_COLORDEVICE=%d · DC_FIELDS=%08X · DC_ENUMRESOLUTIONS=%d",raw.color,raw.fields,raw.resolutionCount)
+  }
   switch{
   case printCopiesPending(d):status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))
   case d.nupDriverLocked():status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.DriverChoiceLockedByNUp"))
   case q.err!=nil:status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties"))
   case q.loading():status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.LoadingPrinterCapabilities"))
-  case ready&&(!writable||!q.capabilities.accepts(printerFieldColor,2)||!q.capabilities.accepts(printerFieldColor,1)):
-   status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.ColorUnavailable"))
+  case ready&&colorState!=printDriverAvailable:
+   status+="\r\n"+a.uiText(printDriverStateMessage(colorState))
+  case ready&&monoState!=printDriverAvailable:
+   status+="\r\n"+a.uiText(printDriverStateMessage(monoState))
   }
  }
  if getText(c.status)!=status{setText(c.status,status)}
@@ -118,12 +135,12 @@ func (a *app) handlePrintColorCommand(d *printPreviewDialog,id int,code uintptr)
  if !c.ready{return false}
  switch{
  case id==previewPrintColor&&code==0:
-  if !printCopiesPending(d){a.applyPrintModeField(d,printerFieldColor,2)}
+  if !printCopiesPending(d)&&printDriverFeatureWritable(d.printerMode,d.capabilityQueue.capabilities,printerFieldColor,2){a.applyPrintModeField(d,printerFieldColor,2)}
  case id==previewPrintMono&&code==0:
-  if !printCopiesPending(d){a.applyPrintModeField(d,printerFieldColor,1)}
+  if !printCopiesPending(d)&&printDriverFeatureWritable(d.printerMode,d.capabilityQueue.capabilities,printerFieldColor,1){a.applyPrintModeField(d,printerFieldColor,1)}
  case id==previewPrintResolution&&code==1:
   i,_,_:=sendMessage.Call(c.resolution,0x0147,0,0)
-  if int32(i)>=0&&i<uintptr(len(c.options))&&!printCopiesPending(d){a.applyPrintResolution(d,c.options[i])}
+  if int32(i)>=0&&i<uintptr(len(c.options))&&!printCopiesPending(d)&&printResolutionChoiceState(d.printerMode,d.capabilityQueue.capabilities,c.options)==printDriverAvailable{a.applyPrintResolution(d,c.options[i])}
  default:return false
  }
  return true

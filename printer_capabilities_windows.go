@@ -66,9 +66,11 @@ func windowsPrinterCapabilities(name string,mode []byte)(printerCapabilities,err
  c.fields=printerCapabilityFields(mode,uint32(fields))
  c.nupModeSupported=uint32(fields)&printerFieldNUp!=0&&printerNUpSlot(mode)
  angle:=query(17,nil)
+ colorResult,duplexResult:=query(32,nil),query(7,nil)
+ c.diagnostics=printerCapabilityDiagnostics{captured:true,fields:uint32(fields),color:colorResult,duplex:duplexResult,orientation:angle,resolutionCount:-1}
  c.landscape=angle==90 || angle==270
- c.color=query(32,nil)==1
- c.duplex=query(7,nil)==1
+ c.color=colorResult==1
+ c.duplex=duplexResult==1
  c.collate=query(22,nil)==1
  copies:=query(18,nil)
  if copies>0 {c.maxCopies=min(int(copies),32767)}
@@ -77,10 +79,11 @@ func windowsPrinterCapabilities(name string,mode []byte)(printerCapabilities,err
  const maxEntries=65536
  array:=func(cap uintptr,stride int)[]byte {
   count:=query(cap,nil)
+  if cap==13{c.diagnostics.resolutionCount=count}
   if count<=0 || count>maxEntries {return nil}
   buf:=make([]byte,maxEntries*stride)
   n:=query(cap,buf)
-  if n!=count || n<=0 || n>maxEntries {return nil}
+  if n!=count || n<=0 || n>maxEntries {if cap==13{c.diagnostics.resolutionCount=-1};return nil}
   return buf[:int(n)*stride]
  }
  c.nupCounts=decodePrinterNUpCounts(array(33,4)) // DC_NUP: supported counts only
