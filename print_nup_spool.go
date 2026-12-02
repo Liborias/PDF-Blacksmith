@@ -10,14 +10,14 @@ var errPrintSpoolPlan=errors.New("Neplatný plán tiskových stran.")
 func validPrintSpoolPlan(m printPaperMetrics,plan printNUpPlan,placements []printPlacement,pageCount int)bool{
  if pageCount<=0||len(placements)!=pageCount||plan.columns<1||plan.columns>4||plan.rows<1||plan.rows>4{return false}
  n:=plan.columns*plan.rows
- cols,rows,ok:=printNUpGrid(m,n)
- if !ok||cols!=plan.columns||rows!=plan.rows||len(plan.sides)!=(pageCount-1)/n+1{return false}
+ geometry,ok:=printNUpGeometry(m,n,plan.gaps)
+ if !ok||geometry.cols!=plan.columns||geometry.rows!=plan.rows||len(plan.sides)!=(pageCount-1)/n+1{return false}
  index:=0
  for _,side:=range plan.sides{
   if len(side.cells)!=min(n,pageCount-index){return false}
   for slot,cell:=range side.cells{
    p:=cell.placement
-   if cell.index!=index||p!=placements[index]||cell.bounds!=printNUpCellBounds(m,cols,rows,slot){return false}
+   if cell.index!=index||p!=placements[index]||cell.bounds!=geometry.cell(slot){return false}
    if !finitePositivePrintValue(p.scale)||p.rasterPixels<400||p.rasterPixels>4096{return false}
    b,ok:=printNUpVisibleBounds(m,cell)
    if !ok||p.paperX!=m.offsetX+p.x||p.paperY!=m.offsetY+p.y{return false}

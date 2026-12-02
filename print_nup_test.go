@@ -2,6 +2,7 @@ package main
 
 import (
  "math"
+ "reflect"
  "testing"
 )
 
@@ -57,4 +58,66 @@ func TestPrintNUpRejectInvalid(t *testing.T){
  for _,d:=range [][][2]float64{nil,{{595,842},{0,1}},{{math.NaN(),842}},{{595,math.Inf(1)}}}{if p,ok:=planPrintNUp(m,d,printScaleSettings{},4);ok||len(p.sides)!=0{t.Fatal("partial plan accepted",d)}}
  m.areaW=1
  if _,ok:=planPrintNUp(m,dims,printScaleSettings{},16);ok{t.Fatal("empty cell")}
+}
+
+func TestPrintNUpGapsGeometry(t *testing.T){
+ for _,m:=range []printPaperMetrics{
+  {2481,3509,40,60,2401,3389,300,300},
+  {3509,2481,60,40,3389,2401,300,300},
+  {4961,1755,80,30,4801,1695,600,150},
+  {1755,4961,30,80,1695,4801,150,600},
+ }{
+  for _,n:=range []int{1,2,4,6,9,16}{
+   dims:=make([][2]float64,n+1)
+   for i:=range dims{dims[i]=[2]float64{595,842};if i%2==1{dims[i]=[2]float64{842,595}}}
+   legacy,ok:=planPrintNUp(m,dims,printScaleSettings{},n)
+   zero,ok2:=planPrintNUpWithGaps(m,dims,printScaleSettings{},n,printNUpGaps{})
+   if !ok||!ok2||!reflect.DeepEqual(legacy,zero){t.Fatal("zero changed plan",m,n)}
+   for slot,c:=range zero.sides[0].cells{if c.bounds!=printNUpCellBounds(m,zero.columns,zero.rows,slot){t.Fatal("zero changed legacy bounds",slot)}}
+   if n==1{continue}
+   for _,gaps:=range []printNUpGaps{{4,7.5},{0,8},{9,0},{.01,.01}}{
+    plan,ok:=planPrintNUpWithGaps(m,dims,printScaleSettings{},n,gaps)
+    if !ok||len(plan.sides)!=2||plan.gaps!=gaps||len(plan.sides[1].cells)!=1{t.Fatal(m,n,gaps)}
+    p,ok:=printPlanPlacements(plan,len(dims))
+    if !ok||!validPrintSpoolPlan(m,plan,p,len(dims)){t.Fatal("spool validation",n,gaps)}
+    if _,ok:=planPrintPreviewSide(plan,0,len(dims));!ok{t.Fatal("preview requests")}
+    if _,ok:=planPrintPreviewSide(plan,1,len(dims));!ok{t.Fatal("partial preview requests")}
+    cells:=plan.sides[0].cells
+    dx,dy:=int(math.Round(gaps.xMM*float64(m.dpiX)/25.4)),int(math.Round(gaps.yMM*float64(m.dpiY)/25.4))
+    if cells[0].bounds.left!=0||cells[0].bounds.top!=0||cells[n-1].bounds.right!=m.areaW||cells[n-1].bounds.bottom!=m.areaH{t.Fatal("outer margins changed")}
+    if plan.sides[1].cells[0].bounds!=cells[0].bounds{t.Fatal("partial side changed lattice")}
+    for i,c:=range cells{
+     b:=c.bounds
+     if b.right<=b.left||b.bottom<=b.top||b.left<0||b.top<0||b.right>m.areaW||b.bottom>m.areaH{t.Fatal("invalid cell",c)}
+     if i%plan.columns>0&&b.left-cells[i-1].bounds.right!=dx{t.Fatal("horizontal gutter",n,gaps)}
+     if i>=plan.columns&&b.top-cells[i-plan.columns].bounds.bottom!=dy{t.Fatal("vertical gutter",n,gaps)}
+     v,ok:=printNUpVisibleBounds(m,c)
+     if !ok||v.right-v.left!=c.placement.width||v.bottom-v.top!=c.placement.height{t.Fatal("placement clipped",c)}
+    }
+    // Reject a geometry mutation even if the flat placement projection is intact.
+    original:=plan.sides[0].cells[0].bounds
+    plan.sides[0].cells[0].bounds.right--
+    if validPrintSpoolPlan(m,plan,p,len(dims)){t.Fatal("mutated bounds")}
+    plan.sides[0].cells[0].bounds=original
+    plan.gaps=printNUpGaps{-1,0}
+    if validPrintSpoolPlan(m,plan,p,len(dims)){t.Fatal("invalid gap metadata")}
+   }
+  }
+ }
+}
+func TestPrintNUpGapsRejectInvalid(t *testing.T){
+ m:=printPaperMetrics{2481,3509,40,60,2401,3389,300,300}
+ dims:=[][2]float64{{595,842}}
+ for _,g:=range []printNUpGaps{{-1,0},{0,-1},{math.NaN(),0},{0,math.Inf(1)},{math.MaxFloat64,0},{0,10000},{10000,0}}{
+  if p,ok:=planPrintNUpWithGaps(m,dims,printScaleSettings{},4,g);ok||len(p.sides)!=0{t.Fatal("invalid gap",g)}
+ }
+ if _,ok:=planPrintNUpWithGaps(m,dims,printScaleSettings{},1,printNUpGaps{1,0});ok{t.Fatal("one-up gap")}
+ // Two pages in a physical portrait grid: only vertical gap applies.
+ p,ok:=planPrintNUpWithGaps(m,dims,printScaleSettings{},2,printNUpGaps{10000,2})
+ if !ok||p.columns!=1||p.sides[0].cells[0].bounds.right!=m.areaW{t.Fatal("unused axis should not consume space")}
+ if _,ok:=planPrintNUpWithGaps(m,dims,printScaleSettings{mode:printScaleActual},4,printNUpGaps{1,1});ok{t.Fatal("incompatible scale")}
+ if _,_,ok:=planVerifiedPrintNUpWithGaps(m,dims,printScaleSettings{},4,printNUpSessionProof{},printNUpGaps{1,1});ok{t.Fatal("missing proof")}
+ // Boundary case: 10 px, 4 cells, 2 px per gap leaves 4 single pixels.
+ if x,ok:=printNUpAxisGap(10,4,254,0.2);!ok||x!=2{t.Fatal("exact fit",x,ok)}
+ if _,ok:=printNUpAxisGap(10,4,254,0.3);ok{t.Fatal("zero-width cells")}
 }

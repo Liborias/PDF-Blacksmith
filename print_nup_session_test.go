@@ -68,3 +68,21 @@ func TestPrintNUpExplicitScalePlan(t *testing.T){
   }
  }
 }
+
+func TestPrintNUpVerifiedGapsPlan(t *testing.T){
+ m:=printPaperMetrics{2481,3509,40,60,2401,3389,300,300}
+ dims:=[][2]float64{{595,842},{842,595},{300,500},{595,842},{595,842}}
+ mode:=make([]byte,240)
+ binary.LittleEndian.PutUint16(mode[68:],220)
+ binary.LittleEndian.PutUint16(mode[70:],20)
+ accepted,err:=candidatePrinterOneUp(mode,true)
+ if err!=nil{t.Fatal(err)}
+ evidence:=newPrintNUpEvidence("Printer",accepted,[]byte(ticketFixture("PrintTicket",nupTicketFeature("DocumentNUp",nupTicketOption("1")))))
+ proof:=printNUpSessionProof{"Printer",accepted,evidence}
+ for _,n:=range []int{2,4,6,9,16}{
+  plan,p,ok:=planVerifiedPrintNUpWithGaps(m,dims,printScaleSettings{},n,proof,printNUpGaps{4,6})
+  if !ok||!validPrintSubmissionPlan(m,plan,p,len(dims),"Printer",accepted,proof){t.Fatal(n)}
+  plan.gaps.yMM=10000
+  if validPrintSubmissionPlan(m,plan,p,len(dims),"Printer",accepted,proof){t.Fatal("mutated gap",n)}
+ }
+}

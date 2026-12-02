@@ -1,5 +1,7 @@
 package main
 
+import "math"
+
 // Each sheet is one logical printed side, not a physical duplex leaf.
 // Index refers to the selected logical page sequence, not a PDF page ID.
 type printNUpCell struct {
@@ -13,6 +15,7 @@ type printNUpSide struct {
 type printNUpPlan struct {
  columns,rows int
  sides []printNUpSide
+ gaps printNUpGaps // physical inter-cell spacing, not outer margins
 }
 
 // Grid orientation uses physical paper dimensions, not device pixel aspect.
@@ -43,18 +46,69 @@ func printNUpCellBounds(m printPaperMetrics,cols,rows,slot int)printClipBounds{
  }
 }
 
+// Gap values are physical millimetres, independent of screen zoom,
+// paper orientation and anisotropic printer DPI. A single-column or
+// single-row grid has no gap on that axis, but retains the requested
+// setting for future grid/orientation changes.
+type printNUpGaps struct{xMM,yMM float64}
+
+func (g printNUpGaps) valid()bool{
+ return !math.IsNaN(g.xMM)&&!math.IsInf(g.xMM,0)&&g.xMM>=0&&
+  !math.IsNaN(g.yMM)&&!math.IsInf(g.yMM,0)&&g.yMM>=0
+}
+
+// Reserve inter-cell gutters before partitioning the remaining pixels.
+// Require at least one device pixel per cell, check the float before
+// converting to int, and round each gap once (nearest device pixel).
+func printNUpAxisGap(area,parts,dpi int,mm float64)(int,bool){
+ if parts<1||parts>4||area<parts||dpi<=0||math.IsNaN(mm)||math.IsInf(mm,0)||mm<0{return 0,false}
+ if parts==1{return 0,true}
+ maxGap:=(area-parts)/(parts-1)
+ pixels:=math.Round(mm*float64(dpi)/25.4)
+ if math.IsInf(pixels,0)||pixels<0||pixels>float64(maxGap)||pixels>=float64(int(^uint(0)>>1)){return 0,false}
+ return int(pixels),true
+}
+
+type printNUpGridGeometry struct{width,height,cols,rows,gapX,gapY int}
+func printNUpGeometry(m printPaperMetrics,perSide int,gaps printNUpGaps)(printNUpGridGeometry,bool){
+ cols,rows,ok:=printNUpGrid(m,perSide)
+ if !ok||!gaps.valid()||perSide==1&&gaps!=(printNUpGaps{}){return printNUpGridGeometry{},false}
+ x,okX:=printNUpAxisGap(m.areaW,cols,m.dpiX,gaps.xMM)
+ y,okY:=printNUpAxisGap(m.areaH,rows,m.dpiY,gaps.yMM)
+ if !okX||!okY{return printNUpGridGeometry{},false}
+ return printNUpGridGeometry{m.areaW,m.areaH,cols,rows,x,y},true
+}
+func printNUpPartition(total,parts,index int)int{
+ // Equivalent to floor(total*index/parts) without overflowing the product.
+ return total/parts*index+(total%parts)*index/parts
+}
+func (g printNUpGridGeometry) cell(slot int)printClipBounds{
+ col,row:=slot%g.cols,slot/g.cols
+ w,h:=g.width-g.gapX*(g.cols-1),g.height-g.gapY*(g.rows-1)
+ return printClipBounds{
+  printNUpPartition(w,g.cols,col)+col*g.gapX,
+  printNUpPartition(h,g.rows,row)+row*g.gapY,
+  printNUpPartition(w,g.cols,col+1)+col*g.gapX,
+  printNUpPartition(h,g.rows,row+1)+row*g.gapY,
+ }
+}
+
 // Pure geometry only. Multiple pages require fit-to-cell; an actual/custom
 // scale cannot silently become a different physical scale. The UI must
 // explicitly switch to fit or disallow the incompatible combination.
 // No copies, blank duplex sides, driver N-up or spooling are introduced here.
 func planPrintNUp(m printPaperMetrics,dimensions [][2]float64,settings printScaleSettings,perSide int)(printNUpPlan,bool){
- cols,rows,ok:=printNUpGrid(m,perSide)
+ return planPrintNUpWithGaps(m,dimensions,settings,perSide,printNUpGaps{})
+}
+
+func planPrintNUpWithGaps(m printPaperMetrics,dimensions [][2]float64,settings printScaleSettings,perSide int,gaps printNUpGaps)(printNUpPlan,bool){
+ geometry,ok:=printNUpGeometry(m,perSide,gaps)
  if !ok||len(dimensions)==0||perSide>1&&settings.mode!=printScaleFit{return printNUpPlan{},false}
- result:=printNUpPlan{columns:cols,rows:rows}
+ result:=printNUpPlan{columns:geometry.cols,rows:geometry.rows,gaps:gaps}
  for i,d:=range dimensions{
   slot:=i%perSide
   if slot==0{result.sides=append(result.sides,printNUpSide{})}
-  b:=printNUpCellBounds(m,cols,rows,slot)
+  b:=geometry.cell(slot)
   // Reuse the single-page physical scale and raster budget with a cell
   // as the printable area. Translate back to the original DC coordinates.
   local:=m

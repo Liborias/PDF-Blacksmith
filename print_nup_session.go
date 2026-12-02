@@ -20,8 +20,12 @@ func verifiedPrintNUpProof(r printNUpDriverResult,generation uint64,name string,
 // Neither missing evidence nor a non-fit scale can silently enable N-up.
 // For one-up use the original planner without any driver requirements.
 func planVerifiedPrintNUp(m printPaperMetrics,dimensions [][2]float64,settings printScaleSettings,perSide int,proof printNUpSessionProof)(printNUpPlan,[]printPlacement,bool){
+ return planVerifiedPrintNUpWithGaps(m,dimensions,settings,perSide,proof,printNUpGaps{})
+}
+
+func planVerifiedPrintNUpWithGaps(m printPaperMetrics,dimensions [][2]float64,settings printScaleSettings,perSide int,proof printNUpSessionProof,gaps printNUpGaps)(printNUpPlan,[]printPlacement,bool){
  if perSide!=1&&!proof.safe(){return printNUpPlan{},nil,false}
- plan,ok:=planPrintNUp(m,dimensions,settings,perSide)
+ plan,ok:=planPrintNUpWithGaps(m,dimensions,settings,perSide,gaps)
  if !ok{return printNUpPlan{},nil,false}
  placements,ok:=printPlanPlacements(plan,len(dimensions))
  if !ok||perSide!=1&&!validPrintSpoolPlan(m,plan,placements,len(dimensions)){return printNUpPlan{},nil,false}
