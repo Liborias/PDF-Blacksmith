@@ -17,9 +17,16 @@ func rulerRectValid(b searchRect)bool{
  return b[2]>b[0]&&b[3]>b[1]&&rulerFinite(b[2]-b[0])&&rulerFinite(b[3]-b[1])
 }
 func newLayoutRulerPage(bounds,box searchRect,rotation int)(layoutRulerPage,bool){
- if !rulerRectValid(bounds)||!rulerRectValid(box)||rotation%90!=0{return layoutRulerPage{},false}
+ return newLayoutRulerPageWithUnit(bounds,box,rotation,1)
+}
+
+// The raw box remains in PDF user coordinates; only the physical size
+// is multiplied by UserUnit. Existing text coordinate transforms stay raw.
+func newLayoutRulerPageWithUnit(bounds,box searchRect,rotation int,userUnit float64)(layoutRulerPage,bool){
+ if !rulerRectValid(bounds)||!rulerRectValid(box)||rotation%90!=0||!rulerFinite(userUnit)||userUnit<=0{return layoutRulerPage{},false}
  rotation=(rotation%360+360)%360
- w,h:=box[2]-box[0],box[3]-box[1]
+ w,h:=(box[2]-box[0])*userUnit,(box[3]-box[1])*userUnit
+ if !rulerFinite(w)||!rulerFinite(h)||w<=0||h<=0{return layoutRulerPage{},false}
  if rotation%180!=0{w,h=h,w}
  return layoutRulerPage{bounds,box,rotation,pageSize{w,h}},true
 }
@@ -132,4 +139,31 @@ func (p layoutRulerPage) ticks(axis layoutRulerAxis,unit layoutRulerUnit,clipSta
   ticks=append(ticks,layoutRulerTick{min(stop,max(start,pixel)),min(length,distance),value,i%int64(sub)==0})
  }
  return ticks
+}
+
+// Resolve the displayed page through the reader's source order. The
+// geometry snapshot has intrinsic rotation; draft rotation is separate.
+// No nominal page-size fallback is accepted. Actual painted bounds are
+// supplied by the caller so pixel rounding and pan are preserved.
+func readerLayoutRulerPage(pages []readerPageGeometry,order,rotations []int,index int,box string,bounds searchRect,expected pageSize)(layoutRulerPage,bool){
+ if index<0||index>=len(order){return layoutRulerPage{},false}
+ source:=order[index]
+ if source<1||source>len(rotations){return layoutRulerPage{},false}
+ b,u,intrinsic,ok:=readerGeometryForPage(pages,source,box)
+ draft:=rotations[source-1]
+ if !ok||draft%90!=0{return layoutRulerPage{},false}
+ p,ok:=newLayoutRulerPageWithUnit(bounds,searchRect(b.bounds),(intrinsic+draft%360)%360,u)
+ if !ok||p.size!=expected{return layoutRulerPage{},false}
+ return p,true
+}
+
+// Display-relative physical coordinates, origin at the top-left.
+// These are distances in points (72/in), not absolute PDF coordinates.
+func (p layoutRulerPage) screenToPhysical(s textPoint)(textPoint,bool){
+ if !rulerRectValid(p.bounds)||!rulerFinite(p.size.width)||!rulerFinite(p.size.height)||p.size.width<=0||p.size.height<=0||!rulerFinite(s[0])||!rulerFinite(s[1])||s[0]<p.bounds[0]||s[0]>p.bounds[2]||s[1]<p.bounds[1]||s[1]>p.bounds[3]{return textPoint{},false}
+ return textPoint{(s[0]-p.bounds[0])/(p.bounds[2]-p.bounds[0])*p.size.width,(s[1]-p.bounds[1])/(p.bounds[3]-p.bounds[1])*p.size.height},true
+}
+func (p layoutRulerPage) physicalToScreen(q textPoint)(textPoint,bool){
+ if !rulerRectValid(p.bounds)||!rulerFinite(p.size.width)||!rulerFinite(p.size.height)||p.size.width<=0||p.size.height<=0||!rulerFinite(q[0])||!rulerFinite(q[1])||q[0]<0||q[0]>p.size.width||q[1]<0||q[1]>p.size.height{return textPoint{},false}
+ return textPoint{p.bounds[0]+q[0]/p.size.width*(p.bounds[2]-p.bounds[0]),p.bounds[1]+q[1]/p.size.height*(p.bounds[3]-p.bounds[1])},true
 }

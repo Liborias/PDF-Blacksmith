@@ -73,3 +73,62 @@ func TestLayoutRulerTicksExtremeZoom(t *testing.T){
  p,_:=newLayoutRulerPage(searchRect{0,0,600,800},searchRect{0,0,600,800},0)
  for _,ticks:=range [][]layoutRulerTick{p.ticks(2,rulerMillimetre,0,600,40,5),p.ticks(rulerHorizontal,99,0,600,40,5),p.ticks(rulerHorizontal,rulerMillimetre,0,600,0,5),p.ticks(rulerHorizontal,rulerMillimetre,700,800,40,5),p.ticks(rulerHorizontal,rulerMillimetre,0,math.NaN(),40,5)}{if len(ticks)!=0{t.Fatal("invalid input")}}
 }
+
+func TestLayoutRulerPhysicalUserUnit(t *testing.T){
+ box:=searchRect{-30,45,570,845}
+ for _,u:=range []float64{.5,1,2,10}{
+  for _,intrinsic:=range []int{0,90,180,270}{
+   for _,draft:=range []int{0,90,180,270}{
+    rotation:=(intrinsic+draft)%360
+    w,h:=600*u,800*u
+    if rotation%180!=0{w,h=h,w}
+    g:=readerPageGeometry{userUnit:u,rotation:intrinsic}
+    g.boxes[1]=readerGeometryBox{bounds:[4]float64(box),valid:true}
+    pages:=[]readerPageGeometry{{},g}
+    for _,zoom:=range []float64{.4,1,1.3333333333,12}{
+     bounds:=searchRect{-123.25,87.5,-123.25+math.Round(w*zoom),87.5+math.Round(h*zoom)}
+     p,ok:=readerLayoutRulerPage(pages,[]int{2,1},[]int{0,draft},0,"crop",bounds,pageSize{w,h})
+     if !ok||p.rotation!=rotation{t.Fatal(u,intrinsic,draft,zoom,p)}
+     for _,raw:=range []textPoint{{-30,45},{570,845},{100,234}}{
+      s,ok:=p.pdfToScreen(raw);q,ok2:=p.screenToPDF(s);d,ok3:=p.screenToPhysical(s);back,ok4:=p.physicalToScreen(d)
+      if !ok||!ok2||!ok3||!ok4||!rulerNear(q[0],raw[0])||!rulerNear(q[1],raw[1])||!rulerNear(back[0],s[0])||!rulerNear(back[1],s[1]){t.Fatal(u,rotation,raw,s,q,d,back)}
+     }
+     origin,ok:=p.screenToPhysical(textPoint{bounds[0],bounds[1]})
+     end,ok2:=p.screenToPhysical(textPoint{bounds[2],bounds[3]})
+     if !ok||!ok2||origin!=(textPoint{})||end!=(textPoint{w,h}){t.Fatal(origin,end)}
+     raw,ok:=p.screenToPDF(textPoint{bounds[0],bounds[1]})
+     want:=map[int]textPoint{0:{-30,845},90:{-30,45},180:{570,45},270:{570,845}}[rotation]
+     if !ok||raw!=want{t.Fatal(rotation,raw,want)}
+    }
+   }
+  }
+ }
+ // At a physical point per pixel, a raw width of 360 with UserUnit=2
+ // spans 10 inches; a one-inch tick is 72 pixels, not 36.
+ p,ok:=newLayoutRulerPageWithUnit(searchRect{0,0,720,360},searchRect{10,20,370,200},0,2)
+ if !ok{t.Fatal("valid page")}
+ found:=false
+ for _,tick:=range p.ticks(rulerHorizontal,rulerInch,0,720,30,4){if tick.value==1&&rulerNear(tick.pixel,72){found=true}}
+ if !found{t.Fatal("physical inch")}
+ for _,bad:=range []float64{0,-1,math.NaN(),math.Inf(1),math.MaxFloat64}{
+  if _,ok:=newLayoutRulerPageWithUnit(p.bounds,p.box,0,bad);ok{t.Fatal("invalid unit",bad)}
+ }
+ if _,ok:=p.physicalToScreen(textPoint{-1,0});ok{t.Fatal("outside")}
+ if _,ok:=p.screenToPhysical(textPoint{math.NaN(),0});ok{t.Fatal("invalid")}
+}
+
+func TestLayoutRulerReaderAdapterRejectsUnprovenGeometry(t *testing.T){
+ g:=readerPageGeometry{userUnit:2,rotation:90}
+ g.boxes[0]=readerGeometryBox{bounds:[4]float64{0,0,100,200},valid:true}
+ pages:=[]readerPageGeometry{g}
+ b:=searchRect{0,0,400,200}
+ for _,tc:=range []struct{order,rotation []int;index int;box string;size pageSize}{
+  {[]int{1},[]int{0},0,"media",pageSize{200,400}},
+  {[]int{1},[]int{45},0,"media",pageSize{400,200}},
+  {[]int{1},nil,0,"media",pageSize{400,200}},
+  {[]int{2},[]int{0},0,"media",pageSize{400,200}},
+  {[]int{1},[]int{0},1,"media",pageSize{400,200}},
+  {[]int{1},[]int{0},0,"crop",pageSize{400,200}},
+ }{if _,ok:=readerLayoutRulerPage(pages,tc.order,tc.rotation,tc.index,tc.box,b,tc.size);ok{t.Fatal(tc)}}
+ if _,ok:=readerLayoutRulerPage(nil,[]int{1},[]int{0},0,"media",b,pageSize{400,200});ok{t.Fatal("missing metadata")}
+}
