@@ -55,3 +55,32 @@ func TestPrintNUpPreviewBatchAtomic(t *testing.T){
  result,ok=renderPrintPreviewBatch(large,func()bool{return true},func(c printPreviewCellRequest)(int,int,int,bool){return c.index,1200,1200,true})
  if ok||result!=nil{t.Fatal("aggregate budget bypass")}
 }
+
+
+func TestPrintNUpCellClip(t *testing.T){
+ m:=printPaperMetrics{2400,1800,100,60,2200,1680,300,150}
+ p:=printPlacement{x:-10,y:15,width:1200,height:900}
+ c:=printNUpCell{bounds:printClipBounds{0,0,1100,840},placement:p}
+ b,ok:=printNUpVisibleBounds(m,c)
+ if !ok||b!=(printClipBounds{0,15,1100,840}){t.Fatal(b,ok)}
+ c.bounds=printClipBounds{1100,840,2200,1680}
+ if _,ok:=printNUpVisibleBounds(m,c);ok{t.Fatal("content outside cell")}
+ c.bounds=printClipBounds{-1,0,1100,840}
+ if _,ok:=printNUpVisibleBounds(m,c);ok{t.Fatal("invalid cell")}
+ for _,settings:=range []printScaleSettings{{mode:printScaleFit},{mode:printScaleActual},{mode:printScaleCustom,percent:125}}{
+  plan,ok:=planPrintNUp(m,[][2]float64{{595,842}},settings,1)
+  if !ok{t.Fatal(settings)}
+  cell:=plan.sides[0].cells[0]
+  want,valid:=printVisibleBounds(m,cell.placement)
+  got,valid2:=printNUpVisibleBounds(m,cell)
+  if got!=want||valid!=valid2{t.Fatal("single clipping changed",settings,got,want)}
+ }
+}
+func TestPrintNUpPreviewReady(t *testing.T){
+ a,b:=1,2
+ for _,c:=range []struct{n int; data []*int;want bool}{
+  {0,nil,false},{1,nil,false},{2,[]*int{&a},false},{2,[]*int{&a,nil},false},
+  {1,[]*int{&a,&b},false},{1,[]*int{&a},true},{2,[]*int{&a,&b},true},
+  {17,make([]*int,17),false},
+ }{if printPreviewBatchReady(c.n,c.data)!=c.want{t.Fatal(c)}}
+}

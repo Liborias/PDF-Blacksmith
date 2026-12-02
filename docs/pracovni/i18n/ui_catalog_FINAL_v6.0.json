@@ -6805,6 +6805,18 @@
       "en": "Choose a common print scale. 70.7% roughly corresponds to A3 → A4, 141.4% to A4 → A3. Manual entry allows 1–1000%.",
       "context": "print dialog",
       "status": "native-ui"
+    },
+    "win32.PrintDialog.PrintedSide": {
+      "cs": "Tisková strana",
+      "en": "Printed side",
+      "context": "print dialog",
+      "status": "native-ui"
+    },
+    "win32.PrintDialog.PDFPagesOnSide": {
+      "cs": "stran PDF",
+      "en": "PDF pages",
+      "context": "print dialog",
+      "status": "native-ui"
     }
   },
   "dynamic_messages": {

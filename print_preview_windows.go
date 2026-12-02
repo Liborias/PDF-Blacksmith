@@ -38,7 +38,7 @@ type printPreviewDialog struct {
  running bool
  generation uint64
  previewGeneration atomic.Uint64
- bitmap *printBitmap
+ bitmaps []*printBitmap
  failed bool
  setup bool
  req request
@@ -210,9 +210,9 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if a.handlePrintPreviewZoomCommand(d,int(wParam&0xffff)){return 1}
   switch int(wParam&0xffff) {
   case previewPrintOK:
-   if d.session==nil || d.rangeError!=nil || !printPreviewRenderable(d.session.metrics,d.previewCanvasRect(),float64(a.scale(12))) || printCopiesPending(d) || !printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running) {return 1}
+   if d.session==nil || d.rangeError!=nil || !printPreviewRenderable(d.session.metrics,d.previewCanvasRect(),float64(a.scale(12))) || printCopiesPending(d) || !d.previewCanSubmit() {return 1}
    if !unchanged(d.session.req.Input,d.session.original) {
-    d.bitmap=nil;d.failed=true;a.refreshPrintPreview(d)
+    d.bitmaps=nil;d.failed=true;a.refreshPrintPreview(d)
     notice(hwnd,a.uiText(uiMessage("win32.PrintDialog.TheSourcePDFChangedPreparePrintingAgain")),0x30)
     return 1
    }
@@ -234,7 +234,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   case previewPrintPrev:
    if d.rangeError==nil && d.index>0 {d.index--;a.updatePrintPreview(d)}
   case previewPrintNext:
-   if d.rangeError==nil && d.session!=nil && d.index+1<len(d.session.pages) {d.index++;a.updatePrintPreview(d)}
+   if d.rangeError==nil && d.session!=nil && d.index+1<len(d.session.sidePlan.sides) {d.index++;a.updatePrintPreview(d)}
   default:return 0
   }
   return 1
@@ -416,7 +416,7 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  a.resetPrintCapabilities(d)
  d.generation++
  d.previewGeneration.Store(d.generation)
- d.bitmap=nil
+ d.bitmaps=nil
  d.clippedPages=0
  d.failed=false
  d.index=0
@@ -478,7 +478,7 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
  }
  d.generation++
  d.previewGeneration.Store(d.generation)
- d.bitmap=nil
+ d.bitmaps=nil
  d.clippedPages=0
  if d.session!=nil {d.failed=false}
  d.index=0
@@ -503,10 +503,25 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
 func (a *app) updatePrintPreview(d *printPreviewDialog) {
  d.generation++
  d.previewGeneration.Store(d.generation)
- d.bitmap=nil
+ d.bitmaps=nil
  d.failed=false
  a.refreshPrintPreview(d)
  a.schedulePrintPreview(d)
+}
+
+func (d *printPreviewDialog) currentSide()(printNUpSide,bool){
+ if d.session==nil||d.index<0||d.index>=len(d.session.sidePlan.sides){return printNUpSide{},false}
+ side:=d.session.sidePlan.sides[d.index]
+ return side,len(side.cells)>0&&len(side.cells)<=16
+}
+func (d *printPreviewDialog) previewReady()bool{
+ side,ok:=d.currentSide()
+ return ok&&printPreviewBatchReady(len(side.cells),d.bitmaps)
+}
+// Multi-cell preview is internal until the side-based spool and driver
+// guard are integrated. Keep submission disabled even if preview succeeds.
+func (d *printPreviewDialog) previewCanSubmit()bool{
+ return d.session!=nil&&d.session.sidePlan.columns==1&&d.session.sidePlan.rows==1&&printPreviewCanSubmit(d.previewReady(),d.failed,d.running)
 }
 
 func (a *app) refreshPrintPreview(d *printPreviewDialog) {
@@ -541,24 +556,38 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
   setEnabled(d.retry,d.failed && !d.listLoading && !d.opening)
   invalidate(d.hwnd);return
  }
- m,p:=s.metrics,s.placements[d.index]
+ side,ok:=d.currentSide()
+ if !ok{
+  setText(d.details,a.uiText(uiMessage("win32.PrintDialog.CannotRenderPreview")));setText(d.count,"")
+  setEnabled(d.prev,false);setEnabled(d.next,false);setEnabled(d.print,false);setEnabled(d.retry,false)
+  invalidate(d.hwnd);return
+ }
+ m:=s.metrics
+ single:=s.sidePlan.columns==1&&s.sidePlan.rows==1
+ p:=side.cells[0].placement
  status:=a.uiText(uiMessage("win32.PrintDialog.RenderingPrintPreview"))
- if d.failed {status=a.uiText(uiMessage("win32.PrintDialog.CannotRenderPreview"))} else if d.bitmap!=nil {status=a.uiText(uiMessage("win32.PrintDialog.PreviewOfPrintPlacementAndContent"))}
+ if d.failed {status=a.uiText(uiMessage("win32.PrintDialog.CannotRenderPreview"))} else if d.previewReady() {status=a.uiText(uiMessage("win32.PrintDialog.PreviewOfPrintPlacementAndContent"))}
  if d.clippedPages>0 {
   status=fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.ClippingValueOfValuePages")),d.clippedPages,len(s.pages))
   if printPlacementClipped(m,p){status+=a.uiText(uiMessage("win32.PrintDialog.ThisPageToo"))}
   if d.failed{status+=a.uiText(uiMessage("win32.PrintDialog.PreviewFailed"))}
  }
  if !printPreviewRenderable(m,d.previewCanvasRect(),float64(a.scale(12))){status=a.uiText(uiMessage("win32.PrintDialog.NotEnoughRoomForThePreview"))}
- setText(d.details,fmt.Sprintf("%s · %.1f × %.1f mm · %.1f %%\r\n%s",a.uiText(uiMessage("win32.PrintDialog.Paper")),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY),p.scale*100,status))
- count:=fmt.Sprintf("%s %d / %d",a.uiText(uiMessage("win32.PrintDialog.Page")),d.index+1,len(s.pages))
+ paper:=fmt.Sprintf("%s · %.1f × %.1f mm",a.uiText(uiMessage("win32.PrintDialog.Paper")),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY))
+ label:=a.uiText(uiMessage("win32.PrintDialog.Page"))
+ if single{paper+=fmt.Sprintf(" · %.1f %%",p.scale*100)}else{
+  label=a.uiText(uiMessage("win32.PrintDialog.PrintedSide"))
+  paper+=fmt.Sprintf(" · %d / %d %s",len(side.cells),s.sidePlan.columns*s.sidePlan.rows,a.uiText(uiMessage("win32.PrintDialog.PDFPagesOnSide")))
+ }
+ setText(d.details,paper+"\r\n"+status)
+ count:=fmt.Sprintf("%s %d / %d",label,d.index+1,len(s.sidePlan.sides))
  var countBounds rect
  getClientRect.Call(d.count,uintptr(unsafe.Pointer(&countBounds)))
- if a.captionWidth(count,a.normalFont)>int(countBounds.right-countBounds.left){count=fmt.Sprintf("%d / %d",d.index+1,len(s.pages))}
+ if a.captionWidth(count,a.normalFont)>int(countBounds.right-countBounds.left){count=fmt.Sprintf("%d / %d",d.index+1,len(s.sidePlan.sides))}
  setText(d.count,count)
  setEnabled(d.prev,d.index>0)
- setEnabled(d.next,d.index+1<len(s.pages))
- setEnabled(d.print,!d.opening && printPreviewRenderable(s.metrics,d.previewCanvasRect(),float64(a.scale(12))) && !printCopiesPending(d) && printPreviewCanSubmit(d.bitmap!=nil,d.failed,d.running))
+ setEnabled(d.next,d.index+1<len(s.sidePlan.sides))
+ setEnabled(d.print,!d.opening && printPreviewRenderable(s.metrics,d.previewCanvasRect(),float64(a.scale(12))) && !printCopiesPending(d) && d.previewCanSubmit())
  setEnabled(d.retry,d.failed && !d.running)
  invalidate(d.hwnd)
 }
@@ -568,7 +597,8 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
  if b.right<=b.left || b.bottom<=b.top {return}
  fillColor(dc,b,editorColor)
  if d.session==nil || d.rangeError!=nil {return}
- m,p:=d.session.metrics,d.session.placements[d.index]
+ side,ok:=d.currentSide();if !ok{return}
+ m:=d.session.metrics
  transform,ok:=d.viewport.transform(m,d.previewCanvasRect(),float64(a.scale(12)))
  if !ok{return}
  // Clip the whole preview, including the paper/background, before any
@@ -580,18 +610,28 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
  pointY:=func(n int) int32{return int32(math.Round(transform.top+float64(n)/float64(m.dpiY)*transform.scale))}
  paper:=rect{pointX(0),pointY(0),pointX(m.paperW),pointY(m.paperH)}
  area:=rect{pointX(m.offsetX),pointY(m.offsetY),pointX(m.offsetX+m.areaW),pointY(m.offsetY+m.areaH)}
- content:=rect{pointX(p.paperX),pointY(p.paperY),pointX(p.paperX+p.width),pointY(p.paperY+p.height)}
  fillColor(dc,paper,paletteColor{255,255,255})
  fillColor(dc,area,paletteColor{225,230,234})
- visible,ok:=printVisibleBounds(m,p)
+ ready:=d.previewReady()
+ for i,cell:=range side.cells{
+  var bitmap *printBitmap
+  if ready{bitmap=d.bitmaps[i]}
+  a.paintPrintPreviewCell(dc,d,cell,bitmap,b,pointX,pointY)
+ }
+}
+
+func (a *app) paintPrintPreviewCell(dc uintptr,d *printPreviewDialog,cell printNUpCell,bitmap *printBitmap,b rect,pointX,pointY func(int)int32){
+ m,p:=d.session.metrics,cell.placement
+ content:=rect{pointX(p.paperX),pointY(p.paperY),pointX(p.paperX+p.width),pointY(p.paperY+p.height)}
+ visible,ok:=printNUpVisibleBounds(m,cell)
  if !ok{return}
  clip:=rect{pointX(m.offsetX+visible.left),pointY(m.offsetY+visible.top),pointX(m.offsetX+visible.right),pointY(m.offsetY+visible.bottom)}
  saved,ok:=beginPrintClip(dc,int(max(b.left,clip.left)),int(max(b.top,clip.top)),int(min(b.right,clip.right)),int(min(b.bottom,clip.bottom)))
  if !ok{return}
  defer endPrintClip(dc,saved)
- if d.bitmap!=nil && content.right>content.left && content.bottom>content.top {
+ if bitmap!=nil && content.right>content.left && content.bottom>content.top {
   gdi32.NewProc("SetStretchBltMode").Call(dc,4)
-  drawBitmap(dc,d.bitmap,int(content.left),int(content.top),int(content.right-content.left),int(content.bottom-content.top))
+  drawBitmap(dc,bitmap,int(content.left),int(content.top),int(content.right-content.left),int(content.bottom-content.top))
  } else {
   rounded(dc,content,0,paletteColor{245,239,242},selectionColor)
   label:=a.uiText(uiMessage("win32.PrintDialog.Loading"))
@@ -606,9 +646,9 @@ func (a *app) paintPrintPreview(dc uintptr,d *printPreviewDialog) {
 func (a *app) schedulePrintPreview(d *printPreviewDialog) {
  if d.running || d.session==nil || d.rangeError!=nil {return}
  cells,reqs,ok:=d.session.previewSideRequests(d.index)
- // The UI and spool still support only the established one-up route.
- // Do not publish a multi-cell preview before both paths are wired.
- if !ok||len(cells)!=1{d.failed=true;a.refreshPrintPreview(d);return}
+ // The batch is published atomically; multi-cell submission stays
+ // disabled until the spool and driver guard are integrated.
+ if !ok{d.failed=true;a.refreshPrintPreview(d);return}
  d.running=true
  generation:=d.generation
  token:=&d.previewGeneration
@@ -639,9 +679,9 @@ func (a *app) pollPrintPreview(d *printPreviewDialog) {
  case result:=<-d.result:
   d.running=false
   if result.generation!=d.generation {a.schedulePrintPreview(d);a.refreshPrintPreview(d);return}
-  d.bitmap=nil
-  if len(result.bitmaps)==1{d.bitmap=result.bitmaps[0]}
-  d.failed=d.bitmap==nil
+  d.bitmaps=nil
+  if side,ok:=d.currentSide();ok&&printPreviewBatchReady(len(side.cells),result.bitmaps){d.bitmaps=result.bitmaps}
+  d.failed=!d.previewReady()
   a.refreshPrintPreview(d)
  default:
  }

@@ -1192,3 +1192,5 @@ K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer 
 "win32.PrintDialog.DecreaseValue","Snížit hodnotu","Decrease value","print dialog","native-ui"
 "win32.PrintDialog.ScalePresetCustom","Vlastní hodnota","Custom value","print dialog","native-ui"
 "win32.PrintDialog.ScalePresetHelp","Vyberte běžné měřítko tisku. 70,7 % přibližně odpovídá A3 → A4, 141,4 % A4 → A3. Ruční zadání umožňuje 1–1000 %.","Choose a common print scale. 70.7% roughly corresponds to A3 → A4, 141.4% to A4 → A3. Manual entry allows 1–1000%.","print dialog","native-ui"
+"win32.PrintDialog.PrintedSide","Tisková strana","Printed side","print dialog","native-ui"
+"win32.PrintDialog.PDFPagesOnSide","stran PDF","PDF pages","print dialog","native-ui"

@@ -60,3 +60,20 @@ func renderPrintPreviewBatch[T any](cells []printPreviewCellRequest,current func
  if !current(){return nil,false}
  return result,true
 }
+
+
+// Shared clipping for preview and the future spool. Keep the original
+// destination size: clipping is not a second fit or a resampling step.
+func printNUpVisibleBounds(m printPaperMetrics,cell printNUpCell)(printClipBounds,bool){
+ b,ok:=printVisibleBounds(m,cell.placement)
+ c:=cell.bounds
+ if !ok||c.left<0||c.top<0||c.right>m.areaW||c.bottom>m.areaH||c.right<=c.left||c.bottom<=c.top{return printClipBounds{},false}
+ b=printClipBounds{max(b.left,c.left),max(b.top,c.top),min(b.right,c.right),min(b.bottom,c.bottom)}
+ return b,b.right>b.left&&b.bottom>b.top
+}
+
+func printPreviewBatchReady[T any](expected int,bitmaps []*T)bool{
+ if expected<=0||expected>16||len(bitmaps)!=expected{return false}
+ for _,b:=range bitmaps{if b==nil{return false}}
+ return true
+}
