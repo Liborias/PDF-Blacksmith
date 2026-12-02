@@ -40,6 +40,7 @@ def main():
     ids.append(mode_id)
     ids.extend("i-" + name for name in (
         "crop_mask", "background_mask", "mask_move_content", "mask_aspect_lock", "mask_invert", "crossing_selection",
+        "guide_eye", "guide_eye_off", "guide_lock", "guide_unlock",
     ))
     for name in ids:
         if name == mode_id:

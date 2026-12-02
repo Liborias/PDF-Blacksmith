@@ -152,8 +152,8 @@ var paneSubclass = syscall.NewCallback(func(hwnd uintptr, message uint32, wParam
 		}
 	}
 	result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
-	if hwnd == window.layers.list && message == 0x0202 { // WM_LBUTTONUP
-		window.layerMouseAction(lParam)
+	if hwnd == window.layers.list && (message == 0x0202 || message == 0x0205) { // Left or right button up.
+		window.layerMouseAction(lParam, message == 0x0205)
 	}
 	if thumbs != nil && message == 0x0202 && wParam&(4|8) == 0 && len(thumbs.pageSelection) == 0 {
 		if row := thumbs.pageAt(int32(int16(lParam >> 16))); row >= 0 && row < len(thumbs.order) {

@@ -39,12 +39,16 @@ class ScreenReader:
 
     def __init__(self):
         self.resources = ExitStack()
+        self.native = ExitStack()
         self.key = self.pdf = self.doc = self.page = None
+        self.native_key = None
         self.page_number = 0
 
     def close(self):
+        self.native.close()
         self.resources.close()
         self.key = self.pdf = self.doc = self.page = None
+        self.native_key = None
         self.page_number = 0
 
     def document(self, path, password, open_pdf):
@@ -59,14 +63,24 @@ class ScreenReader:
             self.key = key
         return self.pdf
 
-    def native_page(self, pdfium, path, password, number):
+    def native_page(self, pdfium, path, password, number, hidden=()):
+        variant = (number, tuple(hidden)) if hidden else None
+        if variant != self.native_key:
+            self.native.close()
+            self.page, self.doc, self.page_number = None, None, 0
         if self.doc is None:
             with ExitStack() as loading:
-                stream = loading.enter_context(reader_file(path))
+                if hidden:
+                    from working_view import working_page
+                    stream, password = working_page(self.pdf, number, hidden), ""
+                else:
+                    stream = loading.enter_context(reader_file(path))
                 doc = loading.enter_context(pdfium.PdfDocument(stream, password))
                 init_screen_forms(doc, pdfium.raw)
-                self.doc = doc
-                self.resources.enter_context(loading.pop_all())
+                self.doc, self.native_key = doc, variant
+                self.native = loading.pop_all()
+        if hidden:
+            number = 1
         if number != self.page_number:
             if self.page is not None:
                 self.page.close()
@@ -109,7 +123,7 @@ def paint_screen(pdfium, doc, page, rect, full_size, rotation, *, transparent=Fa
         bitmap.close()
 
 
-def render_screen(pdf, src, req, password, *, thumbnail=False, reader=None, transparent=False, widgets=False):
+def render_screen(pdf, src, req, password, *, thumbnail=False, reader=None, transparent=False, widgets=False, hidden=()):
     number, rotation = page_options(pdf, req)
     box, _ = box_options(req)
     target = screen_target(req, printed=False, thumbnail=thumbnail)
@@ -136,8 +150,11 @@ def render_screen(pdf, src, req, password, *, thumbnail=False, reader=None, tran
     try:
         with ExitStack() as temporary:
             if reader is not None:
-                doc, page = reader.native_page(pdfium, src, password, number)
+                doc, page = reader.native_page(pdfium, src, password, number, hidden)
             else:
+                if hidden:
+                    from working_view import working_page
+                    src, password, number = working_page(pdf, number, hidden), "", 1
                 source = nullcontext(src) if isinstance(src, bytes) else reader_file(src)
                 stream = temporary.enter_context(source)
                 doc = temporary.enter_context(pdfium.PdfDocument(stream, password))

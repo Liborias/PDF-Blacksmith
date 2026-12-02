@@ -286,7 +286,8 @@ def stored_block(text):
                 bold=block.get("PBBold"), italic=block.get("PBItalic"))
 
 def text_tree(page, document=None, *, probe=False, replacements=None, discard=(),
-              move_context=None, translations=None, graphics=None, blocks=None, underlines=None, paint_only=None):
+              move_context=None, translations=None, graphics=None, blocks=None, underlines=None, paint_only=None,
+              form_roots=None):
     """Assign each show an ID in page paint order, including instances of shared Forms."""
     root_operators = pikepdf_operators(page)
     sources, serial, forms = {}, len(root_operators), 0
@@ -308,6 +309,8 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                 token = index
             mapping[index] = token
             sources[token] = (operators, index, styles[index], index in states, outer, not parents)
+            if form_roots is not None:
+                form_roots[token] = root_form
             if parameters is not None:
                 ctm, line = block_states[index]
                 move_context[token] = compose(outer, compose(ctm, line)), parameters[index], root_form, compose(outer, ctm)
@@ -439,7 +442,7 @@ def source_stretch(matrix):
     return round(max(.25, min(4., horizontal/vertical)), 4) if vertical > .0001 else 1.
 
 
-def source_objects(page, sources, *, font_catalog=None):
+def source_objects(page, sources, *, font_catalog=None, excluded=()):
     """Tag a private one-page probe so text objects map to exact operators."""
     buffer = BytesIO()
     with pdf.Pdf.new() as probe:
@@ -489,11 +492,10 @@ def source_objects(page, sources, *, font_catalog=None):
                 continue
             if not value:
                 continue
-            token = 0
-            if mode in (0, 2):
-                number = integer_marks(text, ("PBTextToken",)).get("PBTextToken", 0)
-                if number in sources:
-                    token = number
+            number = integer_marks(text, ("PBTextToken",)).get("PBTextToken", 0) if excluded or mode in (0, 2) else 0
+            if number in excluded:
+                continue
+            token = number if mode in (0, 2) and number in sources else 0
             font = text.get_font()
             name = font.get_family_name() or font.get_base_name()
             generic = name.casefold()
@@ -578,10 +580,14 @@ def pikepdf_operators(page):
     return [pdf.ContentStreamInstruction(*entry) if isinstance(entry, tuple) else entry for entry in operators]
 
 
-def describe_text(page):
-    _, sources = text_tree(page)
+def describe_text(page, blocked=(), blocked_forms=()):
+    roots = {} if blocked_forms else None
+    _, sources = text_tree(page, form_roots=roots)
+    excluded = set(blocked)
+    if roots is not None:
+        excluded.update(token for token, form in roots.items() if form in blocked_forms)
     fonts = {}
-    objects = source_objects(page, sources, font_catalog=fonts)
+    objects = source_objects(page, sources, font_catalog=fonts, excluded=excluded)
     for item in objects:
         item.pop("glyph_indices", None)
         partial = bool(item.pop("advances"))

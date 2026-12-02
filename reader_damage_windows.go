@@ -37,6 +37,7 @@ func (a *app) swapLocalVersion(next documentContent, pages []int, damage *pageDa
 	// Geometry, page order and bookmarks match. Keep the camera, selection of
 	// pages and outstanding caches while switching the file revision.
 	v.draft, v.draftInfo, v.history = next.draft, next.draftInfo, next.history
+	v.restoreWorkingPages(next.workingPages, pages)
 	if !visuallyUnchanged {
 		for _, page := range pages {
 			v.invalidateEditedPage(page, damage)
@@ -54,11 +55,14 @@ func (v *documentView) invalidateEditedPage(page int, damage *pageDamage) {
 	// Thumbnails and print proof may use a different page box or color model.
 	v.thumbnails.remove(page)
 	v.printPreview.remove(page)
-	delete(v.prefetchFailed, page)
 	if v.proofPage == page {
 		v.clearPlateView()
 	}
+	v.invalidateReadingPage(page, damage)
+}
 
+func (v *documentView) invalidateReadingPage(page int, damage *pageDamage) {
+	delete(v.prefetchFailed, page)
 	repair := damage != nil && damage.page == page && damage.box == v.box() && !v.proofMode()
 	base := screenTile{page: page}
 	if frame := v.reading.frames[page]; repair && frame.image != nil && frame.scale > 0 {

@@ -265,6 +265,7 @@ type documentContent struct {
 	continuous, describing, invalidSource        bool
 	zoom                                         float64
 	hidden                                       map[string]bool
+	workingPages                                 map[int]map[inventoryTarget]workingItemState
 }
 
 func emptyDocument() documentContent {
@@ -1154,6 +1155,7 @@ func (v *documentView) launch(req request, number, pixels int, background bool, 
 }
 
 func (v *documentView) launchReader(req request, number, pixels int, background bool, tile, patch *screenTile) {
+	v.applyWorkingView(&req)
 	_, original := v.readSource()
 	generation := v.generation
 	dragSerial := v.contentMove.serial

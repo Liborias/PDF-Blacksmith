@@ -11,6 +11,7 @@ from proof import box_options, page_size
 from reader_render import render_screen
 from text_edit import TextError, text_tree
 from text_move import selected_text_paint
+from working_view import copy_view_catalog
 
 
 def preview_region(page, view):
@@ -66,8 +67,7 @@ def paint_layer(document, page, number, operators, view, transparent, widgets):
 def render_layer(document, number, sample, view, transparent, widgets):
     sample.add_pages_from(document, [number-1],
                           forms="strip" if transparent and not widgets else "preserve", outlines="ignore")
-    if intents := document.Root.get("/OutputIntents"):
-        sample.Root.OutputIntents = sample.copy_foreign(document.make_indirect(intents))
+    copy_view_catalog(document, sample)
     sample.remove_unreferenced_resources()
     buffer = BytesIO()
     sample.save(buffer, fix_metadata_version=False)

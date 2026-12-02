@@ -69,6 +69,10 @@ type request struct {
 }
 
 type viewRequest struct {
+	HiddenObjects  []int `json:"hidden_objects,omitempty"`
+	BlockedObjects []int `json:"blocked_objects,omitempty"`
+	BlockedText    []int `json:"blocked_text,omitempty"`
+	TrackWorkingTokens []int `json:"track_working_tokens,omitempty"`
 	Pixels       int              `json:"pixels,omitempty"`
 	Page         int              `json:"page,omitempty"`
 	Rotation     int              `json:"rotation,omitempty"`
@@ -93,6 +97,7 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+	WorkingRemap map[int]int `json:"working_remap,omitempty"`
 	Inventory    *pageInventory         `json:"inventory,omitempty"`
 	TextPage     *textPage              `json:"text_page,omitempty"`
 	ObjectPage   *objectPage            `json:"object_page,omitempty"`

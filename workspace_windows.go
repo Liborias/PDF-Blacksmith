@@ -1255,6 +1255,9 @@ func (a *app) activeReportField() uintptr {
 }
 
 func (a *app) run(req request) bool {
+	if req.PageLocal && req.View != nil && (req.Action == "text_edit" || req.Action == "object_edit") {
+		req.View.TrackWorkingTokens = a.view.workingTokens(req.View.Page)
+	}
 	if req.ReplaceSource {
 		if a.beginJob(req, "Ukládám dokument…") {
 			a.waitingOverwrite = true

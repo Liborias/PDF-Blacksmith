@@ -5009,6 +5009,42 @@
       "en": "This item cannot be selected in the current view.",
       "context": "layers.tree",
       "status": "implemented-win32"
+    },
+    "win32.layers.work.hide": {
+      "cs": "Skrýt v náhledu",
+      "en": "Hide in preview",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.show": {
+      "cs": "Zobrazit v náhledu",
+      "en": "Show in preview",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.lock": {
+      "cs": "Pracovně zamknout",
+      "en": "Lock in workspace",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.unlock": {
+      "cs": "Pracovně odemknout",
+      "en": "Unlock in workspace",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.locked": {
+      "cs": "pracovně zamčeno",
+      "en": "locked in workspace",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.hidden": {
+      "cs": "skryto v náhledu",
+      "en": "hidden in preview",
+      "context": "layers.tree",
+      "status": "implemented-win32"
     }
   },
   "dynamic_messages": {

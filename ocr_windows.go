@@ -117,6 +117,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		a.dropRedo(a.activeTab)
 		next := base
 		next.draft, next.draftInfo = req.Output, info
+		next.workingPages = v.remapWorkingPages(data.ChangedPages, data.WorkingRemap)
 		next.history = []pageEdit{{draftBase: &base, draftAction: req.Action, changedPages: data.ChangedPages, damage: a.draftDamage}}
 		a.swapLocalVersion(next, data.ChangedPages, a.draftDamage, req.Action == "ocr")
 		return true

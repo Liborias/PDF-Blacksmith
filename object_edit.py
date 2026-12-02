@@ -614,11 +614,14 @@ def translate_image_crop(page, operators, item, edit):
     return moved
 
 
-def crop_motion_preview(page, operators, items, edit, view):
+def crop_motion_preview(document, page, number, operators, items, edit, view):
+    from working_view import copy_view_catalog
+
     updated = translate_image_crop(page, operators, selected_image(items), edit)
     buffer = BytesIO()
     with pdf.Pdf.new() as sample:
-        sample.pages.append(page)
+        sample.add_pages_from(document, [number-1], forms="preserve", outlines="ignore")
+        copy_view_catalog(document, sample)
         sample.pages[0].obj.Contents = sample.make_stream(pdf.unparse_content_stream(updated))
         sample.save(buffer, fix_metadata_version=False)
         preview = render_screen(sample, buffer.getvalue(), {**view, "page": 1, "pixels": 1200}, "")
