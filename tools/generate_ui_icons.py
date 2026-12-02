@@ -14,6 +14,7 @@ EXTRA_ICONS = {
     "i-restore_both_docks": ROOT / "assets" / "ui_restore_both_docks.png",
     "i-zoom_1_1": ROOT / "assets" / "ui_zoom_1_1.png",
     "i-toggle_grid": ROOT / "assets" / "ui_toggle_grid.png",
+    "i-snap_magnet": ROOT / "assets" / "ui_snap_magnet.png",
     "i-nav_bookmarks": ROOT / "assets" / "ui_nav_bookmarks.png",
     "i-open_document": ROOT / "assets" / "ui_open_document.png",
     "i-history": ROOT / "assets" / "ui_history.png",

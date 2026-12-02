@@ -162,6 +162,10 @@ var uiStep97IconStrip []byte
 
 var uiStep97IconNames = []string{"i-font_width", "i-line_spacing", "i-letter_spacing"}
 
+// Approved Lucide magnet v0.456.0. ISC license in docs/pracovni/rozhrani/ikony/lucide/LICENSE.
+//go:embed assets/ui_snap_magnet.png
+var uiSnapMagnetIcon []byte
+
 func dockToggleIcon(collapsed bool) string {
 	if collapsed { return "i-restore_both_docks" }
 	return "i-collapse_both_docks"
@@ -260,6 +264,7 @@ func loadUIIconAtlas() uiIconAtlas {
 	atlas.appendStrip(uiStep82IconStrip,uiStep82IconNames)
 	atlas.appendStrip(uiStep97IconStrip,uiStep97IconNames)
  atlas.appendPDFDocument()
+ atlas.appendStrip(uiSnapMagnetIcon,[]string{"i-snap_magnet"})
 	return atlas
 }
 

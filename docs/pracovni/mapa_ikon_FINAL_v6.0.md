@@ -5,7 +5,7 @@
 Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, ořezu) a pozdější samostatný doplněk **v4.7** (nová ikona Nastavení → Rozhraní), plus všechny SVG symboly aktuálního HTML. Historické hlavičky „aktuální v3.9/v3.18“ jsou překonané. Přítomnost ikony **není důkaz existujícího Win32 ID ani oprávnění realizovat novou funkci**.
 
 ## Závazná pravidla
-- Logo kovadliny je pouze originální autorský vektor `kovadlina křivky.svg`. Ikona `i-snap_magnet` vychází z uživatelem dodaného `magnet(2).svg` a zachovává plnou podkovu/dvě obrysové koncovky; `currentColor`.
+- Logo kovadliny je pouze originální autorský vektor `kovadlina křivky.svg`. Ikona `i-snap_magnet` byla 2. 12. 2026 na přání autora nahrazena přesným obrysovým symbolem [Lucide magnet v0.456.0](https://github.com/lucide-icons/lucide/blob/0.456.0/icons/magnet.svg), `currentColor`, ISC; licence a zdroj v `rozhrani/ikony/lucide/`. Historická autorská podkova zůstává v předchozích verzích.
 - `i-cursor` ↔ `i-text_caret`: jedno dvoustavové tlačítko **ikona ukazuje aktuální stav, nápověda popisuje příští akci**; `i-rect_select` má vlastní tlačítko. Tlačítko lasa přepíná mezi `i-lasso` a `i-crossing_selection`. `i-text_box` vytváří pouze odstavcový textový rámec.
 - `i-view_pages` ↔ `i-view_continuous`: druhé dvoustavové tlačítko s ikonou aktuálního režimu. Samostatný třetí Přehled stran používá `i-nav_thumbnails` bez změny tohoto dvoustavu.
 - `i-settings_interface`: samostatná ikona v Nastavení → Rozhraní, zdroj `rozhrani/ikony/settings_interface.svg`. Nepoužívat neexistující `i-panel_left` jako ikonu. Jazyk používá `i-language`. Horní Nápověda má prostý znak ? bez kruhového obrysu uvnitř tlačítka.
@@ -214,7 +214,7 @@ Tato mapa konsoliduje **v5.1** (všechny aktualizace magnetu, vodítek, skupin, 
 | `i-guide_trash` | Odstranit vodítko | HTML symbol; Win32 audit |
 | `i-guide_ungroup` | Rozdělit skupinu | HTML symbol; Win32 audit |
 | `i-guide_unlock` | Odemknout | HTML symbol; Win32 audit |
-| `i-snap_magnet` | Přichytávání (autorský magnet) | HTML symbol; Win32 audit |
+| `i-snap_magnet` | Přichytávání (Lucide magnet) | HTML symbol a nativní maska; funkce plánována |
 | `i-toggle_grid` | Mřížka | HTML symbol; Win32 audit |
 | `i-toggle_guides` | Vodítka | HTML symbol; Win32 audit |
 | `i-toggle_rulers` | Pravítka | HTML symbol; Win32 audit |

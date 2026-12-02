@@ -11,7 +11,7 @@
   "invariants": [
     "SVG symbol != verified Win32 command ID",
     "No implicit F2 or batch authorization",
-    "CurrentColor for UI icons; preserve original magnetic U and author logo",
+    "CurrentColor for UI icons; use approved Lucide magnet 0.456.0 and preserve author logo",
     "No missing i-panel_left for interface tab",
     "New SVG symbols require user visual approval before registry and implementation; reuse exact approved symbols",
     "Dock toggle uses i-collapse_both_docks / i-restore_both_docks for next action, i-side_by_side for comparison only.",
@@ -1045,10 +1045,10 @@
     {
       "symbol": "i-snap_magnet",
       "category": "Vodítka a snap",
-      "label": "Přichytávání (autorský magnet)",
+      "label": "Přichytávání (Lucide magnet)",
       "status": "HTML_SVG_DEFINED_v3.26",
       "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
-      "externalSource": "magnet(2).svg — původní autorská kresba"
+      "externalSource": "Lucide magnet v0.456.0 — ISC, viz ikony/lucide/LICENSE"
     },
     {
       "symbol": "i-split_pages",
