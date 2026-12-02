@@ -188,21 +188,9 @@ func (a *app) changePrintNUpGrid(d *printPreviewDialog,n int)error{
  return nil
 }
 func (a *app) restorePrintOneUp(d *printPreviewDialog)error{
- old:=d.session
- name:=old.nupProof.name
- device,err:=openConfiguredPrintDevice(name,append([]byte(nil),d.nupOriginalMode...))
- if err!=nil{return err}
- replacement,err:=preparePrintSessionScaled(device.takeDC(),old.req,old.pages,old.original,d.nupOriginalScale,1,printNUpSessionProof{})
- device.close()
- if err!=nil{return err}
- d.session=replacement
- d.printerMode=append([]byte(nil),d.nupOriginalMode...)
- d.scaleSettings=d.nupOriginalScale
- d.nupOriginalMode=nil
- old.close()
- a.requestPrintCapabilities(d)
- a.applyPrintRange(d)
- return nil
+ d.opening=true
+ defer func(){d.opening=false}()
+ return a.exitPrintNUp(d,d.nupOriginalScale,true)
 }
 
 const (

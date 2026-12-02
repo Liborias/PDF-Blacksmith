@@ -6,11 +6,24 @@ func (p printNUpSessionProof) matchesDevice(name string,mode []byte)bool{
  return p.safe()&&name==p.name&&bytes.Equal(mode,p.mode)
 }
 
+// Ordinary one-up keeps its legacy driver behavior. Once a session
+// explicitly selected app N-up (including a return to one page), do
+// not discard a bound proof just because the grid now has one cell.
+func requiresPrintNUpProof(plan printNUpPlan,name string,mode []byte,proof printNUpSessionProof)bool{
+ return plan.columns*plan.rows>1||name!=""||len(mode)!=0||proof.name!=""||len(proof.mode)!=0||proof.evidence!=(printNUpEvidence{})
+}
+
+// The return to one page must retain the exact confirmed one-up mode,
+// not the older ordinary-print baseline which can contain driver N-up.
+func printNUpExitMode(baseline,active []byte,name,boundName string,boundMode []byte,proof printNUpSessionProof)([]byte,bool){
+ if !proof.matchesDevice(name,active)||!proof.matchesDevice(boundName,boundMode)||!printNUpPreservesMode(baseline,active){return nil,false}
+ return append([]byte(nil),active...),true
+}
+
 // Shared guard at modal confirmation and before StartDoc.
-// A one-up session never requires PrintTicket evidence.
 func validPrintSubmissionPlan(m printPaperMetrics,plan printNUpPlan,placements []printPlacement,pageCount int,name string,mode []byte,proof printNUpSessionProof)bool{
  if !validPrintSpoolPlan(m,plan,placements,pageCount){return false}
- return plan.columns==1&&plan.rows==1||proof.matchesDevice(name,mode)
+ return !requiresPrintNUpProof(plan,name,mode,proof)||proof.matchesDevice(name,mode)
 }
 
 // A fresh roundtrip must preserve the exact mode used for the DC.

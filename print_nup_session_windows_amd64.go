@@ -23,7 +23,7 @@ func (d *printPreviewDialog) nupModeChangeAvailable()bool{
 }
 // Copy draft controls remain usable while dirty; other mode changes do not.
 func (d *printPreviewDialog) nupModeChangeBaseAvailable()bool{
- if d.opening||d.nupPending.results!=nil||d.nupOriginalMode==nil||d.session==nil||!d.rangeReady||d.rangeError!=nil||!d.capabilityQueue.ready||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
+ if d.opening||d.nupPending.results!=nil||d.nupOriginalMode==nil||d.session==nil||!d.rangeReady||d.rangeError!=nil||d.nupControls.gapInvalid||!d.capabilityQueue.ready||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
  name:=d.printers[d.printerIndex].name
  return d.nupCount()>1&&d.session.nupProof.matchesDevice(name,d.printerMode)&&printNUpPreservesMode(d.nupOriginalMode,d.printerMode)
 }
@@ -121,24 +121,31 @@ func (d *printPreviewDialog) nupScaleChangeAvailable()bool{
 }
 
 func (a *app) exitPrintNUpForScale(d *printPreviewDialog,next printScaleSettings)error{
- old:=d.session
- if old==nil||d.nupOriginalMode==nil||d.nupPending.results!=nil||d.rangeError!=nil||printCopiesPending(d)||d.nupControls.gapInvalid||!unchanged(old.req.Input,old.original)||d.printerIndex<0||d.printerIndex>=len(d.printers){return errPrinterCapability}
  if next.mode!=printScaleActual&&next.mode!=printScaleCustom{return errPrintScaleValue}
+ return a.exitPrintNUp(d,next,false)
+}
+
+// Manual 1 and explicit scale selection share the same verified mode.
+// Manual 1 is also an escape from invalid range/gap drafts. It keeps
+// the range error until revalidated, and discards only the gap draft.
+func (a *app) exitPrintNUp(d *printPreviewDialog,next printScaleSettings,manual bool)error{
+ old:=d.session
+ if old==nil||d.nupOriginalMode==nil||d.nupPending.results!=nil||printCopiesPending(d)||!unchanged(old.req.Input,old.original)||d.printerIndex<0||d.printerIndex>=len(d.printers){return errPrinterCapability}
+ if !manual&&(d.rangeError!=nil||d.nupControls.gapInvalid){return errPrinterCapability}
  name:=d.printers[d.printerIndex].name
  proof:=old.nupProof
- if !proof.matchesDevice(name,d.printerMode)||!proof.matchesDevice(old.nupDeviceName,old.nupDeviceMode)||!printNUpPreservesMode(d.nupOriginalMode,d.printerMode){return errPrinterCapability}
+ mode,ok:=printNUpExitMode(d.nupOriginalMode,d.printerMode,name,old.nupDeviceName,old.nupDeviceMode,proof)
+ if !ok{return errPrinterCapability}
  generation:=d.generation
- mode:=append([]byte(nil),d.printerMode...)
  device,err:=openConfiguredPrintDevice(name,append([]byte(nil),mode...))
  if err!=nil{return err}
  replacement,err:=preparePrintSessionScaled(device.takeDC(),old.req,old.pages,old.original,next,1,proof)
  device.close()
  if err!=nil{return err}
- if d.session!=old||d.generation!=generation||d.rangeError!=nil||printCopiesPending(d)||d.nupControls.gapInvalid||!bytes.Equal(mode,d.printerMode)||!unchanged(old.req.Input,old.original)||!validPrintSpoolPlan(replacement.metrics,replacement.sidePlan,replacement.placements,len(replacement.pages)){
+ if d.session!=old||d.generation!=generation||printCopiesPending(d)||!bytes.Equal(mode,d.printerMode)||!unchanged(old.req.Input,old.original)||!validPrintSpoolPlan(replacement.metrics,replacement.sidePlan,replacement.placements,len(replacement.pages))||!manual&&(d.rangeError!=nil||d.nupControls.gapInvalid){
   replacement.close()
   return errPrinterCapability
  }
- // No published state changes until the new DC and complete plan exist.
  replacement.nupDeviceName=name
  replacement.nupDeviceMode=append([]byte(nil),mode...)
  d.session=replacement
@@ -150,7 +157,10 @@ func (a *app) exitPrintNUpForScale(d *printPreviewDialog,next printScaleSettings
  d.index=0
  d.clippedPages=printClippedPageCount(replacement.metrics,replacement.placements)
  a.requestPrintCapabilities(d)
- a.updatePrintPreview(d)
+ if manual{
+  a.restoreConfirmedPrintGapText(d)
+  a.applyPrintRange(d)
+ }else{a.updatePrintPreview(d)}
  return nil
 }
 

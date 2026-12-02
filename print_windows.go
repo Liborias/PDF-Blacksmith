@@ -140,7 +140,7 @@ func spoolPDF(s *printSession) response {
  if dc==0 || !validPrintSubmissionPlan(s.metrics,s.sidePlan,s.placements,len(pages),s.nupDeviceName,s.nupDeviceMode,s.nupProof) {return operationError("Tisková relace není platná.")}
  // Recheck the accepted mode and ticket on the spool worker.
  // Never silently rebuild a different DC or plan after confirmation.
- if s.sidePlan.columns*s.sidePlan.rows>1&&!recheckWindowsPrintNUp(s.nupDeviceName,s.nupDeviceMode,s.nupProof){return operationError("Ovladač již nepotvrdil bezpečný tisk více stránek. Připravte tisk znovu.")}
+ if requiresPrintNUpProof(s.sidePlan,s.nupDeviceName,s.nupDeviceMode,s.nupProof)&&!recheckWindowsPrintNUp(s.nupDeviceName,s.nupDeviceMode,s.nupProof){return operationError("Ovladač již nepotvrdil bezpečné rozložení tisku. Připravte tisk znovu.")}
  if !unchanged(req.Input,original) {return operationError("Vstupní PDF se před tiskem změnilo. Otevřete je znovu.")}
  // Do not silently diverge from the geometry accepted by the user.
  if printerPaperMetrics(dc)!=s.metrics {return operationError("Parametry tiskárny se změnily. Připravte tisk znovu.")}

@@ -542,10 +542,12 @@ func (d *printPreviewDialog) previewReady()bool{
 // A complete current preview is mandatory. N-up additionally requires
 // the accepted mode, selected queue and binding to the prepared DC.
 func (d *printPreviewDialog) previewCanSubmit()bool{
- if d.nupControls.gapInvalid||d.nupPending.results!=nil||d.session==nil||!printPreviewCanSubmit(d.previewReady(),d.failed,d.running){return false}
- if d.session.sidePlan.columns==1&&d.session.sidePlan.rows==1{return true}
- if d.printerIndex<0||d.printerIndex>=len(d.printers)||d.capabilityQueue.loading()||d.scaleSettings.mode!=printScaleFit{return false}
- return d.nupOriginalMode!=nil&&d.session.nupProof.matchesDevice(d.printers[d.printerIndex].name,d.printerMode)&&d.session.nupProof.matchesDevice(d.session.nupDeviceName,d.session.nupDeviceMode)
+ if d.rangeError!=nil||printCopiesPending(d)||d.nupControls.gapInvalid||d.nupPending.results!=nil||d.session==nil||!printPreviewCanSubmit(d.previewReady(),d.failed,d.running){return false}
+ s:=d.session
+ if !requiresPrintNUpProof(s.sidePlan,s.nupDeviceName,s.nupDeviceMode,s.nupProof){return true}
+ if d.printerIndex<0||d.printerIndex>=len(d.printers)||d.capabilityQueue.loading(){return false}
+ if d.nupCount()>1&&(d.nupOriginalMode==nil||d.scaleSettings.mode!=printScaleFit||s.sidePlan.gaps!=d.nupControls.gaps){return false}
+ return s.nupProof.matchesDevice(d.printers[d.printerIndex].name,d.printerMode)&&s.nupProof.matchesDevice(s.nupDeviceName,s.nupDeviceMode)
 }
 
 func (a *app) refreshPrintPreview(d *printPreviewDialog) {
