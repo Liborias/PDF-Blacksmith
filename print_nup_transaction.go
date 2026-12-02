@@ -56,3 +56,23 @@ func (r printNUpDriverResult) matches(generation uint64,name string,mode []byte)
 func exactPrintNUpMode(mode []byte) bool {
  return validPrinterMode(mode)&&int(binary.LittleEndian.Uint16(mode[68:70]))+int(binary.LittleEndian.Uint16(mode[70:72]))==len(mode)
 }
+
+// First verify the changed ordinary-print baseline, then separately
+// verify the one-up driver mode that will back the app-managed grid.
+// Strict byte equality protects unrelated public and private settings.
+// A driver that changes private bytes even for orientation is rejected;
+// there is no portable way to distinguish those changes from resets.
+func preparePrintNUpOrientation(req printNUpDriverRequest,value int,capabilities func(string,[]byte)(printerCapabilities,error),normalize func(string,[]byte)([]byte,error),snapshot func(string,[]byte)(printNUpEvidence,error))printNUpDriverResult{
+ fail:=printNUpDriverResult{generation:req.generation,name:req.name,err:errPrinterCapability}
+ if req.name==""||!exactPrintNUpMode(req.mode)||!printerNUpSlot(req.mode)||value!=1&&value!=2{return fail}
+ c,err:=capabilities(req.name,append([]byte(nil),req.mode...))
+ if err!=nil{fail.err=err;return fail}
+ expected,err:=candidatePrinterMode(req.mode,c,printerFieldOrientation,value)
+ if err!=nil{return fail}
+ baseline,err:=normalize(req.name,append([]byte(nil),expected...))
+ if err!=nil{fail.err=err;return fail}
+ if !bytes.Equal(baseline,expected){return fail}
+ return preparePrintNUpDriver(printNUpDriverRequest{req.generation,req.name,expected},
+  func(name string,mode []byte)(bool,error){c,err:=capabilities(name,mode);return c.nupModeSupported,err},
+  normalize,snapshot)
+}

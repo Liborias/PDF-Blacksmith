@@ -58,3 +58,62 @@ func TestPrintNUpDriverTransaction(t *testing.T){
  }
  if !exactPrintNUpMode(mode)||exactPrintNUpMode(append(mode,0)){t.Fatal("mode length")}
 }
+
+func TestPrintNUpOrientationTransaction(t *testing.T){
+ base:=make([]byte,240)
+ binary.LittleEndian.PutUint16(base[68:],220)
+ binary.LittleEndian.PutUint16(base[70:],20)
+ binary.LittleEndian.PutUint32(base[72:],printerFieldOrientation|printerFieldColor|printerFieldCopies)
+ binary.LittleEndian.PutUint16(base[76:],1)
+ binary.LittleEndian.PutUint16(base[92:],2)
+ binary.LittleEndian.PutUint16(base[86:],3)
+ base[239]=42
+ c:=printerCapabilities{fields:printerFieldOrientation|printerFieldColor|printerFieldCopies,landscape:true,nupModeSupported:true}
+ for _,value:=range []int{2,1}{
+  before:=append([]byte(nil),base...)
+  expected,err:=candidatePrinterMode(base,c,printerFieldOrientation,value)
+  if err!=nil{t.Fatal(err)}
+  for _,kind:=range []string{"ok","unsupported","cap error","orientation reset","color reset","private changed","oneup reset","ticket changed","ticket error"}{
+   t.Run(kind,func(t *testing.T){
+    rounds:=0
+    result:=preparePrintNUpOrientation(printNUpDriverRequest{12,"Printer",base},value,
+     func(name string,mode []byte)(printerCapabilities,error){
+      mode[239]=0 // copied input
+      v:=c
+      if kind=="cap error"{return v,errPrinterCapability}
+      if kind=="unsupported"{v.fields=0;v.nupModeSupported=false}
+      return v,nil
+     },
+     func(name string,mode []byte)([]byte,error){
+      rounds++
+      if rounds==1{
+       switch kind{case "orientation reset":binary.LittleEndian.PutUint16(mode[76:],uint16(3-value));case "color reset":mode[92]=1;case "private changed":mode[239]=0}
+      }else if kind=="oneup reset"{mode[180]=1}
+      return mode,nil
+     },
+     func(name string,mode []byte)(printNUpEvidence,error){
+      if kind=="ticket error"{return printNUpEvidence{},errPrinterCapability}
+      pages:="1";if kind=="ticket changed"{pages="2"}
+      return newPrintNUpEvidence(name,mode,[]byte(ticketFixture("PrintTicket",nupTicketFeature("DocumentNUp",nupTicketOption(pages))))),nil
+     })
+    if !bytes.Equal(base,before){t.Fatal("baseline mutated")}
+    proof,ok:=verifiedPrintNUpProof(result,12,"Printer",expected)
+    if kind!="ok"{if ok||result.err==nil||result.mode!=nil{t.Fatal("unsafe publication")};return}
+    if !ok||rounds!=2||!printerModeMatches(proof.mode,printerFieldOrientation,value)||!printNUpPreservesMode(expected,proof.mode){t.Fatal("orientation not confirmed",result.err)}
+    if _,ok:=verifiedPrintNUpProof(result,13,"Printer",expected);ok{t.Fatal("stale")}
+    if _,ok:=verifiedPrintNUpProof(result,12,"Other",expected);ok{t.Fatal("wrong printer")}
+    changed:=append([]byte(nil),expected...);changed[239]=0
+    if _,ok:=verifiedPrintNUpProof(result,12,"Printer",changed);ok{t.Fatal("wrong baseline")}
+    m:=printPaperMetrics{2481,3509,40,60,2401,3389,300,300}
+    if value==2{m.paperW,m.paperH=m.paperH,m.paperW;m.areaW,m.areaH=m.areaH,m.areaW;m.offsetX,m.offsetY=m.offsetY,m.offsetX}
+    for _,n:=range []int{2,4,6,9,16}{
+     dims:=[][2]float64{{595,842},{842,595},{300,500},{595,842},{595,842},{595,842},{595,842}}
+     plan,placements,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{mode:printScaleFit},n,proof)
+     cols,rows,_:=printNUpIconGrid(n,value==2)
+     if !ok||plan.columns!=cols||plan.rows!=rows||!validPrintSubmissionPlan(m,plan,placements,len(dims),"Printer",proof.mode,proof){t.Fatal(n,value)}
+    }
+   })
+  }
+  base=expected
+ }
+}

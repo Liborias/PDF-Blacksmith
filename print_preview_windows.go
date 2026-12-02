@@ -193,7 +193,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
  case wmCommand:
   if d.opening {return 1}
   if d.setup&&a.handlePrintNUpCommand(d,int(wParam&0xffff),wParam>>16&0xffff){return 1}
-  if d.setup&&d.nupDriverLocked()&&printNUpLockedCommand(int(wParam&0xffff)){return 1}
+  if d.setup&&d.nupDriverLocked()&&d.printNUpLockedCommand(int(wParam&0xffff)){return 1}
   if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintCopyCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintColorCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintContentCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
   if d.setup && d.rangeReady {
    id,code:=int(wParam&0xffff),wParam>>16&0xffff

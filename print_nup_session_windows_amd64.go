@@ -2,6 +2,8 @@
 
 package main
 
+import "bytes"
+
 // Explicit N-up selection, with proof attached to the replacement DC.
 func (a *app) beginPrintNUpSession(d *printPreviewDialog,perSide int)bool{
  if !d.setup||d.opening||d.nupPending.results!=nil||!d.rangeReady||d.rangeError!=nil||d.session==nil||printCopiesPending(d)||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
@@ -12,7 +14,24 @@ func (a *app) beginPrintNUpSession(d *printPreviewDialog,perSide int)bool{
  out,ok:=beginWindowsPrintNUpDriver(printNUpDriverRequest{d.generation,name,d.printerMode})
  if !ok{return false}
  d.nupErr=nil
- d.nupPending=printNUpPending{out,d.generation,perSide}
+ d.nupPending=printNUpPending{results:out,generation:d.generation,perSide:perSide}
+ return true
+}
+
+func (d *printPreviewDialog) nupOrientationAvailable()bool{
+ if d.opening||d.nupPending.results!=nil||d.nupOriginalMode==nil||d.session==nil||!d.rangeReady||d.rangeError!=nil||printCopiesPending(d)||!d.capabilityQueue.ready||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
+ name:=d.printers[d.printerIndex].name
+ return d.nupCount()>1&&d.session.nupProof.matchesDevice(name,d.printerMode)&&printNUpPreservesMode(d.nupOriginalMode,d.printerMode)
+}
+func (a *app) beginPrintNUpOrientation(d *printPreviewDialog,value int)bool{
+ if !d.nupOrientationAvailable()||!unchanged(d.session.req.Input,d.session.original){return false}
+ candidate,err:=candidatePrinterMode(d.nupOriginalMode,d.capabilityQueue.capabilities,printerFieldOrientation,value)
+ if err!=nil{return false}
+ name:=d.printers[d.printerIndex].name
+ out,ok:=beginWindowsPrintNUpOrientation(printNUpDriverRequest{d.generation,name,d.nupOriginalMode},value)
+ if !ok{return false}
+ d.nupErr=nil
+ d.nupPending=printNUpPending{results:out,generation:d.generation,perSide:d.nupCount(),orientation:value,baseline:candidate}
  return true
 }
 
@@ -27,9 +46,18 @@ func (a *app) pollPrintNUpSession(d *printPreviewDialog){
   name:=d.printers[d.printerIndex].name
   if result.generation!=pending.generation||result.name!=name{return}
   if result.err!=nil{d.nupErr=result.err;return}
-  proof,ok:=verifiedPrintNUpProof(result,d.generation,name,d.printerMode)
+  baseline:=d.printerMode
+  if pending.orientation!=0{
+   if !d.nupOrientationAvailable()||d.nupCount()!=pending.perSide{d.nupErr=errPrinterCapability;return}
+   expected,err:=candidatePrinterMode(d.nupOriginalMode,d.capabilityQueue.capabilities,printerFieldOrientation,pending.orientation)
+   if err!=nil||!bytes.Equal(expected,pending.baseline){d.nupErr=errPrinterCapability;return}
+   baseline=pending.baseline
+  }
+  proof,ok:=verifiedPrintNUpProof(result,d.generation,name,baseline)
   if !ok{d.nupErr=errPrinterCapability;return}
+  d.opening=true
   d.nupErr=a.replacePrintNUpSession(d,pending,proof)
+  d.opening=false
  default:
  }
 }
@@ -51,6 +79,8 @@ func (a *app) replacePrintNUpSession(d *printPreviewDialog,pending printNUpPendi
  if d.nupOriginalMode==nil{
   d.nupOriginalMode=append([]byte(nil),d.printerMode...)
   d.nupOriginalScale=d.scaleSettings
+ }else if pending.orientation!=0{
+  d.nupOriginalMode=append([]byte(nil),pending.baseline...)
  }
  replacement.nupDeviceName=proof.name
  replacement.nupDeviceMode=append([]byte(nil),proof.mode...)

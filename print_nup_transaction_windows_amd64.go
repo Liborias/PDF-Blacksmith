@@ -27,3 +27,21 @@ func beginWindowsPrintNUpDriver(req printNUpDriverRequest)(<-chan printNUpDriver
  }()
  return out,true
 }
+
+// Same permit pool and immutable request contract as initial N-up.
+func beginWindowsPrintNUpOrientation(req printNUpDriverRequest,value int)(<-chan printNUpDriverResult,bool){
+ if req.name==""||!exactPrintNUpMode(req.mode)||!printerNUpSlot(req.mode)||value!=1&&value!=2{return nil,false}
+ if !printCapabilityWorkerSlots.tryAcquire(req.name){return nil,false}
+ req.mode=append([]byte(nil),req.mode...)
+ out:=make(chan printNUpDriverResult,1)
+ go func(){
+  defer close(out)
+  defer printCapabilityWorkerSlots.release(req.name)
+  out<-preparePrintNUpOrientation(req,value,windowsPrinterCapabilities,normalizePrinterMode,
+   func(name string,mode []byte)(printNUpEvidence,error){
+    s,err:=windowsPrintTicketSnapshot(name,mode)
+    return s.nup,err
+   })
+ }()
+ return out,true
+}
