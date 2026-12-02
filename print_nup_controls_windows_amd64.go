@@ -242,7 +242,9 @@ func (a *app) refreshPrintNUpGapControls(d *printPreviewDialog){
  if c.gapStatus==0{return}
  enabled:=d.printGapEditable()
  for i,h:=range c.gapEdit{setEnabled(h,enabled);setEnabled(c.gapUp[i],enabled);setEnabled(c.gapDown[i],enabled)}
- setEnabled(c.gapLink,enabled);setEnabled(c.gapReset,enabled)
+ setEnabled(c.gapLink,enabled)
+ canReset:=!d.opening&&d.nupPending.results==nil&&d.nupCount()==1&&(c.gaps!=(printNUpGaps{})||c.gapInvalid)
+ setEnabled(c.gapReset,enabled||canReset)
  checked:=uintptr(0);if c.linked{checked=1}
  sendMessage.Call(c.gapLink,0x00f1,checked,0)
  status:=a.uiText(uiMessage("win32.PrintDialog.NUpGapHelp"))
@@ -256,6 +258,7 @@ func (a *app) restoreConfirmedPrintGapText(d *printPreviewDialog){
  setText(c.gapEdit[0],printNUpGapText(c.gaps.xMM,a.uiLocale!=uiEnglish))
  setText(c.gapEdit[1],printNUpGapText(c.gaps.yMM,a.uiLocale!=uiEnglish))
  c.gapUpdating=false;c.gapInvalid=false
+ if c.gaps.xMM!=c.gaps.yMM{c.linked=false}
 }
 func (a *app) applyPrintGapDraft(d *printPreviewDialog){
  c:=&d.nupControls
@@ -283,7 +286,15 @@ func (a *app) applyPrintGapDraft(d *printPreviewDialog){
 func (a *app) handlePrintGapCommand(d *printPreviewDialog,id int,code uintptr)bool{
  if id<previewPrintGapX||id>previewPrintGapReset{return false}
  c:=&d.nupControls
- if c.gapUpdating||!d.printGapEditable(){return true}
+ if c.gapUpdating{return true}
+ if id==previewPrintGapReset&&code==0&&d.nupCount()==1&&!d.opening&&d.nupPending.results==nil{
+  c.gaps=printNUpGaps{}
+  a.restoreConfirmedPrintGapText(d)
+  d.nupErr=nil
+  a.refreshPrintPreview(d)
+  return true
+ }
+ if !d.printGapEditable(){return true}
  axis:=-1
  switch{
  case id>=previewPrintGapX&&id<=previewPrintGapY&&code==0x0300:
