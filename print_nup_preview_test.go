@@ -63,8 +63,16 @@ func TestPrintNUpCellClip(t *testing.T){
  c:=printNUpCell{bounds:printClipBounds{0,0,1100,840},placement:p}
  b,ok:=printNUpVisibleBounds(m,c)
  if !ok||b!=(printClipBounds{0,15,1100,840}){t.Fatal(b,ok)}
+ // The destination extends to (1190,915), so this cell still intersects.
  c.bounds=printClipBounds{1100,840,2200,1680}
+ b,ok=printNUpVisibleBounds(m,c)
+ if !ok||b!=(printClipBounds{1100,840,1190,915}){t.Fatal("partial intersection",b,ok)}
+ // Move the cell beyond both destination edges for a true disjoint case.
+ c.bounds=printClipBounds{1200,920,2200,1680}
  if _,ok:=printNUpVisibleBounds(m,c);ok{t.Fatal("content outside cell")}
+ // A touching boundary alone has zero drawable area.
+ c.bounds=printClipBounds{1190,840,2200,1680}
+ if _,ok:=printNUpVisibleBounds(m,c);ok{t.Fatal("edge contact is not visible")}
  c.bounds=printClipBounds{-1,0,1100,840}
  if _,ok:=printNUpVisibleBounds(m,c);ok{t.Fatal("invalid cell")}
  for _,settings:=range []printScaleSettings{{mode:printScaleFit},{mode:printScaleActual},{mode:printScaleCustom,percent:125}}{
