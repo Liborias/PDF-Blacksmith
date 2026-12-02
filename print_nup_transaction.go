@@ -57,17 +57,49 @@ func exactPrintNUpMode(mode []byte) bool {
  return validPrinterMode(mode)&&int(binary.LittleEndian.Uint16(mode[68:70]))+int(binary.LittleEndian.Uint16(mode[70:72]))==len(mode)
 }
 
+// Only explicitly routed, compatible fields are accepted here. Copy drafts
+// and native modal properties require their own transaction policy.
+type printNUpModeChange struct{
+ field uint32
+ value int
+ resolution printerResolution
+}
+func (c printNUpModeChange) valid()bool{
+ if c.field==printerResolutionFields{return c.value==0&&c.resolution.x>0&&c.resolution.y>0&&c.resolution.x<=32767&&c.resolution.y<=32767}
+ if c.resolution!=(printerResolution{}){return false}
+ switch c.field{
+ case printerFieldOrientation,printerFieldColor:return c.value==1||c.value==2
+ case printerFieldDuplex:return c.value>=1&&c.value<=3
+ case printerFieldPaper,printerFieldSource:return c.value>0&&c.value<=65535
+ }
+ return false
+}
+func (c printNUpModeChange) candidate(mode []byte,caps printerCapabilities)([]byte,error){
+ if !c.valid(){return nil,errPrinterCapability}
+ switch c.field{
+ case printerResolutionFields:
+  if printResolutionChoiceState(mode,caps,caps.resolutions)!=printDriverAvailable{return nil,errPrinterCapability}
+  return candidatePrinterResolution(mode,caps,c.resolution)
+ case printerFieldColor,printerFieldDuplex:
+  if !printDriverFeatureWritable(mode,caps,c.field,c.value){return nil,errPrinterCapability}
+ }
+ return candidatePrinterMode(mode,caps,c.field,c.value)
+}
+
 // First verify the changed ordinary-print baseline, then separately
 // verify the one-up driver mode that will back the app-managed grid.
 // Strict byte equality protects unrelated public and private settings.
 // A driver that changes private bytes even for orientation is rejected;
 // there is no portable way to distinguish those changes from resets.
 func preparePrintNUpOrientation(req printNUpDriverRequest,value int,capabilities func(string,[]byte)(printerCapabilities,error),normalize func(string,[]byte)([]byte,error),snapshot func(string,[]byte)(printNUpEvidence,error))printNUpDriverResult{
+ return preparePrintNUpModeChange(req,printNUpModeChange{field:printerFieldOrientation,value:value},capabilities,normalize,snapshot)
+}
+func preparePrintNUpModeChange(req printNUpDriverRequest,change printNUpModeChange,capabilities func(string,[]byte)(printerCapabilities,error),normalize func(string,[]byte)([]byte,error),snapshot func(string,[]byte)(printNUpEvidence,error))printNUpDriverResult{
  fail:=printNUpDriverResult{generation:req.generation,name:req.name,err:errPrinterCapability}
- if req.name==""||!exactPrintNUpMode(req.mode)||!printerNUpSlot(req.mode)||value!=1&&value!=2{return fail}
+ if req.name==""||!exactPrintNUpMode(req.mode)||!printerNUpSlot(req.mode)||!change.valid(){return fail}
  c,err:=capabilities(req.name,append([]byte(nil),req.mode...))
  if err!=nil{fail.err=err;return fail}
- expected,err:=candidatePrinterMode(req.mode,c,printerFieldOrientation,value)
+ expected,err:=change.candidate(req.mode,c)
  if err!=nil{return fail}
  baseline,err:=normalize(req.name,append([]byte(nil),expected...))
  if err!=nil{fail.err=err;return fail}

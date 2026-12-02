@@ -99,7 +99,7 @@ func (a *app) refreshPrintColorControls(d *printPreviewDialog){
   }
   switch{
   case printCopiesPending(d):status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))
-  case d.nupDriverLocked():status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.DriverChoiceLockedByNUp"))
+  case d.nupPending.results!=nil:status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.NUpChecking"))
   case q.err!=nil:status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties"))
   case q.loading():status+="\r\n"+a.uiText(uiMessage("win32.PrintDialog.LoadingPrinterCapabilities"))
   case ready&&colorState!=printDriverAvailable:
@@ -148,6 +148,10 @@ func (a *app) handlePrintColorCommand(d *printPreviewDialog,id int,code uintptr)
 func (a *app) applyPrintResolution(d *printPreviewDialog,res printerResolution){
  if !d.setup||d.opening||d.session==nil||!d.capabilityQueue.ready||d.printerIndex<0||d.printerIndex>=len(d.printers){return}
  if current,ok:=confirmedPrintResolution(d.printerMode);ok&&current==res{return}
+ if d.nupOriginalMode!=nil{
+  a.requestPrintNUpModeChange(d,printNUpModeChange{field:printerResolutionFields,resolution:res})
+  return
+ }
  candidate,err:=candidatePrinterResolution(d.printerMode,d.capabilityQueue.capabilities,res)
  if err==nil{
   d.opening=true;a.refreshPrintPreview(d)

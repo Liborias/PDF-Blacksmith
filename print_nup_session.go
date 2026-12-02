@@ -32,6 +32,6 @@ type printNUpPending struct {
  results <-chan printNUpDriverResult
  generation uint64
  perSide int
- orientation int // zero for the initial N-up transition
+ change printNUpModeChange // zero field for the initial N-up transition
  baseline []byte // exact expected ordinary-print mode after the requested change
 }

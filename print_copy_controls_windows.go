@@ -116,7 +116,7 @@ func (a *app) refreshPrintCopyControls(d *printPreviewDialog){
  duplexStatus:=""
  switch{
  case pending:duplexStatus=a.uiText(uiMessage("win32.PrintDialog.ApplyOrRevertTheCopyCount"))
- case d.nupDriverLocked():duplexStatus=a.uiText(uiMessage("win32.PrintDialog.DriverChoiceLockedByNUp"))
+ case d.nupPending.results!=nil:duplexStatus=a.uiText(uiMessage("win32.PrintDialog.NUpChecking"))
  case q.err!=nil:duplexStatus=a.uiText(uiMessage("win32.PrintDialog.CannotReadCapabilitiesUsePrinterProperties"))
  case q.loading():duplexStatus=a.uiText(uiMessage("win32.PrintDialog.LoadingPrinterCapabilities"))
  case ready&&duplexState!=printDriverAvailable:

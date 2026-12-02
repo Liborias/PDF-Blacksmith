@@ -140,13 +140,6 @@ func (a *app) handlePrintPaperCommand(d *printPreviewDialog,id int,code uintptr)
  case id==previewPrintLandscape&&code==0:field,value=printerFieldOrientation,2
  default:return false
  }
- if field==printerFieldOrientation&&d.nupOriginalMode!=nil{
-  if !printerModeMatches(d.printerMode,field,value){
-   if !a.beginPrintNUpOrientation(d,value){d.nupErr=errPrinterCapability}
-   a.refreshPrintPreview(d)
-  }
-  return true
- }
  a.applyPrintModeField(d,field,value)
  return true
 }
@@ -157,6 +150,10 @@ func (a *app) handlePrintPaperCommand(d *printPreviewDialog,id int,code uintptr)
 func (a *app) applyPrintModeField(d *printPreviewDialog,field uint32,value int) {
  if !d.setup||d.opening||d.session==nil||!d.capabilityQueue.ready||d.printerIndex<0||d.printerIndex>=len(d.printers){return}
  if printerModeMatches(d.printerMode,field,value){return}
+ if d.nupOriginalMode!=nil{
+  a.requestPrintNUpModeChange(d,printNUpModeChange{field:field,value:value})
+  return
+ }
  candidate,err:=candidatePrinterMode(d.printerMode,d.capabilityQueue.capabilities,field,value)
  if err==nil {
   d.opening=true

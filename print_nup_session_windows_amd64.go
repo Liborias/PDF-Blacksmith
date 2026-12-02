@@ -18,21 +18,30 @@ func (a *app) beginPrintNUpSession(d *printPreviewDialog,perSide int)bool{
  return true
 }
 
-func (d *printPreviewDialog) nupOrientationAvailable()bool{
+func (d *printPreviewDialog) nupModeChangeAvailable()bool{
  if d.opening||d.nupPending.results!=nil||d.nupOriginalMode==nil||d.session==nil||!d.rangeReady||d.rangeError!=nil||printCopiesPending(d)||!d.capabilityQueue.ready||d.printerIndex<0||d.printerIndex>=len(d.printers){return false}
  name:=d.printers[d.printerIndex].name
  return d.nupCount()>1&&d.session.nupProof.matchesDevice(name,d.printerMode)&&printNUpPreservesMode(d.nupOriginalMode,d.printerMode)
 }
-func (a *app) beginPrintNUpOrientation(d *printPreviewDialog,value int)bool{
- if !d.nupOrientationAvailable()||!unchanged(d.session.req.Input,d.session.original){return false}
- candidate,err:=candidatePrinterMode(d.nupOriginalMode,d.capabilityQueue.capabilities,printerFieldOrientation,value)
+func (a *app) beginPrintNUpModeChange(d *printPreviewDialog,change printNUpModeChange)bool{
+ if !d.nupModeChangeAvailable()||!unchanged(d.session.req.Input,d.session.original){return false}
+ candidate,err:=change.candidate(d.nupOriginalMode,d.capabilityQueue.capabilities)
  if err!=nil{return false}
  name:=d.printers[d.printerIndex].name
- out,ok:=beginWindowsPrintNUpOrientation(printNUpDriverRequest{d.generation,name,d.nupOriginalMode},value)
+ out,ok:=beginWindowsPrintNUpModeChange(printNUpDriverRequest{d.generation,name,d.nupOriginalMode},change)
  if !ok{return false}
  d.nupErr=nil
- d.nupPending=printNUpPending{results:out,generation:d.generation,perSide:d.nupCount(),orientation:value,baseline:candidate}
+ d.nupPending=printNUpPending{results:out,generation:d.generation,perSide:d.nupCount(),change:change,baseline:candidate}
  return true
+}
+
+// Keep combo labels at their last confirmed selection until a fresh
+// transaction succeeds. Rebuild only after an explicit user gesture.
+func (a *app) requestPrintNUpModeChange(d *printPreviewDialog,change printNUpModeChange){
+ if change.field==printerFieldPaper||change.field==printerFieldSource{d.paperControls.populated=false}
+ if change.field==printerResolutionFields{d.colorControls.populated=false}
+ if !a.beginPrintNUpModeChange(d,change){d.nupErr=errPrinterCapability}
+ a.refreshPrintPreview(d)
 }
 
 func (a *app) pollPrintNUpSession(d *printPreviewDialog){
@@ -47,9 +56,9 @@ func (a *app) pollPrintNUpSession(d *printPreviewDialog){
   if result.generation!=pending.generation||result.name!=name{return}
   if result.err!=nil{d.nupErr=result.err;return}
   baseline:=d.printerMode
-  if pending.orientation!=0{
-   if !d.nupOrientationAvailable()||d.nupCount()!=pending.perSide{d.nupErr=errPrinterCapability;return}
-   expected,err:=candidatePrinterMode(d.nupOriginalMode,d.capabilityQueue.capabilities,printerFieldOrientation,pending.orientation)
+  if pending.change.field!=0{
+   if !d.nupModeChangeAvailable()||d.nupCount()!=pending.perSide{d.nupErr=errPrinterCapability;return}
+   expected,err:=pending.change.candidate(d.nupOriginalMode,d.capabilityQueue.capabilities)
    if err!=nil||!bytes.Equal(expected,pending.baseline){d.nupErr=errPrinterCapability;return}
    baseline=pending.baseline
   }
@@ -79,7 +88,7 @@ func (a *app) replacePrintNUpSession(d *printPreviewDialog,pending printNUpPendi
  if d.nupOriginalMode==nil{
   d.nupOriginalMode=append([]byte(nil),d.printerMode...)
   d.nupOriginalScale=d.scaleSettings
- }else if pending.orientation!=0{
+ }else if pending.change.field!=0{
   d.nupOriginalMode=append([]byte(nil),pending.baseline...)
  }
  replacement.nupDeviceName=proof.name

@@ -22,10 +22,14 @@ func (d *printPreviewDialog) nupDriverLocked()bool{
  return d.nupPending.results!=nil||d.nupOriginalMode!=nil
 }
 
-// Other driver changes still require one-up. Orientation is routed
-// through its verified transaction when active and not pending.
+// Verified compatible mode changes preserve the active grid. Copies,
+// collate, properties and incompatible scale remain separate work.
 func (d *printPreviewDialog) printNUpLockedCommand(id int)bool{
- if (id==previewPrintPortrait||id==previewPrintLandscape)&&d.nupOrientationAvailable(){return false}
+ if d.nupModeChangeAvailable(){
+  switch id{
+  case previewPrintPaper,previewPrintSource,previewPrintPortrait,previewPrintLandscape,previewPrintColor,previewPrintMono,previewPrintResolution,previewPrintSimplex,previewPrintLongEdge,previewPrintShortEdge:return false
+  }
+ }
  switch id{
  case previewPrintProperties,previewPrintPaper,previewPrintSource,previewPrintPortrait,previewPrintLandscape,
  previewPrintScaleFit,previewPrintScaleActual,previewPrintScaleCustom,previewPrintScalePercent,previewPrintScaleUp,previewPrintScaleDown,
@@ -115,9 +119,11 @@ func (a *app) refreshPrintNUpControls(d *printPreviewDialog){
   invalidate(h)
  }
  if d.nupDriverLocked(){
-  for _,h:=range []uintptr{d.properties,d.paperControls.paper,d.paperControls.source,d.copyControls.edit,d.copyControls.up,d.copyControls.down,d.copyControls.apply,d.copyControls.revert,d.copyControls.collate,d.colorControls.color,d.colorControls.mono,d.colorControls.resolution,d.scaleControls.percent,d.scaleControls.up,d.scaleControls.down}{setEnabled(h,false)}
-  if !d.nupOrientationAvailable(){setEnabled(d.paperControls.portrait,false);setEnabled(d.paperControls.landscape,false)}
-  for _,h:=range d.copyControls.duplex{setEnabled(h,false)}
+  for _,h:=range []uintptr{d.properties,d.copyControls.edit,d.copyControls.up,d.copyControls.down,d.copyControls.apply,d.copyControls.revert,d.copyControls.collate,d.scaleControls.percent,d.scaleControls.up,d.scaleControls.down}{setEnabled(h,false)}
+  if !d.nupModeChangeAvailable(){
+   for _,h:=range []uintptr{d.paperControls.paper,d.paperControls.source,d.paperControls.portrait,d.paperControls.landscape,d.colorControls.color,d.colorControls.mono,d.colorControls.resolution}{setEnabled(h,false)}
+   for _,h:=range d.copyControls.duplex{setEnabled(h,false)}
+  }
   for _,h:=range d.scaleControls.buttons{setEnabled(h,false)}
  }
  status:=""

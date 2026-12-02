@@ -117,3 +117,44 @@ func TestPrintNUpOrientationTransaction(t *testing.T){
   base=expected
  }
 }
+
+func TestPrintNUpCompatibleModeChanges(t *testing.T){
+ base:=make([]byte,240)
+ binary.LittleEndian.PutUint16(base[68:],220)
+ binary.LittleEndian.PutUint16(base[70:],20)
+ fields:=printerFieldOrientation|printerFieldPaper|printerFieldSource|printerFieldColor|printerFieldDuplex|printerResolutionFields
+ binary.LittleEndian.PutUint32(base[72:],fields)
+ for _,f:=range []uint32{printerFieldOrientation,printerFieldPaper,printerFieldSource,printerFieldColor,printerFieldDuplex}{binary.LittleEndian.PutUint16(base[printerModeFieldOffset(f):],1)}
+ binary.LittleEndian.PutUint16(base[90:],600)
+ binary.LittleEndian.PutUint16(base[96:],600)
+ base[239]=42
+ caps:=printerCapabilities{fields:fields,landscape:true,color:true,duplex:true,nupModeSupported:true,papers:[]printerMediaOption{{id:9}},bins:[]printerMediaOption{{id:7}},resolutions:[]printerResolution{{300,600},{600,600}},diagnostics:printerCapabilityDiagnostics{captured:true,color:1,duplex:1,resolutionCount:2}}
+ for _,change:=range []printNUpModeChange{
+  {field:printerFieldOrientation,value:2},{field:printerFieldPaper,value:9},{field:printerFieldSource,value:7},{field:printerFieldColor,value:2},{field:printerFieldDuplex,value:2},{field:printerFieldDuplex,value:3},{field:printerResolutionFields,resolution:printerResolution{300,600}},
+ }{
+  before:=append([]byte(nil),base...)
+  want,err:=change.candidate(base,caps);if err!=nil{t.Fatal(change,err)}
+  for _,kind:=range []string{"ok","unsupported","reset","private","ticket"}{
+   result:=preparePrintNUpModeChange(printNUpDriverRequest{3,"Printer",base},change,
+    func(name string,m []byte)(printerCapabilities,error){c:=caps;if kind=="unsupported"{c.fields=0};return c,nil},
+    func(name string,m []byte)([]byte,error){if kind=="reset"{m[86]^=1};if kind=="private"{m[239]=0};return m,nil},
+    func(name string,m []byte)(printNUpEvidence,error){v:="1";if kind=="ticket"{v="2"};return newPrintNUpEvidence(name,m,[]byte(ticketFixture("PrintTicket",nupTicketFeature("DocumentNUp",nupTicketOption(v))))),nil})
+   proof,ok:=verifiedPrintNUpProof(result,3,"Printer",want)
+   if ok!=(kind=="ok")||!bytes.Equal(base,before){t.Fatal(change,kind,ok)}
+   if !ok{if result.err==nil||result.mode!=nil{t.Fatal("partial result")};continue}
+   if !printNUpPreservesMode(want,proof.mode){t.Fatal("other settings changed")}
+   m:=printPaperMetrics{2481,3509,40,60,2401,3389,300,300}
+   dims:=[][2]float64{{595,842},{842,595},{300,500}}
+   for _,n:=range []int{2,4,6,9,16}{
+    p,placements,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{mode:printScaleFit},n,proof)
+    if !ok||p.columns*p.rows!=n||!validPrintSubmissionPlan(m,p,placements,len(dims),"Printer",proof.mode,proof){t.Fatal(change,n)}
+   }
+  }
+  base=want // sequential edits must preserve earlier accepted choices
+ }
+ for _,bad:=range []printNUpModeChange{{field:printerFieldCopies,value:2},{field:printerFieldDuplex,value:4},{field:printerFieldPaper,value:99},{field:printerResolutionFields,resolution:printerResolution{1200,1200}},{field:printerFieldColor,value:2,resolution:printerResolution{300,300}}}{
+  if _,err:=bad.candidate(base,caps);err==nil{t.Fatal("unsupported change",bad)}
+ }
+ caps.diagnostics.color=-1
+ if _,err:=(printNUpModeChange{field:printerFieldColor,value:1}).candidate(base,caps);err==nil{t.Fatal("unknown driver")}
+}
