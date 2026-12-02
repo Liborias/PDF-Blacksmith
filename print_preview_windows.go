@@ -50,6 +50,8 @@ type printPreviewDialog struct {
  printerMode []byte
  capabilityQueue printCapabilityQueue
  capabilityResults chan printCapabilityResult
+ nupPending printNUpPending
+ nupErr error
  capabilityStatus uintptr
  listResult chan printPrinterListResult
  listLoading,opening bool
@@ -184,7 +186,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if dc!=0 {a.paintPrintPreview(dc,d);user32.NewProc("EndPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))}
   return 1
  case 0x0113: // WM_TIMER: consume at most one completed raster on UI thread
-  if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
+  if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintNUpSession(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
   if d.opening {return 1}
   if d.setup && (a.handlePrintPaperCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintScaleCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintCopyCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintColorCommand(d,int(wParam&0xffff),wParam>>16&0xffff)||a.handlePrintContentCommand(d,int(wParam&0xffff),wParam>>16&0xffff)){return 1}
@@ -492,9 +494,9 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
   page:=d.pages[i];pages=append(pages,page)
   dimensions=append(dimensions,[2]float64{page.size.width,page.size.height})
  }
- plan,ok:=planPrintNUp(d.session.metrics,dimensions,d.scaleSettings,1)
- placements,projected:=printPlanPlacements(plan,len(pages))
- if !ok||!projected {d.rangeError=errPrintScaleGeometry;a.refreshPrintPreview(d);return}
+ perSide:=d.session.sidePlan.columns*d.session.sidePlan.rows
+ plan,placements,ok:=planVerifiedPrintNUp(d.session.metrics,dimensions,d.scaleSettings,perSide,d.session.nupProof)
+ if !ok {d.rangeError=errPrintScaleGeometry;a.refreshPrintPreview(d);return}
  d.session.pages,d.session.placements,d.session.sidePlan=pages,placements,plan
  d.clippedPages=printClippedPageCount(d.session.metrics,placements)
  a.updatePrintPreview(d)

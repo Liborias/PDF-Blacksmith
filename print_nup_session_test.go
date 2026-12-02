@@ -1,0 +1,42 @@
+package main
+
+import (
+ "crypto/sha256"
+ "encoding/binary"
+ "testing"
+)
+
+func TestPrintNUpSessionProofAndPlan(t *testing.T){
+ m:=printPaperMetrics{2481,3509,40,60,2401,3389,300,300}
+ dims:=[][2]float64{{595,842},{842,595},{300,500}}
+ mode:=make([]byte,240)
+ binary.LittleEndian.PutUint16(mode[68:],220)
+ binary.LittleEndian.PutUint16(mode[70:],20)
+ mode[239]=42
+ accepted,err:=candidatePrinterOneUp(mode,true)
+ if err!=nil{t.Fatal(err)}
+ evidence:=newPrintNUpEvidence("Printer",accepted,[]byte(ticketFixture("PrintTicket",nupTicketFeature("DocumentNUp",nupTicketOption("1")))))
+ result:=printNUpDriverResult{generation:3,name:"Printer",original:sha256.Sum256(mode),mode:accepted,evidence:evidence}
+ proof,ok:=verifiedPrintNUpProof(result,3,"Printer",mode)
+ if !ok||!proof.safe(){t.Fatal("valid proof")}
+ if _,ok:=verifiedPrintNUpProof(result,4,"Printer",mode);ok{t.Fatal("stale generation")}
+ accepted[239]=0
+ if !proof.safe(){t.Fatal("proof aliases provider buffer")}
+ if _,ok:=verifiedPrintNUpProof(result,3,"Printer",mode);ok{t.Fatal("modified result")}
+ for _,n:=range []int{1,2,4,6,9,16}{
+  p,placements,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{},n,proof)
+  if !ok||p.columns*p.rows!=n||!validPrintSpoolPlan(m,p,placements,len(dims)){t.Fatal(n)}
+ }
+ for _,n:=range []int{2,4,6,9,16}{
+  if p,placements,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{},n,printNUpSessionProof{});ok||len(p.sides)!=0||placements!=nil{t.Fatal("unverified plan")}
+  if _,_,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{mode:printScaleCustom,percent:125},n,proof);ok{t.Fatal("scale conflict")}
+ }
+ for _,settings:=range []printScaleSettings{{mode:printScaleFit},{mode:printScaleActual},{mode:printScaleCustom,percent:125}}{
+  p,placements,ok:=planVerifiedPrintNUp(m,dims,settings,1,printNUpSessionProof{})
+  old,expected:=planPrintPagesScaled(m,dims,settings)
+  if !ok||!expected||len(p.sides)!=len(old){t.Fatal("single compatibility")}
+  for i,v:=range old{if placements[i]!=v{t.Fatal("single changed")}}
+ }
+ proof.mode[239]=0
+ if _,_,ok:=planVerifiedPrintNUp(m,dims,printScaleSettings{},4,proof);ok{t.Fatal("corrupt proof")}
+}
