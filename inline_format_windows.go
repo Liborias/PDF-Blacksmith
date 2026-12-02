@@ -14,6 +14,7 @@ const (
 	inlineSize     = 0x80000000
 	inlineColor    = 0x40000000
 	inlineTracking = 0x00200000
+	inlineBaseline = 0x10000000 // CFM_OFFSET
 	inlineBold     = 1
 	inlineItalic   = 2
 	inlineLine     = 4
@@ -22,7 +23,7 @@ const (
 	inlineSub      = 0x00010000 // CFE_SUBSCRIPT
 	inlineSuper    = 0x00020000 // CFE_SUPERSCRIPT
 	inlineScript   = inlineSub | inlineSuper
-	inlineBaseMask = inlineFace | inlineSize | inlineColor | inlineTracking | inlineBold | inlineItalic | inlineLine | inlineStrike | inlineScript | inlineSmallCaps
+	inlineBaseMask = inlineFace | inlineSize | inlineColor | inlineTracking | inlineBaseline | inlineBold | inlineItalic | inlineLine | inlineStrike | inlineScript | inlineSmallCaps
 )
 
 type textScript int8
@@ -46,6 +47,7 @@ type inlineTextRun struct {
 	Strike    bool    `json:"strike,omitempty"`
 	Script    textScript `json:"script,omitempty"`
 	SmallCaps bool       `json:"small_caps,omitempty"`
+	BaselineShift float64 `json:"baseline_shift,omitempty"`
 }
 
 func (a *app) inlineValue() string {
@@ -74,7 +76,7 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 			Tracking: source.Tracking,
 			Color:    uint32(paletteColor{source.Fill[0], source.Fill[1], source.Fill[2]}.win()),
 			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline,
-			Strike: source.Strike, Script: source.Script, SmallCaps: source.SmallCaps}
+			Strike: source.Strike, Script: source.Script, SmallCaps: source.SmallCaps, BaselineShift: source.BaselineShift}
 		if source.Block != nil {
 			style.Tracking = source.Block.Tracking
 		}
@@ -185,9 +187,11 @@ func (document *richTextInterface) selection() *richTextInterface {
 	return selection
 }
 
-// EM_GETCHARFORMAT misses some mixed values, including spacing and small caps.
+// EM_GETCHARFORMAT misses some mixed values, including spacing and baseline.
+const inlineTOMMetrics = inlineTracking | inlineBaseline | inlineSmallCaps
+
 func (selection *richTextInterface) mixedCharacterMask(mask uint32) uint32 {
-	mask &= inlineTracking | inlineSmallCaps
+	mask &= inlineTOMMetrics
 	if selection == nil || mask == 0 {
 		return 0
 	}
@@ -214,6 +218,14 @@ func (selection *richTextInterface) mixedCharacterMask(mask uint32) uint32 {
 			uintptr(unsafe.Pointer(&caps))) // ITextFont::GetSmallCaps
 		if int32(result) >= 0 && caps == tomUndefined {
 			mixed |= inlineSmallCaps
+		}
+	}
+	if mask&inlineBaseline != 0 {
+		var offset float32
+		result, _, _ := syscall.SyscallN(font.methods[40], uintptr(unsafe.Pointer(font)),
+			uintptr(unsafe.Pointer(&offset))) // ITextFont::GetPosition
+		if int32(result) >= 0 && offset == tomUndefined {
+			mixed |= inlineBaseline
 		}
 	}
 	return mixed
@@ -248,7 +260,11 @@ func (a *app) setInlineCharacters(start, end int, style inlineTextRun, mask uint
 
 func inlineCharacterFormat(style inlineTextRun, mask uint32) inlineCharFormat {
 	format := inlineCharFormat{mask: mask, color: style.Color, height: int32(math.Round(style.Size * 20)), charset: 1,
-		spacing: int16(math.Round(style.Tracking * 20)), effects: boolFlag(style.Bold) | boolFlag(style.Italic)<<1 | boolFlag(style.Underline)<<2 | boolFlag(style.Strike)<<3}
+		offset: int32(math.Round(style.BaselineShift * 20)), spacing: int16(math.Round(style.Tracking * 20)),
+		effects: boolFlag(style.Bold) | boolFlag(style.Italic)<<1 | boolFlag(style.Underline)<<2 | boolFlag(style.Strike)<<3}
+	if format.offset != 0 {
+		format.effects |= inlineBaseline // Also enables the offset in Wine's RichEdit renderer.
+	}
 	switch style.Script {
 	case scriptSuper:
 		format.effects |= inlineSuper
@@ -291,6 +307,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 	}
 	style := a.inlineStyle()
 	var edited uintptr
+	var baselineShift float64
 	switch mask {
 	case inlineSize:
 		edited = a.textTool.size
@@ -302,11 +319,18 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		if _, ok := readTextNumber(edited, -72, 72); !ok {
 			return
 		}
+	case inlineBaseline:
+		edited = a.textTool.baselineShift
+		var ok bool
+		baselineShift, ok = readTextNumber(edited, -baselineShiftLimit, baselineShiftLimit)
+		if !ok {
+			return
+		}
 	}
 	start, end := inlineSelection(e.handle)
 	change := inlineTextRun{Font: style.font, Size: style.size, Tracking: style.tracking,
 		Bold: style.bold, Italic: style.italic, Underline: style.underline,
-		Strike: a.checked(a.textTool.strike), SmallCaps: a.checked(a.textTool.smallCaps)}
+		Strike: a.checked(a.textTool.strike), SmallCaps: a.checked(a.textTool.smallCaps), BaselineShift: baselineShift}
 	if a.checked(a.textTool.superscript) {
 		change.Script = scriptSuper
 	} else if a.checked(a.textTool.subscript) {
@@ -356,7 +380,8 @@ func (a *app) inlineRuns(content string) []inlineTextRun {
 			Color: format.color & 0xffffff, Tracking: float64(format.spacing) / 20,
 			Bold: format.effects&inlineBold != 0, Italic: format.effects&inlineItalic != 0,
 			Underline: format.effects&inlineLine != 0, Strike: format.effects&inlineStrike != 0,
-			Script: inlineScriptValue(format), SmallCaps: format.effects&inlineSmallCaps != 0}
+			Script: inlineScriptValue(format), SmallCaps: format.effects&inlineSmallCaps != 0,
+			BaselineShift: float64(format.offset) / 20}
 		if style.Font == "" {
 			style.Font = e.initialStyle.font
 		}
@@ -411,6 +436,8 @@ func (a *app) finishInlineLayout(control uintptr) {
 		a.changeInlineCharacters(inlineSize)
 	case p.tracking:
 		a.changeInlineCharacters(inlineTracking)
+	case p.baselineShift:
+		a.changeInlineCharacters(inlineBaseline)
 	case e.handle:
 		a.syncInlineControls(0)
 		if a.inlineCurrent().newBounds != nil {

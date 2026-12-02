@@ -48,6 +48,7 @@ type textSelection struct {
 type textPanel struct {
 	font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
+	baselineShift                                     uintptr
 	inkButton, strike uintptr
 	superscript, subscript, smallCaps                 uintptr
 	actionMask uint8
@@ -74,6 +75,7 @@ const (
 	idTextSuperscript = 1793
 	idTextSubscript   = 1794
 	idTextSmallCaps   = 1795
+	idTextBaselineHelp = 1796
 )
 const idTextMetricHelpFirst = 1880
 const (
@@ -192,12 +194,20 @@ func (a *app) buildTextPanel() {
 	p.smallCaps = a.uiTextIconButton(uiTextSmallCaps, idTextSmallCaps, 16, 828, 32)
 	p.superscript = a.uiTextIconButton(uiTextSuperscript, idTextSuperscript, 52, 828, 32)
 	p.subscript = a.uiTextIconButton(uiTextSubscript, idTextSubscript, 88, 828, 32)
+	baselineHelp := a.uiTextIconButton(uiTextBaselineShift, idTextBaselineHelp, 16, 916, 23)
+	a.uiLabel(uiTextBaselineShift, 45, 916, 160, false)
+	p.baselineShift = a.edit(218, 911, 90, false)
+	a.bindUIHelp(p.baselineShift, uiTextBaselineShiftHelp)
+	a.bindUIHelp(baselineHelp, uiTextBaselineShiftHelp)
+	watchNavigationHover(baselineHelp)
 	a.addPropertyIconHelpRow(866, uiTextAdvancedScope, []propertyIconHelpItem{
 		{p.smallCaps, "", uiTextSmallCapsHelp},
 		{p.superscript, "", uiTextSuperscriptHelp},
 		{p.subscript, "", uiTextSubscriptHelp},
+		{baselineHelp, "i-baseline_up", uiTextBaselineShiftHelp},
+		{p.baselineShift, "", uiTextBaselineShiftHelp},
 	})
-	pending := a.add("STATIC", "", 0, 16, 917, 298, 70, 0, 0, a.normalFont)
+	pending := a.add("STATIC", "", 0, 16, 954, 298, 70, 0, 0, a.normalFont)
 	a.bindUILabel(pending, uiTextAdvancedPending)
 	// All typography controls share the existing owner-draw hover state.
 	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.undo, p.ocr} {
@@ -247,7 +257,7 @@ func (a *app) clearTextSelection() {
 	p.pick = textSelection{}
 	a.view.nativeText.next = textSelection{}
 	a.view.nativeText.flight = textSelection{}
-	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.report} {
+	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.report} {
 		setText(control, "")
 	}
 	for _, option := range []uintptr{p.bold, p.italic, p.underline, p.strike, p.smallCaps} {
@@ -272,7 +282,8 @@ func (a *app) updateTextActions() {
 	if p.inline.handle != 0 {
 		sendMessage.Call(p.inline.handle, 0x00cf, uintptr(boolFlag(!edit)), 0)
 	}
-	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton} {
+	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.baselineShift,
+		p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton} {
 		setEnabled(h, edit)
 	}
 	setEnabled(p.superscript, edit)
@@ -319,6 +330,7 @@ func (a *app) textCommand(id, notification int) bool {
 		return false
 	}
 	if id==idTextChooseInk { a.chooseTextInk(); return true }
+	if id == idTextBaselineHelp { a.refreshPropertyIconHelp(); return true }
 	if id>=idTextMetricHelpFirst && id<idTextMetricHelpFirst+3 { a.refreshPropertyIconHelp(); return true }
 	if a.typographyCommand(id) {
 		return true
@@ -492,6 +504,10 @@ func (a *app) startTextEdit() {
 	}
 	style := a.inlineStyle()
 	_, trackingOK := a.inlineMetric(p.tracking, inlineTracking, -72, 72, e.initialStyle.tracking)
+	if _, ok := a.inlineMetric(p.baselineShift, inlineBaseline, -baselineShiftLimit, baselineShiftLimit, 0); !ok {
+		a.reportUI(uiTextInvalidBaselineShift)
+		return
+	}
 	if style.size <= 0 || e.fixedWidth && style.width <= 0 || style.leading <= 0 || !trackingOK {
 		a.reportUI(uiInvalidTextMetrics)
 		return

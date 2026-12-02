@@ -36,6 +36,7 @@ type textRun struct {
 	Bold, Italic, Underline, Strike bool
 	Script                   textScript
 	ScriptRise               float64 `json:"script_rise"`
+	BaselineShift            float64 `json:"baseline_shift"`
 	BaseSize                 float64 `json:"base_size"`
 	SmallCaps                bool `json:"small_caps"`
 	Glyphs                  []textGlyph
@@ -55,10 +56,11 @@ func (run textRun) nominalSize() float64 {
 }
 
 func (run textRun) lineOrigin(origin textPoint) textPoint {
-	if run.ScriptRise == 0 {
+	rise := run.ScriptRise + run.BaselineShift
+	if rise == 0 {
 		return origin
 	}
-	return textPoint{origin[0] - run.Matrix[2]*run.ScriptRise, origin[1] - run.Matrix[3]*run.ScriptRise}
+	return textPoint{origin[0] - run.Matrix[2]*rise, origin[1] - run.Matrix[3]*rise}
 }
 
 type textPage struct {

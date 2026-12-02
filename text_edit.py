@@ -591,7 +591,8 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                         if embedded[font_key] is not None:
                             face, display, data = embedded[font_key]
                             font_catalog.setdefault(face, {"name": display, "data": b64encode(data).decode("ascii")})
-            metadata = integer_marks(text, ("PBTextBlock", "PBScript", "PBScriptRise", "PBSmallCaps", "PBSmallCapsScale"))
+            metadata = integer_marks(text, ("PBTextBlock", "PBScript", "PBScriptRise", "PBSmallCaps",
+                                            "PBSmallCapsScale", "PBBaselineShift"))
             block = stored_block(text, metadata.get("PBTextBlock", 0))
             bold = font.get_weight() >= 600 or "bold" in generic or "bold" in base_name
             italic = any(word in base_name for word in ("italic", "oblique"))
@@ -608,6 +609,9 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 underline=bool(token and has_underline(operator_list, index)),
                                 strike=bool(token and strike_marks(operator_list, index))))
             script, rise = metadata.get("PBScript"), metadata.get("PBScriptRise", 0)/1000
+            shift = metadata.get("PBBaselineShift", 0)/1000
+            if 0 < abs(shift) <= 20:
+                objects[-1]["baseline_shift"] = shift
             caps = metadata.get("PBSmallCaps") == 1
             cap_scale = metadata.get("PBSmallCapsScale", 1000)
             if caps and cap_scale in (800, 1000):

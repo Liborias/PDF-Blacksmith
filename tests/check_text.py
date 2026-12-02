@@ -591,6 +591,70 @@ def check_small_caps(folder, fonts):
     assert source.read_bytes() == original
 
 
+def check_baseline_shift(folder, fonts):
+    source, target, revised, invalid = (folder / f"baseline-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "ArčK"
+    style = dict(font="Liberation Sans", size=20, tracking=.3, color=0)
+    runs = [dict(style, start=0, end=1, baseline_shift=5.5),
+            dict(style, start=1, end=2, baseline_shift=-3.25, underline=True),
+            dict(style, start=2, end=3, baseline_shift=-6.4, script=1, small_caps=True),
+            dict(style, start=3, end=4)]
+    block = dict(text=content, align="left", width=140, height=140, leading=1.2,
+                 tracking=.3, baseline_offset=18, origin=[180, 95], rotation=90, wrap=True,
+                 runs=runs)
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return {run["text"]: run for run in desc["objects"] if run["block"]}
+
+    inserted = frame(target)
+    assert set(inserted) == set(content)
+    assert all(run["editable"] for run in inserted.values())
+    base = inserted["K"]["glyphs"][0]["origin"][0]
+    for char, shift, total in (("A", 5.5, 5.5), ("r", -3.25, -3.25), ("č", -6.4, 0)):
+        run = inserted[char]
+        assert run["baseline_shift"] == shift
+        # A quarter turn maps positive rise to decreasing page X.
+        assert abs(run["glyphs"][0]["origin"][0] + total - base) < .001
+        assert run["block"]["row"] == inserted["K"]["block"]["row"]
+    assert inserted["r"]["underline"] and inserted["r"]["size"] == 20
+    scripted = inserted["č"]
+    assert scripted["script"] == 1 and scripted["script_rise"] == 6.4 and scripted["small_caps"]
+    assert abs(scripted["size"] - 12) < .001 and abs(scripted["base_size"] - 20) < .001
+
+    replacement = [dict(run) for run in runs]
+    replacement[1]["baseline_shift"] = 0
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))
+                 for run in inserted.values()]
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 20, "block": {**block, "selection": selection, "runs": replacement}}})
+    reopened = frame(revised)
+    assert reopened["A"]["glyphs"] == inserted["A"]["glyphs"] and reopened["A"]["baseline_shift"] == 5.5
+    assert "baseline_shift" not in reopened["r"] and reopened["r"]["underline"]
+    assert abs(reopened["r"]["glyphs"][0]["origin"][0] - base) < .001
+    assert reopened["č"]["baseline_shift"] == -6.4 and reopened["č"]["script"] == 1
+    assert source.read_bytes() == original
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+    with pdfium.PdfDocument(source) as a, pdfium.PdfDocument(revised) as b:
+        assert ImageChops.difference(read_page(a, 1)[1], read_page(b, 1)[1]).getbbox() is None
+
+    replacement[0]["baseline_shift"] = 20.05
+    try:
+        dispatch({**request, "output": str(invalid), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "runs": replacement}}})
+    except UserError:
+        assert not invalid.exists()
+    else:
+        raise AssertionError("Invalid baseline shift was written.")
+
+
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
     from fontTools.ttLib import TTFont
@@ -697,6 +761,7 @@ if __name__ == "__main__":
         check_strikethrough(Path(tmp), fonts)
         check_scripts(Path(tmp), fonts)
         check_small_caps(Path(tmp), fonts)
+        check_baseline_shift(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

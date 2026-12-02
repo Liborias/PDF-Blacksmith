@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 2. prosince 2026 · C1.4 Posun účaří
+
+Schválená dávka navazuje na kapitálky v commitu `8dd0f98`. **Text → Pokročilá typografie → Posun účaří (pt)** používá původní symbol `i-baseline_up` z HTML v3.26. Rozsah je −20 až +20 pt. Kladná hodnota znaky zvedá, záporná je snižuje a nula ruší ruční posun. Smíšená hodnota se ukazuje jako pomlčka. Stejně jako u dalších voleb prázdný výběr znamená celý aktivní rámeček.
+
+Ruční posun je vlastnost znaků. Uložené PDF používá `Ts` pro součet ručního posunu a posunu indexu. Značka `PBBaselineShift` uchovává ruční hodnotu odděleně, aby se při opětovné úpravě nepřičetla podruhé. Popis řádku vychází ze společného účaří a viditelný výběr vychází z polohy posunutých znaků. Nastavení se znovu načte u posunů vytvořených Blacksmith.
+
+Kontrola PDF zahrnuje kladné i záporné desetinné hodnoty, index společně s kapitálkami, otočenou stránku, vynulování vybraného znaku, nedotčenou sousední stránku a odmítnutí hodnoty mimo rozsah. Poppler potvrzuje vykreslení ve stejných souřadnicích. V okně aplikace ve Wine prošel smíšený výběr, Zpět a Znovu, znovuotevření v samostatné instanci a vynulování posunu u jediného znaku. RichEdit ve Wine při psaní vykresluje automatický posun indexu přednostně. Přesný součet je vidět na stránce po potvrzení úpravy. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 je vodorovné měřítko znaků. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
 ## 2. prosince 2026 · C1.3 Kapitálky
 
 Schválená dávka navazuje na indexy v commitu `b58f18a`. **Text → Pokročilá typografie → Kapitálky** používá původní symbol `i-small_caps` z HTML v3.26. Volba působí na označené znaky nebo na celý aktivní rámeček při prázdném výběru. Smíšený výběr používá stávající značku palety.

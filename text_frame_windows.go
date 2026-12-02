@@ -81,6 +81,7 @@ func (a *app) configureNewTextFrame(frame *inlineTextFrame) {
 	setText(p.size, "12,00")
 	setText(p.leading, "1,20")
 	setText(p.tracking, "0,00")
+	setText(p.baselineShift, "0,00")
 	setText(p.width, formatTextNumber(e.sourceBounds[2]-e.sourceBounds[0]))
 	p.alignment = 0
 	for _, control := range []uintptr{p.bold, p.italic, p.underline, p.strike, p.smallCaps} {

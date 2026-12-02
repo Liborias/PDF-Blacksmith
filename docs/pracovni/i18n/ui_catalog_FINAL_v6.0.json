@@ -5495,8 +5495,8 @@
       "status": "native-ui"
     },
     "win32.text.ScriptScope": {
-      "cs": "Nastavte kapitálky nebo index pro vybrané znaky. Bez výběru se mění celý textový rámeček.",
-      "en": "Apply small caps or a script to selected characters. With no selection, change the entire text frame.",
+      "cs": "Nastavte kapitálky, index nebo posun účaří pro vybrané znaky. Bez výběru se mění celý textový rámeček.",
+      "en": "Apply small caps, a script or a baseline shift to selected characters. With no selection, change the entire text frame.",
       "context": "property icon explanation",
       "status": "native-ui"
     },
@@ -5536,9 +5536,27 @@
       "context": "property icon explanation",
       "status": "native-ui"
     },
+    "win32.text.BaselineShift": {
+      "cs": "Posun účaří (pt)",
+      "en": "Baseline shift (pt)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.BaselineShiftHelp": {
+      "cs": "Kladná hodnota zvedne vybrané znaky, záporná je sníží. Nula vrátí běžné nastavení. Rozsah −20 až +20 pt.",
+      "en": "Positive values raise the selected characters and negative values lower them. Zero resets the shift. Range −20 to +20 pt.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidBaselineShift": {
+      "cs": "Zadejte posun účaří v rozsahu −20 až +20 pt.",
+      "en": "Enter a baseline shift between −20 and +20 pt.",
+      "context": "validation",
+      "status": "native-ui"
+    },
     "win32.text.AdvancedPending": {
-      "cs": "Připravujeme: mezery mezi slovy, posun účaří a odsazení odstavců.",
-      "en": "Planned: word spacing, baseline shift and paragraph indents.",
+      "cs": "Připravujeme: mezery mezi slovy a odsazení odstavců.",
+      "en": "Planned: word spacing and paragraph indents.",
       "context": "property control",
       "status": "native-ui"
     },

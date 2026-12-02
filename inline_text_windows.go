@@ -344,6 +344,7 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 	}
 	setText(p.leading, formatTextNumber(leading))
 	setText(p.tracking, formatTextNumber(first.Tracking))
+	setText(p.baselineShift, formatTextNumber(first.BaselineShift))
 	setText(p.width, formatTextNumber(max(1, e.sourceBounds[2]-e.sourceBounds[0])))
 	p.alignment = 0
 	a.setChecked(p.bold, first.Bold)
@@ -533,7 +534,7 @@ func (a *app) inlineControlChange(handle uintptr) {
 		return
 	}
 	switch handle {
-	case e.handle, p.size, p.leading, p.tracking, p.width:
+	case e.handle, p.size, p.leading, p.tracking, p.width, p.baselineShift:
 		if a.activeTab != nil { invalidate(a.activeTab.button) }
 		a.refreshFooterInfo()
 		if handle == p.width {

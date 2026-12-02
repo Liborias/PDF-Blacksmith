@@ -85,14 +85,19 @@ class RichStyle(NamedTuple):
     ink: int
     script: int
     small_caps: bool
+    baseline_shift: float
 
     @property
     def painted_size(self):
         return self.size*SCRIPT_SCALE if self.script else self.size
 
     @property
-    def rise(self):
+    def script_rise(self):
         return round(self.size*SCRIPT_RISE[self.script]*1000)/1000
+
+    @property
+    def rise(self):
+        return self.script_rise + self.baseline_shift
 
 
 def rich_block_commands(document, page, block, content, folder, size, width, height,
@@ -118,8 +123,9 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         small_caps = run.get("small_caps", False)
         if type(small_caps) is not bool:
             raise TextError("Textový úsek obsahuje neplatné nastavení kapitálek.")
+        shift = numeric(run.get("baseline_shift", 0), -20, 20, "Posun účaří musí být mezi −20 a +20 body.")
         layout_style = RichStyle(key, span_size, tracking, bool(run.get("underline")),
-                                 bool(run.get("strike")), ink, script, small_caps)
+                                 bool(run.get("strike")), ink, script, small_caps, round(shift, 3))
         value = content[start:end].replace("\t", "    ")
         style_keys.setdefault(key, set()).update((" " if char.isspace() else char, small_caps)
                                                  for char in value if char != "\n")
@@ -184,7 +190,7 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
     baseline = ascent
     for row, (line, paragraph, wrapped) in enumerate(lines):
         line_size = max((style.size for _, style, _ in line), default=size)
-        descent = max((style.painted_size*.22-style.rise for _, style, _ in line if style.script < 0), default=0.)
+        descent = max((style.painted_size*.22-style.rise for _, style, _ in line if style.rise < 0), default=0.)
         indent = 0.
         if original:
             indent, baseline = original[row]
@@ -227,7 +233,9 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                                           PBBold=int(bold), PBItalic=int(italic), PBTracking=round(tracking*1000))
                 if style.script:
                     row_mark.PBScript = style.script
-                    row_mark.PBScriptRise = round(rise*1000)
+                    row_mark.PBScriptRise = round(style.script_rise*1000)
+                if style.baseline_shift:
+                    row_mark.PBBaselineShift = round(style.baseline_shift*1000)
                 if style.small_caps:
                     row_mark.PBSmallCaps = 1
                     row_mark.PBSmallCapsScale = round(cap_scale*1000)

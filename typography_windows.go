@@ -18,6 +18,7 @@ const (
 var typographicSizes = []float64{6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 60, 72, 96, 120, 144, 200, 300, 450, 600}
 
 const mixedTextNumber = "—"
+const baselineShiftLimit = 20
 
 func (a *app) typographyCommand(id int) bool {
 	if id < idTextSmaller || id > idTextTracking {
@@ -75,7 +76,7 @@ func (a *app) syncInlineControls(edited uintptr) {
 		selectInline(e.handle, 0, -1)
 	}
 	format := readInlineFormat(e.handle)
-	if format.mask&(inlineTracking|inlineSmallCaps) != 0 && (wholeFrame || end-start > 1) {
+	if format.mask&inlineTOMMetrics != 0 && (wholeFrame || end-start > 1) {
 		document := inlineTextDocument(e.handle)
 		defer document.release()
 		selection := document.selection()
@@ -108,6 +109,7 @@ func (a *app) syncInlineControls(edited uintptr) {
 	}{
 		{p.size, inlineSize, float64(format.height) / 20},
 		{p.tracking, inlineTracking, float64(format.spacing) / 20},
+		{p.baselineShift, inlineBaseline, float64(format.offset) / 20},
 	} {
 		if field.control != edited {
 			value := formatTextNumber(field.value)
