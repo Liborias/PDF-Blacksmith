@@ -27,6 +27,8 @@ on:
       - 'tests/check_export_target_protocol.py'
       - 'export_target_probe.py'
       - 'tests/check_export_target_probe.py'
+      - 'proof.py'
+      - 'tests/check_page_geometry.py'
       - 'engine.py'
       - 'runtime_windows.go'
       - 'export_target_worker.go'
@@ -176,8 +178,8 @@ jobs:
           if pikepdf.__version__ != pinned:
               raise SystemExit('PDF dependency version mismatch')
           sys.path.insert(0, 'tests')
-          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage', 'check_export_rgb_stage'])
+          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage', 'check_export_rgb_stage', 'check_page_geometry'])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun < 107 or result.skipped or not result.wasSuccessful():
+          if result.testsRun < 110 or result.skipped or not result.wasSuccessful():
               raise SystemExit(1)
           PY
