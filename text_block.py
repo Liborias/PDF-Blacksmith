@@ -57,8 +57,15 @@ def wrap_block(content, advances, size, width, tracking):
         yield value, extent-tracking if value else 0, False, paragraph_index
 
 
-def rich_lines(glyphs, width, wrap):
+def rich_lines(glyphs, width, wrap, paragraphs):
     for row, source in enumerate(glyphs):
+        layout = paragraphs[row] if paragraphs else ParagraphLayout()
+        indent = (layout.left + layout.first)/20
+        right = layout.right/20
+        available = width - indent - right
+        rest = width - layout.left/20 - right
+        if min(available, rest) <= 0:
+            raise TextError("Odsazení překračuje šířku textového rámečku.")
         line = source
         while wrap and line:
             extent = 0.
@@ -68,7 +75,7 @@ def rich_lines(glyphs, width, wrap):
                 if char == " ":
                     if seen_word:
                         gap = index + 1
-                elif seen_word and extent + advance - style.tracking > width + .000001:
+                elif seen_word and extent + advance - style.tracking > available + .000001:
                     end = gap or index
                     break
                 else:
@@ -76,9 +83,10 @@ def rich_lines(glyphs, width, wrap):
                 extent += advance
             if end == len(line):
                 break
-            yield line[:end], row, True
+            yield line[:end], row, True, indent, available
             line = line[end:]
-        yield line, row, False
+            indent, available = layout.left/20, rest
+        yield line, row, False, indent, available
 
 
 def justification_gaps(text):
@@ -114,17 +122,39 @@ class RichStyle(NamedTuple):
         return self.script_rise + self.baseline_shift
 
 
+class ParagraphLayout(NamedTuple):
+    # Distances in twips, shared by RichEdit and the persisted frame.
+    before: int = 0
+    after: int = 0
+    left: int = 0
+    right: int = 0
+    first: int = 0
+
+
+def paragraph_layout(items, content):
+    if items is None:
+        return []
+    if not isinstance(items, list) or len(items) != content.count("\n")+1 or len(items) > 256:
+        raise TextError("Textový blok obsahuje neplatný počet odstavců.")
+    if any(not isinstance(item, dict) for item in items):
+        raise TextError("Textový blok obsahuje neplatné nastavení odstavců.")
+    result = []
+    side, first = (max(mm*72/25.4, round(mm*1440/25.4)/20) for mm in (80, 40))
+    for item in items:
+        space_error = "Mezery před a za odstavcem musí být mezi 0 a 120 body."
+        indent_error = "Odsazení odstavce musí odpovídat rozsahu nastavení."
+        result.append(ParagraphLayout(
+            round(20*numeric(item.get("before", 0), 0, 120, space_error)),
+            round(20*numeric(item.get("after", 0), 0, 120, space_error)),
+            round(20*numeric(item.get("left", 0), 0, side, indent_error)),
+            round(20*numeric(item.get("right", 0), 0, side, indent_error)),
+            round(20*numeric(item.get("first", 0), -first, first, indent_error))))
+    return result
+
+
 def rich_block_commands(document, page, block, content, folder, size, width, height,
                         leading, alignment, origin, angle, color, group, palette, embedded):
-    paragraphs = block.get("paragraph_spacing")
-    if paragraphs is not None:
-        if not isinstance(paragraphs, list) or len(paragraphs) != content.count("\n")+1 or len(paragraphs) > 256:
-            raise TextError("Textový blok obsahuje neplatný počet odstavců.")
-        if any(not isinstance(item, dict) for item in paragraphs):
-            raise TextError("Textový blok obsahuje neplatné nastavení odstavců.")
-        message = "Mezery před a za odstavcem musí být mezi 0 a 120 body."
-        paragraphs = [(round(20*numeric(item.get("before", 0), 0, 120, message)),
-                       round(20*numeric(item.get("after", 0), 0, 120, message))) for item in paragraphs]
+    paragraphs = paragraph_layout(block.get("paragraph_spacing"), content)
     ranges = block.get("runs")
     if not isinstance(ranges, list) or not 1 <= len(ranges) <= len(content):
         raise TextError("Textový blok obsahuje neplatné formátování.")
@@ -194,7 +224,7 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
             glyph = glyphs[letter, style.small_caps]
             advance = glyph.width*glyph.scale*painted_size*factor/1000+style.tracking
             rows[-1].append((letter, style, advance + (style.word_spacing if letter == " " else 0)))
-    lines = list(rich_lines(rows, width, block.get("wrap", False)))
+    lines = list(rich_lines(rows, width, block.get("wrap", False), paragraphs))
     if len(lines) > 256:
         raise TextError("Zmenšete počet řádků v bloku.")
     ascent = numeric(block.get("baseline_offset", size*.9), 0, 1200, "Vyberte platné umístění textového bloku.")
@@ -212,25 +242,27 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                             PBFirstY=round(origin[1]*1000), PBAngle=angle,
                             PBAlign=("left", "center", "right", "justify").index(alignment),
                             PBLeading=round(leading*1000), PBFixedWidth=int(bool(block.get("wrap"))))
-    if paragraphs is not None:
-        marked.PBParagraphSpacing = pdf.String(b"".join(pack(">HH", before, after) for before, after in paragraphs))
+    if paragraphs:
+        marked.PBParagraphSpacing = pdf.String(b"".join(pack(">HH", p.before, p.after) for p in paragraphs))
+        if any(p.left or p.right or p.first for p in paragraphs):
+            marked.PBParagraphIndents = pdf.String(b"".join(pack(">HHh", p.left, p.right, p.first) for p in paragraphs))
         marked.PBBaselineOffset = round(ascent*1000)
     result = [instruction("q"), instruction("cm", *matrix, *origin), instruction("BDC", pdf.Name.Div, marked)]
     stroke = {"g": "G", "rg": "RG", "k": "K", "cs": "CS", "sc": "SC", "scn": "SCN"}
     first_ink = ranges[0]["color"]
     natural_baseline, paragraph_spacing = ascent, 0.
-    for row, (line, paragraph, wrapped) in enumerate(lines):
+    for row, (line, paragraph, wrapped, inset, available) in enumerate(lines):
         line_size = max((style.size for _, style, _ in line), default=size)
         descent = max((style.painted_size*.22-style.rise for _, style, _ in line if style.rise < 0), default=0.)
         indent = 0.
         if original:
             indent, natural_baseline = original[row]
-        before, after = paragraphs[paragraph] if paragraphs is not None else (0, 0)
+        layout = paragraphs[paragraph] if paragraphs else ParagraphLayout()
         if row == 0 or lines[row-1][1] != paragraph:
-            paragraph_spacing += before/20
+            paragraph_spacing += layout.before/20
         baseline = natural_baseline + paragraph_spacing
         if row == len(lines)-1 or lines[row+1][1] != paragraph:
-            paragraph_spacing += after/20
+            paragraph_spacing += layout.after/20
         if natural_baseline + paragraph_spacing + max(line_size*.22, descent) > height:
             raise TextError("Text se nevejde na stránku. Zmenšete řádkování nebo písmo.")
         natural_baseline += line_size*leading
@@ -242,13 +274,13 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         extent = sum(advance for _, _, advance in line[:painted])
         if painted:
             extent -= line[painted-1][1].tracking
-        left = indent
+        left = indent + inset
         if alignment == "center":
-            left = max(0., (width-extent)/2)
+            left = inset + max(0., (available-extent)/2)
         elif alignment == "right":
-            left = max(0., width-extent)
+            left = inset + max(0., available-extent)
         gaps = justification_gaps(value) if justified else set()
-        extra = max(0., width-extent)/len(gaps) if gaps else 0.
+        extra = max(0., available-extent)/len(gaps) if gaps else 0.
         x, start = left, 0
         for style, spans in groupby(line, key=lambda glyph: glyph[1]):
             key, span_size, tracking, ink = style.font, style.painted_size, style.tracking, style.ink

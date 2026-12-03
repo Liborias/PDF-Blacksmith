@@ -910,6 +910,56 @@ def check_paragraph_spacing(folder, fonts):
             raise AssertionError("Invalid paragraph spacing was written.")
 
 
+def check_paragraph_indents(folder, fonts):
+    source, target, revised, invalid = (folder / f"paragraph-indents-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "AAA BBB CCC DDD EEE FFF GGG HHH\n\nIII JJJ"
+    style = dict(font="Liberation Mono", size=12, tracking=0, color=0)
+    formats = [dict(left=20, right=30, first=-8.5, before=5),
+               dict(left=7, right=8, first=-2),
+               dict(left=10, right=12, first=6)]
+    block = dict(text=content, align="justify", width=155, height=150, leading=1.2, tracking=0,
+                 baseline_offset=10.8, origin=[180, 95], rotation=90, wrap=True,
+                 paragraph_spacing=formats, runs=[dict(style, start=0, end=len(content))])
+    request = dict(action="text_edit", input=str(source), text_fonts=str(fonts))
+    dispatch({**request, "output": str(target), "text_edit": {"insert": True, "size": 12, "block": block}})
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return [r for r in desc["objects"] if r["block"]]
+
+    runs = frame(target)
+    assert [r["text"] for r in runs] == ["AAA BBB CCC DDD", "EEE FFF GGG", "HHH", "III JJJ"]
+    assert [r["block"]["paragraph"] for r in runs] == [0, 0, 0, 2]
+    for r, inset in zip(runs, (11.5, 20, 20, 16)):
+        assert abs(r["glyphs"][0]["origin"][1] - (95+inset)) < .001
+    for r in runs[:2]:
+        last = next(g for g in reversed(r["glyphs"]) if g["text"] != " ")
+        assert abs(last["origin"][1] + 7.2 - (95+155-30)) < .001
+    expected = [{**dict(before=0., after=0.), **item} for item in formats]
+    assert runs[0]["block"]["paragraph_spacing"] == expected
+
+    selected = [dict(token=r["block_token"], glyphs=list(range(len(r["glyphs"])))) for r in runs]
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 12, "block": {**block, "selection": selected, "paragraph_spacing": expected}}})
+    assert [r["glyphs"] for r in frame(revised)] == [r["glyphs"] for r in runs]
+    assert frame(revised)[0]["block"]["paragraph_spacing"] == expected
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+    assert source.read_bytes() == original
+
+    for bad_indent in (dict(left=-1), dict(first=120), dict(left=150, right=8), dict(left=20, first=108, right=30)):
+        try:
+            dispatch({**request, "output": str(invalid), "text_edit": {
+                "insert": True, "size": 12, "block": {**block, "paragraph_spacing": [bad_indent, *formats[1:]]}}})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError("Invalid paragraph indentation was written.")
+
+
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
     from fontTools.ttLib import TTFont
@@ -1021,6 +1071,7 @@ if __name__ == "__main__":
         check_word_spacing(Path(tmp), fonts)
         check_justified_frame(Path(tmp), fonts)
         check_paragraph_spacing(Path(tmp), fonts)
+        check_paragraph_indents(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

@@ -27,9 +27,9 @@ type inlineTextEditor struct {
 	typographySpans       []inlineTypographySpan
 	importedWordSpaces    []float64
 	wordSpacePending      bool
-	paragraphPending      [2]bool
+	paragraphPending      [paragraphFieldCount]bool
 	hasParagraphSpacing   bool
-	paragraphSpacing      []paragraphSpacing
+	paragraphSpacing      []paragraphLayout
 	sourceBounds, bounds  searchRect
 	firstBaseline         float64
 	leftLimit, rightLimit float64
@@ -149,7 +149,7 @@ func (a *app) inlineDirty() bool {
 	}
 	modified, _, _ := sendMessage.Call(e.handle, 0x00c6, 0, 0) // EM_CANUNDO
 	style := a.inlineStyle()
-	return a.inlineValue() != e.original || e.wordSpacePending || e.paragraphPending[0] || e.paragraphPending[1] ||
+	return a.inlineValue() != e.original || e.wordSpacePending || slices.Contains(e.paragraphPending[:], true) ||
 		modified != 0 || e.fixedWidth != e.initialFixedWidth ||
 		e.fixedWidth && style.width != e.initialStyle.width ||
 		style.leading != e.initialStyle.leading || style.alignment != e.initialStyle.alignment
@@ -283,7 +283,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.hasExtraTypography, e.typographySpans = false, nil
 	e.importedWordSpaces = nil
 	e.wordSpacePending = false
-	e.paragraphPending = [2]bool{}
+	e.paragraphPending = [paragraphFieldCount]bool{}
 	e.hasParagraphSpacing, e.paragraphSpacing = false, nil
 	e.mixedFormat = 0
 	e.backdrop, e.backdropRequested = nil, false
@@ -469,9 +469,15 @@ func (a *app) layoutInlineEditor() {
 		sendMessage.Call(e.handle, 0x0448, 0, uintptr(boolFlag(!e.nativeWrap))) // EM_SETTARGETDEVICE
 	}
 	e.pixels = px
+	content := a.inlineValue()
+	paragraphs := a.inlineParagraphSpacing(content)
 	desired := style.width
 	if !e.fixedWidth {
-		desired = max(e.sourceBounds[2]-e.sourceBounds[0], a.measureInlineWidth(style, scale))
+		var inset float64
+		for _, paragraph := range paragraphs {
+			inset = max(inset, paragraph.Left+max(0., paragraph.First)+paragraph.Right)
+		}
+		desired = max(e.sourceBounds[2]-e.sourceBounds[0], a.measureInlineWidth(style, scale)+inset)
 		if p.pick.insertPoint {
 			desired = max(18, desired)
 		}
@@ -489,11 +495,10 @@ func (a *app) layoutInlineEditor() {
 		place(e.handle, int(box.left), int(box.top), int(box.right-box.left), int(height))
 	}
 	lines, _, _ := sendMessage.Call(e.handle, 0x00ba, 0, 0) // EM_GETLINECOUNT
-	content := a.inlineValue()
 	lines = max(lines, uintptr(strings.Count(content, "\n")+1))
 	wantedHeight := int32(math.Ceil((1.25+float64(max(1, int(lines))-1)*style.leading)*float64(px))) + padding*2 + 4
 	var paragraphHeight float64
-	for _, spacing := range a.inlineParagraphSpacing(content) {
+	for _, spacing := range paragraphs {
 		paragraphHeight += spacing.Before + spacing.After
 	}
 	wantedHeight += int32(math.Ceil(paragraphHeight * scale))
@@ -575,7 +580,7 @@ func (a *app) inlineControlChange(handle uintptr) {
 		a.refreshFooterInfo()
 		return
 	}
-	for i, field := range p.paragraphSpacing {
+	for i, field := range p.paragraphFields {
 		if handle == field {
 			e.paragraphPending[i] = true
 			a.refreshFooterInfo()

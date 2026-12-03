@@ -51,7 +51,8 @@ type textPanel struct {
 	baselineShift                                     uintptr
 	charScale, charScalePresets                       uintptr
 	wordSpace                                         uintptr
-	paragraphSpacing                                  [2]uintptr
+	paragraphFields                                   [paragraphFieldCount]uintptr
+	indentSteps                                       [2]uintptr
 	inkButton, strike uintptr
 	superscript, subscript, smallCaps                 uintptr
 	actionMask uint8
@@ -85,6 +86,8 @@ const (
 )
 const idTextMetricHelpFirst = 1880
 const idTextParagraphSpaceHelp = 1883
+const idTextIndentLess = idTextParagraphSpaceHelp + paragraphFieldCount
+const idTextIndentMore = idTextIndentLess + 1
 const (
  uiTextChooseInk uiMessage = "win32.text.ChooseInk"
  uiTextChooseInkHelp uiMessage = "win32.text.ChooseInkHelp"
@@ -234,19 +237,37 @@ func (a *app) buildTextPanel() {
 	})
 	a.beginPropertySection(uiTextParagraphAdvanced, 1026, uiTextParagraphSpacingHelp)
 	var paragraphHelp []propertyIconHelpItem
-	for i, label := range [...]uiMessage{uiTextParagraphBefore, uiTextParagraphAfter} {
+	labels := [...]uiMessage{uiTextParagraphBefore, uiTextParagraphAfter, uiTextParagraphLeft,
+		uiTextParagraphRight, uiTextParagraphFirst}
+	icons := [...]string{"i-paragraph_spacing", "i-paragraph_spacing", "i-indent_increase", "i-indent_decrease", "i-paragraph"}
+	for i, label := range labels {
 		y := 1058 + i*36
+		help := uiTextParagraphSpacingHelp
+		if i >= paragraphLeft {
+			help = uiTextParagraphIndentHelp
+		}
 		info := a.uiTextIconButton(label, idTextParagraphSpaceHelp+i, 16, y, 23)
 		a.uiLabel(label, 45, y, 171, false)
 		field := a.edit(218, y-5, 90, false)
-		p.paragraphSpacing[i] = field
-		a.bindUIHelp(info, uiTextParagraphSpacingHelp)
-		a.bindUIHelp(field, uiTextParagraphSpacingHelp)
+		p.paragraphFields[i] = field
+		a.bindUIHelp(info, help)
+		a.bindUIHelp(field, help)
 		watchNavigationHover(info)
-		paragraphHelp = append(paragraphHelp, propertyIconHelpItem{info, "i-paragraph_spacing", uiTextParagraphSpacingHelp},
-			propertyIconHelpItem{field, "", uiTextParagraphSpacingHelp})
+		paragraphHelp = append(paragraphHelp, propertyIconHelpItem{info, icons[i], help},
+			propertyIconHelpItem{field, "", help})
 	}
-	a.addPropertyIconHelpRow(1130, uiTextParagraphSpacingHelp, paragraphHelp)
+	for i, label := range [...]uiMessage{uiTextIndentLess, uiTextIndentMore} {
+		button := a.uiTextIconButton(label, idTextIndentLess+i, 16+i*36, 1237, 32)
+		p.indentSteps[i] = button
+		icon := "i-indent_decrease"
+		if i == 1 {
+			icon = "i-indent_increase"
+		}
+		watchNavigationHover(button)
+		a.bindUIHelp(button, label)
+		paragraphHelp = append(paragraphHelp, propertyIconHelpItem{button, icon, label})
+	}
+	a.addPropertyIconHelpRow(1276, uiTextParagraphSpacingHelp, paragraphHelp)
 	// All typography controls share the existing owner-draw hover state.
 	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.undo, p.ocr} {
 		watchNavigationHover(handle)
@@ -295,8 +316,8 @@ func (a *app) clearTextSelection() {
 	p.pick = textSelection{}
 	a.view.nativeText.next = textSelection{}
 	a.view.nativeText.flight = textSelection{}
-	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale,
-		p.wordSpace, p.paragraphSpacing[0], p.paragraphSpacing[1], p.report} {
+	controls := []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.wordSpace, p.report}
+	for _, control := range append(controls, p.paragraphFields[:]...) {
 		setText(control, "")
 	}
 	for _, option := range []uintptr{p.bold, p.italic, p.underline, p.strike, p.smallCaps} {
@@ -321,9 +342,12 @@ func (a *app) updateTextActions() {
 	if p.inline.handle != 0 {
 		sendMessage.Call(p.inline.handle, 0x00cf, uintptr(boolFlag(!edit)), 0)
 	}
-	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.charScalePresets, p.wordSpace,
-		p.paragraphSpacing[0], p.paragraphSpacing[1],
-		p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton} {
+	textControls := []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.charScalePresets, p.wordSpace,
+		p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton}
+	for _, h := range append(textControls, p.paragraphFields[:]...) {
+		setEnabled(h, edit)
+	}
+	for _, h := range p.indentSteps {
 		setEnabled(h, edit)
 	}
 	setEnabled(p.superscript, edit)
@@ -375,8 +399,16 @@ func (a *app) textCommand(id, notification int) bool {
 		return true
 	}
 	if id>=idTextMetricHelpFirst && id<idTextMetricHelpFirst+3 { a.refreshPropertyIconHelp(); return true }
-	if id == idTextParagraphSpaceHelp || id == idTextParagraphSpaceHelp+1 {
+	if id >= idTextParagraphSpaceHelp && id < idTextParagraphSpaceHelp+paragraphFieldCount {
 		a.refreshPropertyIconHelp()
+		return true
+	}
+	if id == idTextIndentLess || id == idTextIndentMore {
+		if frame := a.inlineCurrent(); frame != nil && frame.editable && !a.busy && a.applyPendingParagraphSpacing(0) {
+			delta := float64([2]int{-5, 5}[id-idTextIndentLess]) * pointsPerMM
+			a.applyParagraphMetric(paragraphLeft, delta, true)
+			a.focusInlineEditor()
+		}
 		return true
 	}
 	if a.typographyCommand(id) {
@@ -600,6 +632,13 @@ func (a *app) startTextEdit() {
 					run := p.model.Objects[first.run]
 					origin := run.lineOrigin(run.Glyphs[first.index].Origin)
 					left = pdfPointToText(origin, p.model.Boxes[p.pick.box], p.rotation)[0]*p.dim[0] - b[0]
+					if saved := frame.stored; saved != nil {
+						paragraph := run.Block.Paragraph
+						if paragraph >= 0 && paragraph < len(saved.ParagraphSpacing) {
+							layout := saved.ParagraphSpacing[paragraph]
+							left -= layout.Left + layout.First
+						}
+					}
 				}
 				rowBaseline := line.baseline - b[1]
 				if saved := frame.stored; saved != nil {

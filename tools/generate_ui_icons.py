@@ -57,6 +57,8 @@ EXTRA_ICONS = {
     "i-nav_forms": ROOT / "assets" / "ui_nav_forms.png",
     "i-word_spacing": ROOT / "assets" / "ui_word_spacing.png",
     "i-paragraph_spacing": ROOT / "assets" / "ui_paragraph_spacing.png",
+    "i-indent_increase": ROOT / "assets" / "ui_indent_increase.png",
+    "i-indent_decrease": ROOT / "assets" / "ui_indent_decrease.png",
 }
 # Keep existing slots unchanged; these five masks form a separate strip.
 STEP82_SYMBOLS = ("i-font_size_down", "i-font_size_up", "i-regular", "i-ocr_region", "i-signature_verify")

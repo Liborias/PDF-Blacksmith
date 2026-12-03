@@ -22,7 +22,7 @@ type storedTextBlock struct {
 	FixedWidth               bool `json:"fixed_width"`
 	SpaceAfter               bool `json:"space_after"`
 	BaselineOffset           float64 `json:"baseline_offset"`
-	ParagraphSpacing         []paragraphSpacing `json:"paragraph_spacing"`
+	ParagraphSpacing         []paragraphLayout `json:"paragraph_spacing"`
 }
 
 func (block *storedTextBlock) reopensRows() bool {
@@ -120,7 +120,7 @@ type textBlockEdit struct {
 	Lines     []textPoint      `json:"original_lines,omitempty"`
 	Wrap      bool             `json:"wrap,omitempty"`
 	Selection []glyphSelection `json:"selection"`
-	ParagraphSpacing []paragraphSpacing `json:"paragraph_spacing,omitempty"`
+	ParagraphSpacing []paragraphLayout `json:"paragraph_spacing,omitempty"`
 }
 
 type textEditRequest struct {

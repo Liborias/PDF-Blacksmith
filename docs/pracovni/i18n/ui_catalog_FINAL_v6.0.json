@@ -5626,6 +5626,60 @@
       "context": "property icon explanation",
       "status": "native-ui"
     },
+    "win32.text.ParagraphLeft": {
+      "cs": "Odsazení zleva (mm)",
+      "en": "Left indent (mm)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphRight": {
+      "cs": "Odsazení zprava (mm)",
+      "en": "Right indent (mm)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphFirst": {
+      "cs": "První řádek (mm)",
+      "en": "First-line indent (mm)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphIndentHelp": {
+      "cs": "Nastaví odsazení od okrajů rámečku. Záporná hodnota prvního řádku jej posune doleva vůči zbytku odstavce.",
+      "en": "Set indents relative to the frame edges. A negative first-line value moves it to the left of the rest of the paragraph.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidSideIndent": {
+      "cs": "Zadejte odsazení zleva nebo zprava v rozsahu 0 až 80 mm.",
+      "en": "Enter a left or right indent between 0 and 80 mm.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidFirstIndent": {
+      "cs": "Zadejte odsazení prvního řádku v rozsahu −40 až 40 mm.",
+      "en": "Enter a first-line indent between −40 and 40 mm.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.TooManyParagraphs": {
+      "cs": "Rozdělte text do rámečků s nejvýše 256 odstavci.",
+      "en": "Split the text into frames with no more than 256 paragraphs.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.IndentLess": {
+      "cs": "Zmenšit odsazení zleva o 5 mm",
+      "en": "Decrease left indent by 5 mm",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.IndentMore": {
+      "cs": "Zvětšit odsazení zleva o 5 mm",
+      "en": "Increase left indent by 5 mm",
+      "context": "property control",
+      "status": "native-ui"
+    },
     "win32.text.InvalidParagraphSpacing": {
       "cs": "Zadejte mezeru před nebo za odstavcem v rozsahu 0 až 120 bodů.",
       "en": "Enter paragraph spacing between 0 and 120 points.",

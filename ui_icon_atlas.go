@@ -183,6 +183,12 @@ var uiWordSpaceIcon []byte
 //go:embed assets/ui_paragraph_spacing.png
 var uiParagraphSpacingIcon []byte
 
+//go:embed assets/ui_indent_increase.png
+var uiIndentIncreaseIcon []byte
+
+//go:embed assets/ui_indent_decrease.png
+var uiIndentDecreaseIcon []byte
+
 // Approved Lucide magnet v0.456.0. ISC license in docs/pracovni/rozhrani/ikony/lucide/LICENSE.
 //go:embed assets/ui_snap_magnet.png
 var uiSnapMagnetIcon []byte
@@ -293,6 +299,8 @@ func loadUIIconAtlas() uiIconAtlas {
  atlas.appendStrip(uiSnapMagnetIcon,[]string{"i-snap_magnet"})
 	atlas.appendStrip(uiWordSpaceIcon, []string{"i-word_spacing"})
 	atlas.appendStrip(uiParagraphSpacingIcon, []string{"i-paragraph_spacing"})
+	atlas.appendStrip(uiIndentIncreaseIcon, []string{"i-indent_increase"})
+	atlas.appendStrip(uiIndentDecreaseIcon, []string{"i-indent_decrease"})
 	return atlas
 }
 

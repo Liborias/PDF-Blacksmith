@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 3. prosince 2026 · C1.9 Odsazení odstavce
+
+Schválená dávka navazuje na mezery před a za odstavcem v commitu `eed38e1`. **Text → Pokročilé nastavení odstavce** nabízí odsazení zleva a zprava od 0 do 80 mm a relativní odsazení prvního řádku od −40 do 40 mm. Šipky podle HTML v3.26 mění levé odsazení po 5 mm. Bez výběru se upraví odstavec pod kurzorem. Smíšená hodnota se značí pomlčkou.
+
+RichEdit používá vlastní metriky prvního a dalších řádků. Změna jedné hodnoty zachová ostatní metriky vybraných odstavců. Při ukládání se zalomení a zarovnání počítají z dostupné šířky každého řádku. `PBParagraphIndents` uchovává odsazení i u prázdných odstavců. Předchozí značka `PBParagraphSpacing` uchovává svislé odstupy. Zápis odmítne odsazení, které vyčerpá šířku textového rámečku.
+
+Kontrola PDF ověřuje smíšené formátování, otočenou stránku, předsazení, zarovnání do bloku, opakovaný zápis a odmítnutí hodnot mimo rozsah. Poppler potvrdil polohu prvního řádku a společný pravý okraj zalomených řádků. V aplikaci ve Wine prošel smíšený výběr, šipky po 5 mm, Zpět a Znovu, znovuotevření a vynulování po kliknutí mimo pole u pevného rámečku i volného textu. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržený krok je sestavení pracovního Windows EXE pro dokončený blok profesionální typografie a ověření artefaktu na GitHubu.
+
 ## 3. prosince 2026 · C1.8 Mezery před a za odstavcem
 
 Schválená dávka navazuje na zarovnání do bloku v commitu `f111a31`. **Text → Pokročilé nastavení odstavce** nabízí mezery před a za odstavcem v rozsahu 0 až 120 bodů se schválenou ikonou `i-paragraph_spacing`. Hodnota platí pro odstavce ve výběru nebo pro odstavec pod kurzorem. Smíšený výběr se značí pomlčkou. Enter nebo odchod z pole zapíše jeden krok historie.

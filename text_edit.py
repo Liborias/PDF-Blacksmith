@@ -376,24 +376,37 @@ def stored_block(text, group):
                 bold=block.get("PBBold"), italic=block.get("PBItalic"))
 
 
+def mark_blob(handle, key, limit):
+    length = c_ulong()
+    if not raw.FPDFPageObjMark_GetParamBlobValue(handle, key, None, 0, byref(length)) or not 0 < length.value <= limit:
+        return b""
+    data = (c_ubyte*length.value)()
+    if not raw.FPDFPageObjMark_GetParamBlobValue(handle, key, data, len(data), byref(length)):
+        return b""
+    return bytes(data)
+
+
 def stored_paragraph_spacing(text):
-    key = b"PBParagraphSpacing"
     for index in range(raw.FPDFPageObj_CountMarks(text)):
         handle = raw.FPDFPageObj_GetMark(text, index)
-        length = c_ulong()
-        if not raw.FPDFPageObjMark_GetParamBlobValue(handle, key, None, 0, byref(length)):
+        data = mark_blob(handle, b"PBParagraphSpacing", 256*4)
+        if not data:
             continue
-        if not 4 <= length.value <= 256*4 or length.value % 4:
+        if len(data) % 4:
             return {}
-        data = (c_ubyte*length.value)()
-        if not raw.FPDFPageObjMark_GetParamBlobValue(handle, key, data, len(data), byref(length)):
-            return {}
-        pairs = list(iter_unpack(">HH", bytes(data)))
+        pairs = list(iter_unpack(">HH", data))
         baseline = integer_marks(text, ("PBBaselineOffset",)).get("PBBaselineOffset", -1)
         if not 0 <= baseline <= 1200000 or any(max(pair) > 2400 for pair in pairs):
             return {}
-        return dict(baseline_offset=baseline/1000,
-                    paragraph_spacing=[dict(before=before/20, after=after/20) for before, after in pairs])
+        paragraphs = [dict(before=before/20, after=after/20) for before, after in pairs]
+        indents = mark_blob(handle, b"PBParagraphIndents", len(pairs)*6)
+        if len(indents) == len(pairs)*6:
+            values = list(iter_unpack(">HHh", indents))
+            side_limit, first_limit = (round(mm*1440/25.4) for mm in (80, 40))
+            if all(max(left, right) <= side_limit and abs(first) <= first_limit for left, right, first in values):
+                for paragraph, (left, right, first) in zip(paragraphs, values):
+                    paragraph.update(left=left/20, right=right/20, first=first/20)
+        return dict(baseline_offset=baseline/1000, paragraph_spacing=paragraphs)
     return {}
 
 
