@@ -3,10 +3,11 @@ package main
 const (
 	idLayoutAids = 233 + iota
 	idToggleLayoutGrid
+ idToggleLayoutRulers = 235
 )
 
 type layoutAidsPanel struct {
-	grid      uintptr
+	grid, rulers uintptr
 	temporary bool
 	revision  uint64
 }
@@ -20,6 +21,10 @@ func (a *app) buildLayoutAidsPanel() {
 		{a.layoutAids.grid, "i-toggle_grid", uiIconHelpGridToggle},
 	})
 	a.syncLayoutGridIcon()
+ a.beginPropertySection(uiMessage("win32.LayoutHelp.Rulers"), 141, uiMessage("win32.LayoutHelp.RulerDetail"))
+ a.layoutAids.rulers=a.uiButton(uiShowRulers,idToggleLayoutRulers,16,169,34,bsAutoCheck)
+ a.addPropertyIconHelpRow(207,uiMessage("win32.LayoutHelp.RulerDetail"),[]propertyIconHelpItem{{a.layoutAids.rulers,"i-toggle_rulers",uiMessage("win32.LayoutHelp.RulerDetail")}})
+ a.syncActiveRulers()
 }
 
 func layoutGridCaptionKey(checked bool) uiMessage {

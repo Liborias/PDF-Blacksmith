@@ -1144,6 +1144,8 @@ func (a *app) command(id, notification int) {
 		a.selectTool(id,toolExplicit)
 	case idToggleLayoutGrid:
 		a.toggleLayoutGrid()
+ case idToggleLayoutRulers:
+  a.toggleReaderRulers(a.view)
 	case idFitOverviewPage:
 		a.view.fitOverviewSelection()
 	case idOpen, idRecentFiles, idShowOutput, idSaveDocument, idSaveDocumentAs, idExportTab, idFileSign, idPrintDocument:
@@ -1400,6 +1402,7 @@ func (a *app) startAction(id int) {
 }
 
 func (a *app) updateActions() {
+ a.syncActiveRulers()
 	documentReady := a.view.ready()
 	if a.documentTools != documentReady {
 		a.documentTools = documentReady
@@ -1725,7 +1728,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 		msg.message==0x0201 || msg.message==0x0204 || msg.message==0x0207 {
 		a.clearLayerRowTooltip()
 	}
-	if a.headerHoverInput(msg) || a.propertyHelpInput(msg) || a.fileMenuInput(msg) || a.recentContextInput(msg) || a.thumbnailContextInput(msg) || a.documentMouseContext(msg) {
+	if a.rulerInput(msg) || a.headerHoverInput(msg) || a.propertyHelpInput(msg) || a.fileMenuInput(msg) || a.recentContextInput(msg) || a.thumbnailContextInput(msg) || a.documentMouseContext(msg) {
 		return true
 	}
 	if msg.message == 0x020a { // WM_MOUSEWHEEL
@@ -1777,7 +1780,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 	// Escape cancels an active gesture first (above). Otherwise dismiss
 	// the temporary properties before clearing a committed selection.
 	if msg.wParam==0x1b && !a.full && a.layoutAids.temporary &&
-		(msg.window==a.window || msg.window==a.sidebar || msg.window==a.sidebarTitle || msg.window==a.layoutAids.grid) {
+		(msg.window==a.window || msg.window==a.sidebar || msg.window==a.sidebarTitle || msg.window==a.layoutAids.grid || msg.window==a.layoutAids.rulers) {
 		if a.dismissLayoutAids() { setFocus.Call(a.window); return true }
 	}
 	if msg.wParam == 0x1b && msg.window == a.window && !a.full {

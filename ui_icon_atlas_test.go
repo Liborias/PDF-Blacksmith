@@ -202,3 +202,7 @@ func TestUISnapMagnetIconAvailable(t *testing.T){
   if len(mask)!=size*size||!visible||!transparent{t.Fatal("invalid snap magnet",size)}
  }
 }
+
+func TestUIIconAtlasRulerSymbol(t *testing.T){
+ m:=uiIcons.mask("i-toggle_rulers",18);if len(m)!=324{t.Fatal("missing ruler")};visible,clear:=false,false;for _,a:=range m{visible=visible||a>=128;clear=clear||a==0};if !visible||!clear{t.Fatal("invalid mask")}
+}

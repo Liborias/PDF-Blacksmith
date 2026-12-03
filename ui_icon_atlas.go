@@ -264,6 +264,7 @@ func loadUIIconAtlas() uiIconAtlas {
 	atlas.appendStrip(uiStep82IconStrip,uiStep82IconNames)
 	atlas.appendStrip(uiStep97IconStrip,uiStep97IconNames)
  atlas.appendPDFDocument()
+ atlas.appendRulerSymbol()
  atlas.appendStrip(uiSnapMagnetIcon,[]string{"i-snap_magnet"})
 	return atlas
 }
@@ -342,6 +343,31 @@ func (atlas *uiIconAtlas) appendPDFDocument() {
    distance=min(distance,math.Hypot(px-l.x1-t*dx,py-l.y1-t*dy))
   }
   alpha:=uint8(math.Round(255*max(0.,min(1.,(0.675-distance)*float64(n)/24+0.5))))
+  combined.SetRGBA(width+x,y,color.RGBA{alpha,alpha,alpha,alpha})
+ }}
+ atlas.slots[name]=len(atlas.slots)
+ atlas.pixels=combined
+}
+
+// Original approved i-toggle_rulers SVG: 24x24, stroke 1.7.
+// Rasterized into an additional atlas tile; existing slots stay stable.
+func (atlas *uiIconAtlas) appendRulerSymbol(){
+ const name="i-toggle_rulers"
+ if _,ok:=atlas.slots[name];ok{panic("duplicate UI icon: "+name)}
+ lines:=[][4]float64{{4,3,21,3},{21,3,21,8},{21,8,9,8},{9,8,9,21},{9,21,4,21},{4,21,4,3},{8,3,8,6},{12,3,12,6},{16,3,16,6},{4,12,7,12},{4,16,7,16}}
+ n:=atlas.tile
+ width:=atlas.pixels.Bounds().Dx()
+ combined:=image.NewRGBA(image.Rect(0,0,width+n,n))
+ draw.Draw(combined,image.Rect(0,0,width,n),atlas.pixels,atlas.pixels.Bounds().Min,draw.Src)
+ for y:=0;y<n;y++{for x:=0;x<n;x++{
+  px,py:=(float64(x)+.5)*24/float64(n),(float64(y)+.5)*24/float64(n)
+  distance:=math.Inf(1)
+  for _,l:=range lines{
+   dx,dy:=l[2]-l[0],l[3]-l[1]
+   t:=max(0.,min(1.,((px-l[0])*dx+(py-l[1])*dy)/(dx*dx+dy*dy)))
+   distance=min(distance,math.Hypot(px-l[0]-t*dx,py-l[1]-t*dy))
+  }
+  alpha:=uint8(math.Round(255*max(0.,min(1.,(.85-distance)*float64(n)/24+.5))))
   combined.SetRGBA(width+x,y,color.RGBA{alpha,alpha,alpha,alpha})
  }}
  atlas.slots[name]=len(atlas.slots)

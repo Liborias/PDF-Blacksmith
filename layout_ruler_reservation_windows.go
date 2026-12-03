@@ -1,8 +1,7 @@
 package main
 
-// Keep the internal reservation gated until the native ruler painter
-// is implemented. No empty strips or dead controls in a review build.
-const nativeRulerPaintReady = false
+// Native painter and user controls are now connected.
+const nativeRulerPaintReady = true
 
 func (v *documentView) rulerTab() *documentTab {
  if v.secondary {return v.app.comparison.tab}
@@ -45,4 +44,6 @@ func (v *documentView) setReaderRulers(show bool) {
  if tab==nil||!v.ready()||v.app.busy||tab.rulerVisible==show{return}
  tab.rulerVisible=show
  v.resize(v.readerArea)
+ v.app.syncActiveRulers()
+ v.app.updateComparisonNavigation()
 }

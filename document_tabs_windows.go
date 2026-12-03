@@ -100,6 +100,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 	}
 	a.activeTab = tab
  a.syncActiveGridState()
+ a.syncActiveRulers()
 	v := a.view
 	v.resetDocumentForSwitch()
 	a.clearDocumentControls()

@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1199 {
-		t.Fatalf("got %d canonical entries, want 1199", len(uiTranslations))
+	if len(uiTranslations) != 1202 {
+		t.Fatalf("got %d canonical entries, want 1202", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -253,7 +253,7 @@ func TestPrintContextHelpLocalization(t *testing.T){
 }
 
 func TestLayoutContextHelpLocalization(t *testing.T){
- for _,name:=range []string{"ShowGrid","HideGrid","GridDetail","Planned"}{
+ for _,name:=range []string{"ShowGrid","HideGrid","GridDetail","Planned","Rulers","HideRulers","RulerDetail"}{
   k:=uiMessage("win32.LayoutHelp."+name)
   e,ok:=uiTranslations[k]
   if !ok||strings.TrimSpace(e.Czech)==""||strings.TrimSpace(e.English)==""{t.Errorf("missing help %s",k)}

@@ -90,7 +90,7 @@ func comparisonWheelReplayAllowed(deferred, samePointer bool) bool {
 }
 
 func comparisonLocalFits(width,height,pad,button,zoom,gap,row,minCanvas int) bool {
-	return width>=2*pad+8*button+zoom+8*gap && height>=row+minCanvas
+	return width>=2*pad+9*button+zoom+9*gap && height>=row+minCanvas
 }
 
 // 2 = full row, 1 = complete popup, 0 = preserve global fallback.
