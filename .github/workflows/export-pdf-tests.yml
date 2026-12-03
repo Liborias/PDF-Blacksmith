@@ -52,6 +52,8 @@ on:
       - 'layout_ruler_reservation_windows.go'
       - 'document_tabs_windows.go'
       - 'page_overview_windows.go'
+      - 'layout_guides.go'
+      - 'layout_guides_test.go'
       - 'layout_ruler.go'
       - 'layout_ruler_test.go'
       - 'tools/generate_ui_icons.py'
@@ -155,7 +157,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|ReaderPageGeometry|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
+          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|LayoutGuides|ReaderPageGeometry|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail
