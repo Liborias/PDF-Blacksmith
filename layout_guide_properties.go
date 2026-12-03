@@ -41,6 +41,7 @@ func (s *layoutGuideState) deleteGuideSelection(sel layoutGuideSelection,source 
  }
  next:=slices.Clone(s.guides)
  s.guides=slices.DeleteFunc(next,func(g layoutGuide)bool{return g.Source==source&&slices.Contains(sel.ids,g.ID)})
+ s.pruneEmptyGuideGroups(source)
  return true
 }
 
@@ -138,4 +139,25 @@ func applyGuideRowAction(state *layoutGuideState,sel *layoutGuideSelection,sourc
   return true
  }
  return false
+}
+
+// Group checkbox preserves unrelated selection, including hidden lines.
+// Collapsing the row list has no effect on selected members or overlay.
+func (s *layoutGuideSelection) selectGuideGroup(state *layoutGuideState,source int,id layoutGuideGroupID,selected bool)bool{
+ members:=state.groupMembers(source,id)
+ if len(members)==0{return false}
+ if s.source!=source{
+  if !selected{return false}
+  s.source,s.ids=source,nil
+ }
+ s.reconcile(state,source)
+ if selected&&s.source!=source{s.source=source}
+ next:=slices.Clone(s.ids)
+ if selected{
+  for _,n:=range members{if !slices.Contains(next,n){next=append(next,n)}}
+ }else{next=slices.DeleteFunc(next,func(n layoutGuideID)bool{return slices.Contains(members,n)})}
+ if slices.Equal(next,s.ids){return false}
+ s.ids=next
+ if len(next)==0{s.clear()}
+ return true
 }

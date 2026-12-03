@@ -43,3 +43,52 @@ func TestLayoutGuidesRevisionCopyOnWrite(t *testing.T){
  if _,ok:=drag.commit(&next,1,p,textPoint{40,50});!ok{t.Fatal("commit")}
  if base.guides[0].Coordinate!=20||next.guides[0].Coordinate!=40{t.Fatal("shared revision modified")}
 }
+
+func TestLayoutGuidesGroupLifecycle(t *testing.T){
+ var s layoutGuideState
+ a,_:=s.add(1,guidePDFX,10);b,_:=s.add(1,guidePDFY,20);c,_:=s.add(1,guidePDFX,30);d,_:=s.add(2,guidePDFY,40)
+ pick:=func(ids ...layoutGuideID)layoutGuideSelection{return layoutGuideSelection{source:1,ids:ids}}
+ base:=s
+ for _,bad:=range []layoutGuideSelection{pick(a),pick(a,a),pick(a,d),pick(a,999),{source:2,ids:[]layoutGuideID{a,b}}}{
+  if _,ok:=s.createGuideGroup(1,bad,"g");ok{t.Fatal("invalid group",bad)}
+ }
+ if _,ok:=s.createGuideGroup(1,pick(a,b),"  ");ok{t.Fatal("empty name")}
+ id,ok:=s.createGuideGroup(1,pick(a,b),"  A  ")
+ if !ok||id==0||s.groups[0].Name!="A"||base.guides[0].Group!=0||len(base.groups)!=0{t.Fatal("creation",s)}
+ snapshot:=s
+ if s.addToGuideGroup(2,id,pick(c))||s.addToGuideGroup(1,id,pick(c,d)){t.Fatal("foreign member")}
+ if !s.addToGuideGroup(1,id,pick(a,c))||len(s.groupMembers(1,id))!=3||snapshot.guides[2].Group!=0{t.Fatal("add")}
+ if !s.renameGuideGroup(1,id,"B")||snapshot.groups[0].Name!="A"||s.renameGuideGroup(2,id,"C"){t.Fatal("rename")}
+ if !s.setGuideHidden(1,a,true)||!s.setGuideLocked(1,b,true){t.Fatal("individual flags")}
+ if !s.setGuideGroupHidden(1,id,true)||s.visible(s.guides[2])||!s.visible(s.guides[3]){t.Fatal("hide scope")}
+ if !s.setGuideGroupHidden(1,id,false)||s.visible(s.guides[0])||!s.visible(s.guides[2]){t.Fatal("individual visibility lost")}
+ if !s.setGuideGroupLocked(1,id,true)||s.editable(s.guides[2])||!s.editable(s.guides[3]){t.Fatal("group lock")}
+ if s.deleteGuideGroup(1,id)||s.ungroupGuides(1,id){t.Fatal("group lock bypass")}
+ if !s.setGuideGroupLocked(1,id,false)||s.editable(s.guides[1])||!s.editable(s.guides[2]){t.Fatal("individual lock lost")}
+ if s.deleteGuideGroup(1,id)||s.ungroupGuides(1,id){t.Fatal("member lock bypass")}
+ if !s.setGuideGroupCollapsed(1,id,true)||!s.visible(s.guides[2])||!s.editable(s.guides[2]){t.Fatal("collapse affects page")}
+ color:=layoutGuideColor{11,22,33}
+ if s.applyGuideGroupColor(1,id,color,false)||!s.applyGuideGroupColor(1,id,color,true)||s.guides[0].Color!=color||s.guides[1].Color!=color||s.guides[3].Color==color{t.Fatal("group color")}
+ var sel layoutGuideSelection
+ if !sel.selectGuideGroup(&s,1,id,true)||len(sel.ids)!=3||!sel.selectGuideGroup(&s,1,id,false)||len(sel.ids)!=0{t.Fatal("group checkbox")}
+ if !s.setGuideLocked(1,b,false){t.Fatal("unlock")}
+ s.locked=true
+ if s.ungroupGuides(1,id)||s.deleteGuideGroup(1,id)||s.setGuideGroupLocked(1,id,true){t.Fatal("global lock bypass")}
+ s.locked=false
+ if !s.ungroupGuides(1,id)||len(s.groups)!=0||len(s.guides)!=4||s.guides[0].Group!=0||s.guides[0].Color!=color||!s.guides[0].Hidden{t.Fatal("ungroup preserves lines")}
+ next,ok:=s.createGuideGroup(1,pick(a,b),"new")
+ if !ok||next<=id{t.Fatal("group ID reused")}
+ old:=s
+ if !s.deleteGuideGroup(1,next)||len(s.guides)!=2||s.find(c)<0||s.find(d)<0||len(old.guides)!=4||len(old.groups)!=1{t.Fatal("atomic delete")}
+}
+func TestLayoutGuidesGroupRemapAndPrune(t *testing.T){
+ var s layoutGuideState
+ a,_:=s.add(1,guidePDFX,10);b,_:=s.add(1,guidePDFY,20);c,_:=s.add(2,guidePDFX,30);d,_:=s.add(2,guidePDFY,40)
+ g1,_:=s.createGuideGroup(1,layoutGuideSelection{source:1,ids:[]layoutGuideID{a,b}},"A")
+ g2,_:=s.createGuideGroup(2,layoutGuideSelection{source:2,ids:[]layoutGuideID{c,d}},"B")
+ if g1==0||g2==0{t.Fatal("setup")}
+ next:=remapLayoutGuides(s,2,[]int{2,1},1,1,3)
+ if len(next.groupMembers(3,g1))!=2||len(next.groupMembers(1,g2))!=2||len(next.page(2))!=0||next.nextGroup!=g2{t.Fatal("remap",next)}
+ if !next.remove(a)||len(next.groupMembers(3,g1))!=1||!next.remove(b)||next.groupIndex(3,g1)>=0||next.groupIndex(1,g2)<0{t.Fatal("prune single deletion")}
+ if !next.deleteGuideSelection(layoutGuideSelection{source:1,ids:[]layoutGuideID{c,d}},1)||len(next.groups)!=0||len(s.groups)!=2||len(s.guides)!=4{t.Fatal("prune selection / COW")}
+}

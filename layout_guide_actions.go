@@ -75,7 +75,9 @@ func (d layoutGuideDrag) commit(state *layoutGuideState,source int,p layoutRuler
 func (s *layoutGuideState) remove(id layoutGuideID)bool{
  i:=s.find(id)
  if i<0||!s.editable(s.guides[i]){return false}
+ source:=s.guides[i].Source
  s.guides=append(s.guides[:i:i],s.guides[i+1:]...)
+ s.pruneEmptyGuideGroups(source)
  return true
 }
 
