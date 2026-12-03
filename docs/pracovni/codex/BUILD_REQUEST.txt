@@ -1,0 +1,1 @@
+Pracovní Windows x64 EXE pro dokončenou typografii C1. Zdrojový základ d2465b6d4d10ff6efa34757bd6d7f14edd2fe64e. Sestavit existujícím build.sh a uložit k ověření do GitHub Actions.
