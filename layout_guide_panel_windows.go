@@ -355,7 +355,7 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
  }
  if msg.window!=p.list{
   a.clearGuideRowTooltip()
-  if msg.message==0x0201||msg.message==0x0202||msg.message==0x0100{p.pressedID=0;p.pressedGroup=0}
+  if msg.message==0x0200||msg.message==0x0201||msg.message==0x0202||msg.message==0x0100||msg.message==0x001f||msg.message==0x0215{p.pressedID=0;p.pressedGroup=0}
   return false
  }
  switch msg.message{
@@ -426,7 +426,7 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
    }
    return true
   }
- case 0x02a3,0x020a,0x020e,0x0115,0x0204,0x0205:
+ case 0x02a3,0x020a,0x020e,0x0115,0x0204,0x0205,0x001f,0x0215,0x0008:
   p.pressedID=0;p.pressedGroup=0;a.clearGuideRowTooltip()
  }
  return false

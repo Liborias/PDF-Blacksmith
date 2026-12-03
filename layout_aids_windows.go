@@ -281,7 +281,7 @@ func (a *app) finishLayoutAidsOutsideClick(revision uint64){
  if a.guideInspectorValid(){a.clearGuideInspectorSelection();a.syncGuidePanel()}
 }
 func (a *app) guideInspectorEscape(msg *winMessage)bool{
- if msg.message!=0x0100||msg.wParam!=0x1b||a.busy||a.inlineDirty()||!a.guideInspectorValid(){return false}
+ if msg.message!=0x0100||msg.wParam!=0x1b||a.busy||a.inlineDirty()||a.inlineCurrent()!=nil||a.comparisonWheelBlocked()||!a.guideInspectorValid(){return false}
  if msg.window!=a.window&&msg.window!=a.sidebar&&msg.window!=a.sidebarTitle{
   child,_,_:=user32.NewProc("IsChild").Call(a.sidebar,msg.window)
   if child==0{return false}

@@ -132,3 +132,21 @@ func TestLayoutGuidesCanvasDeleteAndCaret(t *testing.T){
  rows:=[]layoutGuidePanelRow{{guide:layoutGuide{ID:b}},{group:layoutGuideGroup{ID:5}},{guide:layoutGuide{ID:a}}}
  if guidePanelCaret(rows,a,0,0)!=2||guidePanelCaret(rows,0,5,0)!=1||guidePanelCaret(rows,c,0,9)!=2||guidePanelCaret(nil,a,0,0)!=-1{t.Fatal("caret identity/fallback")}
 }
+
+func TestLayoutGuidesAuditIsolationAndFocus(t *testing.T){
+ var s layoutGuideState
+ a,_:=s.add(1,guidePDFX,20);b,_:=s.add(2,guidePDFY,30)
+ var sel layoutGuideSelection
+ if !sel.click(&s,1,a,false){t.Fatal("selection")}
+ ctx,ok:=beginLayoutGuideContext(&s,2,b)
+ if !ok||!ctx.apply(&s,&sel,2,guideContextDelete,layoutGuideColor{},true)||sel.source!=1||len(sel.ids)!=1||sel.ids[0]!=a||s.find(a)<0{t.Fatal("foreign-page context changed selection")}
+ if !sel.click(&s,1,a,true)||sel.source!=0||len(sel.ids)!=0{t.Fatal("last toggle must clear scope")}
+ for _,tc:=range []struct{enabled [4]bool;index,step,want int}{
+  {[4]bool{true,false,true,false},0,1,2},
+  {[4]bool{true,false,true,false},0,-1,2},
+  {[4]bool{true,true,false,false},1,1,0},
+  {[4]bool{true,false,false,false},0,1,0},
+  {[4]bool{false,true,false,false},-1,1,1},
+  {[4]bool{},0,1,-1},
+ }{if got:=nextGuideStripFocus(tc.enabled,tc.index,tc.step);got!=tc.want{t.Fatal(tc,got)}}
+}

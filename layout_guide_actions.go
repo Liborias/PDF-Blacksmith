@@ -13,8 +13,8 @@ func (s *layoutGuideSelection) click(state *layoutGuideState,source int,id layou
  i:=state.find(id)
  if i<0||state.guides[i].Source!=source||!state.visible(state.guides[i]){return false}
  if s.source!=source||!ctrl{s.source=source;s.ids=[]layoutGuideID{id};return true}
- for j,n:=range s.ids{if n==id{s.ids=append(s.ids[:j:j],s.ids[j+1:]...);return true}}
- s.ids=append(s.ids,id);return true
+ for j,n:=range s.ids{if n==id{s.ids=append(s.ids[:j:j],s.ids[j+1:]...);if len(s.ids)==0{s.clear()};return true}}
+ s.ids=append(slices.Clone(s.ids),id);return true
 }
 type layoutGuideDrag struct {
  source int
@@ -138,7 +138,7 @@ func (c layoutGuideContext) apply(state *layoutGuideState,sel *layoutGuideSelect
   return state.setGuideLocked(source,id,!c.original.Locked)
  case guideContextDelete:
   if !state.remove(id){return false}
-  sel.reconcile(state,source)
+  if sel!=nil&&sel.source==source{sel.reconcile(state,source)}
   return true
  }
  return false
@@ -203,4 +203,13 @@ func guidePanelCaret(rows []layoutGuidePanelRow,id layoutGuideID,group layoutGui
   for i,r:=range rows{if r.guide.ID==id&&r.group.ID==group{return i}}
  }
  return max(0,min(previous,len(rows)-1))
+}
+
+// Keyboard traversal within the contextual strip skips disabled actions.
+// No focus transfer to a hidden/disabled native button.
+func nextGuideStripFocus(enabled [4]bool,index,step int)int{
+ if step!=1&&step!=-1{return -1}
+ if index<0||index>=len(enabled){if step>0{index=3}else{index=0}}
+ for n:=1;n<=4;n++{i:=(index+n*step+4)%4;if enabled[i]{return i}}
+ return -1
 }

@@ -19,6 +19,8 @@ func (v *documentView) isVersion(base documentContent) bool {
 
 func (a *app) swapLocalVersion(next documentContent, pages []int, damage *pageDamage, visuallyUnchanged bool) {
 	v := a.view
+	if a.guideGesture.view==v{a.cancelNativeGuide()}
+	if a.guideContextStrip.session.view==v{a.hideGuideContextStrip(false)}
 	query := getText(v.search.input)
 	v.resetSearch()
 	a.clearTextSelection()

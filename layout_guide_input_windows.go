@@ -76,7 +76,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
   }
   return false
  }
- if !nativeGuideInputReady||!nativeGuideOverlayReady||message!=0x0201||a.busy||a.inlineDirty()||a.comparisonWheelBlocked()||keyDown(0x20){return false}
+ if !nativeGuideInputReady||!nativeGuideOverlayReady||message!=0x0201||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.popup!=nil||a.comparisonWheelBlocked()||keyDown(0x20){return false}
  if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=0{return false}
  x,y:=int32(int16(param)),int32(int16(param>>16))
  cursor:=textPoint{float64(x),float64(y)}
@@ -116,6 +116,8 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
     route:=routeLayoutGuideInput(layoutGuideInput{event:guideDown,enabled:true,validReader:true,validPage:true,hit:true,locked:!v.guides.editable(v.guides.guides[i])})
     if route==guideSelectLocked{
      a.layoutAids.guideClickRelease=true
+     setFocus.Call(a.window)
+     a.comparison.canvasFocused=false
      v.guideSelection.click(&v.guides,p.source,id,keyDown(0x11))
      a.guideSelectionChanged(v)
      return true
@@ -124,6 +126,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    }
    if !ok||!drag.setGrabOffset(p.page){continue}
    setFocus.Call(a.window)
+   a.comparison.canvasFocused=false
    a.guideGesture=nativeGuideGesture{view:v,tab:v.rulerTab(),generation:v.generation,page:p.page,drag:drag}
    user32.NewProc("SetCapture").Call(a.window)
    if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=a.window{a.cancelNativeGuide()}
@@ -242,7 +245,9 @@ func (a *app) showGuideContextStrip(s guideContextStripSession)bool{
  }
  invalidate(p.handle)
  for _,h:=range p.buttons{invalidate(h)}
- setFocus.Call(p.buttons[guideStripColor])
+ focus:=guideStripColor
+ if s.color.changed(){focus=guideStripApply}
+ setFocus.Call(p.buttons[focus])
  return true
 }
 func (a *app) guideStripEnabled(s guideContextStripSession,i int)bool{
@@ -259,10 +264,12 @@ func (a *app) guideStripEnabled(s guideContextStripSession,i int)bool{
 func (a *app) hideGuideContextStrip(restoreFocus bool){
  p:=&a.guideContextStrip
  if p.session.view==nil{return}
+ focus,_,_:=user32.NewProc("GetFocus").Call()
+ hadFocus:=focus==p.handle||slicesContainsGuideButton(p.buttons,focus)
  p.session=guideContextStripSession{}
  if p.handle!=0{showControl(p.handle,false)}
  if a.tooltip!=0{sendMessage.Call(a.tooltip,0x0400+28,0,0)}
- if restoreFocus{setFocus.Call(a.window)}
+ if restoreFocus||hadFocus{setFocus.Call(a.window)}
 }
 func (a *app) guideContextStripCommand(id,notification int)bool{
  i:=id-idGuideContextFirst
@@ -284,7 +291,7 @@ func (a *app) guideContextStripCommand(id,notification int)bool{
  if i==guideStripLock{action=guideContextLock}else if i==guideStripTrash{action=guideContextDelete}
  v:=s.view
  if a.guideStripValid(s)&&s.context.apply(&v.guides,&v.guideSelection,s.page.source,action,s.color.pending,true){
-  if action==guideContextDelete{a.guideSelectionChanged(v)}else{v.invalidateOverlay(v.viewport);if v==a.view{a.syncGuidePanel()}}
+  if action==guideContextDelete&&(v.guideSelection.source==s.page.source||len(v.guideSelection.ids)==0){a.guideSelectionChanged(v)}else{v.invalidateOverlay(v.viewport);if v==a.view{a.syncGuidePanel()}}
  }
  return true
 }
@@ -333,8 +340,9 @@ func (a *app) guideContextStripInput(msg *winMessage)bool{
   if inside&&(msg.wParam==9||msg.wParam==0x25||msg.wParam==0x27){
    step:=1
    if msg.wParam==0x25||msg.wParam==9&&keyDown(0x10){step=-1}
-   if index<0{index=0}
-   for n:=1;n<=4;n++{i:=(index+n*step+4)%4;if a.guideStripEnabled(p.session,i){setFocus.Call(p.buttons[i]);break}}
+   var enabled [4]bool
+   for i:=range enabled{enabled[i]=a.guideStripEnabled(p.session,i)}
+   if i:=nextGuideStripFocus(enabled,index,step);i>=0{setFocus.Call(p.buttons[i])}
    return true
   }
   if inside&&index>=0&&msg.wParam==0x0d{a.guideContextStripCommand(idGuideContextFirst+index,0);return true}
@@ -369,7 +377,7 @@ func (a *app) trackGuideContextFallback(s guideContextStripSession){
   if !ok||!a.guideStripValid(s){return}
  }
  if s.context.apply(&v.guides,&v.guideSelection,s.page.source,action,color,true){
-  if action==guideContextDelete{a.guideSelectionChanged(v)}else{v.invalidateOverlay(v.viewport);if v==a.view{a.syncGuidePanel()}}
+  if action==guideContextDelete&&(v.guideSelection.source==s.page.source||len(v.guideSelection.ids)==0){a.guideSelectionChanged(v)}else{v.invalidateOverlay(v.viewport);if v==a.view{a.syncGuidePanel()}}
  }
 }
 func (a *app) guideCanvasDelete(msg *winMessage)bool{

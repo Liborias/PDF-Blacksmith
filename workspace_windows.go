@@ -597,6 +597,7 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 }
 
 func (a *app) layout() {
+ a.cancelNativeGuide()
  a.hideGuideContextStrip(false)
  a.refreshGuideInspector()
 	// Initial comparison attachment also needs final reader geometry
@@ -1732,7 +1733,12 @@ func (a *app) handleInput(msg *winMessage) bool {
  }
  if a.guideContextStripInput(msg){return true}
  if a.guideGesture.view!=nil {
-  if msg.message==0x0100&&msg.wParam==0x1b{return a.cancelNativeGuide()}
+  // While a guide owns the pointer, no PDF edit or shortcut may run.
+  // Modifier key changes are harmless; the drag mode is pinned at down.
+  if msg.message==0x0100||msg.message==0x0104{
+   if msg.wParam==0x1b{a.cancelNativeGuide();a.layoutAids.guideClickRelease=true}
+   return true
+  }
   if msg.message==0x020a||msg.message==0x020e{return true}
   // Owned release must reach wndProc, not the ruler corner popup.
   if msg.window==a.window&&msg.message==0x0202{return false}
