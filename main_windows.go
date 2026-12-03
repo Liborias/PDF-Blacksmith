@@ -610,7 +610,7 @@ func (a *app) drawControl(param uintptr) bool {
 	}
 	var item buttonDraw
 	copyDrawItem.Call(uintptr(unsafe.Pointer(&item)), param, unsafe.Sizeof(item))
-	return a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
+	return a.drawGuidePanel(&item) || a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
 		a.drawLayerRow(&item) || a.drawHistoryRow(&item) ||
 		(a.view != nil && (a.view.drawSearchRow(&item) || a.view.drawListRow(&item))) ||
 		(a.comparison.view != nil && a.comparison.view.drawListRow(&item))

@@ -2,6 +2,7 @@ package main
 
 import (
  "fmt"
+ "runtime"
  "slices"
  "unsafe"
 )
@@ -21,15 +22,19 @@ type nativeGuidePanel struct {
  tab *documentTab
  source,generation int
  rows []layoutGuidePanelRow
+ labels []string
 }
 func (a *app) buildGuidePanel(){
  if !nativeGuideOverlayReady||!nativeGuideInputReady{return}
  p:=&a.layoutAids.guides
  a.beginPropertySection(uiMessage("ui.pevna.voditka.a09360c8a6"),267,uiMessage("ui.barva.novych.voditek.neni.barvou.2ff60bf6c0"))
- p.list=a.add("LISTBOX","",idGuidePanelList,16,297,282,150,wsTabstop|0x0001|0x0800|0x00200000,0,a.normalFont)
+ p.list=a.add("LISTBOX","",idGuidePanelList,16,297,282,150,wsTabstop|0x0001|0x0010|0x0040|0x0800|0x00200000,0,a.normalFont)
  p.visible=a.uiButton(uiMessage("ui.zobrazit.voditko.2355cd5b52"),idGuidePanelVisible,16,453,136,0)
  p.lock=a.uiButton(uiMessage("ui.zamknout.voditko.15d1866047"),idGuidePanelLock,158,453,140,0)
  p.remove=a.uiButton(uiMessage("ui.smazat.voditko.9af96e1638"),idGuidePanelDelete,16,490,282,0)
+ sendMessage.Call(p.list,0x01a0,0,uintptr(a.scale(26))) // LB_SETITEMHEIGHT
+ p.defaultColor=a.uiButton(uiMessage("ui.barva.novych.voditek.2ab7a7e883"),idGuidePanelDefaultColor,16,527,282,0)
+ p.selectedColor=a.uiButton(uiMessage("ui.barva.oznacenych.4fbc00935b"),idGuidePanelSelectedColor,16,564,282,0)
  a.syncGuidePanel()
 }
 func (a *app) guidePanelSource()int{
@@ -44,16 +49,30 @@ func (a *app) syncGuidePanel(){
  source:=a.guidePanelSource()
  v.guideSelection.reconcile(&v.guides,source)
  rows:=planLayoutGuidePanel(&v.guides,v.guideSelection,source)
- if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation||!slices.Equal(p.rows,rows){
-  p.tab,p.source,p.generation,p.rows=a.activeTab,source,v.generation,rows
+ labels:=make([]string,len(rows))
+ var page layoutRulerPage
+ var geometryOK bool
+ if source>0&&source<=len(v.sizes){
+  page,geometryOK=readerLayoutRulerPage(v.geometry,v.order,v.rotations,v.page,v.box(),searchRect{0,0,1,1},v.pageDimensions(source,v.box()))
+ }
+ for i,row:=range rows{
+  g:=row.guide
+  axis:="X";if g.Axis==guidePDFY{axis="Y"}
+  labels[i]=fmt.Sprintf("PDF %s %.3f",axis,g.Coordinate)
+  if geometryOK{
+   if direction,mm,ok:=guidePanelPhysicalCoordinate(g,page);ok{
+    axis="X";if direction==rulerVertical{axis="Y"}
+    labels[i]=fmt.Sprintf("%s %.3f mm",axis,mm)
+   }
+  }
+ }
+ if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation||!slices.Equal(p.rows,rows)||!slices.Equal(p.labels,labels){
+  p.tab,p.source,p.generation,p.rows,p.labels=a.activeTab,source,v.generation,rows,labels
   sendMessage.Call(p.list,0x000b,0,0)
   top,_,_:=sendMessage.Call(p.list,0x018e,0,0)
   sendMessage.Call(p.list,0x0184,0,0)
   for i,row:=range rows{
-   axis:="X";if row.guide.Axis==guidePDFY{axis="Y"}
-   // Raw coordinates deliberately marked pt until the physical ruler
-   // label adapter is connected; never present raw units as millimetres.
-   label:=fmt.Sprintf("%s  %.3f  #%02X%02X%02X",axis,row.guide.Coordinate,row.guide.Color.R,row.guide.Color.G,row.guide.Color.B)
+   label:=fmt.Sprintf("%s  #%02X%02X%02X",labels[i],row.guide.Color.R,row.guide.Color.G,row.guide.Color.B)
    sendMessage.Call(p.list,0x0180,0,uintptr(unsafe.Pointer(wideString(label))))
    if row.selected{sendMessage.Call(p.list,0x0185,1,uintptr(i))}
   }
@@ -69,6 +88,10 @@ func (a *app) syncGuidePanel(){
  setEnabled(p.visible,ready&&count==1)
  setEnabled(p.lock,ready&&count==1)
  setEnabled(p.remove,ready&&deletable)
+ setEnabled(p.defaultColor,ready)
+ setEnabled(p.selectedColor,ready&&count>0)
+ invalidate(p.defaultColor)
+ invalidate(p.selectedColor)
  if count==1{
   if i:=v.guides.find(v.guideSelection.ids[0]);i>=0{
    g:=v.guides.guides[i]
@@ -95,6 +118,12 @@ func (a *app) guidePanelCommand(id,notification int)bool{
  }else if notification==0{
   sel:=v.guideSelection
   switch id{
+  case idGuidePanelDefaultColor,idGuidePanelSelectedColor:
+   a.chooseGuidePanelColor(id==idGuidePanelSelectedColor)
+   // The modal dialog may have changed the active view. Never use stale v below.
+   a.syncGuidePanel()
+   if a.view==v&&a.guidePanelSource()==source{v.invalidateOverlay(v.viewport)}
+   return true
   case idGuidePanelDelete:
    v.guides.deleteGuideSelection(sel,source)
   case idGuidePanelVisible,idGuidePanelLock:
@@ -109,5 +138,88 @@ func (a *app) guidePanelCommand(id,notification int)bool{
  v.guideSelection.reconcile(&v.guides,source)
  v.invalidateOverlay(v.viewport)
  a.syncGuidePanel()
+ return true
+}
+
+// Modal color selection stages RGB until OK; cancel and errors do not mutate.
+type guideChooseColor struct {
+ size uint32
+ owner,instance uintptr
+ rgb uint32
+ custom *[16]uint32
+ flags uint32
+ data,hook,template uintptr
+}
+func guideColorDialog(owner uintptr, initial layoutGuideColor)(layoutGuideColor,bool){
+ var custom [16]uint32
+ for i:=range custom{custom[i]=0x00ffffff}
+ d:=guideChooseColor{owner:owner,rgb:uint32(initial.R)|uint32(initial.G)<<8|uint32(initial.B)<<16,custom:&custom,flags:3}
+ d.size=uint32(unsafe.Sizeof(d))
+ result,_,_:=comdlg32.NewProc("ChooseColorW").Call(uintptr(unsafe.Pointer(&d)))
+ runtime.KeepAlive(&custom)
+ runtime.KeepAlive(&d)
+ if result==0{return initial,false}
+ return layoutGuideColor{uint8(d.rgb),uint8(d.rgb>>8),uint8(d.rgb>>16)},true
+}
+func guidePanelColor(state layoutGuideState,sel layoutGuideSelection,source int,selected bool)(layoutGuideColor,bool){
+ state.init() // copy, no document mutation
+ if !selected{return state.defaultColor,true}
+ if source<1||sel.source!=source||len(sel.ids)==0{return state.defaultColor,false}
+ var color layoutGuideColor
+ for n,id:=range sel.ids{
+  i:=state.find(id)
+  if i<0||state.guides[i].Source!=source{return state.defaultColor,false}
+  if n==0{color=state.guides[i].Color}else if color!=state.guides[i].Color{return state.defaultColor,false}
+ }
+ return color,true
+}
+func (a *app) chooseGuidePanelColor(selected bool){
+ v,tab,source:=a.view,a.activeTab,a.guidePanelSource()
+ if v==nil||tab==nil||source<1||a.busy{return}
+ generation:=v.generation
+ sel:=v.guideSelection
+ sel.ids=slices.Clone(sel.ids)
+ if selected&&(sel.source!=source||len(sel.ids)==0){return}
+ initial,_:=guidePanelColor(v.guides,sel,source,selected)
+ color,ok:=guideColorDialog(a.window,initial)
+ if !ok||a.busy||a.view!=v||a.activeTab!=tab||v.generation!=generation||a.guidePanelSource()!=source{return}
+ if selected{
+  if v.guideSelection.source!=sel.source||!slices.Equal(v.guideSelection.ids,sel.ids){return}
+  v.guides.applySelectedGuideColor(sel,source,color,true)
+ }else{v.guides.applyNewGuideColor(color,true)}
+}
+func (a *app) drawGuidePanel(item *buttonDraw)bool{
+ p:=&a.layoutAids.guides
+ if item.handle==0{return false}
+ list:=item.controlType==2&&item.handle==p.list
+ button:=item.controlType==4&&(item.handle==p.defaultColor||item.handle==p.selectedColor)
+ if !list&&!button{return false}
+ b:=item.bounds
+ disabled:=item.state&4!=0
+ style:=uiColors.navigation(panelColor,disabled,list&&item.state&1!=0,button&&!disabled&&a.navigationHot(item))
+ fillColor(item.dc,b,style.fill)
+ label:=""
+ var color layoutGuideColor
+ valid:=false
+ if list{
+  i:=int(item.itemID)
+  if i>=0&&i<len(p.rows)&&i<len(p.labels){
+   color,valid=p.rows[i].guide.Color,true
+   label=p.labels[i]
+  }
+ }else{
+  label=getText(item.handle)
+  if a.view!=nil{color,valid=guidePanelColor(a.view.guides,a.view.guideSelection,a.guidePanelSource(),item.handle==p.selectedColor)}
+ }
+ edge:=int32(a.scale(16))
+ swatch:=rect{b.left+int32(a.scale(6)),b.top+(b.bottom-b.top-edge)/2,b.left+int32(a.scale(6))+edge,b.top+(b.bottom-b.top-edge)/2+edge}
+ if swatch.right<=b.right&&swatch.bottom<=b.bottom&&swatch.top>=b.top{
+  fillColor(item.dc,swatch,divider)
+  inset:=rect{swatch.left+1,swatch.top+1,swatch.right-1,swatch.bottom-1}
+  if valid{fillColor(item.dc,inset,paletteColor{color.R,color.G,color.B})}else{fillColor(item.dc,inset,inputColor);drawText(item.dc,"–",inset,a.normalFont,mutedColor,1)}
+ }
+ labelBounds:=rect{b.left+int32(a.scale(28)),b.top,b.right-int32(a.scale(4)),b.bottom}
+ if labelBounds.right>labelBounds.left{drawText(item.dc,label,labelBounds,a.normalFont,style.ink,0x8000)}
+ if item.state&16!=0{a.drawFocus(item.dc,b)}
  return true
 }

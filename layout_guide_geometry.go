@@ -57,3 +57,18 @@ func layoutGuideHit(lines []layoutGuideLine,source int,point textPoint,tolerance
  }
  return id,id!=0
 }
+
+// Distance from the displayed ruler origin, in millimetres.
+func guidePanelPhysicalCoordinate(g layoutGuide,p layoutRulerPage)(layoutRulerAxis,float64,bool){
+ if g.Axis>guidePDFY{return 0,0,false}
+ q:=textPoint{p.box[0],p.box[1]}
+ q[int(g.Axis)]=g.Coordinate
+ screen,ok:=p.pdfToScreen(q)
+ if !ok{return 0,0,false}
+ physical,ok:=p.screenToPhysical(screen)
+ if !ok{return 0,0,false}
+ axis:=rulerHorizontal
+ if (g.Axis==guidePDFX)==(p.rotation%180!=0){axis=rulerVertical}
+ mm:=physical[int(axis)]/rulerMillimetre.pointsPerUnit()
+ return axis,mm,rulerFinite(mm)
+}

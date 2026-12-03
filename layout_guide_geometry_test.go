@@ -25,3 +25,20 @@ func TestLayoutGuidesHitTie(t *testing.T){
  if id,ok:=layoutGuideHit(lines,1,textPoint{20,50},5);!ok||id!=2{t.Fatal(id)}
  if _,ok:=layoutGuideHit(lines,1,textPoint{20,101},5);ok{t.Fatal("outside line")}
 }
+
+func TestLayoutGuidesPhysicalPanelCoordinate(t *testing.T){
+ for _,tc:=range []struct{rotation int;xAxis,yAxis layoutRulerAxis;xPt,yPt float64}{
+  {0,rulerHorizontal,rulerVertical,100,500},
+  {90,rulerVertical,rulerHorizontal,100,100},
+  {180,rulerHorizontal,rulerVertical,300,100},
+  {270,rulerVertical,rulerHorizontal,300,500},
+ }{
+  p,ok:=newLayoutRulerPageWithUnit(searchRect{17,23,417,623},searchRect{-10,30,190,330},tc.rotation,2)
+  if !ok{t.Fatal(tc)}
+  for _,g:=range []struct{axis layoutGuideAxis;raw float64;display layoutRulerAxis;points float64}{{guidePDFX,40,tc.xAxis,tc.xPt},{guidePDFY,80,tc.yAxis,tc.yPt}}{
+   axis,mm,ok:=guidePanelPhysicalCoordinate(layoutGuide{Axis:g.axis,Coordinate:g.raw},p)
+   if !ok||axis!=g.display||!rulerNear(mm,g.points/rulerMillimetre.pointsPerUnit()){t.Fatal(tc,g,axis,mm,ok)}
+  }
+  if _,_,ok:=guidePanelPhysicalCoordinate(layoutGuide{Axis:guidePDFX,Coordinate:999},p);ok{t.Fatal("out of box")}
+ }
+}
