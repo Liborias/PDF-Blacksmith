@@ -1717,6 +1717,12 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
+ if a.guideGesture.view!=nil {
+  if msg.message==0x0100&&msg.wParam==0x1b{return a.cancelNativeGuide()}
+  if msg.message==0x020a||msg.message==0x020e{return true}
+  // Owned release must reach wndProc, not the ruler corner popup.
+  if msg.window==a.window&&msg.message==0x0202{return false}
+ }
  if msg.message==0x0100 && msg.wParam==0x1b && a.exportProbe!=nil {
   a.exportProbe.cancel()
   a.reportStatus("Kontrola cílového souboru zrušena.")

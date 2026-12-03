@@ -568,6 +568,7 @@ func (v *documentView) sourceUnchanged() bool {
 }
 
 func (v *documentView) resetRendering() {
+ if v.app.guideGesture.view==v{v.app.cancelNativeGuide()}
  v.guideSelection.clear()
 	v.selectionHistory = canvasSelectionHistory{}
 	v.cancelCanvasContentMove()

@@ -106,6 +106,7 @@ type profileChoice struct {
 }
 
 type app struct {
+ guideGesture nativeGuideGesture
  exportProbe *pendingExportProbe
  exportProbeSerial uint64
 	window, instance, normalFont, titleFont, labelFont             uintptr
@@ -452,6 +453,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)
 			a.clearLayerRowTooltip()
+			a.cancelNativeGuide()
 			a.cancelPageDrag()
 			a.cancelObjectGesture()
 			a.cancelCanvasSelections()
