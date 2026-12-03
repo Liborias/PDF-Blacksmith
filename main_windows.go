@@ -283,9 +283,7 @@ func main() {
 				window.revealFocusedControl()
 			}
 		}
-		if layoutContext != 0 && window.layoutAids.revision == layoutContext {
-			window.dismissLayoutAids()
-		}
+		window.finishLayoutAidsOutsideClick(layoutContext)
 	}
 }
 
@@ -454,6 +452,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)
 			a.clearLayerRowTooltip()
+			a.layoutAids.guideClickRelease=false
 			a.hideGuideContextStrip(false)
 			a.cancelNativeGuide()
 			a.cancelPageDrag()

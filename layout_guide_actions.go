@@ -169,3 +169,18 @@ type guideInspectorScope struct{source,anchor,generation int}
 func (s guideInspectorScope) valid(source,anchor,generation int,sel layoutGuideSelection)bool{
  return s.source>0&&source==s.source&&anchor==s.anchor&&generation==s.generation&&sel.source==s.source&&len(sel.ids)>0
 }
+
+// Dismissal is evaluated at release before dispatch, and committed only
+// after dispatch if the inspector revision is still the same.
+type guideInspectorDismiss uint8
+const (
+ guideInspectorKeep guideInspectorDismiss=iota
+ guideInspectorClear
+ guideInspectorClose
+)
+func guideInspectorOutside(temporary,selected,canvasLeft,excluded bool)guideInspectorDismiss{
+ if excluded{return guideInspectorKeep}
+ if temporary{return guideInspectorClose}
+ if selected&&canvasLeft{return guideInspectorClear}
+ return guideInspectorKeep
+}

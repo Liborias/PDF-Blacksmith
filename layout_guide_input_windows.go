@@ -32,6 +32,7 @@ func (a *app) guideOwnerValid(g nativeGuideGesture) bool {
  return v!=nil&&g.tab!=nil&&v.rulerTab()==g.tab&&v.generation==g.generation&&v.ready()&&!v.overview&&(!v.secondary||a.comparisonVisible())
 }
 func (a *app) guidePointer(message uint32,param uintptr) bool {
+ if message==0x0202&&a.layoutAids.guideClickRelease{a.layoutAids.guideClickRelease=false;return true}
  if a.guideGesture.view!=nil{
   g:=a.guideGesture
   switch message{
@@ -96,7 +97,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    var ok bool
    if strip{
     if routeLayoutGuideInput(layoutGuideInput{event:guideDown,enabled:true,validReader:true,validPage:true,strip:true,locked:v.guides.locked})!=guideStartCreation{continue}
-    if v.secondary{a.selectDocumentTab(v.rulerTab());return true}
+    if v.secondary{a.selectDocumentTab(v.rulerTab());a.layoutAids.guideClickRelease=true;return true}
     axis:=rulerHorizontal
     if vertical{axis=rulerVertical}
     drag,ok=beginLayoutGuideCreation(&v.guides,p.source,p.page,axis,cursor,float64(max(1,a.scale(7))))
@@ -110,9 +111,10 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
     if !found{continue}
     i:=v.guides.find(id)
     if i<0{continue}
-    if v.secondary{a.selectDocumentTab(v.rulerTab());return true}
+    if v.secondary{a.selectDocumentTab(v.rulerTab());a.layoutAids.guideClickRelease=true;return true}
     route:=routeLayoutGuideInput(layoutGuideInput{event:guideDown,enabled:true,validReader:true,validPage:true,hit:true,locked:!v.guides.editable(v.guides.guides[i])})
     if route==guideSelectLocked{
+     a.layoutAids.guideClickRelease=true
      v.guideSelection.click(&v.guides,p.source,id,keyDown(0x11))
      a.guideSelectionChanged(v)
      return true

@@ -154,10 +154,11 @@ func (a *app) guidePanelCommand(id,notification int)bool{
   case idGuidePanelCreateGroup,idGuidePanelRenameGroup,idGuidePanelAddGroup,idGuidePanelUngroup:
    a.applyGuideGroupToolbar(id)
   case idGuidePanelDefaultColor,idGuidePanelSelectedColor:
+   tab,generation:=a.activeTab,v.generation
    a.chooseGuidePanelColor(id==idGuidePanelSelectedColor)
    // The modal dialog may have changed the active view. Never use stale v below.
    a.syncGuidePanel()
-   if a.view==v&&a.guidePanelSource()==source{v.invalidateOverlay(v.viewport)}
+   if a.view==v&&a.activeTab==tab&&v.generation==generation&&a.guidePanelSource()==source{v.invalidateOverlay(v.viewport)}
    return true
   case idGuidePanelDelete:
    v.guides.deleteGuideSelection(sel,source)

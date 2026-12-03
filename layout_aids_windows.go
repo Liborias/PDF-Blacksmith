@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 const (
 	idLayoutAids = 233 + iota
 	idToggleLayoutGrid
@@ -13,6 +15,7 @@ type layoutAidsPanel struct {
  guideTab *documentTab
  guideScope guideInspectorScope
  guideTemporary bool
+ guideClickRelease bool // a consumed down without capture (locked guide or reader activation)
 	temporary bool
 	revision  uint64
 }
@@ -99,9 +102,21 @@ func (a *app) effectiveRightDock() dockVisibility {
 }
 
 func (a *app) layoutAidsOutsideClick(msg *winMessage) uint64 {
-	if !a.layoutAids.temporary || (msg.message != 0x0202 && msg.message != 0x0205) {
-		return 0 // Only completed left or right mouse clicks can dismiss the context.
-	}
+ if msg.message!=0x0202&&msg.message!=0x0205{return 0}
+ p:=&a.layoutAids
+ selected:=a.guideInspectorValid()
+ if !p.temporary&&!selected{return 0}
+ if a.guideGesture.view!=nil||p.guideClickRelease&&msg.message==0x0202{return 0}
+ // The ruler corner and creation strips do not count as a click outside
+ // a guide. In an explicit inspector only a canvas left release clears.
+ canvasLeft:=false
+ if msg.window==a.window&&a.view!=nil{
+  x,y:=int32(int16(msg.lParam)),int32(int16(msg.lParam>>16))
+  strips:=a.view.rulerStrips
+  if strips.visible&&(contains(nativeRulerRect(strips.corner),x,y)||contains(nativeRulerRect(strips.horizontal),x,y)||contains(nativeRulerRect(strips.vertical),x,y)){return 0}
+  canvasLeft=msg.message==0x0202&&contains(a.view.viewport,x,y)
+ }
+ if guideInspectorOutside(p.temporary,selected,canvasLeft,false)==guideInspectorKeep{return 0}
 	child, _, _ := user32.NewProc("IsChild").Call(a.sidebar, msg.window)
 	if child != 0 || msg.window == a.sidebar || msg.window == a.sidebarTitle {
 		return 0
@@ -121,10 +136,11 @@ func (a *app) dismissLayoutAids() bool {
 	if !a.layoutAids.temporary {
 		return false
 	}
-	if a.layoutAids.guideTemporary{a.clearGuideInspectorSelection()}
+	if a.layoutAids.guideTab!=nil{a.clearGuideInspectorSelection()}
 	a.layoutAids.temporary = false
 	a.layoutAids.guideTemporary=false
 	a.hidePropertyHelp(false)
+	a.syncGuidePanel()
 	a.layout()
 	return true
 }
@@ -212,12 +228,13 @@ func (a *app) clearGuideInspectorSelection(){
   a.view.guideSelection.clear()
   a.view.invalidateOverlay(a.view.viewport)
  }
+ if p.guideTab!=nil{p.revision++}
  p.guideTab=nil;p.guideScope=guideInspectorScope{}
  p.guideTemporary=false
 }
 func (a *app) guideInspectorValid()bool{
  p,v:=&a.layoutAids,a.view
- if v==nil||p.guideTab==nil||a.activeTab!=p.guideTab||!v.ready()||v.overview{return false}
+ if v==nil||p.guideTab==nil||a.activeTab!=p.guideTab||!v.ready()||v.overview||!slices.Contains(v.order,p.guideScope.source){return false}
  return p.guideScope.valid(v.guideSelection.source,v.page,v.generation,v.guideSelection)
 }
 // Called before layout or when viewport/page changes. Do not recursively
@@ -225,6 +242,7 @@ func (a *app) guideInspectorValid()bool{
 func (a *app) refreshGuideInspector()bool{
  p:=&a.layoutAids
  if p.guideTab==nil{return false}
+ if v:=a.view;v!=nil&&a.activeTab==p.guideTab&&v.generation==p.guideScope.generation{v.guideSelection.reconcile(&v.guides,p.guideScope.source)}
  if a.guideInspectorValid()&&(!p.guideTemporary||p.temporary){return false}
  wasTemporary:=p.guideTemporary&&p.temporary
  a.clearGuideInspectorSelection()
@@ -255,4 +273,20 @@ func (a *app) guideSelectionChanged(v *documentView){
   p.guideTemporary=false
   a.syncGuidePanel()
  }
+}
+
+func (a *app) finishLayoutAidsOutsideClick(revision uint64){
+ if revision==0||a.layoutAids.revision!=revision{return}
+ if a.dismissLayoutAids(){return}
+ if a.guideInspectorValid(){a.clearGuideInspectorSelection();a.syncGuidePanel()}
+}
+func (a *app) guideInspectorEscape(msg *winMessage)bool{
+ if msg.message!=0x0100||msg.wParam!=0x1b||a.busy||a.inlineDirty()||!a.guideInspectorValid(){return false}
+ if msg.window!=a.window&&msg.window!=a.sidebar&&msg.window!=a.sidebarTitle{
+  child,_,_:=user32.NewProc("IsChild").Call(a.sidebar,msg.window)
+  if child==0{return false}
+ }
+ if a.layoutAids.temporary{a.dismissLayoutAids()}else{a.clearGuideInspectorSelection();a.syncGuidePanel()}
+ setFocus.Call(a.window)
+ return true
 }

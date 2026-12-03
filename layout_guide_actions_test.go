@@ -100,3 +100,18 @@ func TestLayoutGuidesInspectorScope(t *testing.T){
  if !scope.valid(7,2,4,sel){t.Fatal("visible non-centered source")}
  if scope.valid(8,2,4,sel)||scope.valid(7,3,4,sel)||scope.valid(7,2,5,sel)||scope.valid(7,2,4,layoutGuideSelection{}){t.Fatal("stale scope")}
 }
+
+func TestLayoutGuidesInspectorDismiss(t *testing.T){
+ for _,c:=range []struct{
+  temporary,selected,canvasLeft,excluded bool
+  want guideInspectorDismiss
+ }{
+  {true,true,true,true,guideInspectorKeep}, // owned release
+  {true,true,false,true,guideInspectorKeep}, // inspector child or context strip
+  {true,true,true,false,guideInspectorClose},
+  {true,false,false,false,guideInspectorClose}, // grid temporary
+  {false,true,true,false,guideInspectorClear}, // explicit panel stays open
+  {false,true,false,false,guideInspectorKeep},
+  {false,false,true,false,guideInspectorKeep},
+ }{if got:=guideInspectorOutside(c.temporary,c.selected,c.canvasLeft,c.excluded);got!=c.want{t.Fatal(c,got)}}
+}

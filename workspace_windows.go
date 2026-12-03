@@ -1410,6 +1410,7 @@ func (a *app) startAction(id int) {
 
 func (a *app) updateActions() {
  a.syncActiveRulers()
+ if a.refreshGuideInspector(){a.layout()}
  a.syncGuidePanel()
 	documentReady := a.view.ready()
 	if a.documentTools != documentReady {
@@ -1725,6 +1726,10 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
+ if a.layoutAids.guideClickRelease{
+  if msg.message==0x0202{a.layoutAids.guideClickRelease=false;return true}
+  if msg.message==0x0201||msg.message==0x0204||msg.message==0x0207||msg.message==0x001f||msg.message==0x0100&&msg.wParam==0x1b{a.layoutAids.guideClickRelease=false}
+ }
  if a.guideContextStripInput(msg){return true}
  if a.guideGesture.view!=nil {
   if msg.message==0x0100&&msg.wParam==0x1b{return a.cancelNativeGuide()}
@@ -1785,6 +1790,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if msg.message != 0x0100 {
 		return false
 	}
+	if a.guideInspectorEscape(msg){return true}
 	if a.footerPageInput(msg) { return true }
 	if msg.wParam==0x0d && a.comparisonSearchChanged(msg.window) {return true}
 	if a.layerKey(msg) {
