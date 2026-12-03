@@ -62,18 +62,29 @@ def rich_lines(glyphs, width, wrap):
         while wrap and line:
             extent = 0.
             end, gap = len(line), 0
-            for index, (char, _, advance) in enumerate(line):
+            seen_word = False
+            for index, (char, style, advance) in enumerate(line):
                 if char == " ":
-                    gap = index + 1
-                if index and extent + advance > width:
+                    if seen_word:
+                        gap = index + 1
+                elif seen_word and extent + advance - style.tracking > width + .000001:
                     end = gap or index
                     break
+                else:
+                    seen_word = True
                 extent += advance
             if end == len(line):
                 break
             yield line[:end], row, True
             line = line[end:]
         yield line, row, False
+
+
+def justification_gaps(text):
+    """Return one expandable space per gap between words."""
+    first = len(text) - len(text.lstrip(" "))
+    last = len(text.rstrip(" "))
+    return {i for i in range(first, last-1) if text[i] == " " and text[i+1] != " "}
 
 
 class RichStyle(NamedTuple):
@@ -206,15 +217,20 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         if not line:
             baseline += line_size*leading
             continue
-        extent = sum(advance for _, _, advance in line) - line[-1][1].tracking
+        justified = alignment == "justify" and wrapped
+        value = "".join(char for char, _, _ in line)
+        painted = len(value.rstrip(" ")) if justified else len(line)
+        extent = sum(advance for _, _, advance in line[:painted])
+        if painted:
+            extent -= line[painted-1][1].tracking
         left = indent
         if alignment == "center":
             left = max(0., (width-extent)/2)
         elif alignment == "right":
             left = max(0., width-extent)
-        spaces = sum(char == " " for char, _, _ in line)
-        extra = max(0., width-extent)/spaces if spaces and alignment == "justify" and wrapped else 0.
-        x = left
+        gaps = justification_gaps(value) if justified else set()
+        extra = max(0., width-extent)/len(gaps) if gaps else 0.
+        x, start = left, 0
         for style, spans in groupby(line, key=lambda glyph: glyph[1]):
             key, span_size, tracking, ink = style.font, style.painted_size, style.tracking, style.ink
             rise = style.rise
@@ -249,7 +265,12 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                 if style.small_caps:
                     row_mark.PBSmallCaps = 1
                     row_mark.PBSmallCapsScale = round(cap_scale*1000)
-                length = sum(glyph[2] for glyph in chars) + extra*piece.count(" ")
+                added = [extra if start+i in gaps else 0. for i in range(len(chars))]
+                advances = [glyph[2]+expansion for glyph, expansion in zip(chars, added)]
+                adjustments = {i: (style.word_spacing+expansion)/factor
+                               for i, (char, expansion) in enumerate(zip(piece, added)) if char == " "}
+                length = sum(advances)
+                visible = min(len(chars), max(0, painted-start))
                 result.extend((instruction("BDC", pdf.Name.Span, row_mark), instruction("q"), *paint))
                 if face.fake_bold:
                     result.extend(instruction(stroke[str(op.operator)], *op.operands)
@@ -260,28 +281,29 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                                instruction("Tc", tracking/factor), instruction("Tw", 0), instruction("Tf", name, actual_size),
                                instruction("Tm", 1, 0, .21 if face.fake_italic else 0, 1, x, -baseline),
                                instruction("Ts", rise),
-                               encoded_fragment(piece, cids, (style.word_spacing+extra)/factor, actual_size),
+                               encoded_fragment(piece, cids, adjustments, actual_size),
                                instruction("ET")))
                 stroke_x = x + (.21*rise if face.fake_italic else 0)
                 ink_baseline = -baseline+rise
                 if style.underline:
                     result.extend((instruction("BMC", UNDERLINE),
                                    instruction("re", stroke_x, ink_baseline-actual_size*.13,
-                                               max(0., length-tracking), actual_size*.055),
+                                               max(0., sum(advances[:visible])-tracking) if visible else 0.,
+                                               actual_size*.055),
                                    instruction("f"), instruction("EMC")))
                 if style.strike:
                     # The rectangles are filled together. Keeping one per character
                     # code lets a later edit remove only its part of the decoration.
                     result.append(instruction("BMC", STRIKE))
-                    for offset, (char, _, base_advance) in enumerate(chars):
-                        advance = base_advance+(extra if char == " " else 0.)
-                        stroke_width = advance if offset < len(piece)-1 else advance-tracking
+                    for offset, advance in enumerate(advances):
+                        stroke_width = advance if offset < visible-1 else advance-tracking if offset < visible else 0.
                         result.append(instruction("re", stroke_x, ink_baseline+actual_size*.27,
                                                   max(0., stroke_width), actual_size*.055))
                         stroke_x += advance
                     result.extend((instruction("f"), instruction("EMC")))
                 result.extend((instruction("Q"), instruction("EMC")))
                 x += length
+                start += len(chars)
         baseline += line_size*leading
     return [*result, instruction("EMC"), instruction("Q")]
 
@@ -344,25 +366,27 @@ def block_commands(document, page, block, style, folder, color, group, palette=N
             left = max(0., width-advance)
         elif alignment == "center":
             left = max(0., (width-advance)/2)
-        justify = alignment == "justify" and justification and value.count(" ") > 0
-        extra = max(0., width-advance) / value.count(" ") if justify else 0.
+        gaps = justification_gaps(value) if alignment == "justify" and justification else set()
+        extra = max(0., width-advance) / len(gaps) if gaps else 0.
         baseline = -(ascent+row*line_spacing*size)
         row_mark = pdf.Dictionary(PBRow=row, PBParagraph=paragraph, PBWordWrap=int(justification))
         result.extend((instruction("BDC", pdf.Name.Span, row_mark), instruction("BT"),
                        instruction("Tc", tracking), instruction("Tw", 0), instruction("Tz", 100), instruction("Ts", 0)))
-        x = left
+        x, start = left, 0
         for index, group_chars in groupby(value, key=assigned.__getitem__):
             piece = "".join(group_chars)
             face = faces[index]
             key, cids = references[index]
+            adjustments = {i: extra for i in range(len(piece)) if start+i in gaps}
             result.extend((instruction("Tr", 2 if face.fake_bold else 0), instruction("Tf", key, size),
                            instruction("Tm", 1, 0, .21 if face.fake_italic else 0, 1, x, baseline),
-                           encoded_fragment(piece, cids, extra, size)))
-            x += sum(advances[char]*size+tracking for char in piece) + extra*piece.count(" ")
+                           encoded_fragment(piece, cids, adjustments, size)))
+            x += sum(advances[char]*size+tracking for char in piece) + sum(adjustments.values())
+            start += len(piece)
         result.append(instruction("ET"))
         if style.get("underline"):
             result.extend((instruction("BMC", UNDERLINE),
-                           instruction("re", left, baseline-size*.13, width if justify else advance, size*.055),
+                           instruction("re", left, baseline-size*.13, advance+extra*len(gaps), size*.055),
                            instruction("f"), instruction("EMC")))
         result.append(instruction("EMC"))
     return [*result, instruction("EMC"), instruction("Q")]

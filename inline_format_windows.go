@@ -104,10 +104,7 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 				if frame.stored != nil && frame.stored.FixedWidth {
 					before := p.model.Objects[previous.run].Block
 					next := p.model.Objects[line.glyphs[0].run].Block
-					separator = savedFrameLineBreak(before, next)
-					if separator == " " && previous.text == " " {
-						separator = ""
-					}
+					separator = savedFrameLineBreak(before, next, previous.text)
 				}
 				if separator != "" {
 					appendText(separator, previous)
@@ -122,15 +119,16 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 				writeGlyphLine(line, write)
 				continue
 			}
-			// Stored rows have real space codes. Preserve their order even
-			// when narrowly spaced glyphs overlap or PDFium sorts by position.
-			ordered := slices.Clone(line.glyphs)
-			slices.SortFunc(ordered, func(a, b layoutGlyph) int {
-				if a.run != b.run {
-					return a.run - b.run
-				}
-				return a.index - b.index
-			})
+			ordered := line.glyphs
+			if !frame.stored.FixedWidth {
+				ordered = slices.Clone(ordered)
+				slices.SortFunc(ordered, func(a, b layoutGlyph) int {
+					if a.run != b.run {
+						return a.run - b.run
+					}
+					return a.index - b.index
+				})
+			}
 			for _, glyph := range ordered {
 				write(glyph.text, glyph)
 			}

@@ -221,15 +221,15 @@ def embed_glyphs(document, page, face, glyphs, *, base_cmap=False):
     return key,{glyph:i.to_bytes(2,"big") for i,glyph in enumerate(glyphs,1)}
 
 
-def encoded_fragment(value,cids,extra,size):
-    if extra and " " in value:
-        data,items=bytearray(),[]
-        for char in value:
-            data.extend(cids[char])
-            if char==" ":
-                items.extend((pdf.String(bytes(data)),-1000*extra/size))
-                data.clear()
-        if data:
-            items.append(pdf.String(bytes(data)))
-        return instruction("TJ",pdf.Array(items))
-    return instruction("Tj",pdf.String(b"".join(cids[char] for char in value)))
+def encoded_fragment(value, cids, adjustments, size):
+    data, items = bytearray(), []
+    for index, char in enumerate(value):
+        data.extend(cids[char])
+        if extra := adjustments.get(index, 0):
+            items.extend((pdf.String(bytes(data)), -1000*extra/size))
+            data.clear()
+    if not items:
+        return instruction("Tj", pdf.String(bytes(data)))
+    if data:
+        items.append(pdf.String(bytes(data)))
+    return instruction("TJ", pdf.Array(items))

@@ -240,7 +240,7 @@ def source_widths(font, step, codes):
     return widths
 
 
-def glyph_advances(entry, style, font, glyphs, matrix, code_text):
+def glyph_advances(entry, style, font, glyphs, matrix, code_text, *, restore_spaces=False):
     source, size, tracking, spacing, *_ = style
     step = code_size(source)
     if not step or not glyphs or size <= 0:
@@ -256,6 +256,7 @@ def glyph_advances(entry, style, font, glyphs, matrix, code_text):
     except (TextError, AttributeError, IndexError, TypeError, ValueError, StopIteration):
         return None
     advances, indices, count, position, start = [], [], 0, 0.0, None
+    missing = {}
     for value in show_items(entry):
         if not isinstance(value, pdf.String):
             position -= float(value)
@@ -266,17 +267,20 @@ def glyph_advances(entry, style, font, glyphs, matrix, code_text):
             width = widths.get(code)
             text = code_text.get(code, "")
             glyph = glyphs[count] if count < len(glyphs) else None
+            matches_text = glyph and (not restore_spaces or (text == " ") == (glyph["text"] == " "))
             x, y = glyph["origin"] if glyph else (0, 0)
             origin = inverse[0]*x + inverse[2]*y + inverse[4]
-            if start is None and glyph:
+            if start is None and matches_text:
                 start = origin-position*size/1000
             delta = origin-start-position*size/1000 if start is not None else 0
             tolerance = max(.08, size*.012)
-            if glyph and abs(delta) <= tolerance:
+            if matches_text and abs(delta) <= tolerance:
                 indices.append(len(advances))
                 count += 1
             elif not (text.isspace() or step == 1 and code == 32) or glyph and delta < -tolerance:
                 return None
+            elif restore_spaces and text == " " and width is not None:
+                missing[len(advances)] = position, width
             if width is None:
                 if glyph is None:
                     return None
@@ -289,7 +293,22 @@ def glyph_advances(entry, style, font, glyphs, matrix, code_text):
                 return None
             advances.append(advance)
             position += advance
-    return (advances, indices) if count == len(glyphs) else None
+    if count != len(glyphs):
+        return None
+    if missing and len(advances) == count + len(missing):
+        original = iter(glyphs)
+        glyphs = [space_glyph(matrix, size, start+missing[i][0]*size/1000, missing[i][1]*size/1000)
+                  if i in missing else next(original) for i in range(len(advances))]
+        indices = list(range(len(advances)))
+    return advances, indices, glyphs
+
+
+def space_glyph(matrix, size, x, advance):
+    corners = [compose(matrix, (1, 0, 0, 1, cx, cy))[4:]
+               for cx in (x, x+max(.01, advance)) for cy in (-.22*size, .78*size)]
+    xs, ys = zip(*corners)
+    origin = compose(matrix, (1, 0, 0, 1, x, 0))[4:]
+    return dict(text=" ", origin=origin, bounds=(min(xs), min(ys), max(xs), max(ys)))
 
 
 def authored_space_glyphs(entry, style, size, matrix, code_maps):
@@ -320,11 +339,7 @@ def authored_space_glyphs(entry, style, size, matrix, code_maps):
             if code not in widths:
                 return []
             advance = widths[code]*size/1000
-            corners = [compose(matrix, (1, 0, 0, 1, cx, cy))[4:]
-                       for cx in (x, x+max(.01, advance)) for cy in (-.22*size, .78*size)]
-            xs, ys = zip(*corners)
-            origin = compose(matrix, (1, 0, 0, 1, x, 0))[4:]
-            result.append(dict(text=" ", origin=origin, bounds=(min(xs), min(ys), max(xs), max(ys))))
+            result.append(space_glyph(matrix, size, x, advance))
             x += advance + tracking
     return result
 
@@ -634,8 +649,15 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                     if key not in code_maps:
                         code_maps[key] = unicode_codes(source) if "/ToUnicode" in source else {}
                     codes = code_maps[key]
-                    advance, glyph_indices = glyph_advances(operator_list[index-1], style, font, characters,
-                                                             matrix, codes) or ([], [])
+                    restore_spaces = bool(metadata.get("PBTextBlock")) and code_size(source) == 2
+                    metrics = glyph_advances(operator_list[index-1], style, font, characters, matrix, codes,
+                                             restore_spaces=restore_spaces)
+                    if metrics is not None:
+                        advance, glyph_indices, recovered = metrics
+                        if recovered is not characters:
+                            characters = recovered
+                            for character in characters:
+                                bounds = union(bounds, character["bounds"])
                     if font_catalog is not None and len(font_catalog) < 16:
                         stretch = source_stretch(matrix, horizontal_scale)
                         font_key = key, stretch

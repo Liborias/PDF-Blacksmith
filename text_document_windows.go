@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strings"
@@ -350,6 +351,9 @@ func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow
 		}
 		runs = append(runs, run)
 	}
+	if len(runs) > 0 && len(selected) > 0 && runs[0].Block.FixedWidth {
+		return storedFrameLayout(model, selected), runs[0].Block
+	}
 	flow := layoutText(selected)
 	if len(runs) == 0 || len(flow.paragraphs) == 0 {
 		return flow, nil
@@ -367,9 +371,7 @@ func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow
 	for i, run := range runs {
 		if i > 0 {
 			previous := runs[i-1].Block
-			if previous.FixedWidth {
-				text.WriteString(savedFrameLineBreak(previous, run.Block))
-			} else if newlines := min(64, run.Block.Paragraph-previous.Paragraph); newlines > 0 {
+			if newlines := min(64, run.Block.Paragraph-previous.Paragraph); newlines > 0 {
 				text.WriteString(strings.Repeat("\n", newlines))
 			} else if run.Block.Row != previous.Row && (previous.WordWrap || run.Block.Row != previous.Row+1) {
 				text.WriteByte(' ')
@@ -391,14 +393,55 @@ func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow
 	return flow, runs[0].Block
 }
 
-func savedFrameLineBreak(previous, next *storedTextBlock) string {
+// A saved frame's rows and paragraphs are known. Geometric detection can
+// mistake a wide justified gap for the space between two columns.
+func storedFrameLayout(model *textPage, glyphs []layoutGlyph) textFlow {
+	blockOf := func(g layoutGlyph) *storedTextBlock { return model.Objects[g.run].Block }
+	slices.SortFunc(glyphs, func(a, b layoutGlyph) int {
+		if rowA, rowB := blockOf(a).Row, blockOf(b).Row; rowA != rowB {
+			return cmp.Compare(rowA, rowB)
+		}
+		if a.run != b.run {
+			return cmp.Compare(a.run, b.run)
+		}
+		return cmp.Compare(a.index, b.index)
+	})
+	var flow textFlow
+	var content strings.Builder
+	var previous *storedTextBlock
+	var lastText string
+	for _, glyph := range glyphs {
+		block := blockOf(glyph)
+		if previous == nil || block.Row != previous.Row {
+			if previous == nil || block.Paragraph != previous.Paragraph {
+				flow.paragraphs = append(flow.paragraphs, nil)
+			}
+			paragraph := &flow.paragraphs[len(flow.paragraphs)-1]
+			*paragraph = append(*paragraph, textLine{baseline: glyph.baseline, em: glyph.em})
+			if previous != nil {
+				content.WriteString(savedFrameLineBreak(previous, block, lastText))
+			}
+		}
+		paragraph := flow.paragraphs[len(flow.paragraphs)-1]
+		line := &paragraph[len(paragraph)-1]
+		line.glyphs = append(line.glyphs, glyph)
+		line.bounds = mergeTextBounds(line.bounds, glyph.bounds)
+		flow.bounds = mergeTextBounds(flow.bounds, glyph.bounds)
+		content.WriteString(glyph.text)
+		previous, lastText = block, glyph.text
+	}
+	flow.text = content.String()
+	return flow
+}
+
+func savedFrameLineBreak(previous, next *storedTextBlock, lastText string) string {
 	if previous == nil || next == nil || next.ID != previous.ID {
 		return "\n"
 	}
 	if count := min(64, next.Paragraph-previous.Paragraph); count > 0 {
 		return strings.Repeat("\n", count)
 	}
-	if next.Row != previous.Row && previous.SpaceAfter {
+	if next.Row != previous.Row && previous.SpaceAfter && lastText != " " {
 		return " "
 	}
 	return ""

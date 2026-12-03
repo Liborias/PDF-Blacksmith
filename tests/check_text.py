@@ -802,6 +802,62 @@ def check_word_spacing(folder, fonts):
         raise AssertionError("Invalid word spacing was written.")
 
 
+def check_justified_frame(folder, fonts):
+    from block_fonts import block_face
+
+    source, left, justified, reopened = (folder / f"justify-{name}.pdf"
+                                         for name in ("source", "left", "block", "reopened"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "A  B C " + "M"*12 + "\nD E\n\nF G"
+    style = dict(font="Liberation Sans", size=12, tracking=.35, color=0)
+    runs = [dict(style, start=0, end=3, horizontal_scale=125, word_spacing=1.75, underline=True),
+            dict(style, start=3, end=7, horizontal_scale=75, word_spacing=-.5, strike=True),
+            dict(style, start=7, end=len(content))]
+    block = dict(text=content, align="justify", width=124, height=140, leading=1.2, tracking=.35,
+                 baseline_offset=10.8, origin=[180, 95], rotation=90, wrap=True, runs=runs)
+    request = dict(action="text_edit", input=str(source), text_fonts=str(fonts))
+    for path, alignment in ((left, "left"), (justified, "justify")):
+        dispatch({**request, "output": str(path), "text_edit": {
+            "insert": True, "size": 12, "block": {**block, "align": alignment}}})
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return [run for run in desc["objects"] if run["block"]]
+
+    def origins(spans, row):
+        return [glyph["origin"][1] for run in spans if run["block"]["row"] == row
+                for glyph in run["glyphs"] if glyph["text"] != " "]
+
+    natural, aligned = frame(left), frame(justified)
+    assert all(run["editable"] for run in aligned)
+    assert {run["block"]["alignment"] for run in aligned} == {3}
+    assert [(run["block"]["row"], run["block"]["paragraph"]) for run in aligned] == [
+        (0, 0), (0, 0), (1, 0), (2, 1), (4, 3)]
+    assert all(run["block"]["word_wrap"] == (run["block"]["row"] == 0) for run in aligned)
+    assert ["".join(glyph["text"] for glyph in run["glyphs"]) for run in aligned[:2]] == ["A  ", "B C "]
+    assert aligned[0]["word_spacing"] == 1.75 and aligned[1]["word_spacing"] == -.5
+    before, after = origins(natural, 0), origins(aligned, 0)
+    assert len(before) == len(after) == 3
+    assert abs(after[0]-before[0]) < .001
+    assert after[1]-before[1] > 10
+    assert abs((after[2]-before[2]) - 2*(after[1]-before[1])) < .001
+    final_c = block_face("Liberation Sans", {}, fonts).widths["C"]*.012*.75
+    assert abs((after[2]+final_c)-after[0]-block["width"]) < .001
+    for row in (1, 2, 4):
+        assert origins(natural, row) == origins(aligned, row)
+
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in aligned]
+    changed = [dict(run, font=source_run["face"]) for run, source_run in zip(runs, aligned)]
+    dispatch({**request, "input": str(justified), "output": str(reopened), "text_edit": {
+        "size": 12, "block": {**block, "selection": selection, "runs": changed}}})
+    saved = frame(reopened)
+    assert [run["glyphs"] for run in saved] == [run["glyphs"] for run in aligned]
+    with pdf.Pdf.open(reopened) as document:
+        assert not document.check_pdf_syntax()
+    assert source.read_bytes() == original
+
+
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
     from fontTools.ttLib import TTFont
@@ -911,6 +967,7 @@ if __name__ == "__main__":
         check_baseline_shift(Path(tmp), fonts)
         check_character_width(Path(tmp), fonts)
         check_word_spacing(Path(tmp), fonts)
+        check_justified_frame(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

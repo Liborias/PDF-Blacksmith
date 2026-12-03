@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 3. prosince 2026 · C1.7 Zarovnání do bloku
+
+Schválená dávka navazuje na mezery mezi slovy v commitu `8ffdcf0`. Stávající tlačítko **Zarovnat do bloku** a zkratka **Ctrl+J** používají celý prostor pevného rámečku pro řádky vzniklé automatickým zalomením. Každá vnitřní mezera mezi slovy dostane stejný přírůstek. Poslední řádky odstavců a řádky s jediným slovem mají přirozený rozestup. Koncové mezery se uchovají v uloženém textu.
+
+Doplněná šířka se zapíše jako posun `TJ` v příslušném úseku a zohlední `Tz`. Ruční rozestup `PBWordSpacing` se při opětovné editaci načte samostatně. Pevný rámeček se v editoru skládá podle uložených řádků a odstavců. Při čtení vlastních bloků se z kódů CID obnoví explicitní mezery, které PDFium vynechalo v textové vrstvě.
+
+Kontrola PDF ověřuje oba vnitřní rozestupy, opakovanou mezeru, smíšené formátování, otočenou stránku, konec odstavce, prázdný řádek a uložení po opětovném otevření. Poppler nezávisle potvrdil stejné přírůstky uvnitř řádku. V aplikaci ve Wine prošlo Ctrl+J, Zpět a Znovu, znovuotevření a další úprava se shodnou polohou slov na zarovnaném řádku. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 jsou mezery před a za odstavcem. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
 ## 2. prosince 2026 · C1.6 Mezery mezi slovy
 
 Schválená dávka navazuje na šířku znaků v commitu `41bd10f`. **Text → Pokročilá typografie → Mezery mezi slovy (pt)** používá původní ikonu `i-word_spacing` z HTML v3.26. Rozsah je −5 až 40 bodů, nula obnoví běžný rozestup. Bez výběru se mění celý aktivní rámeček. Smíšený výběr se značí pomlčkou. Přesná kresba a zalomení se projeví po potvrzení úpravy.
