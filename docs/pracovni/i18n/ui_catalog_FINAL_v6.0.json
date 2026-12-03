@@ -10,6 +10,11 @@
   "fallback_locale": "cs-CZ",
   "integration_notes": "Preserve old IDs. Added keys for form inspector and all appearance settings. Production should use semantic stable IDs and message formatting, not runtime source-text matching.",
   "entries": {
+    "win32.GuideGroup.Name": {"cs":"Název skupiny vodítek","en":"Guide group name","context":"guide group","status":"native-ui"},
+    "win32.GuideGroup.Rename": {"cs":"Přejmenovat skupinu","en":"Rename group","context":"guide group","status":"native-ui"},
+    "win32.GuideGroup.AddSelected": {"cs":"Přidat označená do skupiny","en":"Add selected to group","context":"guide group","status":"native-ui"},
+    "win32.GuideGroup.NameHelp": {"cs":"Zadejte název a potvrďte vytvoření nebo přejmenování skupiny.","en":"Enter a name and confirm creation or renaming of the group.","context":"guide group","status":"native-ui"},
+    "win32.GuideGroup.AddHelp": {"cs":"Označte vodítka jedné skupiny a volná vodítka. Poté přidejte volná vodítka do skupiny.","en":"Select members of one group and ungrouped guides. Then add the ungrouped guides to the group.","context":"guide group","status":"native-ui"},
     "win32.LayoutHelp.Rulers": {"cs":"Pravítka","en":"Rulers","context":"layout aid help","status":"native-ui"},
     "win32.LayoutHelp.HideRulers": {"cs":"Skrýt pravítka","en":"Hide rulers","context":"layout aid help","status":"native-ui"},
     "win32.LayoutHelp.RulerDetail": {"cs":"Pravítka jsou samostatná pro každou kartu. Kliknutím na jednotku v rohu změníte mm, cm, in nebo pt. Při neověřené geometrii stupnice chybí.","en":"Rulers are separate for each tab. Click the corner unit to choose mm, cm, in or pt. Scales are omitted when geometry is unverified.","context":"layout aid help","status":"native-ui"},

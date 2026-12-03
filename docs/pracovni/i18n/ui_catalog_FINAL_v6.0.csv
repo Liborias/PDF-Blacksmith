@@ -1259,3 +1259,8 @@ K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer 
 "win32.LayoutHelp.Rulers","Pravítka","Rulers","layout aid help","native-ui"
 "win32.LayoutHelp.HideRulers","Skrýt pravítka","Hide rulers","layout aid help","native-ui"
 "win32.LayoutHelp.RulerDetail","Pravítka jsou samostatná pro každou kartu. Kliknutím na jednotku v rohu změníte mm, cm, in nebo pt. Při neověřené geometrii stupnice chybí.","Rulers are separate for each tab. Click the corner unit to choose mm, cm, in or pt. Scales are omitted when geometry is unverified.","layout aid help","native-ui"
+"win32.GuideGroup.Name","Název skupiny vodítek","Guide group name","guide group","native-ui"
+"win32.GuideGroup.Rename","Přejmenovat skupinu","Rename group","guide group","native-ui"
+"win32.GuideGroup.AddSelected","Přidat označená do skupiny","Add selected to group","guide group","native-ui"
+"win32.GuideGroup.NameHelp","Zadejte název a potvrďte vytvoření nebo přejmenování skupiny.","Enter a name and confirm creation or renaming of the group.","guide group","native-ui"
+"win32.GuideGroup.AddHelp","Označte vodítka jedné skupiny a volná vodítka. Poté přidejte volná vodítka do skupiny.","Select members of one group and ungrouped guides. Then add the ungrouped guides to the group.","guide group","native-ui"

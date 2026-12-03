@@ -240,3 +240,48 @@ func applyGuideGroupRowAction(state *layoutGuideState,sel *layoutGuideSelection,
  }
  return false
 }
+
+// Group toolbar actions are derived from the exact selected IDs, not
+// a transient row index or a partially visible collapsed group.
+type guideGroupToolbar struct{
+ target layoutGuideGroupID
+ create,rename,add,ungroup bool
+}
+func planGuideGroupToolbar(state *layoutGuideState,sel layoutGuideSelection,source int)guideGroupToolbar{
+ var plan guideGroupToolbar
+ if state==nil||source<1||sel.source!=source||len(sel.ids)==0{return plan}
+ free,grouped:=0,0
+ editable:=!state.locked
+ seen:=map[layoutGuideID]bool{}
+ for _,id:=range sel.ids{
+  if seen[id]{continue}
+  seen[id]=true
+  i:=state.find(id)
+  if i<0||state.guides[i].Source!=source{return guideGroupToolbar{}}
+  g:=state.guides[i]
+  editable=editable&&state.editable(g)
+  if g.Group==0{free++;continue}
+  if _,ok:=state.group(g.Group,source);!ok{return guideGroupToolbar{}}
+  grouped++
+  if plan.target!=0&&plan.target!=g.Group{return guideGroupToolbar{}}
+  plan.target=g.Group
+ }
+ plan.create=editable&&grouped==0&&free>=2
+ plan.rename=grouped>0&&free==0
+ plan.add=editable&&grouped>0&&free>0
+ plan.ungroup=editable&&grouped>0&&free==0
+ return plan
+}
+// Detach only selected group members. Keep unselected members and their
+// group state; prune the group only after its last member is removed.
+func (s *layoutGuideState) detachSelectedGuides(source int,sel layoutGuideSelection)bool{
+ plan:=planGuideGroupToolbar(s,sel,source)
+ if !plan.ungroup{return false}
+ guides:=slices.Clone(s.guides)
+ for i,g:=range guides{
+  if g.Source==source&&g.Group==plan.target&&slices.Contains(sel.ids,g.ID){guides[i].Group=0}
+ }
+ s.guides=guides
+ s.pruneEmptyGuideGroups(source)
+ return true
+}

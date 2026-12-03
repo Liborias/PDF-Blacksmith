@@ -76,3 +76,26 @@ func TestLayoutGuidesTreeRowHit(t *testing.T){
   if guideTreeRowHit(6*cell,cell,0,group)!=guideRowSelect{t.Fatal("narrow header")}
  }
 }
+
+func TestLayoutGuidesGroupToolbar(t *testing.T){
+ var s layoutGuideState
+ a,_:=s.add(1,guidePDFX,10);b,_:=s.add(1,guidePDFY,20);c,_:=s.add(1,guidePDFX,30);d,_:=s.add(1,guidePDFY,40);e,_:=s.add(2,guidePDFX,50)
+ pick:=func(ids ...layoutGuideID)layoutGuideSelection{return layoutGuideSelection{source:1,ids:ids}}
+ if !planGuideGroupToolbar(&s,pick(a,b),1).create||planGuideGroupToolbar(&s,pick(a,a),1).create||planGuideGroupToolbar(&s,pick(a,e),1).create{t.Fatal("create plan")}
+ g,ok:=s.createGuideGroup(1,pick(a,b),"A");if !ok{t.Fatal("create")}
+ plan:=planGuideGroupToolbar(&s,pick(a,c),1)
+ if !plan.add||plan.rename||plan.ungroup||plan.target!=g||plan.create{t.Fatal(plan)}
+ if !s.addToGuideGroup(1,g,pick(a,c)){t.Fatal("add")}
+ plan=planGuideGroupToolbar(&s,pick(b),1)
+ if !plan.rename||!plan.ungroup||plan.add||plan.target!=g{t.Fatal(plan)}
+ if !s.setGuideGroupLocked(1,g,true)||s.detachSelectedGuides(1,pick(b)){t.Fatal("locked group detach")}
+ s.setGuideGroupLocked(1,g,false)
+ s.setGuideLocked(1,b,true)
+ if s.detachSelectedGuides(1,pick(b,c)){t.Fatal("locked member detach")}
+ s.setGuideLocked(1,b,false)
+ old:=s
+ if !s.detachSelectedGuides(1,pick(b))||s.guides[s.find(b)].Group!=0||len(s.groupMembers(1,g))!=2||old.guides[old.find(b)].Group!=g{t.Fatal("detach only selected, COW")}
+ g2,ok:=s.createGuideGroup(1,pick(b,d),"B");if !ok||g2==g{t.Fatal("second group")}
+ if p:=planGuideGroupToolbar(&s,pick(a,b),1);p!=(guideGroupToolbar{}){t.Fatal("ambiguous target",p)}
+ if !s.detachSelectedGuides(1,pick(a,c))||s.groupIndex(1,g)>=0||s.groupIndex(1,g2)<0{t.Fatal("prune scope")}
+}

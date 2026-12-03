@@ -16,9 +16,16 @@ const (
  idGuidePanelDelete
  idGuidePanelDefaultColor
  idGuidePanelSelectedColor
+ idGuidePanelCreateGroup
+ idGuidePanelRenameGroup
+ idGuidePanelAddGroup
+ idGuidePanelUngroup
 )
 type nativeGuidePanel struct {
  list,visible,lock,remove,defaultColor,selectedColor uintptr
+ groupName,createGroup,renameGroup,addGroup,ungroup uintptr
+ nameTarget layoutGuideGroupID
+ nameSelection []layoutGuideID
  tab *documentTab
  source,generation int
  rows []layoutGuidePanelRow
@@ -40,6 +47,15 @@ func (a *app) buildGuidePanel(){
  sendMessage.Call(p.list,0x01a0,0,uintptr(a.scale(26))) // LB_SETITEMHEIGHT
  p.defaultColor=a.uiButton(uiMessage("ui.barva.novych.voditek.2ab7a7e883"),idGuidePanelDefaultColor,16,527,282,0)
  p.selectedColor=a.uiButton(uiMessage("ui.barva.oznacenych.4fbc00935b"),idGuidePanelSelectedColor,16,564,282,0)
+ a.label(a.uiText(uiMessage("win32.GuideGroup.Name")),16,604,282,true)
+ p.groupName=a.edit(16,629,282,false)
+ sendMessage.Call(p.groupName,0x00c5,120,0) // EM_SETLIMITTEXT
+ p.createGroup=a.uiButton(uiMessage("ui.seskupit.oznacena.fe068747ed"),idGuidePanelCreateGroup,16,664,282,0)
+ p.renameGroup=a.uiButton(uiMessage("win32.GuideGroup.Rename"),idGuidePanelRenameGroup,16,701,282,0)
+ p.addGroup=a.uiButton(uiMessage("win32.GuideGroup.AddSelected"),idGuidePanelAddGroup,16,738,282,0)
+ p.ungroup=a.uiButton(uiMessage("ui.oddelit.ze.skupiny.4ec538e9e9"),idGuidePanelUngroup,16,775,282,0)
+ a.setTooltip(p.groupName,a.uiText(uiMessage("win32.GuideGroup.NameHelp")))
+ a.setTooltip(p.addGroup,a.uiText(uiMessage("win32.GuideGroup.AddHelp")))
  a.setTooltip(p.list,a.uiText(uiMessage("ui.kliknuti.na.radek.vybira.jedno.v.b7d819557d")))
  a.syncGuidePanel()
 }
@@ -74,7 +90,7 @@ func (a *app) syncGuidePanel(){
   }
  }
  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation||!slices.Equal(p.rows,rows)||!slices.Equal(p.labels,labels){
-  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{p.pressedID=0;p.pressedGroup=0}
+  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{p.pressedID=0;p.pressedGroup=0;p.nameSelection=nil;p.nameTarget=0;setText(p.groupName,"")}
   a.clearGuideRowTooltip()
   p.tab,p.source,p.generation,p.rows,p.labels=a.activeTab,source,v.generation,rows,labels
   sendMessage.Call(p.list,0x000b,0,0)
@@ -100,6 +116,7 @@ func (a *app) syncGuidePanel(){
  setEnabled(p.remove,ready&&deletable)
  setEnabled(p.defaultColor,ready)
  setEnabled(p.selectedColor,ready&&count>0)
+ a.syncGuideGroupToolbar(ready)
  invalidate(p.defaultColor)
  invalidate(p.selectedColor)
  if count==1{
@@ -112,7 +129,7 @@ func (a *app) syncGuidePanel(){
  }
 }
 func (a *app) guidePanelCommand(id,notification int)bool{
- if id<idGuidePanelList||id>idGuidePanelSelectedColor{return false}
+ if id<idGuidePanelList||id>idGuidePanelUngroup{return false}
  p:=&a.layoutAids.guides
  if p.list==0||a.busy||a.view==nil{return true}
  v:=a.view
@@ -132,6 +149,8 @@ func (a *app) guidePanelCommand(id,notification int)bool{
  }else if notification==0{
   sel:=v.guideSelection
   switch id{
+  case idGuidePanelCreateGroup,idGuidePanelRenameGroup,idGuidePanelAddGroup,idGuidePanelUngroup:
+   a.applyGuideGroupToolbar(id)
   case idGuidePanelDefaultColor,idGuidePanelSelectedColor:
    a.chooseGuidePanelColor(id==idGuidePanelSelectedColor)
    // The modal dialog may have changed the active view. Never use stale v below.
@@ -299,6 +318,10 @@ func (a *app) guidePanelRowAt(location uintptr)(layoutGuidePanelRow,guideRowActi
 func (a *app) guidePanelInput(msg *winMessage)bool{
  p:=&a.layoutAids.guides
  if p.list==0{return false}
+ if msg.window==p.groupName&&msg.message==0x0100&&msg.wParam==0x0d{
+  if a.view!=nil{plan:=planGuideGroupToolbar(&a.view.guides,a.view.guideSelection,a.guidePanelSource());if plan.create{a.guidePanelCommand(idGuidePanelCreateGroup,0)}else if plan.rename{a.guidePanelCommand(idGuidePanelRenameGroup,0)}}
+  return true
+ }
  if msg.window!=p.list{
   a.clearGuideRowTooltip()
   if msg.message==0x0201||msg.message==0x0202||msg.message==0x0100{p.pressedID=0;p.pressedGroup=0}
@@ -360,6 +383,18 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
  case 0x0100:
   p.pressedID=0;p.pressedGroup=0;a.clearGuideRowTooltip()
   if msg.wParam==0x2e{a.guidePanelCommand(idGuidePanelDelete,0);return true}
+  if msg.wParam==0x71&&a.view!=nil{plan:=planGuideGroupToolbar(&a.view.guides,a.view.guideSelection,a.guidePanelSource());if plan.rename{setFocus.Call(p.groupName);sendMessage.Call(p.groupName,0x00b1,0,^uintptr(0));return true}}
+  if msg.wParam==0x20||msg.wParam==0x25||msg.wParam==0x27{
+   index,_,_:=sendMessage.Call(p.list,0x019f,0,0)
+   if index<uintptr(len(p.rows))&&a.view!=nil&&!a.busy&&p.tab==a.activeTab&&p.source==a.guidePanelSource()&&p.generation==a.view.generation{
+    row:=p.rows[index];v:=a.view;changed:=false
+    if row.group.ID!=0{
+     if msg.wParam==0x20{changed=applyGuideGroupRowAction(&v.guides,&v.guideSelection,p.source,row.group.ID,guideRowCheck,false)}else{changed=v.guides.setGuideGroupCollapsed(p.source,row.group.ID,msg.wParam==0x25)}
+    }else if msg.wParam==0x20{changed=applyGuideRowAction(&v.guides,&v.guideSelection,p.source,row.guide.ID,guideRowCheck,false)}
+    if changed{v.invalidateOverlay(v.viewport);a.syncGuidePanel();for i,r:=range p.rows{if r.guide.ID==row.guide.ID&&r.group.ID==row.group.ID{sendMessage.Call(p.list,0x019e,uintptr(i),0);break}}}
+   }
+   return true
+  }
  case 0x02a3,0x020a,0x020e,0x0115,0x0204,0x0205:
   p.pressedID=0;p.pressedGroup=0;a.clearGuideRowTooltip()
  }
@@ -375,4 +410,46 @@ func (a *app) chooseGuideGroupColor(id layoutGuideGroupID,initial layoutGuideCol
  color,ok:=guideColorDialog(a.window,initial)
  if !ok||a.busy||a.view!=v||a.activeTab!=tab||v.generation!=generation||a.guidePanelSource()!=source||!slices.Equal(members,v.guides.groupMembers(source,id)){return}
  if v.guides.applyGuideGroupColor(source,id,color,true){v.invalidateOverlay(v.viewport);a.syncGuidePanel()}
+}
+
+func (a *app) syncGuideGroupToolbar(ready bool){
+ p:=&a.layoutAids.guides
+ if p.groupName==0||a.view==nil{return}
+ v:=a.view
+ source:=a.guidePanelSource()
+ plan:=planGuideGroupToolbar(&v.guides,v.guideSelection,source)
+ if p.nameTarget!=plan.target||!slices.Equal(p.nameSelection,v.guideSelection.ids){
+  p.nameTarget=plan.target
+  p.nameSelection=slices.Clone(v.guideSelection.ids)
+  name:=""
+  if g,ok:=v.guides.group(plan.target,source);ok{name=g.Name}
+  if plan.create{name=fmt.Sprintf("%s %d",a.uiText(uiMessage("ui.skupina.31c9d0ef47")),v.guides.nextGroup+1)}
+  setText(p.groupName,name)
+ }
+ setEnabled(p.groupName,ready&&(plan.create||plan.rename))
+ setEnabled(p.createGroup,ready&&plan.create)
+ setEnabled(p.renameGroup,ready&&plan.rename)
+ setEnabled(p.addGroup,ready&&plan.add)
+ setEnabled(p.ungroup,ready&&plan.ungroup)
+}
+func (a *app) applyGuideGroupToolbar(id int){
+ p:=&a.layoutAids.guides
+ v:=a.view
+ source:=a.guidePanelSource()
+ if v==nil||a.busy||source<1||p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{return}
+ sel:=v.guideSelection
+ plan:=planGuideGroupToolbar(&v.guides,sel,source)
+ if p.nameTarget!=plan.target||!slices.Equal(p.nameSelection,sel.ids){a.syncGuideGroupToolbar(true);return}
+ changed:=false
+ switch id{
+ case idGuidePanelCreateGroup:
+  if plan.create{_,changed=v.guides.createGuideGroup(source,sel,getText(p.groupName))}
+ case idGuidePanelRenameGroup:
+  if plan.rename{changed=v.guides.renameGuideGroup(source,plan.target,getText(p.groupName))}
+ case idGuidePanelAddGroup:
+  if plan.add{changed=v.guides.addToGuideGroup(source,plan.target,sel)}
+ case idGuidePanelUngroup:
+  if plan.ungroup{changed=v.guides.detachSelectedGuides(source,sel)}
+ }
+ if changed{p.nameSelection=nil}
 }
