@@ -7,7 +7,7 @@ const nativeGuideInputReady = false
 type nativeGuideGesture struct {
  view *documentView
  tab *documentTab
- generation uint64
+ generation int
  page layoutRulerPage
  drag layoutGuideDrag
 }
