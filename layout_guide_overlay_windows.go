@@ -28,10 +28,26 @@ func (v *documentView) visibleGuidePages() []layoutGuideVisiblePage {
 }
 
 func (v *documentView) paintLayoutGuides(dc uintptr){
- if !nativeGuideOverlayReady||len(v.guides.guides)==0{return}
+ if !nativeGuideOverlayReady{return}
  b:=v.viewport
  canvas:=searchRect{float64(b.left),float64(b.top),float64(b.right),float64(b.bottom)}
- lines:=planLayoutGuideOverlay(&v.guides,v.guideSelection,v.visibleGuidePages(),canvas)
+ pages:=v.visibleGuidePages()
+ lines:=planLayoutGuideOverlay(&v.guides,v.guideSelection,pages,canvas)
+ g:=v.app.guideGesture
+ if g.view==v&&g.hasPreview&&v.app.guideOwnerValid(g){
+  for _,p:=range pages{
+   if p.source!=g.drag.source||p.page!=g.page{continue}
+   preview:=g.preview
+   // A preview-only identity never enters the guide model.
+   if preview.ID==0{preview.ID=^layoutGuideID(0)}
+   if line,ok:=projectLayoutGuide(preview,p.page,canvas);ok{
+    if !g.drag.create&&!g.drag.duplicate{
+     for i:=range lines{if lines[i].line.ID==g.drag.original.ID{lines=append(lines[:i:i],lines[i+1:]...);break}}
+    }
+    lines=append(lines,layoutGuideOverlayLine{line:line,color:preview.Color,selected:true})
+   }
+  }
+ }
  if len(lines)==0{return}
  saved,_,_:=gdi32.NewProc("SaveDC").Call(dc)
  if saved==0{return}

@@ -10,6 +10,8 @@ type nativeGuideGesture struct {
  generation int
  page layoutRulerPage
  drag layoutGuideDrag
+ preview layoutGuide
+ hasPreview bool
 }
 func (a *app) cancelNativeGuide() bool {
  g:=a.guideGesture
@@ -33,12 +35,33 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    a.cancelNativeGuide()
    return false // allow other cleanup; no guide replay
   case 0x0200,0x0202:
-   if !a.guideOwnerValid(g)||a.busy||!nativeGuideInputReady||!nativeGuideOverlayReady{
+   if !a.guideOwnerValid(g)||a.busy||!nativeGuideInputReady||!nativeGuideOverlayReady||a.comparisonWheelBlocked(){
     a.cancelNativeGuide()
     return true
    }
-   // The next step supplies preview and transactional commit.
-   if message==0x0202{a.cancelNativeGuide()}
+   v:=g.view
+   cursor:=textPoint{float64(int16(param)),float64(int16(param>>16))}
+   // Pin geometry, including the painted bounds, until release.
+   valid:=false
+   for _,p:=range v.visibleGuidePages(){if p.source==g.drag.source&&p.page==g.page{valid=true;break}}
+   if !valid{a.cancelNativeGuide();return true}
+   g.drag.updateThreshold(cursor)
+   inside:=contains(v.viewport,int32(cursor[0]),int32(cursor[1]))
+   g.preview,g.hasPreview=layoutGuide{},false
+   if inside{g.preview,g.hasPreview=g.drag.preview(&v.guides,g.drag.source,g.page,cursor)}
+   if message==0x0200{
+    a.guideGesture=g
+    v.invalidateOverlay(v.viewport)
+    return true
+   }
+   if inside{
+    if g.drag.crossed{
+     if id,ok:=g.drag.commit(&v.guides,g.drag.source,g.page,cursor);ok{v.guideSelection.click(&v.guides,g.drag.source,id,false)}
+    }else if !g.drag.create{
+     if _,ok:=guideCoordinateAt(g.page,g.drag.axis,cursor);ok{v.guideSelection.click(&v.guides,g.drag.source,g.drag.original.ID,g.drag.duplicate)}
+    }
+   }
+   a.cancelNativeGuide()
    return true
   case 0x0201,0x0204,0x0207:
    return true
@@ -88,9 +111,9 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
     }
     if route==guideStartExisting{drag,ok=beginLayoutGuideDrag(&v.guides,id,p.source,cursor,float64(max(1,a.scale(7))),keyDown(0x11))}
    }
-   if !ok{continue}
+   if !ok||!drag.setGrabOffset(p.page){continue}
    setFocus.Call(a.window)
-   a.guideGesture=nativeGuideGesture{v,v.rulerTab(),v.generation,p.page,drag}
+   a.guideGesture=nativeGuideGesture{view:v,tab:v.rulerTab(),generation:v.generation,page:p.page,drag:drag}
    user32.NewProc("SetCapture").Call(a.window)
    if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=a.window{a.cancelNativeGuide()}
    return true

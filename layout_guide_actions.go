@@ -23,6 +23,8 @@ type layoutGuideDrag struct {
  start textPoint
  threshold float64
  duplicate,create bool
+ grabOffset float64
+ crossed bool
 }
 func beginLayoutGuideDrag(state *layoutGuideState,id layoutGuideID,source int,point textPoint,threshold float64,ctrl bool)(layoutGuideDrag,bool){
  i:=state.find(id)
@@ -37,9 +39,12 @@ func beginLayoutGuideCreation(state *layoutGuideState,source int,p layoutRulerPa
  return layoutGuideDrag{source:source,axis:axis,start:point,threshold:threshold,create:true},true
 }
 func (d layoutGuideDrag) preview(state *layoutGuideState,source int,p layoutRulerPage,point textPoint)(layoutGuide,bool){
- if source!=d.source||source<1||state.locked||state.hidden||d.threshold<=0||math.Hypot(point[0]-d.start[0],point[1]-d.start[1])<d.threshold{return layoutGuide{},false}
+ if source!=d.source||source<1||state.locked||state.hidden||d.threshold<=0||(!d.crossed&&math.Hypot(point[0]-d.start[0],point[1]-d.start[1])<d.threshold){return layoutGuide{},false}
  coordinate,ok:=guideCoordinateAt(p,d.axis,point)
  if !ok{return layoutGuide{},false}
+ coordinate+=d.grabOffset
+ low,high:=p.box[int(d.axis)],p.box[int(d.axis)+2]
+ if !rulerFinite(coordinate)||coordinate<low||coordinate>high{return layoutGuide{},false}
  if d.create{
   color:=state.defaultColor
   if !state.initialized{color=layoutGuideColor{0,139,182}}
@@ -72,4 +77,17 @@ func (s *layoutGuideState) remove(id layoutGuideID)bool{
  if i<0||!s.editable(s.guides[i]){return false}
  s.guides=append(s.guides[:i:i],s.guides[i+1:]...)
  return true
+}
+
+// Capture the raw coordinate under the pointer, not a pixel offset.
+// A threshold once crossed remains crossed even if the pointer returns.
+func (d *layoutGuideDrag) setGrabOffset(p layoutRulerPage) bool {
+ if d.create{return true}
+ q,ok:=guideCoordinateAt(p,d.axis,d.start)
+ if !ok{return false}
+ d.grabOffset=d.original.Coordinate-q
+ return rulerFinite(d.grabOffset)
+}
+func (d *layoutGuideDrag) updateThreshold(point textPoint) {
+ if rulerFinite(point[0])&&rulerFinite(point[1])&&math.Hypot(point[0]-d.start[0],point[1]-d.start[1])>=d.threshold{d.crossed=true}
 }

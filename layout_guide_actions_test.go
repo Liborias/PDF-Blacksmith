@@ -27,3 +27,18 @@ func TestLayoutGuidesActions(t *testing.T){
  id,ok=create.commit(&s,1,p,textPoint{40,70})
  if !ok||s.guides[s.find(id)].Axis!=guidePDFY||!rulerNear(s.guides[s.find(id)].Coordinate,30){t.Fatal("create")}
 }
+
+func TestLayoutGuidesGrabOffsetAndThreshold(t *testing.T){
+ var s layoutGuideState
+ id,_:=s.add(1,guidePDFX,20)
+ p,_:=newLayoutRulerPage(searchRect{0,0,200,200},searchRect{0,0,100,100},0)
+ d,ok:=beginLayoutGuideDrag(&s,id,1,textPoint{43,80},7,false)
+ if !ok||!d.setGrabOffset(p){t.Fatal("grab")}
+ d.updateThreshold(textPoint{83,80})
+ g,ok:=d.preview(&s,1,p,textPoint{83,80})
+ if !ok||!rulerNear(g.Coordinate,40)||s.guides[0].Coordinate!=20{t.Fatal(g,ok)}
+ d.updateThreshold(textPoint{45,80})
+ if g,ok:=d.preview(&s,1,p,textPoint{45,80});!ok||!rulerNear(g.Coordinate,21){t.Fatal("threshold latch",g,ok)}
+ if _,ok:=d.commit(&s,1,p,textPoint{0,80});ok{t.Fatal("offset beyond edge")}
+ if _,ok:=d.commit(&s,1,p,textPoint{83,80});!ok||!rulerNear(s.guides[0].Coordinate,40){t.Fatal("commit")}
+}
