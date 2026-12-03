@@ -1730,6 +1730,7 @@ func (a *app) handleInput(msg *winMessage) bool {
   a.reportStatus("Kontrola cílového souboru zrušena.")
   return true
  }
+ if a.guidePanelInput(msg){return true}
 	if a.view!=nil && a.view.proofPlateInput(msg) {return true}
 	// Some keyboard/wheel messages are consumed before the child subclass.
 	if msg.message==0x0100 || msg.message==0x0104 || msg.message==0x020a || msg.message==0x020e ||

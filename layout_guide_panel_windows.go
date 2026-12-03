@@ -23,6 +23,10 @@ type nativeGuidePanel struct {
  source,generation int
  rows []layoutGuidePanelRow
  labels []string
+ hoverLabel string
+ pressedID layoutGuideID
+ pressedAction guideRowAction
+ pressedCtrl bool
 }
 func (a *app) buildGuidePanel(){
  if !nativeGuideOverlayReady||!nativeGuideInputReady{return}
@@ -35,6 +39,7 @@ func (a *app) buildGuidePanel(){
  sendMessage.Call(p.list,0x01a0,0,uintptr(a.scale(26))) // LB_SETITEMHEIGHT
  p.defaultColor=a.uiButton(uiMessage("ui.barva.novych.voditek.2ab7a7e883"),idGuidePanelDefaultColor,16,527,282,0)
  p.selectedColor=a.uiButton(uiMessage("ui.barva.oznacenych.4fbc00935b"),idGuidePanelSelectedColor,16,564,282,0)
+ a.setTooltip(p.list,a.uiText(uiMessage("ui.kliknuti.na.radek.vybira.jedno.v.b7d819557d")))
  a.syncGuidePanel()
 }
 func (a *app) guidePanelSource()int{
@@ -67,6 +72,8 @@ func (a *app) syncGuidePanel(){
   }
  }
  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation||!slices.Equal(p.rows,rows)||!slices.Equal(p.labels,labels){
+  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{p.pressedID=0}
+  a.clearGuideRowTooltip()
   p.tab,p.source,p.generation,p.rows,p.labels=a.activeTab,source,v.generation,rows,labels
   sendMessage.Call(p.list,0x000b,0,0)
   top,_,_:=sendMessage.Call(p.list,0x018e,0,0)
@@ -206,6 +213,7 @@ func (a *app) drawGuidePanel(item *buttonDraw)bool{
   if i>=0&&i<len(p.rows)&&i<len(p.labels){
    color,valid=p.rows[i].guide.Color,true
    label=p.labels[i]
+   if a.paintGuideRowActions(item,p.rows[i],style.fill,style.ink){return true}
   }
  }else{
   label=getText(item.handle)
@@ -222,4 +230,116 @@ func (a *app) drawGuidePanel(item *buttonDraw)bool{
  if labelBounds.right>labelBounds.left{drawText(item.dc,label,labelBounds,a.normalFont,style.ink,0x8000)}
  if item.state&16!=0{a.drawFocus(item.dc,b)}
  return true
+}
+
+func (a *app) paintGuideRowActions(item *buttonDraw,row layoutGuidePanelRow,background,ink paletteColor)bool{
+ b:=item.bounds
+ l:=planGuideRow(int(b.right-b.left),a.scale(24))
+ size:=a.scale(16)
+ if !l.actions||size<=0||int(b.bottom-b.top)<size{return false}
+ y:=int(b.top+b.bottom)/2-size/2
+ x:=int(b.left)
+ check:=rect{int32(x+(l.cell-size)/2),int32(y),int32(x+(l.cell+size)/2),int32(y+size)}
+ rounded(item.dc,check,a.scale(3),inputColor,divider)
+ if row.selected{drawCheck(item.dc,check,selectionColor)}
+ swatch:=rect{int32(x+l.cell+(l.cell-size)/2),int32(y),int32(x+l.cell+(l.cell+size)/2),int32(y+size)}
+ fillColor(item.dc,swatch,divider)
+ fillColor(item.dc,rect{swatch.left+1,swatch.top+1,swatch.right-1,swatch.bottom-1},paletteColor{row.guide.Color.R,row.guide.Color.G,row.guide.Color.B})
+ eye,lock:="i-guide_eye","i-guide_unlock"
+ if row.effectiveHidden{eye="i-guide_eye_off"}
+ if row.effectiveLocked{lock="i-guide_lock"}
+ for _,entry:=range []struct{action guideRowAction;symbol string}{{guideRowEye,eye},{guideRowLock,lock},{guideRowTrash,"i-guide_trash"}}{
+  color:=ink
+  if !guideRowActionEnabled(row,entry.action)||item.state&4!=0{color=disabledColor}
+  drawUIIcon(item.dc,entry.symbol,x+l.left(entry.action)+(l.cell-size)/2,y,size,color,background)
+ }
+ label:=a.layoutAids.guides.labels[int(item.itemID)]
+ textBounds:=rect{b.left+int32(2*l.cell),b.top,b.right-int32(3*l.cell),b.bottom}
+ if textBounds.right>textBounds.left{drawText(item.dc,label,textBounds,a.normalFont,ink,0x8000)}
+ if item.state&16!=0{a.drawFocus(item.dc,b)}
+ return true
+}
+func (a *app) clearGuideRowTooltip(){
+ p:=&a.layoutAids.guides
+ if p.list==0||p.hoverLabel==""{return}
+ p.hoverLabel=""
+ if a.tooltip!=0{sendMessage.Call(a.tooltip,0x0400+28,0,0)}
+ a.setTooltip(p.list,a.uiText(uiMessage("ui.kliknuti.na.radek.vybira.jedno.v.b7d819557d")))
+}
+func (a *app) guidePanelRowAt(location uintptr)(layoutGuidePanelRow,guideRowAction,bool){
+ p:=&a.layoutAids.guides
+ if p.list==0||a.view==nil||a.busy||a.full||a.fileDialogActive||p.tab!=a.activeTab||p.source<1||p.source!=a.guidePanelSource()||p.generation!=a.view.generation{return layoutGuidePanelRow{},guideRowNone,false}
+ visible,_,_:=user32.NewProc("IsWindowVisible").Call(p.list)
+ if visible==0{return layoutGuidePanelRow{},guideRowNone,false}
+ pos:=point{int32(int16(location)),int32(int16(location>>16))}
+ var client,bounds rect
+ ok,_,_:=getClientRect.Call(p.list,uintptr(unsafe.Pointer(&client)))
+ if ok==0||!contains(client,pos.x,pos.y){return layoutGuidePanelRow{},guideRowNone,false}
+ index,_,_:=sendMessage.Call(p.list,0x01a9,0,location)
+ if index>>16!=0||index>=uintptr(len(p.rows)){return layoutGuidePanelRow{},guideRowNone,false}
+ result,_,_:=sendMessage.Call(p.list,0x0198,index,uintptr(unsafe.Pointer(&bounds)))
+ if int32(result)<0||!contains(bounds,pos.x,pos.y){return layoutGuidePanelRow{},guideRowNone,false}
+ l:=planGuideRow(int(bounds.right-bounds.left),a.scale(24))
+ if int(bounds.bottom-bounds.top)<a.scale(16){l.actions=false}
+ action:=l.hit(int(pos.x-bounds.left))
+ return p.rows[index],action,action!=guideRowNone
+}
+func (a *app) guidePanelInput(msg *winMessage)bool{
+ p:=&a.layoutAids.guides
+ if p.list==0{return false}
+ if msg.window!=p.list{
+  a.clearGuideRowTooltip()
+  if msg.message==0x0201||msg.message==0x0202||msg.message==0x0100{p.pressedID=0}
+  return false
+ }
+ switch msg.message{
+ case 0x0200:
+  row,action,ok:=a.guidePanelRowAt(msg.lParam)
+  if !ok||msg.wParam&0x13!=0||!trackMouseLeave(p.list){a.clearGuideRowTooltip();return false}
+  key:=uiMessage("ui.kliknuti.na.radek.vybira.jedno.v.b7d819557d")
+  switch action{
+  case guideRowCheck:key="ui.oznacit.voditko.d5c383d16b"
+  case guideRowEye:
+   key="ui.skryt.voditko.711cb45148";if row.effectiveHidden{key="ui.zobrazit.voditko.2355cd5b52"}
+  case guideRowLock:
+   key="ui.zamknout.voditko.15d1866047";if row.effectiveLocked{key="ui.odemknout.voditko.4ef4cd09a1"}
+  case guideRowTrash:key="ui.smazat.voditko.9af96e1638"
+  }
+  label:=a.uiText(key)
+  if label!=p.hoverLabel{
+   if a.tooltip!=0{sendMessage.Call(a.tooltip,0x0400+28,0,0)}
+   a.setTooltip(p.list,label);p.hoverLabel=label
+  }
+ case 0x0201:
+  a.clearGuideRowTooltip()
+  p.pressedID=0
+  row,action,ok:=a.guidePanelRowAt(msg.lParam)
+  if ok{
+   setFocus.Call(p.list)
+   p.pressedID,p.pressedAction,p.pressedCtrl=row.guide.ID,action,msg.wParam&8!=0
+  }
+  return true
+ case 0x0202:
+  id,action,ctrl:=p.pressedID,p.pressedAction,p.pressedCtrl
+  p.pressedID=0
+  row,hit,ok:=a.guidePanelRowAt(msg.lParam)
+  if ok&&id!=0&&row.guide.ID==id&&hit==action{
+   v:=a.view
+   if applyGuideRowAction(&v.guides,&v.guideSelection,p.source,id,action,ctrl){
+    v.invalidateOverlay(v.viewport)
+    a.syncGuidePanel()
+   }
+   for i,r:=range p.rows{if r.guide.ID==id{sendMessage.Call(p.list,0x019e,uintptr(i),0);break}}
+  }
+  return true
+ case 0x0203:
+  p.pressedID=0
+  return true
+ case 0x0100:
+  p.pressedID=0;a.clearGuideRowTooltip()
+  if msg.wParam==0x2e{a.guidePanelCommand(idGuidePanelDelete,0);return true}
+ case 0x02a3,0x020a,0x020e,0x0115,0x0204,0x0205:
+  p.pressedID=0;a.clearGuideRowTooltip()
+ }
+ return false
 }
