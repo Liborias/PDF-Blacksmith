@@ -10,11 +10,11 @@ type canvasContentMove struct {
 	box        searchRect
 	rotation   int
 	requested  bool
+	requestAt  point
+	failed     bool
 	dropped    bool
 	settling   bool
-	backdrop   *printBitmap
-	foreground *printBitmap
-	layer      viewportSurface
+	preview    *printBitmap
 	coverage   searchRect
 }
 
@@ -89,9 +89,17 @@ func (m *canvasContentMove) paintBounds() searchRect {
 	if m.rotation%180 != 0 {
 		w, h = h, w
 	}
-	// Include stroke edges, underlines and the selection adornments in the clean patch.
+	// Include stroke edges, underlines and the selection adornments.
 	x, y := 6/max(1, w), 6/max(1, h)
 	return searchRect{max(0, result[0]-x), max(0, result[1]-y), min(1, result[2]+x), min(1, result[3]+y)}
+}
+
+func (m *canvasContentMove) destination(target textPoint) (textPoint, searchRect) {
+	start := textPointToPDF(m.pick.point, m.box, m.rotation)
+	end := textPointToPDF(target, m.box, m.rotation)
+	shift := textPoint{target[0] - m.pick.point[0], target[1] - m.pick.point[1]}
+	base := m.paintBounds()
+	return textPoint{end[0] - start[0], end[1] - start[1]}, unionPageRects(base, moveCropBounds(base, shift))
 }
 
 func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool {
@@ -105,14 +113,17 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 		return false
 	case 0x0200, 0x0202: // Move or release.
 		previous := m.end
-		m.end = point{x, y}
 		a := v.app
+		wasDragged := m.activePixels(a.scale(4))
+		m.end = point{x, y}
 		dragged := m.activePixels(a.scale(4))
+		if m.preview == nil || dragged != wasDragged {
+			v.redrawContentDrag(previous)
+		}
 		if message == 0x0200 {
 			if dragged {
 				v.schedule()
 			}
-			v.redrawContentDrag(previous)
 			if a.textTool.inline.visible && dragged {
 				a.layoutInlineEditor()
 			} else if !dragged {
@@ -141,10 +152,7 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 
 func (v *documentView) commitCanvasContentMove(target textSelection) bool {
 	a, m := v.app, &v.contentMove
-	box, source := m.box, m.pick.source
-	start := textPointToPDF(m.pick.point, box, m.rotation)
-	end := textPointToPDF(target.point, box, m.rotation)
-	delta := textPoint{end[0] - start[0], end[1] - start[1]}
+	source := m.pick.source
 	operation, grouping := "move_selection", ""
 	if len(m.text) == 0 {
 		var accepted bool
@@ -155,9 +163,8 @@ func (v *documentView) commitCanvasContentMove(target textSelection) bool {
 		}
 		operation = "move"
 	}
-	base := m.paintBounds()
-	shift := textPoint{target.point[0] - m.pick.point[0], target.point[1] - m.pick.point[1]}
-	damage := &pageDamage{source, m.pick.box, unionPageRects(base, moveCropBounds(base, shift))}
+	delta, area := m.destination(target.point)
+	damage := &pageDamage{source, m.pick.box, area}
 	req := v.request("object_edit")
 	req.View.Page, req.View.Rotation = source, v.rotations[source-1]
 	req.ObjectEdit = &objectEditRequest{Operation: operation, Grouping: grouping, Tokens: m.tokens, Delta: delta}
@@ -175,7 +182,6 @@ func (v *documentView) cancelCanvasContentMove() bool {
 	}
 	m := &v.contentMove
 	v.redrawContentDrag(m.end)
-	m.layer.close()
 	v.contentMove = canvasContentMove{}
 	v.dragging = false
 	if capture, _, _ := user32.NewProc("GetCapture").Call(); capture == v.app.window {
@@ -187,15 +193,30 @@ func (v *documentView) cancelCanvasContentMove() bool {
 
 func (v *documentView) scheduleContentDragPreview() bool {
 	m := &v.contentMove
-	if m.dropped || m.requested || !m.activePixels(v.app.scale(4)) || v.app.busy {
+	if m.dropped || m.failed || (m.requested && m.requestAt == m.end) ||
+		!m.activePixels(v.app.scale(4)) || v.app.busy {
 		return false
 	}
-	m.requested = true
+	target := v.textAt(m.end.x, m.end.y)
+	if !target.sameCanvasPage(m.pick) {
+		return false
+	}
+	page, _ := v.textSheetAt(0, 0, m.pick.source)
+	visible := intersectInlineRect(v.viewport, page)
+	upper := normalizedTextPoint(page, visible.left, visible.top)
+	lower := normalizedTextPoint(page, visible.right, visible.bottom)
+	delta, area := m.destination(target.point)
+	area = searchRect{max(area[0], upper[0]), max(area[1], upper[1]), min(area[2], lower[0]), min(area[3], lower[1])}
+	if area[0] >= area[2] || area[1] >= area[3] {
+		return false
+	}
+	// The reader has one foreground request in flight. Its completion asks
+	// again at the latest cursor position, skipping intermediate events.
+	m.requested, m.requestAt = true, m.end
 	req := v.request("object_drag_preview")
 	req.View.Page, req.View.Rotation = m.pick.source, v.rotations[m.pick.source-1]
-	bounds := m.paintBounds()
-	req.View.DragBounds, req.View.DragZoom = &bounds, min(v.zoom, 64)
-	req.ObjectEdit = &objectEditRequest{Tokens: m.tokens}
+	req.View.DragBounds, req.View.DragZoom = &area, min(v.zoom, 64)
+	req.ObjectEdit = &objectEditRequest{Tokens: m.tokens, Delta: delta}
 	req.TextSelection = m.text
 	v.launch(req, m.pick.source, 0, false, nil)
 	return true
@@ -203,13 +224,19 @@ func (v *documentView) scheduleContentDragPreview() bool {
 
 func (v *documentView) finishContentDragPreview(job readerJob) {
 	m, result := &v.contentMove, job.result.View
-	if job.generation != v.generation || job.dragSerial != m.serial || result == nil ||
-		job.frame.image == nil || !result.DragLayer {
+	if job.generation != v.generation || job.dragSerial != m.serial {
 		return
 	}
-	m.backdrop, m.coverage = job.frame.image, result.DragBounds
-	m.foreground = &printBitmap{width: m.backdrop.width, height: m.backdrop.height, pixels: result.dragPixels}
 	v.redrawContentDrag(m.end)
+	if result == nil || job.frame.image == nil || result.DragBounds == (searchRect{}) {
+		m.preview, m.failed = nil, true
+		v.redrawContentDrag(m.end)
+		return
+	}
+	m.preview, m.coverage = job.frame.image, result.DragBounds
+	if page, source := v.textSheetAt(0, 0, m.pick.source); source != 0 {
+		v.invalidateDragArea(dragScreenBounds(page, m.coverage, 0, 0))
+	}
 }
 
 // Keep the completed gesture on screen until the driver's first correct
@@ -252,17 +279,21 @@ func dragScreenBounds(page rect, coverage searchRect, dx, dy int32) rect {
 func (v *documentView) redrawContentDrag(previous point) {
 	m := &v.contentMove
 	if page, source := v.textSheetAt(0, 0, m.pick.source); source != 0 {
+		if m.preview != nil {
+			v.invalidateDragArea(dragScreenBounds(page, m.coverage, 0, 0))
+			return
+		}
 		bounds := m.paintBounds()
-		if m.backdrop != nil {
-			bounds = m.coverage
-		}
 		for _, cursor := range []point{m.start, previous, m.end} {
-			area := dragScreenBounds(page, bounds, cursor.x-m.start.x, cursor.y-m.start.y)
-			area = intersectInlineRect(rect{area.left - 3, area.top - 3, area.right + 3, area.bottom + 3}, v.viewport)
-			if area.right > area.left && area.bottom > area.top {
-				v.invalidateOverlay(area)
-			}
+			v.invalidateDragArea(dragScreenBounds(page, bounds, cursor.x-m.start.x, cursor.y-m.start.y))
 		}
+	}
+}
+
+func (v *documentView) invalidateDragArea(area rect) {
+	area = intersectInlineRect(rect{area.left - 3, area.top - 3, area.right + 3, area.bottom + 3}, v.viewport)
+	if area.right > area.left && area.bottom > area.top {
+		v.invalidateOverlay(area)
 	}
 }
 
@@ -280,17 +311,12 @@ func (v *documentView) paintCanvasContentMove(dc uintptr) {
 	defer gdi32.NewProc("RestoreDC").Call(dc, saved)
 	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(clip.left), uintptr(clip.top), uintptr(clip.right), uintptr(clip.bottom))
 	dx, dy := m.end.x-m.start.x, m.end.y-m.start.y
-	if m.foreground != nil && cropPreviewSurface(dc, &m.layer, m.foreground, false) {
-		base := dragScreenBounds(page, m.coverage, 0, 0)
-		pixels := m.backdrop
-		drawBitmap(dc, pixels, int(base.left), int(base.top), int(base.right-base.left), int(base.bottom-base.top))
-		alphaBlend.Call(dc, uintptr(base.left+dx), uintptr(base.top+dy),
-			uintptr(base.right-base.left), uintptr(base.bottom-base.top),
-			m.layer.dc, 0, 0, uintptr(m.layer.width), uintptr(m.layer.height), 255<<16|1<<24)
+	if m.preview != nil {
+		area := dragScreenBounds(page, m.coverage, 0, 0)
+		drawBitmap(dc, m.preview, int(area.left), int(area.top), int(area.right-area.left), int(area.bottom-area.top))
 		return
 	}
-	// While the layers are being prepared, indicate the position without
-	// moving or capturing pixels from the underlying page.
+	// Keep the initial gesture responsive while the first frame is rendered.
 	page.left, page.right = page.left+dx, page.right+dx
 	page.top, page.bottom = page.top+dy, page.bottom+dy
 	pen, _, _ := gdiPen.Call(0, uintptr(max(1, v.app.scale(2))), selectionColor.win())

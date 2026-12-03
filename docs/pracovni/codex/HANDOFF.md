@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 3. prosince 2026 · C2.1 Pořadí vykreslení při tažení
+
+Schválená oprava používá pro náhled stejný přesun PDF jako zápis. PDFium vykreslí výřez kolem původní a nové polohy oříznutý na viditelnou část stránky. Náhled respektuje překrytí, ořez a průhlednost. Čtečka má jeden požadavek popředí a po jeho dokončení zpracuje aktuální polohu kurzoru. První snímek dočasně zastupuje obrys. Po puštění zůstane poslední hotový snímek viditelný do aktualizace příslušných dlaždic. Výslovná volba seskupit samostatné objekty při puštění používá dosavadní pořadí kresby skupiny.
+
+Go testy prošly na Linuxu a pro Windows x64 ve Wine. Test okna ve Wine ověřil několik poloh v rámci jediného tažení smíšeného výběru, překrytí v cíli před puštěním i po něm, nezměněnou druhou stránku, integritu PDF, editovatelný text a Zpět a Znovu. Regrese porovnává výřez s uloženým PDF po pixelech při otočení a zahrnuje neprůhledné překrytí, průhlednost, Násobit, ořez, částečný výběr znaků a formulářové pole. Prošly také kontroly textu, objektů a záložek. Na šesti stránkách 72stránkového katalogu o velikosti 50 MB vyšel medián pěti výřezů o velikosti 437 × 354 px na 20–26 ms podle stránky v testu Python/PDFium na Linuxu.
+
+Čítač Codexu je **1 od posledního ověřeného EXE**. Další pracovní EXE až na konci uceleného bloku a nejdříve po osmi dokončených implementačních krocích. Před sestavením ověřit aktuální větve a jejich CI, načíst START/HANDOFF z větve ChatGPT, předložit rozsah integrace ke schválení, vytvořit obnovitelný bod a sestavit ze společného ověřeného commitu. V předání zaznamenat zdrojová SHA, integrační SHA, testy a výjimky. [Závazný koordinační postup](https://github.com/Liborias/PDF-Blacksmith/blob/chatgpt/ui-review/docs/pracovni/chatgpt/BUILD_COORDINATION.md)
+
+Další navržený krok C2.2 je společný transformační rámeček s rohovými úchyty pro proporcionální změnu velikosti smíšeného výběru na jedné stránce. Ověřit editovatelný text, vektorovou kresbu a Zpět a Znovu. Rotace a další transformace navážou samostatně.
+
 ## 3. prosince 2026 · Pracovní sestavení Windows x64 po typografii C1
 
 Schválené sestavení zahrnuje devět dokončených kroků C1 na větvi `codex/ui-palette-v6`. Zdroj funkcí je commit `d2465b6d4d10ff6efa34757bd6d7f14edd2fe64e`. Sestavovací commit `7a4531e64ebc39345f379025cd585ab7203a30ff` přidal spouštěcí soubor Codexu do existujícího workflow `review-build.yml`. Go testy a sestavení Windows x64 přes `build.sh` prošly. [Běh GitHub Actions 47112451132](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47112451132)

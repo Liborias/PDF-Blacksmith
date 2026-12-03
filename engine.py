@@ -1717,11 +1717,8 @@ def respond(payload, *, raster=False, reader=None):
     try:
         result = dispatch(json.loads(payload), raster=raster, reader=reader)
         if raster and isinstance(result, dict):
-            if (base := result.pop("raster", None)) is not None:
-                layer = result.pop("drag_raster", None)
-                if layer is not None:
-                    result["drag_layer"] = True
-                pixels = (base,) if layer is None else (base, layer)
+            if (frame := result.pop("raster", None)) is not None:
+                pixels = (frame,)
         if isinstance(result, str):
             response = {"status": "ok", "message": result}
         else:

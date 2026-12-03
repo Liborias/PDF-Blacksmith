@@ -412,13 +412,12 @@ def stored_paragraph_spacing(text):
 
 def text_tree(page, document=None, *, probe=False, replacements=None, discard=(),
               move_context=None, translations=None, graphics=None, blocks=None, decoration_offsets=None,
-              paint_only=None, strike_edits=None, form_roots=None):
+              strike_edits=None, form_roots=None):
     """Assign each show an ID in page paint order, including instances of shared Forms."""
     root_operators = pikepdf_operators(page)
     sources, serial, forms = {}, len(root_operators), 0
 
-    def visit(operators, resources, parents, outer, initial_color, root_form=0, inherited=(100., 0.), initial_mode=0,
-              initial_spacing=0.):
+    def visit(operators, resources, parents, outer, initial_color, root_form=0, inherited=(100., 0.), initial_spacing=0.):
         nonlocal serial, forms
         states = positions(operators, resources)
         parameters = {}
@@ -440,22 +439,16 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
             if move_context is not None:
                 ctm, line = block_states[index]
                 move_context[token] = compose(outer, compose(ctm, line)), parameters[index], root_form, compose(outer, ctm)
-        edited_strikes, strike_skip, translated_rects, skip, selected_marks = {}, set(), {}, set(), set()
+        edited_strikes, strike_skip, translated_rects, skip = {}, set(), {}, set()
         output, new_resources, changed = [], None, False
-        retained = False
-        render_mode, saved_modes = initial_mode, []
-        shapes, shows = paint_only if paint_only is not None else ((), ())
         for index, token in mapping.items():
-            if token not in discard and token not in shows and not (
+            if token not in discard and not (
                     decoration_offsets and token in decoration_offsets or strike_edits and token in strike_edits):
                 continue
             underline, strike = underline_marks(operators, index), strike_marks(operators, index)
             if token in discard:
                 skip.update(underline)
                 skip.update(strike)
-            if token in shows and token not in (replacements or {}):
-                selected_marks.update(underline)
-                selected_marks.update(strike)
             if strike and strike_edits and token in strike_edits:
                 edited_strikes[strike.start] = strike_edits[token]
                 strike_skip.update(strike)
@@ -470,17 +463,11 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
             name, operands = str(op.operator), op.operands
             if name == "q":
                 matrices.append(ctm)
-                saved_modes.append(render_mode)
             elif name == "Q" and matrices:
                 ctm = matrices.pop()
-                render_mode = saved_modes.pop()
             elif name == "cm":
                 ctm = compose(ctm, tuple(map(float, operands)))
-            elif name == "Tr":
-                render_mode = int(operands[0])
-            selected_shape = not parents and index in shapes or index in selected_marks
-            child_paints = False
-            if (name == "Do" and not selected_shape and len(parents) < 8 and forms < 256 and hasattr(xobjects, "get")):
+            if name == "Do" and len(parents) < 8 and forms < 256 and hasattr(xobjects, "get"):
                 form = xobjects.get(operands[0])
                 if (isinstance(form, pdf.Stream) and form.get("/Subtype") == pdf.Name.Form
                         and form.objgen not in parents and "/Ref" not in form
@@ -496,11 +483,11 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                         child_resources = form.get("/Resources")
                         if not isinstance(child_resources, pdf.Dictionary):
                             child_resources = resources
-                        child, child_resources, update, child_paints = visit(
+                        child, child_resources, update = visit(
                             child_ops, child_resources, (*parents, form.objgen),
                             child_matrix, styles[index][4], root_form or index,
-                            parameters[index], render_mode, styles[index][3])
-                        if update and (paint_only is None or child_paints):
+                            parameters[index], styles[index][3])
+                        if update:
                             clone = document.make_stream(pdf.unparse_content_stream(child))
                             for key, value in form.stream_dict.items():
                                 if key not in ("/Length", "/Filter", "/DecodeParms", "/Resources"):
@@ -519,27 +506,8 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                             changed = True
             token = mapping.get(index)
             if index in strike_skip:
-                fragment = edited_strikes.get(index, ())
-                output.extend(fragment)
-                retained |= paint_only is not None and bool(fragment)
+                output.extend(edited_strikes.get(index, ()))
                 changed = True
-                continue
-            if paint_only is not None:
-                if selected_shape or child_paints or token in shows:
-                    output.append(replacements.get(token, op) if replacements else op)
-                    retained = True
-                elif name in PAINT:
-                    # Preserve text advance and, where present, text clipping.
-                    hidden = 7 if render_mode >= 4 else 3
-                    output.extend((instruction("Tr", hidden), op, instruction("Tr", render_mode)))
-                    changed = True
-                elif name in {"S", "s", "f", "F", "f*", "B", "B*", "b", "b*"}:
-                    output.append(instruction("n"))
-                    changed = True
-                elif name in {"Do", "sh", "INLINE IMAGE"}:
-                    changed = True
-                else:
-                    output.append(op)
                 continue
             if graphics is not None and not parents and index in graphics:
                 output.extend(graphics[index])
@@ -574,9 +542,9 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                 changed = True
             else:
                 output.append(op)
-        return output, new_resources if new_resources is not None else resources, changed, retained
+        return output, new_resources if new_resources is not None else resources, changed
 
-    output, resources, changed, _ = visit(root_operators, page.resources, (), IDENTITY, ())
+    output, resources, changed = visit(root_operators, page.resources, (), IDENTITY, ())
     if changed:
         page.obj.Resources = resources
     return output, sources

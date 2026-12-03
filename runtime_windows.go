@@ -125,9 +125,7 @@ type viewResponse struct {
 	RasterWidth  int                     `json:"raster_width"`
 	RasterHeight int                     `json:"raster_height"`
 	RasterScale  float64                 `json:"raster_scale"`
-	DragLayer    bool                    `json:"drag_layer,omitempty"`
 	DragBounds   searchRect              `json:"drag_bounds,omitempty"`
-	dragPixels   []byte
 	Plates       []plateInfo             `json:"plates"`
 	UsedPlates   []plateInfo             `json:"used_plates"`
 	MergeInfo    []mergeSourceInfo       `json:"merge_info"`

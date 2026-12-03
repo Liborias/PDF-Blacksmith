@@ -23,7 +23,7 @@ func (a *app) swapLocalVersion(next documentContent, pages []int, damage *pageDa
 	v.resetSearch()
 	a.clearTextSelection()
 	move := &v.contentMove
-	if move.dropped && move.backdrop != nil && damage != nil && move.pick.source == damage.page {
+	if move.dropped && move.preview != nil && damage != nil && move.pick.source == damage.page {
 		move.settling = true
 	} else {
 		v.cancelCanvasContentMove()

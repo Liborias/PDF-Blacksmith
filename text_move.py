@@ -6,9 +6,8 @@ from math import isfinite
 import pikepdf as pdf
 
 from object_edit import ObjectError, clip_point, isolated_move_span, move_widgets, selected_page_items, translated_draw
-from text_block import remove_glyphs
 from text_edit import (TextError, code_size, instruction, invert, show_items, source_objects,
-                       strike_fragment, strike_marks, text_tree, underline_marks)
+                       strike_marks, text_tree, underline_marks)
 
 
 def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical):
@@ -61,37 +60,6 @@ def selected_text_runs(page, selected):
             raise ObjectError("Výběr textu se mezitím změnil. Vyberte jej znovu.")
         chosen_runs[token] = run, set(glyphs)
     return runs, chosen_runs, sources, context
-
-
-def selected_text_paint(page, items, selected):
-    """Generate opposite text selections while preserving each show operation's advance."""
-    _, choices, sources, context = selected_text_runs(page, selected)
-    shapes = {index for item in items for index in range(item.first+1, item.end+1)}
-    show, remove, keep, discard, clean_strikes, selected_strikes = set(), {}, {}, set(), {}, {}
-    for token, (run, chosen) in choices.items():
-        if context[token][2] in shapes:
-            continue  # The selected Form already includes this text and its appearance.
-        operators, index, style, independent, _, _ = sources[token]
-        advances = run["advances"]
-        complete = len(chosen) == len(run["glyphs"])
-        if advances:
-            codes = {run["glyph_indices"][glyph] for glyph in chosen}
-            step, entry = code_size(style[0]), operators[index-1]
-            remove[token] = remove_glyphs(entry, step, advances, codes)
-            if not complete:
-                others = set(range(len(advances)))-codes
-                keep[token] = remove_glyphs(entry, step, advances, others)
-                if marks := strike_marks(operators, index):
-                    clean_strikes[token] = strike_fragment(operators, marks, len(advances), others)
-                    selected_strikes[token] = strike_fragment(operators, marks, len(advances), codes)
-        elif complete and independent:
-            remove[token] = instruction("TJ", pdf.Array())
-        else:
-            raise ObjectError("Náhled části tohoto písma nelze sestavit.")
-        if complete:
-            discard.add(token)
-        show.add(token)
-    return (shapes, show), remove, keep, discard, clean_strikes, selected_strikes
 
 
 def move_selection(document, page, operators, candidates, edit, selected):
