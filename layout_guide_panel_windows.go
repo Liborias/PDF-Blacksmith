@@ -62,6 +62,7 @@ func (a *app) buildGuidePanel(){
 func (a *app) guidePanelSource()int{
  v:=a.view
  if v==nil||!v.ready()||v.page<0||v.page>=len(v.order){return 0}
+ if a.guideInspectorValid(){return a.layoutAids.guideScope.source}
  return v.order[v.page]
 }
 func (a *app) syncGuidePanel(){
@@ -75,7 +76,8 @@ func (a *app) syncGuidePanel(){
  var page layoutRulerPage
  var geometryOK bool
  if source>0&&source<=len(v.sizes){
-  page,geometryOK=readerLayoutRulerPage(v.geometry,v.order,v.rotations,v.page,v.box(),searchRect{0,0,1,1},v.pageDimensions(source,v.box()))
+  index:=slices.Index(v.order,source)
+  if index>=0{page,geometryOK=readerLayoutRulerPage(v.geometry,v.order,v.rotations,index,v.box(),searchRect{0,0,1,1},v.pageDimensions(source,v.box()))}
  }
  for i,row:=range rows{
   if row.group.ID!=0{labels[i]=row.group.Name;continue}
@@ -169,8 +171,7 @@ func (a *app) guidePanelCommand(id,notification int)bool{
   }
  }
  v.guideSelection.reconcile(&v.guides,source)
- v.invalidateOverlay(v.viewport)
- a.syncGuidePanel()
+ a.guideSelectionChanged(v)
  return true
 }
 
@@ -373,7 +374,7 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
     if action==guideRowColor{a.chooseGuideGroupColor(group,row.color);return true}
     changed=applyGuideGroupRowAction(&v.guides,&v.guideSelection,p.source,group,action,ctrl)
    }else{changed=applyGuideRowAction(&v.guides,&v.guideSelection,p.source,id,action,ctrl)}
-   if changed{v.invalidateOverlay(v.viewport);a.syncGuidePanel()}
+   if changed{a.guideSelectionChanged(v)}
    for i,r:=range p.rows{if r.guide.ID==id&&r.group.ID==group{sendMessage.Call(p.list,0x019e,uintptr(i),0);break}}
   }
   return true
@@ -391,7 +392,7 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
     if row.group.ID!=0{
      if msg.wParam==0x20{changed=applyGuideGroupRowAction(&v.guides,&v.guideSelection,p.source,row.group.ID,guideRowCheck,false)}else{changed=v.guides.setGuideGroupCollapsed(p.source,row.group.ID,msg.wParam==0x25)}
     }else if msg.wParam==0x20{changed=applyGuideRowAction(&v.guides,&v.guideSelection,p.source,row.guide.ID,guideRowCheck,false)}
-    if changed{v.invalidateOverlay(v.viewport);a.syncGuidePanel();for i,r:=range p.rows{if r.guide.ID==row.guide.ID&&r.group.ID==row.group.ID{sendMessage.Call(p.list,0x019e,uintptr(i),0);break}}}
+    if changed{a.guideSelectionChanged(v);for i,r:=range p.rows{if r.guide.ID==row.guide.ID&&r.group.ID==row.group.ID{sendMessage.Call(p.list,0x019e,uintptr(i),0);break}}}
    }
    return true
   }

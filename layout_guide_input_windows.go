@@ -58,14 +58,16 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
     v.invalidateOverlay(v.viewport)
     return true
    }
+   changed:=false
    if inside{
     if g.drag.crossed{
-     if id,ok:=g.drag.commit(&v.guides,g.drag.source,g.page,cursor);ok{v.guideSelection.click(&v.guides,g.drag.source,id,false)}
+     if id,ok:=g.drag.commit(&v.guides,g.drag.source,g.page,cursor);ok{changed=v.guideSelection.click(&v.guides,g.drag.source,id,false)}
     }else if !g.drag.create{
-     if _,ok:=guideCoordinateAt(g.page,g.drag.axis,cursor);ok{v.guideSelection.click(&v.guides,g.drag.source,g.drag.original.ID,g.drag.duplicate)}
+     if _,ok:=guideCoordinateAt(g.page,g.drag.axis,cursor);ok{changed=v.guideSelection.click(&v.guides,g.drag.source,g.drag.original.ID,g.drag.duplicate)}
     }
    }
    a.cancelNativeGuide()
+   if changed{a.guideSelectionChanged(v)}
    return true
   case 0x0201,0x0204,0x0207:
    return true
@@ -94,6 +96,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    var ok bool
    if strip{
     if routeLayoutGuideInput(layoutGuideInput{event:guideDown,enabled:true,validReader:true,validPage:true,strip:true,locked:v.guides.locked})!=guideStartCreation{continue}
+    if v.secondary{a.selectDocumentTab(v.rulerTab());return true}
     axis:=rulerHorizontal
     if vertical{axis=rulerVertical}
     drag,ok=beginLayoutGuideCreation(&v.guides,p.source,p.page,axis,cursor,float64(max(1,a.scale(7))))
@@ -107,10 +110,11 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
     if !found{continue}
     i:=v.guides.find(id)
     if i<0{continue}
+    if v.secondary{a.selectDocumentTab(v.rulerTab());return true}
     route:=routeLayoutGuideInput(layoutGuideInput{event:guideDown,enabled:true,validReader:true,validPage:true,hit:true,locked:!v.guides.editable(v.guides.guides[i])})
     if route==guideSelectLocked{
      v.guideSelection.click(&v.guides,p.source,id,keyDown(0x11))
-     v.invalidateOverlay(v.viewport)
+     a.guideSelectionChanged(v)
      return true
     }
     if route==guideStartExisting{drag,ok=beginLayoutGuideDrag(&v.guides,id,p.source,cursor,float64(max(1,a.scale(7))),keyDown(0x11))}
@@ -151,7 +155,7 @@ func (a *app) guideMouseContext(v *documentView,pos point)bool{
   ctx,ok:=beginLayoutGuideContext(&v.guides,p.source,id)
   if !ok{continue}
   session:=guideContextStripSession{view:v,tab:v.rulerTab(),generation:v.generation,page:p,context:ctx,anchor:pos,color:guideContextColorStage{ctx.original.Color,ctx.original.Color}}
-  a.showGuideContextStrip(session)
+  if a.showGuideContextStrip(session){a.layoutAids.revision++}
   return true
  }
  return false
@@ -276,8 +280,7 @@ func (a *app) guideContextStripCommand(id,notification int)bool{
  if i==guideStripLock{action=guideContextLock}else if i==guideStripTrash{action=guideContextDelete}
  v:=s.view
  if a.guideStripValid(s)&&s.context.apply(&v.guides,&v.guideSelection,s.page.source,action,s.color.pending,true){
-  v.invalidateOverlay(v.viewport)
-  if v==a.view{a.syncGuidePanel()}
+  if action==guideContextDelete{a.guideSelectionChanged(v)}else{v.invalidateOverlay(v.viewport);if v==a.view{a.syncGuidePanel()}}
  }
  return true
 }

@@ -559,6 +559,7 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 		a.cancelCanvasSelections()
 		a.view.clearCanvasContent()
 	}
+	a.clearGuideInspectorSelection()
 	a.layoutAids.temporary = false
 	if id == idSearchTab || id == idExportTab || id == idFileSign || id == idLayoutAids {
 		a.endTemporaryDocks()
@@ -597,6 +598,7 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 
 func (a *app) layout() {
  a.hideGuideContextStrip(false)
+ a.refreshGuideInspector()
 	// Initial comparison attachment also needs final reader geometry
 	// before scheduling. Nested switches are released only at the end.
 	if a.comparisonVisible() {
@@ -1794,7 +1796,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 	// Escape cancels an active gesture first (above). Otherwise dismiss
 	// the temporary properties before clearing a committed selection.
 	if msg.wParam==0x1b && !a.full && a.layoutAids.temporary &&
-		(msg.window==a.window || msg.window==a.sidebar || msg.window==a.sidebarTitle || msg.window==a.layoutAids.grid || msg.window==a.layoutAids.rulers) {
+		(msg.window==a.window || msg.window==a.sidebar || msg.window==a.sidebarTitle || msg.window==a.layoutAids.grid || msg.window==a.layoutAids.rulers || a.layoutAids.guideTemporary) {
 		if a.dismissLayoutAids() { setFocus.Call(a.window); return true }
 	}
 	if msg.wParam == 0x1b && msg.window == a.window && !a.full {

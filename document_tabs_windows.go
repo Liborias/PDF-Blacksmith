@@ -90,6 +90,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 		a.detachComparisonSurfaces(a.activeTab,tab)
 		defer a.restoreComparisonSurfaces()
 	}
+	a.clearGuideInspectorSelection()
 	a.storeActiveTab()
 	a.layoutAids.temporary = false
 	if a.comparison.tabs[0]==nil {a.rightAux.syncSearch(false, &a.rightDock)}

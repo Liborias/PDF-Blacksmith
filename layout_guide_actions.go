@@ -162,3 +162,10 @@ func (s *guideContextColorStage) choose(color layoutGuideColor,confirmed bool){
  if confirmed{s.pending=color}
 }
 func (s guideContextColorStage) changed()bool{return s.pending!=s.original}
+
+// The panel may inspect a visible page that is not the centered page.
+// Keep its source pinned until the reader's centered page changes.
+type guideInspectorScope struct{source,anchor,generation int}
+func (s guideInspectorScope) valid(source,anchor,generation int,sel layoutGuideSelection)bool{
+ return s.source>0&&source==s.source&&anchor==s.anchor&&generation==s.generation&&sel.source==s.source&&len(sel.ids)>0
+}

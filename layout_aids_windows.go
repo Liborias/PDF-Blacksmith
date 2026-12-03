@@ -10,6 +10,9 @@ const (
 type layoutAidsPanel struct {
 	grid, rulers uintptr
  guides nativeGuidePanel
+ guideTab *documentTab
+ guideScope guideInspectorScope
+ guideTemporary bool
 	temporary bool
 	revision  uint64
 }
@@ -84,6 +87,7 @@ func (a *app) toggleLayoutGrid() {
  a.toggleReaderGrid(a.view)
  if !a.comparisonVisible() && a.mode!=idLayoutAids {
   a.layoutAids.temporary=true
+  a.layoutAids.guideTemporary=false
   a.layoutAids.revision++
   a.layout()
  }
@@ -102,6 +106,8 @@ func (a *app) layoutAidsOutsideClick(msg *winMessage) uint64 {
 	if child != 0 || msg.window == a.sidebar || msg.window == a.sidebarTitle {
 		return 0
 	}
+	// The context strip belongs to the same guide; its clicks must not dismiss the inspector.
+	if p:=a.guideContextStrip; p.session.view!=nil && (msg.window==p.handle || slicesContainsGuideButton(p.buttons,msg.window)){return 0}
 	// The section's own floating help belongs to the temporary panel.
 	if a.propertyHelp.anchor!=0 && a.propertyHelp.handle!=0 {
 		anchorChild,_,_:=user32.NewProc("IsChild").Call(a.sidebar,a.propertyHelp.anchor)
@@ -115,7 +121,9 @@ func (a *app) dismissLayoutAids() bool {
 	if !a.layoutAids.temporary {
 		return false
 	}
+	if a.layoutAids.guideTemporary{a.clearGuideInspectorSelection()}
 	a.layoutAids.temporary = false
+	a.layoutAids.guideTemporary=false
 	a.hidePropertyHelp(false)
 	a.layout()
 	return true
@@ -192,4 +200,59 @@ func (a *app) drawLayoutGridOption(item *buttonDraw) bool {
 	}
 	if item.state&16!=0 { a.drawFocus(item.dc,bounds) }
 	return true
+}
+
+func slicesContainsGuideButton(buttons [4]uintptr,h uintptr)bool{
+ for _,b:=range buttons{if b!=0&&b==h{return true}}
+ return false
+}
+func (a *app) clearGuideInspectorSelection(){
+ p:=&a.layoutAids
+ if a.view!=nil&&p.guideTab!=nil&&a.activeTab==p.guideTab&&a.view.generation==p.guideScope.generation{
+  a.view.guideSelection.clear()
+  a.view.invalidateOverlay(a.view.viewport)
+ }
+ p.guideTab=nil;p.guideScope=guideInspectorScope{}
+ p.guideTemporary=false
+}
+func (a *app) guideInspectorValid()bool{
+ p,v:=&a.layoutAids,a.view
+ if v==nil||p.guideTab==nil||a.activeTab!=p.guideTab||!v.ready()||v.overview{return false}
+ return p.guideScope.valid(v.guideSelection.source,v.page,v.generation,v.guideSelection)
+}
+// Called before layout or when viewport/page changes. Do not recursively
+// lay out inside this function; the caller owns the layout transaction.
+func (a *app) refreshGuideInspector()bool{
+ p:=&a.layoutAids
+ if p.guideTab==nil{return false}
+ if a.guideInspectorValid()&&(!p.guideTemporary||p.temporary){return false}
+ wasTemporary:=p.guideTemporary&&p.temporary
+ a.clearGuideInspectorSelection()
+ if wasTemporary{p.temporary=false;a.hidePropertyHelp(false)}
+ return wasTemporary
+}
+func (a *app) guideSelectionChanged(v *documentView){
+ if v==nil{return}
+ v.invalidateOverlay(v.viewport)
+ // The shared properties dock always belongs to the active document.
+ if v!=a.view||v.secondary||a.activeTab==nil{return}
+ p:=&a.layoutAids
+ if len(v.guideSelection.ids)==0{
+  if p.guideTemporary&&p.temporary{a.dismissLayoutAids();return}
+  a.clearGuideInspectorSelection()
+  a.syncGuidePanel()
+  return
+ }
+ p.guideTab=a.activeTab
+ p.guideScope=guideInspectorScope{v.guideSelection.source,v.page,v.generation}
+ p.revision++
+ if a.mode!=idLayoutAids&&!a.full&&!a.busy{
+  wasOpen:=p.temporary
+  p.temporary=true;p.guideTemporary=true
+  a.syncGuidePanel()
+  if !wasOpen{a.layout()}
+ }else{
+  p.guideTemporary=false
+  a.syncGuidePanel()
+ }
 }

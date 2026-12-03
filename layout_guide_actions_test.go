@@ -93,3 +93,10 @@ func TestLayoutGuidesContextStrip(t *testing.T){
  s.choose(original,true)
  if s.changed(){t.Fatal("restore original")}
 }
+
+func TestLayoutGuidesInspectorScope(t *testing.T){
+ scope:=guideInspectorScope{source:7,anchor:2,generation:4}
+ sel:=layoutGuideSelection{source:7,ids:[]layoutGuideID{1}}
+ if !scope.valid(7,2,4,sel){t.Fatal("visible non-centered source")}
+ if scope.valid(8,2,4,sel)||scope.valid(7,3,4,sel)||scope.valid(7,2,5,sel)||scope.valid(7,2,4,layoutGuideSelection{}){t.Fatal("stale scope")}
+}

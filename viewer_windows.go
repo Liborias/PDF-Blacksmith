@@ -1635,6 +1635,10 @@ func (v *documentView) updatePageList() {
 }
 
 func (v *documentView) updateActions() {
+ if !v.secondary&&nativeGuideInputReady&&nativeGuideOverlayReady{
+  if v.app.refreshGuideInspector(){v.app.layout()}
+  v.app.syncGuidePanel()
+ }
 	loaded := v.ready()
 	if !v.secondary {
 		v.app.updateCommandBar()
