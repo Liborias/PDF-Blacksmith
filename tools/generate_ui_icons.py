@@ -34,6 +34,11 @@ EXTRA_ICONS = {
     "i-bold": ROOT / "assets" / "ui_bold.png",
     "i-italic": ROOT / "assets" / "ui_italic.png",
     "i-underline": ROOT / "assets" / "ui_underline.png",
+    "i-strikethrough": ROOT / "assets" / "ui_strikethrough.png",
+    "i-small_caps": ROOT / "assets" / "ui_small_caps.png",
+    "i-baseline_up": ROOT / "assets" / "ui_baseline_up.png",
+    "i-superscript": ROOT / "assets" / "ui_superscript.png",
+    "i-subscript": ROOT / "assets" / "ui_subscript.png",
     "i-duplicate": ROOT / "assets" / "ui_duplicate.png",
     "i-page_previous": ROOT / "assets" / "ui_page_previous.png",
     "i-page_next": ROOT / "assets" / "ui_page_next.png",
@@ -50,6 +55,10 @@ EXTRA_ICONS = {
     "i-image_edit": ROOT / "assets" / "ui_image_edit.png",
     "i-group_objects": ROOT / "assets" / "ui_group_objects.png",
     "i-nav_forms": ROOT / "assets" / "ui_nav_forms.png",
+    "i-word_spacing": ROOT / "assets" / "ui_word_spacing.png",
+    "i-paragraph_spacing": ROOT / "assets" / "ui_paragraph_spacing.png",
+    "i-indent_increase": ROOT / "assets" / "ui_indent_increase.png",
+    "i-indent_decrease": ROOT / "assets" / "ui_indent_decrease.png",
 }
 # Keep existing slots unchanged; these five masks form a separate strip.
 STEP82_SYMBOLS = ("i-font_size_down", "i-font_size_up", "i-regular", "i-ocr_region", "i-signature_verify")
@@ -85,6 +94,7 @@ def main():
     ids.append(mode_id)
     ids.extend("i-" + name for name in (
         "crop_mask", "background_mask", "mask_move_content", "mask_aspect_lock", "mask_invert", "crossing_selection",
+        "guide_unlock",
     ))
     for name in [*ids, *EXTRA_ICONS, *STEP82_SYMBOLS, *STEP97_SYMBOLS]:
         if name == mode_id:

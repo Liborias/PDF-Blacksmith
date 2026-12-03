@@ -5,11 +5,23 @@ from io import BytesIO
 from pathlib import Path
 import re
 import sys
+from typing import NamedTuple
 
 from fontTools.ttLib import TTFont, TTLibError
+from fontTools.unicodedata import ot_tags_from_script, script
 import pikepdf as pdf
 
 from text_edit import FAMILIES, TextError, instruction
+
+
+SYNTHETIC_CAP_SCALE = .8
+
+
+class FontGlyph(NamedTuple):
+    char: str
+    glyph: str
+    width: int
+    scale: float = 1.
 
 
 @dataclass
@@ -21,6 +33,67 @@ class BlockFace:
     ascent: float
     fake_bold: bool
     fake_italic: bool
+
+    def glyph(self, char):
+        return FontGlyph(char, self.cmap[char], self.widths[char])
+
+
+def small_cap_lookups(font, script_code):
+    """Find default-language smcp substitutions for this script."""
+    gsub = font.get("GSUB")
+    if gsub is None or gsub.table.ScriptList is None or gsub.table.FeatureList is None or gsub.table.LookupList is None:
+        return ()
+    table = gsub.table
+    scripts = {record.ScriptTag: record.Script.DefaultLangSys for record in table.ScriptList.ScriptRecord}
+    language = next((scripts[tag] for tag in (*ot_tags_from_script(script_code), "DFLT") if scripts.get(tag)), None)
+    if language is None:
+        return ()
+    features = table.FeatureList.FeatureRecord
+    lookups = table.LookupList.Lookup
+    candidates = sorted({lookup for index in (*language.FeatureIndex, language.ReqFeatureIndex)
+                         if 0 <= index < len(features) and features[index].FeatureTag == "smcp"
+                         for lookup in features[index].Feature.LookupListIndex if 0 <= lookup < len(lookups)})
+    mappings = []
+    for index in candidates:
+        lookup = lookups[index]
+        if lookup.LookupType == 1:
+            mappings.append(tuple(subtable.mapping for subtable in lookup.SubTable))
+        elif lookup.LookupType == 7:
+            mappings.append(tuple(subtable.ExtSubTable.mapping for subtable in lookup.SubTable
+                                  if subtable.ExtensionLookupType == 1))
+    return mappings
+
+
+def small_cap_glyphs(face, characters):
+    """Keep the original Unicode character when selecting a different outline."""
+    metrics = face.font["hmtx"].metrics
+    units = face.font["head"].unitsPerEm
+    mappings = {}
+    output = {}
+    for char in characters:
+        original = face.glyph(char)
+        if not char.islower():
+            output[char] = original
+            continue
+        code = script(char)
+        if code not in mappings:
+            try:
+                mappings[code] = small_cap_lookups(face.font, code)
+            except (AttributeError, IndexError, KeyError, TypeError, ValueError, TTLibError):
+                mappings[code] = ()
+        glyph = original.glyph
+        for lookup in mappings[code]:
+            glyph = next((subtable[glyph] for subtable in lookup if glyph in subtable), glyph)
+        scale = 1.
+        if glyph == original.glyph or glyph not in metrics or glyph == ".notdef":
+            upper = "ẞ" if char == "ß" else char.upper()
+            glyph = face.cmap.get(upper) if len(upper) == 1 else None
+            if glyph is None or glyph == original.glyph:
+                output[char] = original
+                continue
+            scale = SYNTHETIC_CAP_SCALE
+        output[char] = FontGlyph(char, glyph, round(metrics[glyph][0]*1000/units), scale)
+    return output
 
 
 def block_face(family, style, folder, font_data=None):
@@ -108,6 +181,14 @@ def unicode_cmap(characters):
 
 
 def embed_face(document,page,face,characters):
+    # Keep the plain writer's character-indexed interface.
+    glyphs = [face.glyph(char) for char in characters]
+    key, cids = embed_glyphs(document, page, face, glyphs)
+    return key, {glyph.char: cids[glyph] for glyph in glyphs}
+
+
+def embed_glyphs(document, page, face, glyphs, *, base_cmap=False):
+    glyphs = list(dict.fromkeys(glyphs))
     font=face.font
     head=font["head"]
     scale=1000/head.unitsPerEm
@@ -123,29 +204,32 @@ def embed_face(document,page,face,characters):
         Ascent=round(hhea.ascent*scale),Descent=round(hhea.descent*scale),
         CapHeight=round(getattr(os2,"sCapHeight",hhea.ascent)*scale),
         ItalicAngle=italic,StemV=85,FontFile2=embed))
-    glyph_ids=[font.getGlyphID(face.cmap[char]) for char in characters]
+    glyph_ids=[font.getGlyphID(glyph.glyph) for glyph in glyphs]
     mapping=b"\0\0"+b"".join(glyph.to_bytes(2,"big") for glyph in glyph_ids)
     cid=document.make_indirect(pdf.Dictionary(
         Type=pdf.Name.Font,Subtype=pdf.Name.CIDFontType2,BaseFont=base,
         CIDSystemInfo=pdf.Dictionary(Registry="Adobe",Ordering="Identity",Supplement=0),
         FontDescriptor=descriptor,CIDToGIDMap=document.make_stream(mapping),
-        W=pdf.Array([1,pdf.Array(face.widths[char] for char in characters)])))
+        W=pdf.Array([1,pdf.Array(glyph.width for glyph in glyphs)])))
+    # This cmap describes the editable font before CID glyph substitutions.
+    if base_cmap:
+        cid.PBBaseCMap = True
     composite=document.make_indirect(pdf.Dictionary(
         Type=pdf.Name.Font,Subtype=pdf.Name.Type0,BaseFont=base,Encoding=pdf.Name("/Identity-H"),
-        DescendantFonts=pdf.Array([cid]),ToUnicode=document.make_stream(unicode_cmap(characters))))
+        DescendantFonts=pdf.Array([cid]),ToUnicode=document.make_stream(unicode_cmap([glyph.char for glyph in glyphs]))))
     key=page.add_resource(composite,pdf.Name.Font,prefix="Text")
-    return key,{char:i.to_bytes(2,"big") for i,char in enumerate(characters,1)}
+    return key,{glyph:i.to_bytes(2,"big") for i,glyph in enumerate(glyphs,1)}
 
 
-def encoded_fragment(value,cids,extra,size):
-    if extra and " " in value:
-        data,items=bytearray(),[]
-        for char in value:
-            data.extend(cids[char])
-            if char==" ":
-                items.extend((pdf.String(bytes(data)),-1000*extra/size))
-                data.clear()
-        if data:
-            items.append(pdf.String(bytes(data)))
-        return instruction("TJ",pdf.Array(items))
-    return instruction("Tj",pdf.String(b"".join(cids[char] for char in value)))
+def encoded_fragment(value, cids, adjustments, size):
+    data, items = bytearray(), []
+    for index, char in enumerate(value):
+        data.extend(cids[char])
+        if extra := adjustments.get(index, 0):
+            items.extend((pdf.String(bytes(data)), -1000*extra/size))
+            data.clear()
+    if not items:
+        return instruction("Tj", pdf.String(bytes(data)))
+    if data:
+        items.append(pdf.String(bytes(data)))
+    return instruction("TJ", pdf.Array(items))

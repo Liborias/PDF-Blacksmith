@@ -66,6 +66,10 @@ var typographyAtlasIcons = map[int]string{
 	idTextBold:         "i-bold",
 	idTextItalic:       "i-italic",
 	idTextUnderline:    "i-underline",
+	idTextStrike:       "i-strikethrough",
+	idTextSmallCaps:    "i-small_caps",
+	idTextSuperscript:  "i-superscript",
+	idTextSubscript:    "i-subscript",
 	idTextAlignLeft:    "i-align_left",
 	idTextAlignCenter:  "i-align_center",
 	idTextAlignRight:   "i-align_right",
@@ -77,6 +81,9 @@ var typographyAtlasIcons = map[int]string{
 func (a *app) drawTextIcon(item *buttonDraw) bool {
 	id := int(item.controlID)
 	paths, symbol := textIcons[id], selectionIcons[id]
+	if id == idTextCharScalePresets {
+		paths = textIcons[idTextWidths]
+	}
 	if approved := a.propertyIconSymbol(item.handle); approved != "" {
 		symbol = approved
 	}
@@ -138,6 +145,12 @@ func (a *app) drawTextIcon(item *buttonDraw) bool {
 		mixedMask = inlineItalic
 	case idTextUnderline:
 		mixedMask = inlineLine
+	case idTextStrike:
+		mixedMask = inlineStrike
+	case idTextSmallCaps:
+		mixedMask = inlineSmallCaps
+	case idTextSuperscript, idTextSubscript:
+		mixedMask = inlineScript
 	}
 	bounds := item.bounds
 	width, height := int(bounds.right-bounds.left), int(bounds.bottom-bounds.top)

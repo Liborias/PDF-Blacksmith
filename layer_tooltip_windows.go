@@ -72,7 +72,15 @@ func (a *app) layerRowHover(message uint32,wParam,lParam uintptr) {
 			object,text=row.item.Object,row.item.Text
 			hidden=row.item.Kind=="hidden_text"
 		}
+		if state := a.workingRowState(row); state != 0 {
+			heading := uiWorkingLocked
+			if state&workHidden != 0 {
+				heading = uiWorkingHidden
+			}
+			setText(p.help, a.uiText(heading))
+		} else {
 		a.setLayerHelp(layerHelpForRow(strings.HasPrefix(row.id,"ocg/"),row.branch,hidden,row.item!=nil,object,text))
+		}
 		if p.hoverLabel!=label || a.tooltipCaptions[p.list].label!=label {
 			if a.tooltip!=0 { sendMessage.Call(a.tooltip,0x0400+28,0,0) }
 			a.setTooltip(p.list,label)

@@ -7,6 +7,7 @@ from pikepdf import Array, Dictionary, Name, NameTree, OutlineItem, Pdf, String
 from pypdfium2 import PdfDocument
 
 from check_merge import call as merge_request
+from export_target_protocol import capture_export_approval, capture_source_approval
 from preview import call
 
 
@@ -64,7 +65,9 @@ def check_bookmarks(folder):
     bad = {"bookmarks": [{"index": 0, "title": "Chybná", "page": 4}]}
     call("", source, "save_document", expected="error", view=bad, output=str(extracted))
     assert not extracted.exists()
-    call("", source, "transform", view=draft, preset="export", output=str(extracted))
+    call("", source, "transform", view=draft, preset="export", output=str(extracted),
+         export_target=capture_export_approval(extracted, protected=(source,)),
+         export_sources=capture_source_approval(str(source), str(source)))
     assert call("", extracted, "describe")["view"]["bookmarks"] == call("", edited, "describe")["view"]["bookmarks"]
     merge_request("merge", [{"path": str(source), "view": draft}, {"path": str(source)}], output=str(merged))
     assert any(b["title"] == "Nová záložka" and b["page"] == 1

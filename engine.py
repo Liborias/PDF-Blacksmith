@@ -773,10 +773,20 @@ def inspect_document(src, request, *, raster=False, reader=None):
         if action == "describe":
             return {**describe(pdf), "bookmarks": describe_bookmarks(pdf)}
         if action in ("screen", "thumbnail") and raster:
-            rendered = render_screen(pdf, src, view, password, thumbnail=action == "thumbnail", reader=reusable)
+            rendered = render_screen(pdf, src, view, password, thumbnail=action == "thumbnail", reader=reusable,
+                                     hidden=view.get("hidden_objects", ()))
             if rendered is not None:
                 return rendered
         exe = ghostscript_path(request)
+        if action in ("screen", "thumbnail") and view.get("hidden_objects"):
+            from working_view import working_page
+            payload = working_page(pdf, view.get("page", 1), view["hidden_objects"])
+            with tempfile.TemporaryDirectory(prefix="pdf-work-view-") as folder:
+                copy = Path(folder) / "page.pdf"
+                copy.write_bytes(payload)
+                with open_pdf(copy, "") as projected:
+                    return screen_page(projected, copy, {**view, "page": 1}, exe, run_ghostscript,
+                                       stage_for_render, thumbnail=action == "thumbnail")
         if action in ("screen", "thumbnail", "print_page"):
             return screen_page(pdf, src, view, exe, run_ghostscript, stage_for_render,
                                printed=action == "print_page", thumbnail=action == "thumbnail")
@@ -843,6 +853,7 @@ def write_page_edits(pdf, src, password, pending, view):
 
 def edit_text_document(src, request):
     from text_edit import TextError, describe_text, replace_runs
+    from working_view import capture_working_targets, remap_working_targets
 
     view, password = request.get("view", {}), request.get("pdf_password", "")
     def selected(pdf):
@@ -855,19 +866,24 @@ def edit_text_document(src, request):
         with open_pdf(src, password) as pdf:
             page = selected(pdf)
             if request["action"] == "text_probe":
-                return {"text_page": describe_text(page)}
+                return {"text_page": describe_text(page, view.get("blocked_text", ()),
+                                                   set(view.get("blocked_objects", ())))}
             from text_block import strip_selection
+            from working_view import check_text_projection, copy_view_catalog, hidden_paints
+            from object_edit import ObjectError
             try:
-                operators, _, _ = strip_selection(pdf, page, request.get("text_selection"))
-                with pikepdf.Pdf.new() as clean:
-                    clean.add_pages_from(pdf, [view.get("page", 1)-1], outlines="ignore")
-                    if intents := pdf.Root.get("/OutputIntents"):
-                        clean.Root.OutputIntents = clean.copy_foreign(pdf.make_indirect(intents))
-                    clean.pages[0].obj.Contents = clean.make_stream(pikepdf.unparse_content_stream(operators))
-                    buffer = BytesIO()
-                    clean.save(buffer)
-                    rendered = render_screen(clean, buffer.getvalue(), {**view, "page": 1}, "")
-            except TextError as exc:
+                hidden = view.get("hidden_objects", ())
+                check_text_projection(page, request.get("text_selection"), hidden)
+                with hidden_paints(pdf, page, hidden):
+                    operators, _, _ = strip_selection(pdf, page, request.get("text_selection"))
+                    with pikepdf.Pdf.new() as clean:
+                        clean.add_pages_from(pdf, [view.get("page", 1)-1], forms="preserve", outlines="ignore")
+                        copy_view_catalog(pdf, clean)
+                        clean.pages[0].obj.Contents = clean.make_stream(pikepdf.unparse_content_stream(operators))
+                        buffer = BytesIO()
+                        clean.save(buffer)
+                        rendered = render_screen(clean, buffer.getvalue(), {**view, "page": 1}, "")
+            except (TextError, ObjectError) as exc:
                 raise UserError(str(exc)) from exc
             if rendered is None:
                 raise UserError("Podklad textu se nepodařilo vykreslit.")
@@ -877,6 +893,8 @@ def edit_text_document(src, request):
     with output_file(src, request) as pending:
         with open_pdf(src, password) as pdf:
             cleared = prepare_edit(pdf, request)
+            page = selected(pdf)
+            tracked = capture_working_targets(page, request)
             try:
                 edits = request.get("text_edit", {})
                 if "block" in edits:
@@ -890,6 +908,8 @@ def edit_text_document(src, request):
             clear_pdfx_claim(pdf)
             write_page_edits(pdf, src, password, pending, view)
             description = describe_edit(pdf, request, [view.get("page", 1)], cleared, pending=pending)
+            if tracked and "changed_pages" in description:
+                description["working_remap"] = remap_working_targets(page, tracked)
         if not same_file_state(source_state, src.stat()):
             raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
     return {**description, "message": "Text byl upraven v otevřené kartě."}
@@ -926,29 +946,38 @@ def edit_object_document(src, request):
         if action in ("object_probe", "object_snapshot", "object_crop_preview", "object_crop_motion_preview", "object_drag_preview"):
             with open_pdf(src, password) as document:
                 number, rotation, page = select(document)
-                operators = pikepdf_operators(page)
-                candidates = list(draws(page, operators))
-                if action == "object_probe":
-                    return {"object_page": describe_objects(page, operators, candidates, widgets=not has_xfa(document))}
-                if action == "object_drag_preview":
-                    from reader_drag import drag_preview
-                    return drag_preview(document, page, number, operators, candidates, edit, request.get("text_selection"), view)
-                items = selected_draws(candidates, edit)
-                if action == "object_crop_motion_preview":
-                    return crop_motion_preview(page, operators, items, edit, view)
-                if action == "object_crop_preview":
-                    return crop_preview(page, operators, items, rotation)
-                return snapshot_object(document, number, page, operators, candidates, items, rotation,
-                                       capsule_only=edit.get("capsule_only") is True)
+                from working_view import check_text_projection, hidden_paints
+                hidden = view.get("hidden_objects", ()) if action in ("object_drag_preview", "object_crop_motion_preview") else ()
+                check_text_projection(page, request.get("text_selection"), hidden)
+                with hidden_paints(document, page, hidden):
+                    operators = pikepdf_operators(page)
+                    candidates = list(draws(page, operators))
+                    if action == "object_probe":
+                        result = describe_objects(page, operators, candidates, widgets=not has_xfa(document))
+                        if blocked := set(view.get("blocked_objects", ())):
+                            result["objects"] = [obj for obj in result["objects"] if obj["token"] not in blocked]
+                        return {"object_page": result}
+                    if action == "object_drag_preview":
+                        from reader_drag import drag_preview
+                        return drag_preview(document, page, number, operators, candidates, edit, request.get("text_selection"), view)
+                    items = selected_draws(candidates, edit)
+                    if action == "object_crop_motion_preview":
+                        return crop_motion_preview(document, page, number, operators, items, edit, view)
+                    if action == "object_crop_preview":
+                        return crop_preview(page, operators, items, rotation)
+                    return snapshot_object(document, number, page, operators, candidates, items, rotation,
+                                           capsule_only=edit.get("capsule_only") is True)
 
         with output_file(src, request) as pending:
             with open_pdf(src, password) as document:
+                from working_view import capture_working_targets, remap_working_targets
                 number, rotation, page = select(document)
                 cleared = prepare_edit(document, request)
+                tracked = capture_working_targets(page, request)
                 operators = pikepdf_operators(page)
-                if edit.get("operation") == "move_selection":
-                    from text_move import move_selection
-                    move_selection(document, page, operators, list(draws(page, operators)), edit, request.get("text_selection"))
+                if edit.get("operation") in {"move_selection", "scale_selection", "rotate_selection"}:
+                    from text_move import transform_selection
+                    transform_selection(document, page, operators, list(draws(page, operators)), edit, request.get("text_selection"))
                 elif edit.get("operation") == "paste":
                     paste_object(document, page, operators, edit, rotation, box_options(view)[0])
                 else:
@@ -956,12 +985,18 @@ def edit_object_document(src, request):
                 clear_pdfx_claim(document)
                 write_page_edits(document, src, password, pending, view)
                 description = describe_edit(document, request, [number], cleared, pending=pending)
+                if tracked and "changed_pages" in description:
+                    description["working_remap"] = remap_working_targets(page, tracked)
             if not same_file_state(state, src.stat()):
                 raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
     except ObjectError as exc:
         raise UserError(str(exc)) from exc
     if edit.get("operation") == "move_selection":
         return {**description, "message": "Výběr byl přesunut."}
+    if edit.get("operation") == "scale_selection":
+        return {**description, "message": "Velikost výběru byla změněna."}
+    if edit.get("operation") == "rotate_selection":
+        return {**description, "message": "Výběr byl otočen."}
     if edit.get("operation") in ("crop", "replace_crop"):
         return {**description, "message": "Obrázek byl oříznut v otevřené kartě."}
     if edit.get("operation") == "translate_crop":
@@ -1699,11 +1734,8 @@ def respond(payload, *, raster=False, reader=None):
     try:
         result = dispatch(json.loads(payload), raster=raster, reader=reader)
         if raster and isinstance(result, dict):
-            if (base := result.pop("raster", None)) is not None:
-                layer = result.pop("drag_raster", None)
-                if layer is not None:
-                    result["drag_layer"] = True
-                pixels = (base,) if layer is None else (base, layer)
+            if (frame := result.pop("raster", None)) is not None:
+                pixels = (frame,)
         if isinstance(result, str):
             response = {"status": "ok", "message": result}
         else:

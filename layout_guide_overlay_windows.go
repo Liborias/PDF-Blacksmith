@@ -18,13 +18,39 @@ func (v *documentView) visibleGuidePages() []layoutGuideVisiblePage {
   b:=v.pageBounds(sheet)
   // Never draw on a loading/error placeholder or a pending damaged page.
   if cache.frames[source].image==nil&&!v.hasDetailFrame(source,b){continue}
-  damaged:=false
-  for tile:=range v.rasterDamage{if tile.page==source{damaged=true;break}}
-  if damaged{continue}
+  if v.guideRasterPending(source){continue}
   p,ok:=readerLayoutRulerPage(v.geometry,v.order,v.rotations,sheet.index,v.box(),searchRect{float64(b.left),float64(b.top),float64(b.right),float64(b.bottom)},v.pageDimensions(source,v.box()))
   if ok{pages=append(pages,layoutGuideVisiblePage{source,p})}
  }
  return pages
+}
+
+// Offscreen detail tiles can remain dirty until they are next scrolled into view.
+func (v *documentView) guideRasterPending(page int) bool {
+	if _, pending := v.rasterDamage[screenTile{page: page}]; pending {
+		return true
+	}
+	for _, tile := range v.visibleDetails {
+		if tile.page != page {
+			continue
+		}
+		if _, pending := v.rasterDamage[tile]; pending {
+			return true
+		}
+	}
+	return false
+}
+
+func (v *documentView) invalidateRestoredGuides(page int) {
+	if v.guides.hidden || len(v.guides.guides) == 0 || v.guideRasterPending(page) {
+		return
+	}
+	if bounds, source := v.textSheetAt(0, 0, page); source != 0 {
+		bounds := intersectInlineRect(v.viewport, bounds)
+		if bounds.right > bounds.left && bounds.bottom > bounds.top {
+			v.invalidateOverlay(bounds)
+		}
+	}
 }
 
 func (v *documentView) paintLayoutGuides(dc uintptr){

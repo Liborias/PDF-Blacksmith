@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"slices"
 	"syscall"
 	"unicode/utf16"
@@ -18,8 +19,99 @@ const (
 var typographicSizes = []float64{6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 60, 72, 96, 120, 144, 200, 300, 450, 600}
 
 const mixedTextNumber = "—"
+const baselineShiftLimit = 20
+
+const (
+	minCharScale        = 50
+	maxCharScale        = 200
+	inlineScaleStyleBase = 19000
+	minWordSpace        = -5
+	maxWordSpace        = 40
+	wordSpaceSteps      = (maxWordSpace-minWordSpace)*2 + 1
+)
+
+type inlineTypography struct {
+	scale, wordSpace float64
+}
+
+type inlineTypographySpan struct {
+	start, end int
+	metrics    inlineTypography
+}
+
+func inlineScaleFromFormat(format inlineCharFormat) float64 {
+	value := float64(-int(format.style)-inlineScaleStyleBase) / 20
+	if format.mask&inlineCharScale != 0 && value >= minCharScale && value <= maxCharScale {
+		return value
+	}
+	return 100
+}
+
+// RichEdit retains the spacing tag with each range through typing and Undo.
+// The tag uses the revision-author byte without marking text as revised.
+// Reserve tags for half-point steps and keep other precise values in a table.
+func (e *inlineTextEditor) wordSpaceTag(value float64) (byte, bool) {
+	if value == 0 {
+		return 0, true
+	}
+	steps := (value - minWordSpace) * 2
+	if math.Abs(steps-math.Round(steps)) < 1e-8 {
+		return byte(math.Round(steps)) + 1, true
+	}
+	at := slices.Index(e.importedWordSpaces, value)
+	if at < 0 {
+		at = len(e.importedWordSpaces)
+		if wordSpaceSteps + 1 + at > 255 {
+			return 0, false
+		}
+		e.importedWordSpaces = append(e.importedWordSpaces, value)
+	}
+	return byte(wordSpaceSteps + 1 + at), true
+}
+
+func (e *inlineTextEditor) typographyFromFormat(format inlineCharFormat) inlineTypography {
+	metrics := inlineTypography{scale: inlineScaleFromFormat(format)}
+	if format.mask&inlineWordSpace != 0 && format.author != 0 {
+		tag := int(format.author)
+		if tag <= wordSpaceSteps {
+			metrics.wordSpace = minWordSpace + float64(tag-1)/2
+		} else if index := tag - wordSpaceSteps - 1; index < len(e.importedWordSpaces) {
+			metrics.wordSpace = e.importedWordSpaces[index]
+		}
+	}
+	return metrics
+}
+
+// EM_GETCHARFORMAT does not reliably report mixed private tags. Cache the
+// exact spans until the next format or text edit.
+func (a *app) inlineTypographySpans(length int) []inlineTypographySpan {
+	e := &a.textTool.inline
+	if !e.hasExtraTypography {
+		return []inlineTypographySpan{{0, length, inlineTypography{scale: 100}}}
+	}
+	if e.typographySpans != nil {
+		return e.typographySpans
+	}
+	start, end := inlineSelection(e.handle)
+	defer selectInline(e.handle, start, end)
+	for at := 0; at < length; at++ {
+		selectInline(e.handle, at, at+1)
+		value := e.typographyFromFormat(readInlineFormat(e.handle))
+		n := len(e.typographySpans)
+		if n > 0 && e.typographySpans[n-1].metrics == value {
+			e.typographySpans[n-1].end = at + 1
+		} else {
+			e.typographySpans = append(e.typographySpans, inlineTypographySpan{at, at + 1, value})
+		}
+	}
+	return e.typographySpans
+}
 
 func (a *app) typographyCommand(id int) bool {
+	if id == idTextCharScalePresets {
+		a.pickCharScalePreset()
+		return true
+	}
 	if id < idTextSmaller || id > idTextTracking {
 		return false
 	}
@@ -60,6 +152,22 @@ func (a *app) typographyCommand(id int) bool {
 	return true
 }
 
+func (a *app) pickCharScalePreset() {
+	p := &a.textTool
+	if frame := a.inlineCurrent(); frame == nil || !frame.editable || a.busy {
+		return
+	}
+	presets := [...]float64{50, 75, 90, 100, 110, 125, 150, 200}
+	var entries []popupItem
+	for _, scale := range presets {
+		entries = append(entries, popupItem{label: formatTextNumber(scale) + " %"})
+	}
+	if index := a.trackPopup(p.charScalePresets, 144, entries); index >= 0 {
+		setText(p.charScale, formatTextNumber(presets[index]))
+	}
+	a.focusInlineEditor()
+}
+
 func (a *app) syncInlineControls(edited uintptr) {
 	p, e := &a.textTool, &a.textTool.inline
 	if a.inlineCurrent() == nil || !e.visible || e.loading || e.layoutPosted || a.busy {
@@ -67,28 +175,55 @@ func (a *app) syncInlineControls(edited uintptr) {
 	}
 	e.loading = true
 	defer func() { e.loading = false }()
+	a.syncParagraphSpacingControls()
 	start, end := inlineSelection(e.handle)
 	// Without a character selection the Typography commands address the active frame.
-	wholeFrame := start == end && a.inlineValue() != ""
+	content := a.inlineValue()
+	wholeFrame := start == end && content != ""
 	if wholeFrame {
 		sendMessage.Call(e.handle, 0x000b, 0, 0) // WM_SETREDRAW
 		selectInline(e.handle, 0, -1)
 	}
 	format := readInlineFormat(e.handle)
-	if format.mask&inlineTracking != 0 && (wholeFrame || end-start > 1) {
+	if format.mask&inlineTOMMetrics != 0 && (wholeFrame || end-start > 1) {
 		document := inlineTextDocument(e.handle)
 		defer document.release()
 		selection := document.selection()
 		defer selection.release()
-		if selection.mixedSpacing() {
-			format.mask &^= inlineTracking
-		}
+		format.mask &^= selection.mixedCharacterMask(format.mask)
 	}
 	if wholeFrame {
 		selectInline(e.handle, start, end)
 		sendMessage.Call(e.handle, 0x000b, 1, 0)
 	}
 	e.mixedFormat = inlineBaseMask &^ format.mask
+	metrics := e.typographyFromFormat(format)
+	if e.hasExtraTypography && content != "" {
+		length := len(utf16.Encode([]rune(content)))
+		left, right := start, end
+		if wholeFrame {
+			left, right = 0, length
+		}
+		sendMessage.Call(e.handle, 0x000b, 0, 0)
+		spans := a.inlineTypographySpans(length)
+		sendMessage.Call(e.handle, 0x000b, 1, 0)
+		first := true
+		for _, span := range spans {
+			if span.start >= right || span.end <= left {
+				continue
+			}
+			if first {
+				metrics, first = span.metrics, false
+				continue
+			}
+			if span.metrics.scale != metrics.scale {
+				e.mixedFormat |= inlineCharScale
+			}
+			if span.metrics.wordSpace != metrics.wordSpace {
+				e.mixedFormat |= inlineWordSpace
+			}
+		}
+	}
 	choice := a.choices[p.font]
 	if e.mixedFormat&inlineFace != 0 {
 		if choice.placeholder == "" {
@@ -110,8 +245,11 @@ func (a *app) syncInlineControls(edited uintptr) {
 	}{
 		{p.size, inlineSize, float64(format.height) / 20},
 		{p.tracking, inlineTracking, float64(format.spacing) / 20},
+		{p.baselineShift, inlineBaseline, float64(format.offset) / 20},
+		{p.charScale, inlineCharScale, metrics.scale},
+		{p.wordSpace, inlineWordSpace, metrics.wordSpace},
 	} {
-		if field.control != edited {
+		if field.control != edited && (field.control != p.wordSpace || !e.wordSpacePending) {
 			value := formatTextNumber(field.value)
 			if e.mixedFormat&field.mask != 0 {
 				value = mixedTextNumber
@@ -121,11 +259,22 @@ func (a *app) syncInlineControls(edited uintptr) {
 			}
 		}
 	}
-	for flag, control := range map[uint32]uintptr{inlineBold: p.bold, inlineItalic: p.italic, inlineLine: p.underline} {
+	for flag, control := range map[uint32]uintptr{inlineBold: p.bold, inlineItalic: p.italic,
+		inlineLine: p.underline, inlineStrike: p.strike, inlineSmallCaps: p.smallCaps} {
 		a.setChecked(control, format.mask&flag != 0 && format.effects&flag != 0)
 	}
+	script := scriptNormal
+	if format.mask&inlineScript == inlineScript {
+		script = inlineScriptValue(format)
+	}
+	a.setInlineScriptChecks(script)
 	a.setChecked(p.regular, format.mask&(inlineBold|inlineItalic) == inlineBold|inlineItalic &&
 		format.effects&(inlineBold|inlineItalic) == 0)
+}
+
+func (a *app) setInlineScriptChecks(script textScript) {
+	a.setChecked(a.textTool.superscript, script == scriptSuper)
+	a.setChecked(a.textTool.subscript, script == scriptSub)
 }
 
 func (a *app) stepInlineSizes(larger bool) {

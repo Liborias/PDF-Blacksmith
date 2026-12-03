@@ -1,0 +1,154 @@
+# Předání Codexu · PDF Blacksmith
+
+## 3. prosince 2026 · C2.3 Otáčení smíšeného výběru
+
+Kruhový úchyt u rámečku otáčí text a objekty kolem společného středu. Čtečka používá stejnou transformaci pro živý výřez i výsledné PDF. Zápis zachová nativní text, vektorovou kresbu a vzhled podtržení a přeškrtnutí. Otočený text lze dál upravovat ve vodorovném textovém poli, po potvrzení se zapíše pod původním úhlem. Výběr s formulářovým polem má dostupný přesun a změnu velikosti, kruhový úchyt se u něj nezobrazuje.
+
+Kontroly PDF ověřují otočení o 37,25°, otočené zobrazení stránky, shodu náhledu s uloženým výřezem, zachování sousedních znaků a druhé stránky, dekorace a přepsání otočeného odstavce. Poppler nezávisle přečetl celý text s otočeným prostředním znakem. Go testy prošly na Linuxu a pro Windows x64 ve Wine. Testy okna ve Wine ověřily otáčení, Zpět a Znovu, přepsání otočeného textu se zachováním úhlu a účaří a regresi přesunu a změny velikosti.
+
+Čítač Codexu je **3 od posledního ověřeného EXE**. Návrh pro příští integrační krok je aktualizovat schválený rozsah z `c69a5e2` na tento dokončený stav včetně změny velikosti C2.2 a rotace C2.3. Základ ChatGPT zůstává `9f0602f`, novější záznamy ChatGPT mění pouze dokumentaci. Společný předek je `d01753b` a draft PR #3 hlásí konflikty. Po schválení rozsahu použít existující integrační větev `integration/exe-guides-c1-c2-1` a ověřit společný stav před případným sestavením. [Integrační zadání](https://github.com/Liborias/PDF-Blacksmith/blob/chatgpt/ui-review/docs/pracovni/chatgpt/CODEX_INTEGRATION_TASK.md)
+
+## 3. prosince 2026 · C2.2 Proporcionální změna velikosti smíšeného výběru
+
+Společný rámeček textu a objektů má čtyři rohové úchyty s diagonálním kurzorem. Tažení drží protější roh a poměr stran, bez převrácení a v hranicích stránky. Tažení za obsah dál přesouvá výběr. Pouhé kliknutí na úchyt nezapisuje změnu. Živý náhled zpracovává stejnou geometrii jako zápis a překresluje dotčený výřez. PDF zachová písmo, vektorové příkazy, pořadí kresby a hodnoty podporovaných polí. Úplně vybraný textový rámeček zachová odstavce a přepočte jejich rozměry a odsazení. U podtržených a přeškrtnutých úseků je třeba vybrat celý úsek, stejně jako při přesunu.
+
+Go testy a okno Windows x64 ve Wine ověřují čtyři rohy, otočené zobrazení, živé tažení, zápis, Zpět a Znovu. Kontroly PDF zahrnují částečný výběr znaků, nezměněný sousední text a stránku, vektorovou geometrii, průhlednost, formulářové pole, podtržení a přeškrtnutí i opětovnou úpravu uloženého odstavce. Poppler nezávisle potvrdil 150% měřítko a původní polohu sousedního řádku.
+
+Čítač Codexu je **2 od posledního ověřeného EXE**. Další navržený krok C2.3 je rotace smíšeného výběru kolem středu rámečku s živým náhledem a ověřením nativního zápisu. Podmínky společného sestavení platí podle [koordinačního postupu](https://github.com/Liborias/PDF-Blacksmith/blob/chatgpt/ui-review/docs/pracovni/chatgpt/BUILD_COORDINATION.md).
+
+## 3. prosince 2026 · C2.1 Pořadí vykreslení při tažení
+
+Schválená oprava používá pro náhled stejný přesun PDF jako zápis. PDFium vykreslí výřez kolem původní a nové polohy oříznutý na viditelnou část stránky. Náhled respektuje překrytí, ořez a průhlednost. Čtečka má jeden požadavek popředí a po jeho dokončení zpracuje aktuální polohu kurzoru. První snímek dočasně zastupuje obrys. Po puštění zůstane poslední hotový snímek viditelný do aktualizace příslušných dlaždic. Výslovná volba seskupit samostatné objekty při puštění používá dosavadní pořadí kresby skupiny.
+
+Go testy prošly na Linuxu a pro Windows x64 ve Wine. Test okna ve Wine ověřil několik poloh v rámci jediného tažení smíšeného výběru, překrytí v cíli před puštěním i po něm, nezměněnou druhou stránku, integritu PDF, editovatelný text a Zpět a Znovu. Regrese porovnává výřez s uloženým PDF po pixelech při otočení a zahrnuje neprůhledné překrytí, průhlednost, Násobit, ořez, částečný výběr znaků a formulářové pole. Prošly také kontroly textu, objektů a záložek. Na šesti stránkách 72stránkového katalogu o velikosti 50 MB vyšel medián pěti výřezů o velikosti 437 × 354 px na 20–26 ms podle stránky v testu Python/PDFium na Linuxu.
+
+Čítač Codexu je **1 od posledního ověřeného EXE**. Další pracovní EXE až na konci uceleného bloku a nejdříve po osmi dokončených implementačních krocích. Před sestavením ověřit aktuální větve a jejich CI, načíst START/HANDOFF z větve ChatGPT, předložit rozsah integrace ke schválení, vytvořit obnovitelný bod a sestavit ze společného ověřeného commitu. V předání zaznamenat zdrojová SHA, integrační SHA, testy a výjimky. [Závazný koordinační postup](https://github.com/Liborias/PDF-Blacksmith/blob/chatgpt/ui-review/docs/pracovni/chatgpt/BUILD_COORDINATION.md)
+
+Další navržený krok C2.2 je společný transformační rámeček s rohovými úchyty pro proporcionální změnu velikosti smíšeného výběru na jedné stránce. Ověřit editovatelný text, vektorovou kresbu a Zpět a Znovu. Rotace a další transformace navážou samostatně.
+
+## 3. prosince 2026 · Pracovní sestavení Windows x64 po typografii C1
+
+Schválené sestavení zahrnuje devět dokončených kroků C1 na větvi `codex/ui-palette-v6`. Zdroj funkcí je commit `d2465b6d4d10ff6efa34757bd6d7f14edd2fe64e`. Sestavovací commit `7a4531e64ebc39345f379025cd585ab7203a30ff` přidal spouštěcí soubor Codexu do existujícího workflow `review-build.yml`. Go testy a sestavení Windows x64 přes `build.sh` prošly. [Běh GitHub Actions 47112451132](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47112451132)
+
+ZIP obsahuje `PDFBlacksmith-review-7a4531e64ebc.exe`, `SHA256SUMS.txt`, `BUILD_INFO.txt` a licenci ikon Lucide. GitHub uvádí 76 748 371 bajtů a dostupnost do 2. ledna 2027 ve 14:08 SEČ. [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47112451132/artifacts/15722646920)
+
+- SHA-256 souboru EXE je `3805653291af7b0297d6e2397a668113a53136f72fd1354fd53edf4861cde5d5`.
+- SHA-256 archivu ZIP je `9c7bda8010ffe4f96961b7f321f0d086fa5764c790d3303927571bbb0ada6b60`.
+
+Stažený archiv prošel ověřením obou součtů, souboru `BUILD_INFO.txt` i formátu EXE pro Windows x64 s grafickým rozhraním. Ze staženého EXE se ve Wine podařilo otevřít PDF, změnit odsazení, vrátit i zopakovat úpravu a po novém otevření přečíst uložené hodnoty. Zabalené moduly Pythonu a JSON soubory odpovídají zdrojovému stromu sestavení. S přibaleným Pythonem a Ghostscriptem 10.08.0 prošlo všech 107 exportních testů. Ověřením sestavení se čítač implementačních kroků Codexu vrací na nulu.
+
+Další navržený krok je audit přesunu a transformací smíšeného výběru textu a objektů v bloku C2.
+
+## 3. prosince 2026 · C1.9 Odsazení odstavce
+
+Schválená dávka navazuje na mezery před a za odstavcem v commitu `eed38e1`. **Text → Pokročilé nastavení odstavce** nabízí odsazení zleva a zprava od 0 do 80 mm a relativní odsazení prvního řádku od −40 do 40 mm. Šipky podle HTML v3.26 mění levé odsazení po 5 mm. Bez výběru se upraví odstavec pod kurzorem. Smíšená hodnota se značí pomlčkou.
+
+RichEdit používá vlastní metriky prvního a dalších řádků. Změna jedné hodnoty zachová ostatní metriky vybraných odstavců. Při ukládání se zalomení a zarovnání počítají z dostupné šířky každého řádku. `PBParagraphIndents` uchovává odsazení i u prázdných odstavců. Předchozí značka `PBParagraphSpacing` uchovává svislé odstupy. Zápis odmítne odsazení, které vyčerpá šířku textového rámečku.
+
+Kontrola PDF ověřuje smíšené formátování, otočenou stránku, předsazení, zarovnání do bloku, opakovaný zápis a odmítnutí hodnot mimo rozsah. Poppler potvrdil polohu prvního řádku a společný pravý okraj zalomených řádků. V aplikaci ve Wine prošel smíšený výběr, šipky po 5 mm, Zpět a Znovu, znovuotevření a vynulování po kliknutí mimo pole u pevného rámečku i volného textu. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržený krok je sestavení pracovního Windows EXE pro dokončený blok profesionální typografie a ověření artefaktu na GitHubu.
+
+## 3. prosince 2026 · C1.8 Mezery před a za odstavcem
+
+Schválená dávka navazuje na zarovnání do bloku v commitu `f111a31`. **Text → Pokročilé nastavení odstavce** nabízí mezery před a za odstavcem v rozsahu 0 až 120 bodů se schválenou ikonou `i-paragraph_spacing`. Hodnota platí pro odstavce ve výběru nebo pro odstavec pod kurzorem. Smíšený výběr se značí pomlčkou. Enter nebo odchod z pole zapíše jeden krok historie.
+
+RichEdit používá vlastní formátování odstavců. V PDF tvoří mezeru mezi dvěma odstavci součet hodnoty za prvním a před druhým. Běžné řádkování uvnitř odstavce určuje samostatná volba. Zapisovač uloží rozestupy a výchozí polohu účaří do značek textového rámečku. Znovuotevření dohledá také prázdné odstavce a použije uložené rozestupy jednou.
+
+Test PDF ověřuje samostatné hodnoty, prázdné a automaticky zalomené řádky, otočenou stránku, opakovaný zápis a odmítnutí hodnot mimo rozsah či sazby mimo stránku. Poppler potvrdil přesné posuny a shodnou polohu po novém zápisu. V aplikaci ve Wine prošel smíšený výběr, Zpět a Znovu v editoru i nad dokumentem, znovuotevření s koncovým prázdným odstavcem a vynulování po kliknutí mimo pole u pevného rámečku i volného textu. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 je odsazení odstavce zleva, zprava a na prvním řádku. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
+## 3. prosince 2026 · C1.7 Zarovnání do bloku
+
+Schválená dávka navazuje na mezery mezi slovy v commitu `8ffdcf0`. Stávající tlačítko **Zarovnat do bloku** a zkratka **Ctrl+J** používají celý prostor pevného rámečku pro řádky vzniklé automatickým zalomením. Každá vnitřní mezera mezi slovy dostane stejný přírůstek. Poslední řádky odstavců a řádky s jediným slovem mají přirozený rozestup. Koncové mezery se uchovají v uloženém textu.
+
+Doplněná šířka se zapíše jako posun `TJ` v příslušném úseku a zohlední `Tz`. Ruční rozestup `PBWordSpacing` se při opětovné editaci načte samostatně. Pevný rámeček se v editoru skládá podle uložených řádků a odstavců. Při čtení vlastních bloků se z kódů CID obnoví explicitní mezery, které PDFium vynechalo v textové vrstvě.
+
+Kontrola PDF ověřuje oba vnitřní rozestupy, opakovanou mezeru, smíšené formátování, otočenou stránku, konec odstavce, prázdný řádek a uložení po opětovném otevření. Poppler nezávisle potvrdil stejné přírůstky uvnitř řádku. V aplikaci ve Wine prošlo Ctrl+J, Zpět a Znovu, znovuotevření a další úprava se shodnou polohou slov na zarovnaném řádku. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 jsou mezery před a za odstavcem. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
+## 2. prosince 2026 · C1.6 Mezery mezi slovy
+
+Schválená dávka navazuje na šířku znaků v commitu `41bd10f`. **Text → Pokročilá typografie → Mezery mezi slovy (pt)** používá původní ikonu `i-word_spacing` z HTML v3.26. Rozsah je −5 až 40 bodů, nula obnoví běžný rozestup. Bez výběru se mění celý aktivní rámeček. Smíšený výběr se značí pomlčkou. Přesná kresba a zalomení se projeví po potvrzení úpravy.
+
+Do PDF se mezery pro vložené fonty CID zapisují jako posun `TJ` u skutečného kódu mezery a normalizují se podle `Tz`. Značka `PBWordSpacing` uchovává ruční rozestup pro další editaci. U externích jednoduchých fontů se v podporovaném rozsahu čte `Tw`. PDFium může samostatný znak mezery z textové vrstvy vynechat, proto se v uložených blocích obnoví jeho geometrie z kódu fontu. Šířka znaků a proklad písmen mají vlastní nastavení.
+
+Test PDF ověřuje desetinné a záporné hodnoty, zalomení v pevném rámečku, samostatně formátovanou mezeru, otočenou stránku, podtržení, návrat na nulu a odmítnutí hodnoty mimo rozsah. Poppler nezávisle potvrdil očekávaný posun při 150% šířce znaků. V okně aplikace ve Wine prošel smíšený výběr, Zpět a Znovu pro celou desetinnou hodnotu, opětovné otevření v samostatné instanci a vynulování jediné mezery kliknutím mimo pole. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 je zarovnání do bloku s rozdělením mezer mezi slova na zalomených řádcích. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
+## 2. prosince 2026 · C1.5 Šířka znaků
+
+Schválená dávka navazuje na posun účaří v commitu `5496396`. **Text → Pokročilá typografie → Šířka znaků (%)** přijímá hodnoty od 50 do 200 %. Šipka nabízí předvolby. Hodnota 100 % obnoví základní šířku. Prázdný výběr znamená celý aktivní rámeček a u smíšeného výběru se zobrazuje pomlčka. V přímé editaci nese hodnotu nativní styl znaků. Přesná kresba se zobrazí po potvrzení úpravy.
+
+Zapisovač PDF používá `Tz`. Zalamování, podtržení a přeškrtnutí vycházejí ze skutečných šířek. Geometrie pevného rámečku a proklad zůstávají samostatné hodnoty. Při dalším otevření se podporované měřítko čte ze skutečného stavu PDF včetně form XObjectů. Při obnově vloženého písma se stejný faktor nepropisuje do křivek fontu podruhé.
+
+Kontrola PDF zahrnuje zúžení na 75 %, rozšíření na 150 %, návrat vybraného úseku na 100 %, proklad při otočeném rámečku, zalamování ve stejném pevném rámečku a odmítnutí hodnoty mimo rozsah. Poppler nezávisle potvrdil poměr vykreslených šířek. V okně aplikace ve Wine prošlo zadání vlastní hodnoty, výběr předvolby klávesnicí, smíšený výběr, Zpět a Znovu, znovuotevření v samostatné instanci a obnovení 100 % u jednoho znaku. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 jsou mezery mezi slovy. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
+## 2. prosince 2026 · C1.4 Posun účaří
+
+Schválená dávka navazuje na kapitálky v commitu `8dd0f98`. **Text → Pokročilá typografie → Posun účaří (pt)** používá původní symbol `i-baseline_up` z HTML v3.26. Rozsah je −20 až +20 pt. Kladná hodnota znaky zvedá, záporná je snižuje a nula ruší ruční posun. Smíšená hodnota se ukazuje jako pomlčka. Stejně jako u dalších voleb prázdný výběr znamená celý aktivní rámeček.
+
+Ruční posun je vlastnost znaků. Uložené PDF používá `Ts` pro součet ručního posunu a posunu indexu. Značka `PBBaselineShift` uchovává ruční hodnotu odděleně, aby se při opětovné úpravě nepřičetla podruhé. Popis řádku vychází ze společného účaří a viditelný výběr vychází z polohy posunutých znaků. Nastavení se znovu načte u posunů vytvořených Blacksmith.
+
+Kontrola PDF zahrnuje kladné i záporné desetinné hodnoty, index společně s kapitálkami, otočenou stránku, vynulování vybraného znaku, nedotčenou sousední stránku a odmítnutí hodnoty mimo rozsah. Poppler potvrzuje vykreslení ve stejných souřadnicích. V okně aplikace ve Wine prošel smíšený výběr, Zpět a Znovu, znovuotevření v samostatné instanci a vynulování posunu u jediného znaku. RichEdit ve Wine při psaní vykresluje automatický posun indexu přednostně. Přesný součet je vidět na stránce po potvrzení úpravy. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 je vodorovné měřítko znaků. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
+## 2. prosince 2026 · C1.3 Kapitálky
+
+Schválená dávka navazuje na indexy v commitu `b58f18a`. **Text → Pokročilá typografie → Kapitálky** používá původní symbol `i-small_caps` z HTML v3.26. Volba působí na označené znaky nebo na celý aktivní rámeček při prázdném výběru. Smíšený výběr používá stávající značku palety.
+
+Zapisovač PDF vybírá jednoduchou záměnu OpenType `smcp` v písmu a výchozím jazyce příslušného skriptu. Kde tvar chybí, použije dostupné velké písmeno v 80 % velikosti. U znaků bez odpovídajícího samostatného velkého písmene zachová původní tvar. Šířka se odvozuje z použitého glyfu. Mapování ToUnicode zajišťuje původní znaky. Při dalším otevření aplikace obnoví základní mapování vloženého písma i přepínač pro jednotlivé úseky. V editoru RichEdit se tvar projeví v kresbě stránky po potvrzení úpravy. [Dokumentace RichEdit](https://learn.microsoft.com/windows/win32/api/richedit/ns-richedit-charformat2w)
+
+Test PDF ověřuje nativní záměnu OpenType přes rozšiřující lookup, syntetický tvar, různé varianty téhož znaku ve stejném písmu, českou diakritiku, zachování dostupného párového písmene u staršího PDF a návrat ke skutečným malým písmenům po otevření zapsaného PDF. Noto Serif poskytl vlastní tvary a Poppler extrahoval původní český text. V okně aplikace ve Wine prošel smíšený výběr, Zpět a Znovu, znovuotevření v samostatné instanci a vypnutí kapitálek pro část slova. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 je samostatný posun účaří. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
+## 2. prosince 2026 · C1.2 Horní a dolní index
+
+Schválená dávka navazuje na přeškrtnutí v commitu `9bde43d`. **Text → Pokročilá typografie** používá původní symboly `i-superscript` a `i-subscript` z HTML v3.26. Volba působí na označené znaky nebo na celý aktivní rámeček při prázdném výběru. Horní a dolní index se navzájem vylučují. Opakované stisknutí aktivní volby vrací znaky na účaří. Smíšený výběr používá stávající značku palety.
+
+RichEdit nese index jako vlastnost úseku. PDF používá `Tf` a `Ts` a uchovává logický druh indexu ve značce úseku. Výchozí velikost je 75 % a posun je +32 % pro horní nebo −20 % pro dolní index. Při dalším otevření se pro sestavení řádků použije společné účaří, pro výběr zůstává směrodatná viditelná geometrie znaků. Podtržení a přeškrtnutí sledují posunuté znaky. Editor rozpoznává indexy vytvořené aplikací podle její značky v PDF.
+
+Test PDF ověřuje oba indexy na otočené stránce, zalomení, zachování přeškrtnutí, další editaci a kontrolu ostatních stran. Poppler potvrdil vykreslení a čtení obou znaků. Test skutečného okna ve Wine ověřil různé indexy v jednom řádku, smíšený stav, Zpět a Znovu, obnovení při otevření PDF v nové instanci a uložení po návratu vybraného znaku na účaří. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev a vykreslení a všech 107 exportních testů.
+
+Další navržená dávka C1 jsou kapitálky přes OpenType a ověření zachování znaků a fontu po uložení. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
+## 2. prosince 2026 · C1.1 Přeškrtnutí
+
+Schválená dávka vychází ze sloučení `961218c`. **Text → Typografie → Přeškrtnutí** používá původní symbol `i-strikethrough` z HTML v3.26, paletu aplikace a české a anglické popisky. Volba pracuje s vybranými znaky nebo s celým aktivním rámečkem při prázdném výběru. U smíšeného výběru se používá stejná značka jako u ostatních stylů.
+
+RichEdit ukládá přeškrtnutí jako samostatnou vlastnost úseku. PDF obsahuje vektorovou čáru stejné barvy jako text. Při dalším otevření se načte příznak z vlastní značky PDF. Úprava části slova ponechá odpovídající části původní čáry i polohu zbylých znaků. Přehled objektů nevyděluje čáru z textu. Přesun vyžaduje celý přeškrtnutý úsek. Čáry z jiných PDF se načítají jako původní grafika.
+
+Rozšířený test textu ověřuje české znaky, podtržení současně s přeškrtnutím, částečnou úpravu po opětovném otevření, přesun celého úseku a neporušenou sousední stránku. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev a vykreslení a všech 107 exportních testů. Poppler nezávisle potvrdil kresbu v očekávaném rozsahu. Test skutečného okna ve Wine ověřil tlačítko, smíšený stav, Zpět a Znovu v editoru i po zápisu úpravy, otevření zapsaného PDF v nové instanci a vypnutí přeškrtnutí uvnitř dříve označeného úseku.
+
+Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků. Pro další dávku C1 navrhnout společný návratový zápis a čtení horního a dolního indexu. Samostatnou volbu posunu účaří posoudit podle podpory původních textových operátorů PDF.
+
+## 2. prosince 2026 · Pracovní viditelnost a zámky
+
+Funkční blok je v commitu [`fc230cb`](https://github.com/Liborias/PDF-Blacksmith/commit/fc230cb) na větvi `codex/ui-palette-v6`. Navazuje na přehled PDF vrstev a objektů z commitu `89a7c4c`.
+
+- Oko skryje dostupnou grafiku, skupinu nebo existující formulářové pole na hlavní úrovni. Pracovní zámek vyřadí tyto položky a dostupné textové objekty z výběru. Stav je oddělený podle dokumentu a stránky.
+- Změna viditelnosti obnovuje dotčenou stránku a její miniaturu. Běžné úpravy objektů a textu přenášejí stav na jednoznačně identifikované položky. Po změně struktury nebo při nejednoznačné identitě je nutné pracovní volbu nastavit znovu. U vnořeného textu se skrytou sousední skupinou se při tažení používá obrys.
+- Oddělením pracovního náhledu od zapisovaného PDF zůstává stav vrstev uložený v PDF směrodatný pro separace, tisk a export. Samostatné přepínání původních OCG, oko pro jednotlivý text a návrh formulářů F1 mají vlastní rozsah.
+
+### Ověření
+
+- Na obou kódech prošly Go testy a PDF kontroly inventury, vykreslení, objektů, textu a záložek. Integrační kopie prošla i Go testy pro Windows ve Wine.
+- GUI testy ve Wine ověřily skrytí, obnovení, ochranu výběru zámkem a stav po návratu na stránku. Prošel skutečný přesun sousedního vektoru do pracovní kopie včetně Zpět a Znovu. Integrační kopie prošla také sekvencí A/B/A pro stav skupiny a pixely miniatur. Původní PDF zůstalo bajtově shodné.
+- Na integrační kopii prošlo všech 107 testů bezpečného exportu s pikepdf 10.18.2 a Ghostscriptem 10.08.0 ve Wine. Samostatná kontrola porovnala shodný separační a tiskový rastr s aktivním pracovním skrytím a bez něj. Schválená prostá kopie byla bajtově shodná s originálem. Fyzický tisk a konkrétní ovladače čekají na ověření.
+
+### Zkušební integrace
+
+Samostatný lokální commit `540b9b6667902728adc46a8f05bef563e269d33b` vychází z `chatgpt/ui-review` na `d01753be63e0bed719245b559d0376f8b62731d8`. Používá její rozložení, popisky a stavové ikony a přidává ovládání oka a zámku k dostupným objektům. V balení zůstávají všechny moduly bezpečného exportu.
+
+Při zkoušce přesunu se objevil přechod do panelu Výsledky při programové obnově vyhledávacího pole. V integrační kopii používá obnova dotazu v cestách změny PDF existující `setSearchInputs`. Starší test záložek na výchozím commitu selhal na chybějícím schválení zdroje. Integrační test volá export se schválením zdroje i cíle stejně jako aplikace a ověřuje zachování záložek.
+
+[Integrační patch](pracovni-viditelnost-integrace.patch.gz) má SHA-256 `8b454be60e5f0e8fc7172d292156f3031baef3e1001e4ded4701de8021eda2d6`. Kontrolní aplikace v odděleném Git indexu na commit `d01753b` vytvořila přesně stejný strom jako lokální integrační commit. Před případným použitím ověřit aktuální HEAD větve ChatGPT a znovu prověřit novější změny.
+
+Po schválení bylo [PR #2](https://github.com/Liborias/PDF-Blacksmith/pull/2) sloučeno do `codex/ui-palette-v6`. Výsledný zdrojový strom se shoduje s ověřeným integračním commitem. V nové pracovní kopii znovu prošly Go testy pro Linux a Windows, PDF kontroly inventury, vrstev, objektů, textu a záložek a všech 107 exportních testů. Ověření používalo testovací binárku a dostupný runtime. V této dávce vznikl druhý funkční blok Codexu od posledního vydání 4B6. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků. Čítač větve ChatGPT se vede zvlášť.

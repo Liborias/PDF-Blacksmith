@@ -44,6 +44,12 @@ const (
 	uiLayerWidget                   uiMessage = "win32.layers.widget"
 	uiLayerShading                  uiMessage = "win32.layers.shading"
 	uiLayerItemUnavailable          uiMessage = "win32.layers.item_unavailable"
+	uiWorkingHideItem               uiMessage = "win32.layers.work.hide"
+	uiWorkingShowItem               uiMessage = "win32.layers.work.show"
+	uiWorkingLockItem               uiMessage = "win32.layers.work.lock"
+	uiWorkingUnlockItem             uiMessage = "win32.layers.work.unlock"
+	uiWorkingLocked                 uiMessage = "win32.layers.work.locked"
+	uiWorkingHidden                 uiMessage = "win32.layers.work.hidden"
 	uiPresetManualName              uiMessage = "win32.export.preset.manual.name"
 	uiPresetManualDescription       uiMessage = "win32.export.preset.manual.description"
 	uiPresetPrintName               uiMessage = "win32.export.preset.print.name"
@@ -366,6 +372,41 @@ const (
 	uiIconHelpTextBold uiMessage = "win32.properties.iconHelpTextBold"
 	uiIconHelpTextItalic uiMessage = "win32.properties.iconHelpTextItalic"
 	uiIconHelpTextUnderline uiMessage = "win32.properties.iconHelpTextUnderline"
+	uiTextStrike uiMessage = "win32.text.Strike"
+	uiTextStrikeHelp uiMessage = "win32.text.StrikeHelp"
+	uiTextAdvancedTypography uiMessage = "win32.text.AdvancedTypography"
+	uiTextAdvancedScope uiMessage = "win32.text.ScriptScope"
+	uiTextBaselineShift uiMessage = "win32.text.BaselineShift"
+	uiTextBaselineShiftHelp uiMessage = "win32.text.BaselineShiftHelp"
+	uiTextInvalidBaselineShift uiMessage = "win32.text.InvalidBaselineShift"
+	uiTextCharScale uiMessage = "win32.text.CharScale"
+	uiTextCharScaleHelp uiMessage = "win32.text.CharScaleHelp"
+	uiTextCharScalePresets uiMessage = "win32.text.CharScalePresets"
+	uiTextInvalidCharScale uiMessage = "win32.text.InvalidCharScale"
+	uiTextWordSpace uiMessage = "win32.text.WordSpace"
+	uiTextWordSpaceHelp uiMessage = "win32.text.WordSpaceHelp"
+	uiTextInvalidWordSpace uiMessage = "win32.text.InvalidWordSpace"
+	uiTextWordSpaceCapacity uiMessage = "win32.text.WordSpaceCapacity"
+	uiTextParagraphAdvanced uiMessage = "win32.text.ParagraphAdvanced"
+	uiTextParagraphBefore uiMessage = "win32.text.ParagraphBefore"
+	uiTextParagraphAfter uiMessage = "win32.text.ParagraphAfter"
+	uiTextParagraphSpacingHelp uiMessage = "win32.text.ParagraphSpacingHelp"
+	uiTextInvalidParagraphSpacing uiMessage = "win32.text.InvalidParagraphSpacing"
+	uiTextParagraphLeft uiMessage = "win32.text.ParagraphLeft"
+	uiTextParagraphRight uiMessage = "win32.text.ParagraphRight"
+	uiTextParagraphFirst uiMessage = "win32.text.ParagraphFirst"
+	uiTextParagraphIndentHelp uiMessage = "win32.text.ParagraphIndentHelp"
+	uiTextInvalidSideIndent uiMessage = "win32.text.InvalidSideIndent"
+	uiTextInvalidFirstIndent uiMessage = "win32.text.InvalidFirstIndent"
+	uiTextTooManyParagraphs uiMessage = "win32.text.TooManyParagraphs"
+	uiTextIndentLess uiMessage = "win32.text.IndentLess"
+	uiTextIndentMore uiMessage = "win32.text.IndentMore"
+	uiTextSmallCaps uiMessage = "win32.text.SmallCaps"
+	uiTextSmallCapsHelp uiMessage = "win32.text.SmallCapsHelp"
+	uiTextSuperscript uiMessage = "win32.text.Superscript"
+	uiTextSubscript uiMessage = "win32.text.Subscript"
+	uiTextSuperscriptHelp uiMessage = "win32.text.SuperscriptHelp"
+	uiTextSubscriptHelp uiMessage = "win32.text.SubscriptHelp"
 	uiIconHelpTextAlignmentDefault uiMessage = "win32.properties.iconHelpTextAlignmentDefault"
 	uiIconHelpTextAlignLeft uiMessage = "win32.properties.iconHelpTextAlignLeft"
 	uiIconHelpTextAlignCenter uiMessage = "win32.properties.iconHelpTextAlignCenter"
@@ -493,7 +534,7 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiIconHelpThumbnailBrowse: {Czech: "Dvojklik otevře stránku. Ctrl + kolečko mění velikost náhledů.", English: "Double-click to open a page. Ctrl + mouse wheel changes thumbnail size."},
 	uiIconHelpThumbnailEdit: {Czech: "Ctrl/Shift vybírá stránky, tažením změníte pořadí. Pravé tlačítko otevře nabídku, Ctrl + kolečko mění velikost náhledů.", English: "Ctrl/Shift selects pages; drag to reorder. Right-click for the menu; Ctrl + mouse wheel resizes thumbnails."},
 	uiIconHelpThumbnailCompare: {Czech: "Dvojklik otevře stránku, tažením lze přemístit či vložit stránky mezi dokumenty. Ctrl + kolečko mění velikost náhledů.", English: "Double-click to open a page; drag to reorder or insert pages between documents. Ctrl + mouse wheel resizes thumbnails."},
-	uiIconHelpLayerDefault: {Czech: "Vyberte dostupný objekt nebo rozbalte větev. Oči a zámky pouze ukazují stav.", English: "Select an available object or expand a branch. Eyes and locks only indicate status."},
+	uiIconHelpLayerDefault: {Czech: "Oko a zámek u objektu mění pracovní náhled a výběr. Řádky vrstev PDF ukazují stav uložený v souboru.", English: "Use an object's eye and lock to control the preview and selection. PDF layer rows show the saved state."},
 	uiIconHelpLayerBranch: {Czech: "Kliknutím nebo šipkami vlevo/vpravo sbalíte či rozbalíte větev.", English: "Click or use Left/Right to collapse or expand the branch."},
 	uiIconHelpLayerSelectableBranch: {Czech: "Klikněte na objekt pro výběr, na šipku pro sbalení či rozbalení větve.", English: "Click the object to select it, or the arrow to collapse or expand its branch."},
 	uiIconHelpLayerObject: {Czech: "Kliknutím nebo Enter vyberete objekt. Shift a Ctrl upravují výběr.", English: "Click or press Enter to select the object. Shift and Ctrl modify selection."},
@@ -575,7 +616,7 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiIconHelpTextCrossing: {Czech: "Otevřenou čárou vyberete protnuté prvky.", English: "Select intersected items with an open line."},
 	uiIconHelpTextFrame: {Czech: "Tažením vymezíte nový odstavcový textový rámec.", English: "Drag to create a paragraph text frame."},
 	uiIconHelpTextSizeDefault: {Czech: "Zvolte písmo a velikost v bodech; šipka nabídne předvolby.", English: "Choose font and size in points; the arrow opens presets."},
-	uiIconHelpTextStyleDefault: {Czech: "Zvolte řez písma a případné podtržení.", English: "Choose a font style and optional underlining."},
+	uiIconHelpTextStyleDefault: {Czech: "Zvolte řez písma, podtržení nebo přeškrtnutí.", English: "Choose a font style, underline or strikethrough."},
 	uiIconHelpTextRegular: {Czech: "Běžný řez písma.", English: "Regular font style."},
 	uiIconHelpTextBold: {Czech: "Tučné písmo.", English: "Bold type."},
 	uiIconHelpTextItalic: {Czech: "Kurzíva.", English: "Italic type."},

@@ -48,7 +48,13 @@ type textSelection struct {
 type textPanel struct {
 	font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
-	inkButton uintptr
+	baselineShift                                     uintptr
+	charScale, charScalePresets                       uintptr
+	wordSpace                                         uintptr
+	paragraphFields                                   [paragraphFieldCount]uintptr
+	indentSteps                                       [2]uintptr
+	inkButton, strike uintptr
+	superscript, subscript, smallCaps                 uintptr
 	actionMask uint8
 	regular, bold, italic, underline, copy, undo, ocr uintptr
 	modes                                             [5]uintptr
@@ -67,12 +73,24 @@ type textPanel struct {
 	afterEdit                                         func()
 }
 
-const idTextChooseInk = 1791
+const (
+	idTextChooseInk = 1791
+	idTextStrike     = 1792
+	idTextSuperscript = 1793
+	idTextSubscript   = 1794
+	idTextSmallCaps   = 1795
+	idTextBaselineHelp = 1796
+	idTextCharScaleHelp = 1797
+	idTextCharScalePresets = 1798
+	idTextWordSpaceHelp = 1799
+)
 const idTextMetricHelpFirst = 1880
+const idTextParagraphSpaceHelp = 1883
+const idTextIndentLess = idTextParagraphSpaceHelp + paragraphFieldCount
+const idTextIndentMore = idTextIndentLess + 1
 const (
  uiTextChooseInk uiMessage = "win32.text.ChooseInk"
  uiTextChooseInkHelp uiMessage = "win32.text.ChooseInkHelp"
- uiTextAdvancedPending uiMessage = "win32.text.AdvancedPending"
 )
 
 func (a *app) buildTextPanel() {
@@ -123,7 +141,8 @@ func (a *app) buildTextPanel() {
 	p.bold = a.uiTextIconButton(uiBold, idTextBold, 52, 317, 32)
 	p.italic = a.uiTextIconButton(uiItalic, idTextItalic, 88, 317, 32)
 	p.underline = a.uiTextIconButton(uiUnderline, idTextUnderline, 124, 317, 32)
-	p.inkButton = a.uiButton(uiTextChooseInk,idTextChooseInk,164,317,150,0)
+	p.strike = a.uiTextIconButton(uiTextStrike, idTextStrike, 160, 317, 32)
+	p.inkButton = a.uiButton(uiTextChooseInk,idTextChooseInk,200,317,114,0)
 	a.bindUIHelp(p.inkButton,uiTextChooseInkHelp)
 	watchNavigationHover(p.inkButton)
 	a.addPropertyIconHelpRow(355, uiIconHelpTextStyleDefault, []propertyIconHelpItem{
@@ -131,6 +150,7 @@ func (a *app) buildTextPanel() {
 		{p.bold, "", uiIconHelpTextBold},
 		{p.italic, "", uiIconHelpTextItalic},
 		{p.underline, "", uiIconHelpTextUnderline},
+		{p.strike, "", uiTextStrikeHelp},
 		{p.inkButton, "", uiTextChooseInkHelp},
 	})
 	a.iconHelpRows[len(a.iconHelpRows)-1].multipleActive = true
@@ -179,10 +199,77 @@ func (a *app) buildTextPanel() {
 		{p.ocr, "", uiIconHelpTextOCR},
 	})
 	p.report = a.readout(16, 701, 298, 82)
-	a.beginPropertySection(uiTextAdvancedPending,800,uiTextAdvancedPending)
-	a.add("STATIC",a.uiText(uiTextAdvancedPending),0,16,828,298,80,0,0,a.normalFont)
+	a.beginPropertySection(uiTextAdvancedTypography, 800, uiTextAdvancedScope)
+	p.smallCaps = a.uiTextIconButton(uiTextSmallCaps, idTextSmallCaps, 16, 828, 32)
+	p.superscript = a.uiTextIconButton(uiTextSuperscript, idTextSuperscript, 52, 828, 32)
+	p.subscript = a.uiTextIconButton(uiTextSubscript, idTextSubscript, 88, 828, 32)
+	baselineHelp := a.uiTextIconButton(uiTextBaselineShift, idTextBaselineHelp, 16, 916, 23)
+	a.uiLabel(uiTextBaselineShift, 45, 916, 160, false)
+	p.baselineShift = a.edit(218, 911, 90, false)
+	a.bindUIHelp(p.baselineShift, uiTextBaselineShiftHelp)
+	a.bindUIHelp(baselineHelp, uiTextBaselineShiftHelp)
+	watchNavigationHover(baselineHelp)
+	charScaleHelp := a.uiTextIconButton(uiTextCharScale, idTextCharScaleHelp, 16, 952, 23)
+	a.uiLabel(uiTextCharScale, 45, 952, 160, false)
+	p.charScale = a.edit(218, 947, 64, false)
+	p.charScalePresets = a.uiTextIconButton(uiTextCharScalePresets, idTextCharScalePresets, 285, 947, 23)
+	a.bindUIHelp(p.charScale, uiTextCharScaleHelp)
+	a.bindUIHelp(charScaleHelp, uiTextCharScaleHelp)
+	watchNavigationHover(charScaleHelp)
+	watchNavigationHover(p.charScalePresets)
+	wordSpaceHelp := a.uiTextIconButton(uiTextWordSpace, idTextWordSpaceHelp, 16, 988, 23)
+	a.uiLabel(uiTextWordSpace, 45, 988, 170, false)
+	p.wordSpace = a.edit(218, 983, 90, false)
+	a.bindUIHelp(p.wordSpace, uiTextWordSpaceHelp)
+	a.bindUIHelp(wordSpaceHelp, uiTextWordSpaceHelp)
+	watchNavigationHover(wordSpaceHelp)
+	a.addPropertyIconHelpRow(866, uiTextAdvancedScope, []propertyIconHelpItem{
+		{p.smallCaps, "", uiTextSmallCapsHelp},
+		{p.superscript, "", uiTextSuperscriptHelp},
+		{p.subscript, "", uiTextSubscriptHelp},
+		{baselineHelp, "i-baseline_up", uiTextBaselineShiftHelp},
+		{p.baselineShift, "", uiTextBaselineShiftHelp},
+		{charScaleHelp, "i-font_width", uiTextCharScaleHelp},
+		{p.charScale, "", uiTextCharScaleHelp},
+		{p.charScalePresets, "", uiTextCharScalePresets},
+		{wordSpaceHelp, "i-word_spacing", uiTextWordSpaceHelp},
+		{p.wordSpace, "", uiTextWordSpaceHelp},
+	})
+	a.beginPropertySection(uiTextParagraphAdvanced, 1026, uiTextParagraphSpacingHelp)
+	var paragraphHelp []propertyIconHelpItem
+	labels := [...]uiMessage{uiTextParagraphBefore, uiTextParagraphAfter, uiTextParagraphLeft,
+		uiTextParagraphRight, uiTextParagraphFirst}
+	icons := [...]string{"i-paragraph_spacing", "i-paragraph_spacing", "i-indent_increase", "i-indent_decrease", "i-paragraph"}
+	for i, label := range labels {
+		y := 1058 + i*36
+		help := uiTextParagraphSpacingHelp
+		if i >= paragraphLeft {
+			help = uiTextParagraphIndentHelp
+		}
+		info := a.uiTextIconButton(label, idTextParagraphSpaceHelp+i, 16, y, 23)
+		a.uiLabel(label, 45, y, 171, false)
+		field := a.edit(218, y-5, 90, false)
+		p.paragraphFields[i] = field
+		a.bindUIHelp(info, help)
+		a.bindUIHelp(field, help)
+		watchNavigationHover(info)
+		paragraphHelp = append(paragraphHelp, propertyIconHelpItem{info, icons[i], help},
+			propertyIconHelpItem{field, "", help})
+	}
+	for i, label := range [...]uiMessage{uiTextIndentLess, uiTextIndentMore} {
+		button := a.uiTextIconButton(label, idTextIndentLess+i, 16+i*36, 1237, 32)
+		p.indentSteps[i] = button
+		icon := "i-indent_decrease"
+		if i == 1 {
+			icon = "i-indent_increase"
+		}
+		watchNavigationHover(button)
+		a.bindUIHelp(button, label)
+		paragraphHelp = append(paragraphHelp, propertyIconHelpItem{button, icon, label})
+	}
+	a.addPropertyIconHelpRow(1276, uiTextParagraphSpacingHelp, paragraphHelp)
 	// All typography controls share the existing owner-draw hover state.
-	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.copy, p.undo, p.ocr} {
+	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.undo, p.ocr} {
 		watchNavigationHover(handle)
 	}
 	for _, handle := range p.alignments {
@@ -229,12 +316,14 @@ func (a *app) clearTextSelection() {
 	p.pick = textSelection{}
 	a.view.nativeText.next = textSelection{}
 	a.view.nativeText.flight = textSelection{}
-	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.report} {
+	controls := []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.wordSpace, p.report}
+	for _, control := range append(controls, p.paragraphFields[:]...) {
 		setText(control, "")
 	}
-	for _, option := range []uintptr{p.bold, p.italic, p.underline} {
+	for _, option := range []uintptr{p.bold, p.italic, p.underline, p.strike, p.smallCaps} {
 		a.setChecked(option, false)
 	}
+	a.setInlineScriptChecks(scriptNormal)
 	a.updateTextActions()
 	a.syncLayerSelection()
 	a.view.invalidateCanvas()
@@ -253,9 +342,17 @@ func (a *app) updateTextActions() {
 	if p.inline.handle != 0 {
 		sendMessage.Call(p.inline.handle, 0x00cf, uintptr(boolFlag(!edit)), 0)
 	}
-	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.regular, p.bold, p.italic, p.underline, p.inkButton} {
+	textControls := []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.charScalePresets, p.wordSpace,
+		p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton}
+	for _, h := range append(textControls, p.paragraphFields[:]...) {
 		setEnabled(h, edit)
 	}
+	for _, h := range p.indentSteps {
+		setEnabled(h, edit)
+	}
+	setEnabled(p.superscript, edit)
+	setEnabled(p.subscript, edit)
+	setEnabled(p.smallCaps, edit)
 	for _, h := range p.typography {
 		setEnabled(h, edit)
 	}
@@ -297,7 +394,23 @@ func (a *app) textCommand(id, notification int) bool {
 		return false
 	}
 	if id==idTextChooseInk { a.chooseTextInk(); return true }
+	if id == idTextBaselineHelp || id == idTextCharScaleHelp || id == idTextWordSpaceHelp {
+		a.refreshPropertyIconHelp()
+		return true
+	}
 	if id>=idTextMetricHelpFirst && id<idTextMetricHelpFirst+3 { a.refreshPropertyIconHelp(); return true }
+	if id >= idTextParagraphSpaceHelp && id < idTextParagraphSpaceHelp+paragraphFieldCount {
+		a.refreshPropertyIconHelp()
+		return true
+	}
+	if id == idTextIndentLess || id == idTextIndentMore {
+		if frame := a.inlineCurrent(); frame != nil && frame.editable && !a.busy && a.applyPendingParagraphSpacing(0) {
+			delta := float64([2]int{-5, 5}[id-idTextIndentLess]) * pointsPerMM
+			a.applyParagraphMetric(paragraphLeft, delta, true)
+			a.focusInlineEditor()
+		}
+		return true
+	}
 	if a.typographyCommand(id) {
 		return true
 	}
@@ -335,10 +448,20 @@ func (a *app) textCommand(id, notification int) bool {
 			a.setChecked(p.bold, false)
 			a.setChecked(p.italic, false)
 			a.updateTextActions()
-		case idTextBold, idTextItalic, idTextUnderline:
-			control := map[int]uintptr{idTextBold: p.bold, idTextItalic: p.italic, idTextUnderline: p.underline}[id]
+		case idTextBold, idTextItalic, idTextUnderline, idTextStrike, idTextSmallCaps:
+			control := map[int]uintptr{idTextBold: p.bold, idTextItalic: p.italic, idTextUnderline: p.underline,
+				idTextStrike: p.strike, idTextSmallCaps: p.smallCaps}[id]
 			a.setChecked(control, !a.checked(control))
 			a.updateTextActions()
+		case idTextSuperscript, idTextSubscript:
+			script, control := scriptSuper, p.superscript
+			if id == idTextSubscript {
+				script, control = scriptSub, p.subscript
+			}
+			if a.checked(control) {
+				script = scriptNormal
+			}
+			a.setInlineScriptChecks(script)
 		case idTextCopy:
 			a.copyTextSelection()
 		case idTextUndo:
@@ -358,6 +481,12 @@ func (a *app) textCommand(id, notification int) bool {
 		a.changeInlineCharacters(inlineItalic)
 	case idTextUnderline:
 		a.changeInlineCharacters(inlineLine)
+	case idTextStrike:
+		a.changeInlineCharacters(inlineStrike)
+	case idTextSmallCaps:
+		a.changeInlineCharacters(inlineSmallCaps)
+	case idTextSuperscript, idTextSubscript:
+		a.changeInlineCharacters(inlineScript)
 	case idTextAlignLeft, idTextAlignCenter, idTextAlignRight, idTextAlignJustify:
 		p.inline.loading = true
 		a.formatInlineParagraph(a.inlineStyle())
@@ -366,7 +495,7 @@ func (a *app) textCommand(id, notification int) bool {
 	a.layoutInlineEditor()
 	a.view.invalidateCanvas()
 	switch id {
-	case idTextRegular, idTextBold, idTextItalic, idTextUnderline,
+	case idTextRegular, idTextBold, idTextItalic, idTextUnderline, idTextStrike, idTextSmallCaps, idTextSuperscript, idTextSubscript,
 		idTextAlignLeft, idTextAlignCenter, idTextAlignRight, idTextAlignJustify:
 		a.focusInlineEditor()
 	}
@@ -454,6 +583,17 @@ func (a *app) startTextEdit() {
 	}
 	style := a.inlineStyle()
 	_, trackingOK := a.inlineMetric(p.tracking, inlineTracking, -72, 72, e.initialStyle.tracking)
+	if _, ok := a.inlineMetric(p.baselineShift, inlineBaseline, -baselineShiftLimit, baselineShiftLimit, 0); !ok {
+		a.reportUI(uiTextInvalidBaselineShift)
+		return
+	}
+	if _, ok := a.inlineMetric(p.charScale, inlineCharScale, minCharScale, maxCharScale, 100); !ok {
+		a.reportUI(uiTextInvalidCharScale)
+		return
+	}
+	if !a.applyPendingWordSpace() || !a.applyPendingParagraphSpacing(0) {
+		return
+	}
 	if style.size <= 0 || e.fixedWidth && style.width <= 0 || style.leading <= 0 || !trackingOK {
 		a.reportUI(uiInvalidTextMetrics)
 		return
@@ -464,6 +604,9 @@ func (a *app) startTextEdit() {
 	baseline := e.firstBaseline - b[1]
 	if frame.newBounds != nil {
 		baseline = .9 * style.size
+	} else if saved := frame.stored; saved != nil && len(saved.ParagraphSpacing) != 0 && saved.Rotation == float64(p.rotation) {
+		anchor := pdfPointToText(saved.Origin, p.model.Boxes[p.pick.box], p.rotation)
+		baseline = anchor[1]*p.dim[1] + saved.BaselineOffset - b[1]
 	}
 	content := a.inlineValue()
 	if !a.inlineDirty() {
@@ -472,7 +615,8 @@ func (a *app) startTextEdit() {
 	block := textBlockEdit{Text: content, Runs: a.inlineRuns(content), Wrap: e.fixedWidth,
 		Align: textAlignments[style.alignment], Width: b[2] - b[0], Height: p.dim[1] - b[1],
 		Leading: style.leading, Tracking: style.tracking, Baseline: &baseline,
-		Origin: textPointToPDF(top, p.model.Boxes[p.pick.box], p.rotation), Rotation: p.rotation}
+		Origin: textPointToPDF(top, p.model.Boxes[p.pick.box], p.rotation), Rotation: float64(p.rotation),
+		ParagraphSpacing: a.inlineParagraphSpacing(content)}
 	if style.leading == e.initialStyle.leading && !e.fixedWidth {
 		for _, group := range frame.flow.paragraphs {
 			for _, line := range group {
@@ -485,13 +629,27 @@ func (a *app) startTextEdit() {
 							break
 						}
 					}
-					origin := p.model.Objects[first.run].Glyphs[first.index].Origin
+					run := p.model.Objects[first.run]
+					origin := run.lineOrigin(run.Glyphs[first.index].Origin)
 					left = pdfPointToText(origin, p.model.Boxes[p.pick.box], p.rotation)[0]*p.dim[0] - b[0]
+					if saved := frame.stored; saved != nil {
+						paragraph := run.Block.Paragraph
+						if paragraph >= 0 && paragraph < len(saved.ParagraphSpacing) {
+							layout := saved.ParagraphSpacing[paragraph]
+							left -= layout.Left + layout.First
+						}
+					}
 				}
-				block.Lines = append(block.Lines, textPoint{left, line.baseline - b[1]})
+				rowBaseline := line.baseline - b[1]
+				if saved := frame.stored; saved != nil {
+					run := p.model.Objects[line.glyphs[0].run]
+					rowBaseline -= saved.paragraphOffset(run.Block.Paragraph)
+				}
+				block.Lines = append(block.Lines, textPoint{left, rowBaseline})
 			}
 		}
 	}
+	a.preserveInlineRotation(frame, &block)
 	block.Selection = a.inlineGlyphSelection(frame)
 	req := v.request("text_edit")
 	req.View.Page = p.pick.source

@@ -5,7 +5,7 @@ from itertools import islice
 import pikepdf as pdf
 
 from object_edit import PAINT, draws, has_xfa, movable_widgets
-from text_edit import pikepdf_operators
+from text_edit import STRIKE, pikepdf_operators, strike_end
 
 
 MAX_ITEMS = 4000
@@ -132,12 +132,19 @@ def inspect_page(document, page):
 
         membership = inherited
         marked, modes = [], []
+        strike_stop = 0
         for index, operation in enumerate(operators, 1):
             if remaining_items <= 0 or remaining_ops <= 0:
                 limited = True
                 break
             remaining_ops -= 1
+            if index <= strike_stop:
+                continue
             operator, args = str(operation.operator), operation.operands
+            if operator == "BMC" and tuple(args) == (STRIKE,):
+                strike_stop = strike_end(operators, index-1)
+                if strike_stop >= index:
+                    continue
             if operator in ("BMC", "BDC"):
                 marked.append(membership)
                 if operator == "BDC" and len(args) >= 2 and args[0] == pdf.Name.OC:

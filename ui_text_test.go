@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1209 {
-		t.Fatalf("got %d canonical entries, want 1209", len(uiTranslations))
+	if len(uiTranslations) != 1249 {
+		t.Fatalf("got %d canonical entries, want 1249", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -30,6 +30,18 @@ func TestUICatalogMessages(t *testing.T) {
 		{uiOpenFile, "Otevřít soubor", "Open file"},
 		{uiExpandRight, "Rozbalit pravou skupinu panelů", "Expand right panel group"},
 		{uiLayersAndObjects, "Vrstvy a objekty", "Layers and objects"},
+		{uiTextStrike, "Přeškrtnutí", "Strikethrough"},
+		{uiTextSuperscript, "Horní index", "Superscript"},
+		{uiTextSubscript, "Dolní index", "Subscript"},
+		{uiTextSmallCaps, "Kapitálky", "Small caps"},
+		{uiTextBaselineShift, "Posun účaří (pt)", "Baseline shift (pt)"},
+		{uiTextCharScale, "Šířka znaků (%)", "Character width (%)"},
+		{uiTextWordSpace, "Mezery mezi slovy (pt)", "Word spacing (pt)"},
+		{uiTextParagraphBefore, "Mezera před odstavcem (pt)", "Space before paragraph (pt)"},
+		{uiTextParagraphAfter, "Mezera za odstavcem (pt)", "Space after paragraph (pt)"},
+		{uiTextParagraphLeft, "Odsazení zleva (mm)", "Left indent (mm)"},
+		{uiTextParagraphRight, "Odsazení zprava (mm)", "Right indent (mm)"},
+		{uiTextParagraphFirst, "První řádek (mm)", "First-line indent (mm)"},
 		{uiRecognitionLanguage, "Jazyk rozpoznávání", "Recognition language"},
 		{uiWarnFlattenedText, "Pozor: text ve zploštěném PDF nepůjde označit.", "Text in the flattened PDF cannot be selected."},
 	} {

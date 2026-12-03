@@ -106,10 +106,71 @@ def check_limit():
         assert tree["limited"] and len(tree["items"]) == MAX_ITEMS
 
 
+def check_working_view(path):
+    src = dict(input=str(path))
+    original = path.read_bytes()
+    art = dispatch(dict(src, action="page_inventory"))["inventory"]["items"]
+    text, form, field = art[2]["text"], art[3]["object"], art[-2]["object"]
+    reader = ScreenReader()
+
+    def frame(**view):
+        result = dispatch(dict(src, action="screen", view={"page": 1, "pixels": 540, **view}), raster=True, reader=reader)
+        return bytes(result["raster"])
+
+    try:
+        normal = frame()
+        hidden = frame(hidden_objects=[field, form])
+        configured = reader.doc
+        assert frame(hidden_objects=[field, form]) == hidden and reader.doc is configured
+        for x, y in [(130, 210), (389, 105)]:
+            start = (540 * y + x) * 4
+            assert hidden[start:start+3] == bytes([128, 204, 230]) != normal[start:start+3]
+        # The other occurrence of the same Form retains its original layer and color.
+        start = (540 * 210 + 300) * 4
+        assert hidden[start:start+3] == normal[start:start+3] != bytes([128, 204, 230])
+        assert frame() == normal
+    finally:
+        reader.close()
+    objects = dispatch(dict(src, action="object_probe", view={"blocked_objects": [field, form]}))
+    assert not {field, form} & {item["token"] for item in objects["object_page"]["objects"]}
+    locked_text = dispatch(dict(src, action="text_probe", view={"blocked_text": [text]}))
+    assert not any(run["text"] == "Inventory" for run in locked_text["text_page"]["objects"])
+
+    out = path.with_name("edited.pdf")
+    result = dispatch(dict(src, action="object_edit", page_local=True, output=str(out),
+                           view={"page": 1, "track_working_tokens": [form, text, field]},
+                           object_edit={"operation": "move", "token": art[1]["object"], "delta": [20, 10]}))
+    remap = result["working_remap"]
+    moved = dispatch(dict(input=str(out), action="page_inventory"))["inventory"]["items"]
+    assert remap[form] == moved[3]["object"] != form
+    assert remap[text] == moved[2]["text"] != text
+    assert remap[field] == field
+    assert path.read_bytes() == original
+
+
+def check_locked_form_text(path):
+    with Pdf.new() as doc:
+        page = doc.add_blank_page()
+        font = doc.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))
+        form = doc.make_stream(b"BT /F 12 Tf 5 18 Td (Nested) Tj ET",
+                               Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 80, 45]),
+                               Resources=Dictionary(Font=Dictionary(F=font)))
+        page.Resources = Dictionary(XObject=Dictionary(Shared=form))
+        page.Contents = doc.make_stream(b"q 1 0 0 1 80 70 cm /Shared Do Q q 1 0 0 1 220 70 cm /Shared Do Q")
+        doc.save(path)
+    src = dict(input=str(path))
+    root = dispatch(dict(src, action="page_inventory"))["inventory"]["items"][0]["object"]
+    both = dispatch(dict(src, action="text_probe"))["text_page"]["objects"]
+    one = dispatch(dict(src, action="text_probe", view={"blocked_objects": [root]}))["text_page"]["objects"]
+    assert len(both) == 2 and one == both[1:]
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         path = Path(folder) / "layers.pdf"
         fixture(path)
         check_tree(path)
         check_limit()
-    print("Page inventory preserves paint order, OCGs, Form instances, widget permissions and screen pixels.")
+        check_working_view(path)
+        check_locked_form_text(Path(folder) / "shared.pdf")
+    print("Page inventory and working visibility preserve layer configuration, original PDF and unchanged paints.")

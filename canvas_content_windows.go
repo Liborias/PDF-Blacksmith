@@ -135,7 +135,7 @@ func (v *documentView) finishCanvasRegion(page *objectPage, pick textSelection) 
 	} else if pick.region() {
 		selectedGlyphs = glyphsInRegion(glyphs, dim, pick)
 	} else if pick.inventory.object == 0 {
-		flow, _ := textAtPoint(text, glyphs, dim, pick)
+		flow, _ := textAtPoint(text, glyphs, dim, rotation, pick)
 		selectedGlyphs = flow.glyphs()
 	}
 	objectRotation := (page.Rotation + v.rotations[pick.source-1] + 360) % 360

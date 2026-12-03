@@ -1,17 +1,18 @@
-"""Translate native PDF text using the existing font and text state."""
+"""Transform native PDF paint using the existing font and graphics state."""
 
+from decimal import Decimal
 from itertools import groupby
 from math import isfinite
 
 import pikepdf as pdf
 
-from object_edit import ObjectError, clip_point, isolated_move_span, move_widgets, selected_page_items, translated_draw
-from text_block import remove_glyphs
-from text_edit import TextError, code_size, instruction, invert, show_items, source_objects, text_tree, underline_marks
+from object_edit import ObjectError, clip_point, draw_transform, isolated_move_span, selected_page_items, transformed_draw
+from text_edit import (IDENTITY, SCALE_RESTORE, TextError, code_size, decoration_rects,
+                       instruction, invert, orientation_matrix, show_items, source_objects,
+                       strike_marks, text_tree, transform_point, underline_marks)
 
 
-def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical):
-    """Apply and compensate the displacement without changing the text advance."""
+def show_groups(entry, selected_codes, step):
     def pieces():
         index = 0
         for value in show_items(entry):
@@ -27,9 +28,14 @@ def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical):
             else:
                 yield False, value
 
-    commands = []
     for selected, group in groupby(pieces(), key=lambda item: item[0]):
-        values = [value for _, value in group]
+        yield selected, [value for _, value in group]
+
+
+def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical):
+    """Apply and compensate the displacement without changing the text advance."""
+    commands = []
+    for selected, values in show_groups(entry, selected_codes, step):
         if selected:
             if vertical:
                 commands.append(instruction("Ts", rise+vertical))
@@ -37,6 +43,22 @@ def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical):
         commands.append(instruction("TJ", pdf.Array(values)))
         if selected and vertical:
             commands.append(instruction("Ts", rise))
+    return commands
+
+
+def transformed_show(entry, selected_codes, step, local):
+    # cm leaves the text matrix and its advances alone. Undo the graphics
+    # transform explicitly: restoring q/Q inside BT can reset PDFium's advance.
+    # Keep extra precision so rounding a reciprocal does not shift later text.
+    apply = instruction("cm", *(Decimal(str(value)) for value in local))
+    restore = instruction("cm", *(Decimal(str(value)) for value in invert(local)))
+    commands = []
+    for selected, values in show_groups(entry, selected_codes, step):
+        if selected:
+            commands.append(apply)
+        commands.append(instruction("TJ", pdf.Array(values)))
+        if selected:
+            commands.extend((instruction("MP", SCALE_RESTORE), restore))
     return commands
 
 
@@ -62,46 +84,45 @@ def selected_text_runs(page, selected):
     return runs, chosen_runs, sources, context
 
 
-def selected_text_paint(page, items, selected):
-    """Generate opposite text selections while preserving each show operation's advance."""
-    _, choices, sources, context = selected_text_runs(page, selected)
-    shapes = {index for item in items for index in range(item.first+1, item.end+1)}
-    show, remove, keep, underline = set(), {}, {}, set()
-    for token, (run, chosen) in choices.items():
-        if context[token][2] in shapes:
-            continue  # The selected Form already includes this text and its appearance.
-        operators, index, style, independent, _, _ = sources[token]
-        advances = run["advances"]
-        complete = len(chosen) == len(run["glyphs"])
-        if advances:
-            codes = {run["glyph_indices"][glyph] for glyph in chosen}
-            step, entry = code_size(style[0]), operators[index-1]
-            remove[token] = remove_glyphs(entry, step, advances, codes)
-            if not complete:
-                keep[token] = remove_glyphs(entry, step, advances, set(range(len(advances)))-codes)
-        elif complete and independent:
-            remove[token] = instruction("TJ", pdf.Array())
-        else:
-            raise ObjectError("Náhled části tohoto písma nelze sestavit.")
-        if complete:
-            underline.add(token)
-        show.add(token)
-    return (shapes, show), remove, keep, underline
+def selection_transform(edit):
+    operation = edit.get("operation")
+    if operation not in {"scale_selection", "rotate_selection"}:
+        return (*IDENTITY[:4], *clip_point(edit.get("delta"), "posun")), 1, 0
+    anchor = clip_point(edit.get("anchor"), "kotva")
+    if operation == "rotate_selection":
+        angle = edit.get("selection_angle", 0)
+        if type(angle) not in (int, float) or not -180 <= angle <= 180:
+            raise ObjectError("Úhel otočení výběru je neplatný.")
+        factor, linear = 1, orientation_matrix(angle)
+    else:
+        factor = edit.get("selection_scale")
+        if type(factor) not in (int, float) or not .05 <= factor <= 20:
+            raise ObjectError("Měřítko výběru musí být v rozsahu 5 až 2 000 %.")
+        angle, linear = 0, (factor, 0, 0, factor)
+    unshifted = (*linear, 0, 0)
+    x, y = transform_point(unshifted, anchor)
+    return (*linear, anchor[0]-x, anchor[1]-y), factor, angle
 
 
-def move_selection(document, page, operators, candidates, edit, selected):
-    delta = clip_point(edit.get("delta"), "posun")
+def transform_selection(document, page, operators, candidates, edit, selected):
+    transform, factor, angle = selection_transform(edit)
+    moving = edit.get("operation") == "move_selection"
     items, widgets, indexed = selected_page_items(document, page, candidates, edit) if edit.get("tokens") else ([], [], {})
-    move_widgets((indexed[token] for token in widgets), delta)
+    if widgets and angle:
+        raise ObjectError("Pro otočení vyberte obsah bez formulářových polí.")
+    for token in widgets:
+        widget = indexed[token]
+        x, y, right, top = map(float, widget.Rect)
+        widget.Rect = pdf.Array((*transform_point(transform, (x, y)), *transform_point(transform, (right, top))))
     graphics = {}
     for item in items:
         item = isolated_move_span(operators, item)
         for index in range(item.first+1, item.end+1):
             graphics[index] = []
-        graphics[item.first+1] = translated_draw(operators, item, delta)
+        graphics[item.first+1] = transformed_draw(operators, item, transform)
 
     runs, chosen_runs, sources, context = selected_text_runs(page, selected)
-    translations, moved_glyphs, blocks, underlines = {}, {}, {}, {}
+    translations, moved_glyphs, blocks, decorations = {}, {}, {}, {}
     for token, (run, chosen) in chosen_runs.items():
         count = len(run["glyphs"])
         matrix, (scale, rise), root, graphic_matrix = context[token]
@@ -123,16 +144,24 @@ def move_selection(document, page, operators, candidates, edit, selected):
                 raise ObjectError("U tohoto kódování písma vyberte celý textový objekt.")
             raw_codes = {run["glyph_indices"][i] for i in chosen}
         try:
+            local = draw_transform(graphic_matrix, transform)
             underline = underline_marks(source, index)
-            if underline and (root or underline.start+1 not in graphics):
+            strike = strike_marks(source, index)
+            underline_selected = underline and not root and decoration_rects(source, underline.start-1)[0].start+1 in graphics
+            if strike or underline and not underline_selected:
                 if len(chosen) != count:
-                    raise ObjectError("Pro přesun vyberte celý podtržený úsek textu.")
-                a, b, c, d, _, _ = invert(graphic_matrix)
-                underlines[token] = a*delta[0]+c*delta[1], b*delta[0]+d*delta[1]
+                    if strike:
+                        raise ObjectError("Vyberte celý přeškrtnutý úsek textu.")
+                    raise ObjectError("Vyberte celý podtržený úsek textu.")
+                decorations[token] = local, not underline_selected
+            if not moving:
+                translations[token] = transformed_show(source[index-1], raw_codes, step, local)
+                continue
             a, b, c, d, _, _ = invert(matrix)
         except TextError as exc:
             raise ObjectError(str(exc)) from exc
-        horizontal, vertical = a*delta[0]+c*delta[1], b*delta[0]+d*delta[1]
+        dx, dy = transform[4:]
+        horizontal, vertical = a*dx+c*dy, b*dx+d*dy
         size = style[1]*scale/100
         if not size or not all(map(isfinite, (size, rise, horizontal, vertical))):
             raise ObjectError("Text má neplatnou transformaci.")
@@ -147,12 +176,16 @@ def move_selection(document, page, operators, candidates, edit, selected):
         if root in graphics:
             continue
         if token in translations:
-            blocks.setdefault(key, delta)
+            blocks.setdefault(key, (transform, factor, angle))
     for run in runs:
         token, block = run["block_token"], run["block"]
         if block and token and (key := (context[token][2], block["id"])) in blocks:
             if moved_glyphs.get(token, 0) != len(run["glyphs"]):
                 blocks[key] = None  # A split block will be inferred from its new layout.
 
-    content, _ = text_tree(page, document, translations=translations, graphics=graphics, blocks=blocks, underlines=underlines)
+    try:
+        content, _ = text_tree(page, document, translations=translations, graphics=graphics, blocks=blocks,
+                               decorations=decorations)
+    except TextError as exc:
+        raise ObjectError(str(exc)) from exc
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))

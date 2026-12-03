@@ -880,7 +880,16 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmCtlColorEdit, wmCtlColorList, wmCtlColorText:
 		return a.colorControl(msg, wParam, lParam)
 	case wmCommand:
-		if wParam>>16&0xffff == 0x0300 {
+		notification := int(wParam >> 16 & 0xffff)
+		if notification == 0x0200 && lParam == a.textTool.wordSpace { // EN_KILLFOCUS
+			a.applyPendingWordSpace()
+			return 0
+		}
+		if notification == 0x0200 && lParam != 0 && slices.Contains(a.textTool.paragraphFields[:], lParam) {
+			a.applyPendingParagraphSpacing(lParam)
+			return 0
+		}
+		if notification == 0x0300 {
 			if a.searchInputChanged(lParam) {
 				return 0
 			}
@@ -892,7 +901,7 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			}
 			return 0
 		}
-		a.command(int(wParam&0xffff), int(wParam>>16&0xffff))
+		a.command(int(wParam&0xffff), notification)
 		return 0
 	case 0x020a: // WM_MOUSEWHEEL
 		if a.wheelSettings(lParam, int(int16(wParam>>16)), wParam&8 != 0) {
@@ -1493,6 +1502,9 @@ func (a *app) activeReportField() uintptr {
 }
 
 func (a *app) run(req request) bool {
+	if req.PageLocal && req.View != nil && (req.Action == "text_edit" || req.Action == "object_edit") {
+		req.View.TrackWorkingTokens = a.view.workingTokens(req.View.Page)
+	}
 	if req.ReplaceSource {
 		if a.beginJob(req, "Ukládám dokument…") {
 			a.waitingOverwrite = true
@@ -1837,7 +1849,11 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if msg.wParam == 0x0d && a.mode == idTextTab && a.textTool.inline.visible && !a.busy {
 		p := &a.textTool
 		switch msg.window {
-		case p.size, p.width, p.leading, p.tracking:
+		case p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.wordSpace:
+			a.focusInlineEditor()
+			return true
+		}
+		if slices.Contains(p.paragraphFields[:], msg.window) {
 			a.focusInlineEditor()
 			return true
 		}
