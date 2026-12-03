@@ -117,6 +117,7 @@ func (v *documentView) canvasReady() bool {
 
 func (v *documentView) paint(dc uintptr) {
 	defer v.paintRulers(dc)
+	defer v.paintLayoutGuides(dc)
 	bounds := v.viewport
 	width, height := bounds.right-bounds.left, bounds.bottom-bounds.top
 	if width <= 0 || height <= 0 {
