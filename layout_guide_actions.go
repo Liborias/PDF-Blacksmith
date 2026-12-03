@@ -143,3 +143,22 @@ func (c layoutGuideContext) apply(state *layoutGuideState,sel *layoutGuideSelect
  }
  return false
 }
+
+// Pure placement and staged color for the four-cell contextual strip.
+// Coordinates are client device pixels, clamped to the owning reader.
+type guideContextStripBounds struct{left,top,right,bottom int}
+func planGuideContextStrip(work guideContextStripBounds,x,y,cell,pad,gap int)(guideContextStripBounds,bool){
+ if cell<=0||pad<0||gap<0{return guideContextStripBounds{},false}
+ w,h:=4*cell+2*pad,cell+2*pad
+ if work.right-work.left<w||work.bottom-work.top<h{return guideContextStripBounds{},false}
+ left,top:=x+gap,y+gap
+ if top+h>work.bottom{top=y-gap-h}
+ left=max(work.left,min(left,work.right-w))
+ top=max(work.top,min(top,work.bottom-h))
+ return guideContextStripBounds{left,top,left+w,top+h},true
+}
+type guideContextColorStage struct{original,pending layoutGuideColor}
+func (s *guideContextColorStage) choose(color layoutGuideColor,confirmed bool){
+ if confirmed{s.pending=color}
+}
+func (s guideContextColorStage) changed()bool{return s.pending!=s.original}

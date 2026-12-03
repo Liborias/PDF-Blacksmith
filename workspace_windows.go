@@ -596,6 +596,7 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 }
 
 func (a *app) layout() {
+ a.hideGuideContextStrip(false)
 	// Initial comparison attachment also needs final reader geometry
 	// before scheduling. Nested switches are released only at the end.
 	if a.comparisonVisible() {
@@ -836,7 +837,9 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		var bounds rect
 		getClientRect.Call(hwnd, uintptr(unsafe.Pointer(&bounds)))
 		dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&paint)))
-		if hwnd == a.propertyHelp.handle {
+		if hwnd == a.guideContextStrip.handle {
+			rounded(dc,bounds,a.scale(5),uiColors["popoverBg"],divider)
+		} else if hwnd == a.propertyHelp.handle {
 			rounded(dc, bounds, a.scale(7), panelColor, divider)
 		} else if hwnd == a.viewHover.handle {
 			a.paintViewHover(dc, bounds)
@@ -1022,6 +1025,7 @@ func (a *app) loadDocument(path, password string, info os.FileInfo) {
 }
 
 func (a *app) command(id, notification int) {
+ if a.guideContextStripCommand(id,notification){return}
  if a.guidePanelCommand(id,notification){return}
 	if a.inlineFileCommand(id,notification) || a.inlineViewCommand(id,notification) { return }
 	if index := id - idFileMenuFirst; index >= 0 && index < len(fileOptions) && notification == 0 {
@@ -1719,6 +1723,7 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
+ if a.guideContextStripInput(msg){return true}
  if a.guideGesture.view!=nil {
   if msg.message==0x0100&&msg.wParam==0x1b{return a.cancelNativeGuide()}
   if msg.message==0x020a||msg.message==0x020e{return true}

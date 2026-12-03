@@ -75,3 +75,21 @@ func TestLayoutGuidesContextTarget(t *testing.T){
  if !ctx.apply(&s,&sel,1,guideContextDelete,color,true)||s.find(a)>=0||s.find(c)<0||len(sel.ids)!=1||sel.ids[0]!=b{t.Fatal("single target deletion")}
  if ctx.valid(&s,1){t.Fatal("removed identity")}
 }
+
+func TestLayoutGuidesContextStrip(t *testing.T){
+ work:=guideContextStripBounds{20,30,320,230}
+ for _,p:=range [][2]int{{20,30},{319,229},{170,110},{-5,-5}}{
+  b,ok:=planGuideContextStrip(work,p[0],p[1],32,4,6)
+  if !ok||b.left<work.left||b.top<work.top||b.right>work.right||b.bottom>work.bottom||b.right-b.left!=136||b.bottom-b.top!=40{t.Fatal(p,b,ok)}
+ }
+ if _,ok:=planGuideContextStrip(guideContextStripBounds{0,0,100,100},1,1,32,4,6);ok{t.Fatal("clipped controls")}
+ original:=layoutGuideColor{0,139,182}
+ pending:=layoutGuideColor{200,10,20}
+ s:=guideContextColorStage{original,original}
+ s.choose(pending,false)
+ if s.changed(){t.Fatal("cancel stages color")}
+ s.choose(pending,true)
+ if !s.changed()||s.original!=original{t.Fatal("stage")}
+ s.choose(original,true)
+ if s.changed(){t.Fatal("restore original")}
+}

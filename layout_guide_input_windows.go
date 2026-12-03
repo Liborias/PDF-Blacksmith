@@ -1,7 +1,6 @@
 package main
 
 import (
- "fmt"
  "unsafe"
 )
 
@@ -130,10 +129,13 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
 // Resolve the same clipped overlay geometry as painting. Only genuine
 // visible guide hits supersede the existing document context menu.
 func (a *app) guideContextReady(v *documentView)bool{
- if !nativeGuideOverlayReady||!nativeGuideInputReady||v==nil||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.comparisonWheelBlocked()||a.guideGesture.view!=nil||a.popup!=nil||!v.ready()||v.overview||v.rulerTab()==nil||v.guides.hidden{return false}
- if v!=a.view&&(!a.comparisonVisible()||v!=a.comparison.view){return false}
+ if !a.guideContextReaderValid(v){return false}
  capture,_,_:=user32.NewProc("GetCapture").Call()
  return capture==0
+}
+func (a *app) guideContextReaderValid(v *documentView)bool{
+ if !nativeGuideOverlayReady||!nativeGuideInputReady||v==nil||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.comparisonWheelBlocked()||a.guideGesture.view!=nil||a.popup!=nil||!v.ready()||v.overview||v.rulerTab()==nil||v.guides.hidden{return false}
+ return v==a.view||(a.comparisonVisible()&&v==a.comparison.view)
 }
 func (a *app) guideMouseContext(v *documentView,pos point)bool{
  if !a.guideContextReady(v)||!contains(v.viewport,pos.x,pos.y){return false}
@@ -148,40 +150,188 @@ func (a *app) guideMouseContext(v *documentView,pos point)bool{
   if routeLayoutGuideInput(layoutGuideInput{event:guideRight,enabled:true,validReader:true,validPage:true,hit:hit})!=guideContext{continue}
   ctx,ok:=beginLayoutGuideContext(&v.guides,p.source,id)
   if !ok{continue}
-  tab,generation:=v.rulerTab(),v.generation
-  valid:=func()bool{
-   if !a.guideContextReady(v)||v.rulerTab()!=tab||v.generation!=generation||!ctx.valid(&v.guides,p.source){return false}
-   for _,current:=range v.visibleGuidePages(){if current==p{return true}}
+  session:=guideContextStripSession{view:v,tab:v.rulerTab(),generation:v.generation,page:p,context:ctx,anchor:pos,color:guideContextColorStage{ctx.original.Color,ctx.original.Color}}
+  a.showGuideContextStrip(session)
+  return true
+ }
+ return false
+}
+
+// Persistent child controls, but only a validated session makes them visible.
+// No nested message loop or global hook; normal HWND button semantics.
+const idGuideContextFirst = 19330
+const (
+ guideStripColor = iota
+ guideStripApply
+ guideStripLock
+ guideStripTrash
+)
+type guideContextStripSession struct{
+ view *documentView
+ tab *documentTab
+ generation int
+ page layoutGuideVisiblePage
+ context layoutGuideContext
+ anchor point
+ color guideContextColorStage
+}
+type nativeGuideContextStrip struct{
+ handle uintptr
+ buttons [4]uintptr
+ session guideContextStripSession
+}
+func (a *app) guideStripValid(s guideContextStripSession)bool{
+ v:=s.view
+ if !a.guideContextReaderValid(v)||v.rulerTab()!=s.tab||v.generation!=s.generation||!s.context.valid(&v.guides,s.page.source){return false}
+ for _,p:=range v.visibleGuidePages(){if p==s.page{return true}}
+ return false
+}
+func (a *app) buildGuideContextStrip()bool{
+ p:=&a.guideContextStrip
+ if p.handle!=0{
+  for _,h:=range p.buttons{if h==0{return false}}
+  return true
+ }
+ p.handle,_,_=createWindow.Call(0,uintptr(unsafe.Pointer(wideString("PDFBlaksmithSidebar"))),0,wsChild|0x06000000,0,0,1,1,a.window,0,a.instance,0)
+ if p.handle==0{return false}
+ for i:=range p.buttons{
+  h,_,_:=createWindow.Call(0,uintptr(unsafe.Pointer(wideString("BUTTON"))),0,wsChild|wsTabstop|bsOwnerDraw|wsVisible,0,0,1,1,p.handle,uintptr(idGuideContextFirst+i),a.instance,0)
+  if h==0{
+   user32.NewProc("DestroyWindow").Call(p.handle)
+   p.handle=0;p.buttons=[4]uintptr{}
    return false
   }
-  screen:=pos
-  if ok,_,_:=user32.NewProc("ClientToScreen").Call(a.window,uintptr(unsafe.Pointer(&screen)));ok==0{return true}
-  // Keep selection changes separate from a cancelled context operation.
-  // Temporary native menu until the compact icon-strip presentation lands.
-  lockLabel,lockIcon:=uiMessage("ui.zamknout.voditko.15d1866047"),"i-guide_lock"
-  if ctx.original.Locked{lockLabel,lockIcon="ui.odemknout.voditko.4ef4cd09a1","i-guide_unlock"}
-  col:=ctx.original.Color
-  items:=[]popupItem{
-   {label:fmt.Sprintf("%s  #%02X%02X%02X",a.uiText(uiMessage("ui.barva.voditka.34219a4a1d")),col.R,col.G,col.B)},
-   {label:a.uiText(lockLabel),disabled:!ctx.enabled(&v.guides,p.source,guideContextLock)},
-   {label:a.uiText(uiMessage("ui.smazat.voditko.9af96e1638")),disabled:!ctx.enabled(&v.guides,p.source,guideContextDelete)},
-  }
-  width:=180
-  for _,item:=range items{width=max(width,(a.captionWidth(item.label,a.normalFont)*96+a.dpi-1)/a.dpi+44)}
-  index:=a.trackPopupAt(screen,width,items,"",lockIcon,"i-guide_trash")
-  if index<0||index>=len(items)||!valid(){return true}
-  action:=guideContextAction(index)
-  if !ctx.enabled(&v.guides,p.source,action){return true}
-  if action==guideContextColor{
-   chosen,confirmed:=guideColorDialog(a.window,col)
-   if !confirmed||!valid(){return true}
-   col=chosen
-  }
-  if ctx.apply(&v.guides,&v.guideSelection,p.source,action,col,true){
-   v.invalidateOverlay(v.viewport)
-   if v==a.view{a.syncGuidePanel()}
-  }
+  p.buttons[i]=h
+ }
+ for _,h:=range p.buttons{watchNavigationHover(h)}
+ return true
+}
+func (a *app) showGuideContextStrip(s guideContextStripSession)bool{
+ a.hideGuideContextStrip(false)
+ if !a.guideStripValid(s){return false}
+ a.hideViewHover()
+ a.hideFileMenu(false)
+ a.hidePropertyHelp(false)
+ if !a.guideStripValid(s)||!a.buildGuideContextStrip(){return false}
+ v:=s.view;b:=v.viewport
+ cell,pad:=a.scale(32),a.scale(4)
+ box,ok:=planGuideContextStrip(guideContextStripBounds{int(b.left),int(b.top),int(b.right),int(b.bottom)},int(s.anchor.x),int(s.anchor.y),cell,pad,a.scale(6))
+ if !ok{return false}
+ p:=&a.guideContextStrip
+ p.session=s
+ lock:=uiMessage("ui.zamknout.voditko.15d1866047")
+ if s.context.original.Locked{lock="ui.odemknout.voditko.4ef4cd09a1"}
+ keys:=[]uiMessage{"ui.barva.voditka.34219a4a1d","ui.pouzit.barvu.7190356511",lock,"ui.smazat.voditko.9af96e1638"}
+ for i,h:=range p.buttons{
+  label:=a.uiText(keys[i])
+  setText(h,label)
+  a.setTooltip(h,label)
+  place(h,pad+i*cell,pad,cell,cell)
+  setEnabled(h,a.guideStripEnabled(s,i))
+ }
+ if ok,_,_:=user32.NewProc("SetWindowPos").Call(p.handle,0,uintptr(box.left),uintptr(box.top),uintptr(box.right-box.left),uintptr(box.bottom-box.top),0x0040);ok==0{
+  a.hideGuideContextStrip(false);return false
+ }
+ invalidate(p.handle)
+ for _,h:=range p.buttons{invalidate(h)}
+ setFocus.Call(p.buttons[guideStripColor])
+ return true
+}
+func (a *app) guideStripEnabled(s guideContextStripSession,i int)bool{
+ if s.view==nil{return false}
+ state,source:=&s.view.guides,s.page.source
+ switch i{
+ case guideStripColor:return s.context.enabled(state,source,guideContextColor)
+ case guideStripApply:return s.color.changed()&&s.context.enabled(state,source,guideContextColor)
+ case guideStripLock:return s.context.enabled(state,source,guideContextLock)
+ case guideStripTrash:return s.context.enabled(state,source,guideContextDelete)
+ }
+ return false
+}
+func (a *app) hideGuideContextStrip(restoreFocus bool){
+ p:=&a.guideContextStrip
+ if p.session.view==nil{return}
+ p.session=guideContextStripSession{}
+ if p.handle!=0{showControl(p.handle,false)}
+ if a.tooltip!=0{sendMessage.Call(a.tooltip,0x0400+28,0,0)}
+ if restoreFocus{setFocus.Call(a.window)}
+}
+func (a *app) guideContextStripCommand(id,notification int)bool{
+ i:=id-idGuideContextFirst
+ if i<0||i>=4{return false}
+ p:=&a.guideContextStrip
+ s:=p.session
+ if notification!=0{return true}
+ if !a.guideStripValid(s){a.hideGuideContextStrip(false);return true}
+ if !a.guideStripEnabled(s,i){return true}
+ // Hide before opening a modal picker, and only reopen for a still valid
+ // target. Cancelling the picker discards the staged session.
+ a.hideGuideContextStrip(true)
+ if i==guideStripColor{
+  chosen,ok:=guideColorDialog(a.window,s.color.pending)
+  if ok&&a.guideStripValid(s){s.color.choose(chosen,true);a.showGuideContextStrip(s)}
   return true
+ }
+ action:=guideContextColor
+ if i==guideStripLock{action=guideContextLock}else if i==guideStripTrash{action=guideContextDelete}
+ v:=s.view
+ if a.guideStripValid(s)&&s.context.apply(&v.guides,&v.guideSelection,s.page.source,action,s.color.pending,true){
+  v.invalidateOverlay(v.viewport)
+  if v==a.view{a.syncGuidePanel()}
+ }
+ return true
+}
+func (a *app) drawGuideContextStrip(item *buttonDraw)bool{
+ p:=&a.guideContextStrip
+ i:=int(item.controlID)-idGuideContextFirst
+ if item.controlType!=4||i<0||i>=4||item.handle==0||item.handle!=p.buttons[i]{return false}
+ s:=p.session
+ b:=item.bounds
+ disabled:=item.state&4!=0
+ base:=uiColors["popoverBg"]
+ style:=a.paintNavigation(item.dc,b,base,disabled,false,!disabled&&a.navigationHot(item))
+ size:=a.scale(18)
+ x,y:=int(b.left+b.right)/2-size/2,int(b.top+b.bottom)/2-size/2
+ symbol:=""
+ switch i{
+ case guideStripColor:
+  swatch:=rect{int32(x),int32(y),int32(x+size),int32(y+size)}
+  fillColor(item.dc,swatch,divider)
+  c:=s.color.pending
+  fillColor(item.dc,rect{swatch.left+1,swatch.top+1,swatch.right-1,swatch.bottom-1},paletteColor{c.R,c.G,c.B})
+ case guideStripApply:drawCheck(item.dc,rect{int32(x),int32(y),int32(x+size),int32(y+size)},style.ink)
+ case guideStripLock:
+  symbol="i-guide_unlock";if s.context.locked{symbol="i-guide_lock"}
+ case guideStripTrash:symbol="i-guide_trash"
+ }
+ if symbol!=""{drawUIIcon(item.dc,symbol,x,y,size,style.ink,style.fill)}
+ if item.state&16!=0&&!disabled{a.drawFocus(item.dc,b)}
+ return true
+}
+func (a *app) guideContextStripInput(msg *winMessage)bool{
+ p:=&a.guideContextStrip
+ if p.session.view==nil{return false}
+ if !a.guideStripValid(p.session){a.hideGuideContextStrip(false);return false}
+ inside:=msg.window==p.handle
+ index:=-1
+ for i,h:=range p.buttons{if msg.window==h{inside=true;index=i;break}}
+ switch msg.message{
+ case 0x0201,0x0204,0x0207,0x00a1,0x00a4,0x00a7:
+  if !inside{a.hideGuideContextStrip(false)}
+ case 0x020a,0x020e:
+  a.hideGuideContextStrip(true)
+  return inside
+ case 0x0100:
+  if msg.wParam==0x1b{a.hideGuideContextStrip(true);return true}
+  if inside&&(msg.wParam==9||msg.wParam==0x25||msg.wParam==0x27){
+   step:=1
+   if msg.wParam==0x25||msg.wParam==9&&keyDown(0x10){step=-1}
+   if index<0{index=0}
+   for n:=1;n<=4;n++{i:=(index+n*step+4)%4;if a.guideStripEnabled(p.session,i){setFocus.Call(p.buttons[i]);break}}
+   return true
+  }
+  if inside&&index>=0&&msg.wParam==0x0d{a.guideContextStripCommand(idGuideContextFirst+index,0);return true}
+  if !inside{a.hideGuideContextStrip(false)}
  }
  return false
 }

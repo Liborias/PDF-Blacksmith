@@ -107,6 +107,7 @@ type profileChoice struct {
 
 type app struct {
  guideGesture nativeGuideGesture
+ guideContextStrip nativeGuideContextStrip
  exportProbe *pendingExportProbe
  exportProbeSerial uint64
 	window, instance, normalFont, titleFont, labelFont             uintptr
@@ -453,6 +454,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)
 			a.clearLayerRowTooltip()
+			a.hideGuideContextStrip(false)
 			a.cancelNativeGuide()
 			a.cancelPageDrag()
 			a.cancelObjectGesture()
@@ -610,7 +612,7 @@ func (a *app) drawControl(param uintptr) bool {
 	}
 	var item buttonDraw
 	copyDrawItem.Call(uintptr(unsafe.Pointer(&item)), param, unsafe.Sizeof(item))
-	return a.drawGuidePanel(&item) || a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
+	return a.drawGuideContextStrip(&item) || a.drawGuidePanel(&item) || a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
 		a.drawLayerRow(&item) || a.drawHistoryRow(&item) ||
 		(a.view != nil && (a.view.drawSearchRow(&item) || a.view.drawListRow(&item))) ||
 		(a.comparison.view != nil && a.comparison.view.drawListRow(&item))
