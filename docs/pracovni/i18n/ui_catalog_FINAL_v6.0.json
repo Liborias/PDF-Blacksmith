@@ -10,6 +10,8 @@
   "fallback_locale": "cs-CZ",
   "integration_notes": "Preserve old IDs. Added keys for form inspector and all appearance settings. Production should use semantic stable IDs and message formatting, not runtime source-text matching.",
   "entries": {
+    "win32.GuideGlobal.VisibilityHelp": {"cs":"Zobrazí nebo skryje vodítka na všech stránkách tohoto dokumentu. Nastavení jednotlivých vodítek a skupin zůstane zachováno.","en":"Shows or hides guides on every page of this document. Individual guide and group settings are preserved.","context":"guide global settings","status":"native-ui"},
+    "win32.GuideGlobal.LockHelp": {"cs":"Uzamkne vodítka v celém dokumentu proti vytvoření, posunu, kopírování a odstranění. Individuální zámky se zachovají.","en":"Locks guides throughout this document against creation, movement, duplication and deletion. Individual locks are preserved.","context":"guide global settings","status":"native-ui"},
     "win32.GuideGroup.Name": {"cs":"Název skupiny vodítek","en":"Guide group name","context":"guide group","status":"native-ui"},
     "win32.GuideGroup.Rename": {"cs":"Přejmenovat skupinu","en":"Rename group","context":"guide group","status":"native-ui"},
     "win32.GuideGroup.AddSelected": {"cs":"Přidat označená do skupiny","en":"Add selected to group","context":"guide group","status":"native-ui"},

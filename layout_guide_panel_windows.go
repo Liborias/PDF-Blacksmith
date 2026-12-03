@@ -20,9 +20,12 @@ const (
  idGuidePanelRenameGroup
  idGuidePanelAddGroup
  idGuidePanelUngroup
+ idGuidePanelGlobalVisible
+ idGuidePanelGlobalLock
 )
 type nativeGuidePanel struct {
  list,visible,lock,remove,defaultColor,selectedColor uintptr
+ globalVisible,globalLock uintptr
  groupName,createGroup,renameGroup,addGroup,ungroup uintptr
  nameTarget layoutGuideGroupID
  nameSelection []layoutGuideID
@@ -40,20 +43,24 @@ func (a *app) buildGuidePanel(){
  if !nativeGuideOverlayReady||!nativeGuideInputReady{return}
  p:=&a.layoutAids.guides
  a.beginPropertySection(uiMessage("ui.pevna.voditka.a09360c8a6"),267,uiMessage("ui.barva.novych.voditek.neni.barvou.2ff60bf6c0"))
- p.list=a.add("LISTBOX","",idGuidePanelList,16,297,282,150,wsTabstop|0x0001|0x0010|0x0040|0x0800|0x00200000,0,a.normalFont)
- p.visible=a.uiButton(uiMessage("ui.zobrazit.voditko.2355cd5b52"),idGuidePanelVisible,16,453,136,0)
- p.lock=a.uiButton(uiMessage("ui.zamknout.voditko.15d1866047"),idGuidePanelLock,158,453,140,0)
- p.remove=a.uiButton(uiMessage("ui.smazat.voditko.9af96e1638"),idGuidePanelDelete,16,490,282,0)
+ p.globalVisible=a.uiButton(uiMessage("ui.zobrazit.pevna.voditka.75b7ca3b9e"),idGuidePanelGlobalVisible,16,297,282,0)
+ p.globalLock=a.uiButton(uiMessage("ui.uzamknout.voditka.a493524767"),idGuidePanelGlobalLock,16,334,282,0)
+ a.setTooltip(p.globalVisible,a.uiText(uiMessage("win32.GuideGlobal.VisibilityHelp")))
+ a.setTooltip(p.globalLock,a.uiText(uiMessage("win32.GuideGlobal.LockHelp")))
+ p.list=a.add("LISTBOX","",idGuidePanelList,16,371,282,150,wsTabstop|0x0001|0x0010|0x0040|0x0800|0x00200000,0,a.normalFont)
+ p.visible=a.uiButton(uiMessage("ui.zobrazit.voditko.2355cd5b52"),idGuidePanelVisible,16,527,136,0)
+ p.lock=a.uiButton(uiMessage("ui.zamknout.voditko.15d1866047"),idGuidePanelLock,158,527,140,0)
+ p.remove=a.uiButton(uiMessage("ui.smazat.voditko.9af96e1638"),idGuidePanelDelete,16,564,282,0)
  sendMessage.Call(p.list,0x01a0,0,uintptr(a.scale(26))) // LB_SETITEMHEIGHT
- p.defaultColor=a.uiButton(uiMessage("ui.barva.novych.voditek.2ab7a7e883"),idGuidePanelDefaultColor,16,527,282,0)
- p.selectedColor=a.uiButton(uiMessage("ui.barva.oznacenych.4fbc00935b"),idGuidePanelSelectedColor,16,564,282,0)
- a.label(a.uiText(uiMessage("win32.GuideGroup.Name")),16,604,282,true)
- p.groupName=a.edit(16,629,282,false)
+ p.defaultColor=a.uiButton(uiMessage("ui.barva.novych.voditek.2ab7a7e883"),idGuidePanelDefaultColor,16,601,282,0)
+ p.selectedColor=a.uiButton(uiMessage("ui.barva.oznacenych.4fbc00935b"),idGuidePanelSelectedColor,16,638,282,0)
+ a.label(a.uiText(uiMessage("win32.GuideGroup.Name")),16,678,282,true)
+ p.groupName=a.edit(16,703,282,false)
  sendMessage.Call(p.groupName,0x00c5,120,0) // EM_SETLIMITTEXT
- p.createGroup=a.uiButton(uiMessage("ui.seskupit.oznacena.fe068747ed"),idGuidePanelCreateGroup,16,664,282,0)
- p.renameGroup=a.uiButton(uiMessage("win32.GuideGroup.Rename"),idGuidePanelRenameGroup,16,701,282,0)
- p.addGroup=a.uiButton(uiMessage("win32.GuideGroup.AddSelected"),idGuidePanelAddGroup,16,738,282,0)
- p.ungroup=a.uiButton(uiMessage("ui.oddelit.ze.skupiny.4ec538e9e9"),idGuidePanelUngroup,16,775,282,0)
+ p.createGroup=a.uiButton(uiMessage("ui.seskupit.oznacena.fe068747ed"),idGuidePanelCreateGroup,16,738,282,0)
+ p.renameGroup=a.uiButton(uiMessage("win32.GuideGroup.Rename"),idGuidePanelRenameGroup,16,775,282,0)
+ p.addGroup=a.uiButton(uiMessage("win32.GuideGroup.AddSelected"),idGuidePanelAddGroup,16,812,282,0)
+ p.ungroup=a.uiButton(uiMessage("ui.oddelit.ze.skupiny.4ec538e9e9"),idGuidePanelUngroup,16,849,282,0)
  a.setTooltip(p.groupName,a.uiText(uiMessage("win32.GuideGroup.NameHelp")))
  a.setTooltip(p.addGroup,a.uiText(uiMessage("win32.GuideGroup.AddHelp")))
  a.setTooltip(p.list,a.uiText(uiMessage("ui.kliknuti.na.radek.vybira.jedno.v.b7d819557d")))
@@ -110,11 +117,13 @@ func (a *app) syncGuidePanel(){
  }
  ready:=source>0&&!a.busy&&a.activeTab!=nil
  setEnabled(p.list,ready)
+ setEnabled(p.globalVisible,ready);setEnabled(p.globalLock,ready)
+ invalidate(p.globalVisible);invalidate(p.globalLock)
  count:=len(v.guideSelection.ids)
  deletable:=count>0
  for _,id:=range v.guideSelection.ids{if i:=v.guides.find(id);i<0||!v.guides.editable(v.guides.guides[i]){deletable=false}}
- setEnabled(p.visible,ready&&count==1)
- setEnabled(p.lock,ready&&count==1)
+ setEnabled(p.visible,false)
+ setEnabled(p.lock,false)
  setEnabled(p.remove,ready&&deletable)
  setEnabled(p.defaultColor,ready)
  setEnabled(p.selectedColor,ready&&count>0)
@@ -124,6 +133,8 @@ func (a *app) syncGuidePanel(){
  if count==1{
   if i:=v.guides.find(v.guideSelection.ids[0]);i>=0{
    g:=v.guides.guides[i]
+   row:=layoutGuidePanelRow{guide:g,effectiveHidden:!v.guides.visible(g),effectiveLocked:!v.guides.editable(g),globalHidden:v.guides.hidden,globalLocked:v.guides.locked}
+   setEnabled(p.visible,ready&&guideRowActionEnabled(row,guideRowEye));setEnabled(p.lock,ready&&guideRowActionEnabled(row,guideRowLock))
    vis:=uiMessage("ui.skryt.voditko.711cb45148");if g.Hidden{vis="ui.zobrazit.voditko.2355cd5b52"}
    lock:=uiMessage("ui.zamknout.voditko.15d1866047");if g.Locked{lock="ui.odemknout.voditko.4ef4cd09a1"}
    setText(p.visible,a.uiText(vis));setText(p.lock,a.uiText(lock))
@@ -131,12 +142,21 @@ func (a *app) syncGuidePanel(){
  }
 }
 func (a *app) guidePanelCommand(id,notification int)bool{
- if id<idGuidePanelList||id>idGuidePanelUngroup{return false}
+ if id<idGuidePanelList||id>idGuidePanelGlobalLock{return false}
  p:=&a.layoutAids.guides
  if p.list==0||a.busy||a.view==nil{return true}
  v:=a.view
  source:=a.guidePanelSource()
  if source<1||p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{a.syncGuidePanel();return true}
+ if id==idGuidePanelGlobalVisible||id==idGuidePanelGlobalLock{
+  if notification!=0{return true}
+  a.cancelNativeGuide()
+  a.hideGuideContextStrip(false)
+  if id==idGuidePanelGlobalVisible{v.guides.setAllGuidesHidden(!v.guides.hidden)}else{v.guides.setAllGuidesLocked(!v.guides.locked)}
+  v.invalidateOverlay(v.viewport)
+  a.syncGuidePanel()
+  return true
+ }
  if id==idGuidePanelList&&notification==1{
   // A collapsed group may contain selected invisible rows. Use the
   // caret's stable identity, not a reconstruction from visible rows.
@@ -166,7 +186,8 @@ func (a *app) guidePanelCommand(id,notification int)bool{
    if len(sel.ids)==1&&sel.source==source{
     if i:=v.guides.find(sel.ids[0]);i>=0{
      g:=v.guides.guides[i]
-     if id==idGuidePanelVisible{v.guides.setGuideHidden(source,g.ID,!g.Hidden)}else{v.guides.setGuideLocked(source,g.ID,!g.Locked)}
+     action:=guideRowLock;if id==idGuidePanelVisible{action=guideRowEye}
+     applyGuideRowAction(&v.guides,&v.guideSelection,source,g.ID,action,false)
     }
    }
   }
@@ -226,6 +247,7 @@ func (a *app) chooseGuidePanelColor(selected bool){
 func (a *app) drawGuidePanel(item *buttonDraw)bool{
  p:=&a.layoutAids.guides
  if item.handle==0{return false}
+ if item.controlType==4&&(item.handle==p.globalVisible||item.handle==p.globalLock){return a.drawGuideGlobalOption(item)}
  list:=item.controlType==2&&item.handle==p.list
  button:=item.controlType==4&&(item.handle==p.defaultColor||item.handle==p.selectedColor)
  if !list&&!button{return false}
@@ -454,4 +476,33 @@ func (a *app) applyGuideGroupToolbar(id int){
   if plan.ungroup{changed=v.guides.detachSelectedGuides(source,sel)}
  }
  if changed{p.nameSelection=nil}
+}
+
+func (a *app) drawGuideGlobalOption(item *buttonDraw)bool{
+ p:=&a.layoutAids.guides
+ checked:=false
+ symbol:="i-guide_eye_off"
+ if item.handle==p.globalLock{symbol="i-guide_unlock"}
+ if v:=a.view;v!=nil{
+  if item.handle==p.globalVisible{checked=!v.guides.hidden;if checked{symbol="i-guide_eye"}}else{checked=v.guides.locked;if checked{symbol="i-guide_lock"}}
+ }
+ b,d:=item.bounds,a.scale
+ disabled:=item.state&4!=0
+ style:=uiColors.navigation(panelColor,disabled,checked,!disabled&&a.navigationHot(item))
+ fillColor(item.dc,b,style.fill)
+ size:=d(16)
+ x,y:=int(b.left)+d(6),int(b.top+b.bottom)/2-size/2
+ if x+size<=int(b.right)&&y>=int(b.top)&&y+size<=int(b.bottom){
+  check:=rect{int32(x),int32(y),int32(x+size),int32(y+size)}
+  edge,ink:=divider,style.ink
+  if checked&&!disabled{edge,ink=selectionColor,selectionColor}
+  rounded(item.dc,check,d(3),inputColor,edge)
+  if checked{drawCheck(item.dc,check,ink)}
+  ix:=x+size+d(8)
+  if ix+size<=int(b.right){drawUIIcon(item.dc,symbol,ix,y,size,style.ink,style.fill)}
+  textBounds:=rect{int32(ix+size+d(8)),b.top,b.right-int32(d(4)),b.bottom}
+  if textBounds.right>textBounds.left{drawText(item.dc,getText(item.handle),textBounds,a.normalFont,style.ink,0x8000)}
+ }
+ if item.state&16!=0&&!disabled{a.drawFocus(item.dc,b)}
+ return true
 }

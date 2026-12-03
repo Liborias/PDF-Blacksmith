@@ -21,14 +21,14 @@ func (s *layoutGuideSelection) reconcile(state *layoutGuideState,source int){
 }
 func (s *layoutGuideState) setGuideHidden(source int,id layoutGuideID,hidden bool) bool{
  i:=s.find(id)
- if i<0||s.guides[i].Source!=source||s.guides[i].Hidden==hidden{return false}
+ if i<0||s.hidden||s.guides[i].Source!=source||s.guides[i].Hidden==hidden{return false}
  s.guides=slices.Clone(s.guides)
  s.guides[i].Hidden=hidden
  return true
 }
 func (s *layoutGuideState) setGuideLocked(source int,id layoutGuideID,locked bool) bool{
  i:=s.find(id)
- if i<0||s.guides[i].Source!=source||s.guides[i].Locked==locked{return false}
+ if i<0||s.locked||s.guides[i].Source!=source||s.guides[i].Locked==locked{return false}
  s.guides=slices.Clone(s.guides)
  s.guides[i].Locked=locked
  return true
@@ -70,6 +70,7 @@ func (s *layoutGuideState) applySelectedGuideColor(sel layoutGuideSelection,sour
 type layoutGuidePanelRow struct{
  guide layoutGuide
  selected,effectiveHidden,effectiveLocked bool
+ globalHidden,globalLocked bool
  group layoutGuideGroup // nonzero ID only for a group header
  member,mixedSelection,mixedColor,canRemove bool
  color layoutGuideColor
@@ -79,7 +80,7 @@ func planLayoutGuidePanel(state *layoutGuideState,sel layoutGuideSelection,sourc
  var rows []layoutGuidePanelRow
  for _,g:=range state.guides{
   if g.Source!=source{continue}
-  rows=append(rows,layoutGuidePanelRow{guide:g,selected:sel.source==source&&slices.Contains(sel.ids,g.ID),effectiveHidden:!state.visible(g),effectiveLocked:!state.editable(g),color:g.Color})
+  rows=append(rows,layoutGuidePanelRow{guide:g,selected:sel.source==source&&slices.Contains(sel.ids,g.ID),effectiveHidden:!state.visible(g),effectiveLocked:!state.editable(g),globalHidden:state.hidden,globalLocked:state.locked,color:g.Color})
  }
  return rows
 }
@@ -120,8 +121,8 @@ func (l guideRowLayout) left(action guideRowAction)int{
 }
 func guideRowActionEnabled(row layoutGuidePanelRow,action guideRowAction)bool{
  switch action{
- case guideRowEye:return !row.effectiveHidden||row.guide.Hidden
- case guideRowLock:return !row.effectiveLocked||row.guide.Locked
+ case guideRowEye:return !row.globalHidden&&(!row.effectiveHidden||row.guide.Hidden)
+ case guideRowLock:return !row.globalLocked&&(!row.effectiveLocked||row.guide.Locked)
  case guideRowTrash:return !row.effectiveLocked
  case guideRowSelect,guideRowCheck:return true
  }
@@ -131,7 +132,7 @@ func applyGuideRowAction(state *layoutGuideState,sel *layoutGuideSelection,sourc
  i:=state.find(id)
  if i<0||source<1||state.guides[i].Source!=source{return false}
  g:=state.guides[i]
- row:=layoutGuidePanelRow{guide:g,effectiveHidden:!state.visible(g),effectiveLocked:!state.editable(g)}
+ row:=layoutGuidePanelRow{guide:g,effectiveHidden:!state.visible(g),effectiveLocked:!state.editable(g),globalHidden:state.hidden,globalLocked:state.locked}
  if !guideRowActionEnabled(row,action){return false}
  switch action{
  case guideRowSelect,guideRowCheck:return sel.panelClick(state,source,id,ctrl||action==guideRowCheck)

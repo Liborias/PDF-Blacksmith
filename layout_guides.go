@@ -168,7 +168,7 @@ func (s *layoutGuideState) renameGuideGroup(source int,id layoutGuideGroupID,nam
 }
 func (s *layoutGuideState) setGuideGroupHidden(source int,id layoutGuideGroupID,hidden bool)bool{
  i:=s.groupIndex(source,id)
- if i<0||s.groups[i].Hidden==hidden{return false}
+ if i<0||s.hidden||s.groups[i].Hidden==hidden{return false}
  s.groups=slices.Clone(s.groups)
  s.groups[i].Hidden=hidden
  return true
@@ -222,4 +222,16 @@ func (s *layoutGuideState) pruneEmptyGuideGroups(source int){
    return
   }
  }
+}
+
+// Document-wide masks never rewrite individual guide or group flags.
+func (s *layoutGuideState) setAllGuidesHidden(hidden bool)bool{
+ if s.hidden==hidden{return false}
+ s.hidden=hidden
+ return true
+}
+func (s *layoutGuideState) setAllGuidesLocked(locked bool)bool{
+ if s.locked==locked{return false}
+ s.locked=locked
+ return true
 }

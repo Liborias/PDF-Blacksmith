@@ -45,6 +45,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
     return true
    }
    v:=g.view
+   if v.guides.hidden||v.guides.locked{a.cancelNativeGuide();return true}
    cursor:=textPoint{float64(int16(param)),float64(int16(param>>16))}
    // Pin geometry, including the painted bounds, until release.
    valid:=false

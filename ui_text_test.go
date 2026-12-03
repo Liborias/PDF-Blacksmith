@@ -10,14 +10,16 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1207 {
-		t.Fatalf("got %d canonical entries, want 1207", len(uiTranslations))
+	if len(uiTranslations) != 1209 {
+		t.Fatalf("got %d canonical entries, want 1209", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
 		czech, english string
 	}{
 		{uiFile, "Soubor", "File"},
+		{"win32.GuideGlobal.VisibilityHelp", "Zobrazí nebo skryje vodítka na všech stránkách tohoto dokumentu. Nastavení jednotlivých vodítek a skupin zůstane zachováno.", "Shows or hides guides on every page of this document. Individual guide and group settings are preserved."},
+		{"win32.GuideGlobal.LockHelp", "Uzamkne vodítka v celém dokumentu proti vytvoření, posunu, kopírování a odstranění. Individuální zámky se zachovají.", "Locks guides throughout this document against creation, movement, duplication and deletion. Individual locks are preserved."},
 		{"win32.GuideGroup.Name", "Název skupiny vodítek", "Guide group name"},
 		{"win32.GuideGroup.Rename", "Přejmenovat skupinu", "Rename group"},
 		{"win32.GuideGroup.AddSelected", "Přidat označená do skupiny", "Add selected to group"},

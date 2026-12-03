@@ -92,3 +92,32 @@ func TestLayoutGuidesGroupRemapAndPrune(t *testing.T){
  if !next.remove(a)||len(next.groupMembers(3,g1))!=1||!next.remove(b)||next.groupIndex(3,g1)>=0||next.groupIndex(1,g2)<0{t.Fatal("prune single deletion")}
  if !next.deleteGuideSelection(layoutGuideSelection{source:1,ids:[]layoutGuideID{c,d}},1)||len(next.groups)!=0||len(s.groups)!=2||len(s.guides)!=4{t.Fatal("prune selection / COW")}
 }
+
+func TestLayoutGuidesGlobalMasks(t *testing.T){
+ var s layoutGuideState
+ a,_:=s.add(1,guidePDFX,20);b,_:=s.add(1,guidePDFY,30);c,_:=s.add(2,guidePDFX,40);d,_:=s.add(2,guidePDFY,50)
+ sel:=layoutGuideSelection{source:1,ids:[]layoutGuideID{a,b}}
+ group,ok:=s.createGuideGroup(1,sel,"G")
+ if !ok||!s.setGuideHidden(1,a,true)||!s.setGuideLocked(1,b,true){t.Fatal("setup")}
+ other:=s
+ if !s.setAllGuidesHidden(true)||s.setAllGuidesHidden(true)||!s.setAllGuidesLocked(true)||s.setAllGuidesLocked(true){t.Fatal("global change")}
+ for _,g:=range s.guides{if s.visible(g)||s.editable(g){t.Fatal("mask",g)}}
+ if s.setGuideHidden(1,a,false)||s.setGuideLocked(1,b,false)||s.setGuideGroupHidden(1,group,true)||s.setGuideGroupLocked(1,group,true)||s.remove(c)||s.deleteGuideSelection(sel,1){t.Fatal("global override bypass")}
+ if _,ok:=s.add(2,guidePDFX,10);ok{t.Fatal("global creation lock")}
+ if applyGuideRowAction(&s,&sel,1,a,guideRowEye,false)||applyGuideRowAction(&s,&sel,1,b,guideRowLock,false){t.Fatal("row bypass")}
+ if !applyGuideRowAction(&s,&sel,1,b,guideRowSelect,false){t.Fatal("hidden remains selectable")}
+ rows:=planLayoutGuideTree(&s,sel,1)
+ for _,r:=range rows{if !r.effectiveHidden||!r.effectiveLocked||r.group.ID==0&&(guideRowActionEnabled(r,guideRowEye)||guideRowActionEnabled(r,guideRowLock)||guideRowActionEnabled(r,guideRowTrash)){t.Fatal("row projection",r)}}
+ p,_:=newLayoutRulerPage(searchRect{0,0,100,100},searchRect{0,0,100,100},0)
+ pages:=[]layoutGuideVisiblePage{{1,p},{2,p}}
+ if len(planLayoutGuideOverlay(&s,sel,pages,p.bounds))!=0{t.Fatal("hidden overlay")}
+ if other.hidden||other.locked||!other.visible(other.guides[other.find(c)])||!other.editable(other.guides[other.find(d)]){t.Fatal("document isolation")}
+ if !s.setAllGuidesHidden(false)||!s.setAllGuidesLocked(false){t.Fatal("restore")}
+ if s.visible(s.guides[s.find(a)])||s.editable(s.guides[s.find(b)])||!s.visible(s.guides[s.find(c)])||!s.editable(s.guides[s.find(d)]){t.Fatal("individual flags lost")}
+ s.setGuideGroupHidden(1,group,true);s.setGuideGroupLocked(1,group,true)
+ s.setAllGuidesHidden(true);s.setAllGuidesLocked(true)
+ next:=remapLayoutGuides(s,2,[]int{2,1},2,0,2)
+ if !next.hidden||!next.locked{t.Fatal("remap lost global settings")}
+ next.setAllGuidesHidden(false);next.setAllGuidesLocked(false)
+ if next.visible(next.guides[next.find(b)])||next.editable(next.guides[next.find(a)])||!next.visible(next.guides[next.find(c)])||!next.editable(next.guides[next.find(d)]){t.Fatal("group flags lost")}
+}
