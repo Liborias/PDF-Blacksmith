@@ -59,6 +59,8 @@ on:
       - 'layout_guide_overlay.go'
       - 'layout_guide_overlay_windows.go'
       - 'layout_guide_overlay_test.go'
+      - 'layout_guide_route.go'
+      - 'layout_guide_route_test.go'
       - 'layout_guides.go'
       - 'layout_guides_test.go'
       - 'layout_ruler.go'
