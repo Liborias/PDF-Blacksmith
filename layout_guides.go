@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 // Working guides are view metadata, not PDF annotations. Source page
 // numbers are one-based within a document revision; never display indices.
 // Raw PDF axes stay stable when the display rotates or changes page box.
@@ -45,7 +47,7 @@ func (s *layoutGuideState) add(source int,axis layoutGuideAxis,coordinate float6
  s.init()
  s.nextID++
  g:=layoutGuide{ID:s.nextID,Source:source,Axis:axis,Coordinate:coordinate,Color:s.defaultColor}
- s.guides=append(s.guides,g)
+ s.guides=append(slices.Clone(s.guides),g)
  return g.ID,true
 }
 func (s *layoutGuideState) find(id layoutGuideID) int{
@@ -71,4 +73,32 @@ func (s *layoutGuideState) page(source int) []layoutGuide{
  var out []layoutGuide
  for _,g:=range s.guides{if g.Source==source{out=append(out,g)}}
  return out
+}
+
+// Materialize the current displayed order into a new source revision.
+// Insertion is zero-based before an existing display position; inserted
+// pages have no target-document guide identities. Invalid mappings fail
+// closed, retaining preferences/counters but never attaching stale lines.
+func remapLayoutGuides(base layoutGuideState,oldCount int,order []int,before,inserted,newCount int) layoutGuideState {
+ next:=base
+ next.guides,next.groups=nil,nil
+ if oldCount<1||inserted<0||before<0||before>len(order)||newCount!=len(order)+inserted{return next}
+ mapping:=make(map[int]int,len(order))
+ for i,source:=range order{
+  if source<1||source>oldCount||mapping[source]!=0{return next}
+  n:=i+1
+  if i>=before{n+=inserted}
+  mapping[source]=n
+ }
+ for _,g:=range base.groups{
+  if n:=mapping[g.Source];n!=0{g.Source=n;next.groups=append(next.groups,g)}
+ }
+ for _,g:=range base.guides{
+  if n:=mapping[g.Source];n!=0{
+   g.Source=n
+   if _,ok:=next.group(g.Group,n);g.Group!=0&&!ok{g.Group=0}
+   next.guides=append(next.guides,g)
+  }
+ }
+ return next
 }

@@ -348,7 +348,9 @@ func (a *app) reopenSaved(req request) bool {
 	}
 	v := a.view
 	page, continuous, fit, zoom := v.page, v.continuous, v.fitMode, v.zoom
+ guides:=remapLayoutGuides(v.guides,len(v.sizes),v.order,len(v.order),0,len(v.order))
 	a.loadDocument(req.Output, req.PDFPassword, info)
+ v.guides=guides
 	v.page, v.reference = page, page
 	v.continuous, v.fitMode, v.zoom = continuous, fit, zoom
 	v.syncReadingControls()

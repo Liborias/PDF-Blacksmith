@@ -1,6 +1,6 @@
 package main
 
-import "math"
+import ("math";"slices")
 
 // Selection is a transient view property. Gesture previews never mutate
 // guides; a single validated commit creates or moves the line.
@@ -63,6 +63,7 @@ func (d layoutGuideDrag) commit(state *layoutGuideState,source int,p layoutRuler
  }
  i:=state.find(g.ID)
  if i<0||g.Coordinate==d.original.Coordinate{return 0,false}
+ state.guides=slices.Clone(state.guides)
  state.guides[i]=g
  return g.ID,true
 }

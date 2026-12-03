@@ -297,6 +297,7 @@ type documentContent struct {
 	original, draftInfo                          os.FileInfo
 	sizes                                        []map[string][2]float64
 	geometry                                     []readerPageGeometry // immutable, indexed by source page
+ guides layoutGuideState // revision-local, copy-on-write; not PDF content
 	intent                                       string
 	order, rotations, savedOrder, savedRotations  []int
 	history                                      []pageEdit
@@ -322,6 +323,7 @@ func emptyDocument() documentContent {
 }
 
 type documentView struct {
+ guideSelection layoutGuideSelection // transient reader-role selection
 	pageContextMask uint8
 	documentContent
 	app                                                                        *app
@@ -566,6 +568,7 @@ func (v *documentView) sourceUnchanged() bool {
 }
 
 func (v *documentView) resetRendering() {
+ v.guideSelection.clear()
 	v.selectionHistory = canvasSelectionHistory{}
 	v.cancelCanvasContentMove()
 	v.clearCanvasContent()

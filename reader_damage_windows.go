@@ -38,6 +38,8 @@ func (a *app) swapLocalVersion(next documentContent, pages []int, damage *pageDa
 	// pages and outstanding caches while switching the file revision.
 	v.draft, v.draftInfo, v.history = next.draft, next.draftInfo, next.history
 	v.geometry = next.geometry // immutable version snapshot, including Undo/Redo
+ v.guides=next.guides
+ v.guideSelection.clear()
 	if !visuallyUnchanged {
 		for _, page := range pages {
 			v.invalidateEditedPage(page, damage)
