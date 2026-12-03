@@ -1,0 +1,74 @@
+package main
+
+import "math"
+
+// Selection is a transient view property. Gesture previews never mutate
+// guides; a single validated commit creates or moves the line.
+type layoutGuideSelection struct {
+ source int
+ ids []layoutGuideID
+}
+func (s *layoutGuideSelection) clear(){s.source=0;s.ids=nil}
+func (s *layoutGuideSelection) click(state *layoutGuideState,source int,id layoutGuideID,ctrl bool) bool{
+ i:=state.find(id)
+ if i<0||state.guides[i].Source!=source||!state.visible(state.guides[i]){return false}
+ if s.source!=source||!ctrl{s.source=source;s.ids=[]layoutGuideID{id};return true}
+ for j,n:=range s.ids{if n==id{s.ids=append(s.ids[:j:j],s.ids[j+1:]...);return true}}
+ s.ids=append(s.ids,id);return true
+}
+type layoutGuideDrag struct {
+ source int
+ axis layoutGuideAxis
+ original layoutGuide
+ start textPoint
+ threshold float64
+ duplicate,create bool
+}
+func beginLayoutGuideDrag(state *layoutGuideState,id layoutGuideID,source int,point textPoint,threshold float64,ctrl bool)(layoutGuideDrag,bool){
+ i:=state.find(id)
+ if i<0||source<1||!rulerFinite(point[0])||!rulerFinite(point[1])||!rulerFinite(threshold)||threshold<=0{return layoutGuideDrag{},false}
+ g:=state.guides[i]
+ if g.Source!=source||!state.visible(g)||!state.editable(g){return layoutGuideDrag{},false}
+ return layoutGuideDrag{source:source,axis:g.Axis,original:g,start:point,threshold:threshold,duplicate:ctrl},true
+}
+func beginLayoutGuideCreation(state *layoutGuideState,source int,p layoutRulerPage,strip layoutRulerAxis,point textPoint,threshold float64)(layoutGuideDrag,bool){
+ axis,ok:=guideAxisFromRuler(p,strip)
+ if !ok||state.locked||state.hidden||source<1||!rulerRectValid(p.bounds)||!rulerRectValid(p.box)||!rulerFinite(point[0])||!rulerFinite(point[1])||!rulerFinite(threshold)||threshold<=0{return layoutGuideDrag{},false}
+ return layoutGuideDrag{source:source,axis:axis,start:point,threshold:threshold,create:true},true
+}
+func (d layoutGuideDrag) preview(state *layoutGuideState,source int,p layoutRulerPage,point textPoint)(layoutGuide,bool){
+ if source!=d.source||source<1||state.locked||state.hidden||d.threshold<=0||math.Hypot(point[0]-d.start[0],point[1]-d.start[1])<d.threshold{return layoutGuide{},false}
+ coordinate,ok:=guideCoordinateAt(p,d.axis,point)
+ if !ok{return layoutGuide{},false}
+ if d.create{
+  color:=state.defaultColor
+  if !state.initialized{color=layoutGuideColor{0,139,182}}
+  return layoutGuide{Source:source,Axis:d.axis,Coordinate:coordinate,Color:color},true
+ }
+ i:=state.find(d.original.ID)
+ if i<0||state.guides[i]!=d.original||!state.editable(d.original)||!state.visible(d.original){return layoutGuide{},false}
+ g:=d.original
+ g.Coordinate=coordinate
+ if d.duplicate{g.ID=0;g.Group=0}
+ return g,true
+}
+func (d layoutGuideDrag) commit(state *layoutGuideState,source int,p layoutRulerPage,point textPoint)(layoutGuideID,bool){
+ g,ok:=d.preview(state,source,p,point)
+ if !ok{return 0,false}
+ if d.create||d.duplicate{
+  id,ok:=state.add(source,g.Axis,g.Coordinate)
+  if !ok{return 0,false}
+  state.guides[len(state.guides)-1].Color=g.Color
+  return id,true
+ }
+ i:=state.find(g.ID)
+ if i<0||g.Coordinate==d.original.Coordinate{return 0,false}
+ state.guides[i]=g
+ return g.ID,true
+}
+func (s *layoutGuideState) remove(id layoutGuideID)bool{
+ i:=s.find(id)
+ if i<0||!s.editable(s.guides[i]){return false}
+ s.guides=append(s.guides[:i:i],s.guides[i+1:]...)
+ return true
+}

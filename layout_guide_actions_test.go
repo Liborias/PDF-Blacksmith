@@ -1,0 +1,29 @@
+package main
+import "testing"
+func TestLayoutGuidesActions(t *testing.T){
+ var s layoutGuideState
+ a,_:=s.add(1,guidePDFX,20);b,_:=s.add(1,guidePDFY,30);c,_:=s.add(2,guidePDFX,40)
+ var selection layoutGuideSelection
+ if !selection.click(&s,1,a,false)||!selection.click(&s,1,b,true)||len(selection.ids)!=2{t.Fatal(selection)}
+ if !selection.click(&s,1,a,true)||len(selection.ids)!=1{t.Fatal(selection)}
+ if !selection.click(&s,2,c,true)||len(selection.ids)!=1||selection.ids[0]!=c{t.Fatal(selection)}
+ p,_:=newLayoutRulerPage(searchRect{0,0,100,100},searchRect{0,0,100,100},0)
+ d,ok:=beginLayoutGuideDrag(&s,a,1,textPoint{20,50},7,true)
+ if !ok{t.Fatal("begin")}
+ if _,ok:=d.commit(&s,1,p,textPoint{23,50});ok{t.Fatal("below threshold")}
+ if _,ok:=d.commit(&s,2,p,textPoint{50,50});ok{t.Fatal("other source")}
+ if g,ok:=d.preview(&s,1,p,textPoint{50,50});!ok||g.ID!=0||s.guides[0].Coordinate!=20{t.Fatal("preview mutated")}
+ id,ok:=d.commit(&s,1,p,textPoint{50,50})
+ if !ok||id==a||s.guides[0].Coordinate!=20||s.guides[s.find(id)].Coordinate!=50{t.Fatal("duplicate")}
+ d,ok=beginLayoutGuideDrag(&s,a,1,textPoint{20,50},7,false)
+ if !ok{t.Fatal("move begin")}
+ s.guides[0].Locked=true
+ if _,ok:=d.commit(&s,1,p,textPoint{60,50});ok||s.remove(a){t.Fatal("lock bypass")}
+ s.guides[0].Locked=false
+ if id,ok:=d.commit(&s,1,p,textPoint{60,50});!ok||id!=a||s.guides[0].Coordinate!=60{t.Fatal("move")}
+ create,ok:=beginLayoutGuideCreation(&s,1,p,rulerHorizontal,textPoint{40,-10},7)
+ if !ok{t.Fatal("create begin")}
+ if _,ok:=create.commit(&s,1,p,textPoint{40,-5});ok{t.Fatal("outside")}
+ id,ok=create.commit(&s,1,p,textPoint{40,70})
+ if !ok||s.guides[s.find(id)].Axis!=guidePDFY||!rulerNear(s.guides[s.find(id)].Coordinate,30){t.Fatal("create")}
+}

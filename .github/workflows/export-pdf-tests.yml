@@ -54,6 +54,8 @@ on:
       - 'page_overview_windows.go'
       - 'layout_guide_geometry.go'
       - 'layout_guide_geometry_test.go'
+      - 'layout_guide_actions.go'
+      - 'layout_guide_actions_test.go'
       - 'layout_guides.go'
       - 'layout_guides_test.go'
       - 'layout_ruler.go'
