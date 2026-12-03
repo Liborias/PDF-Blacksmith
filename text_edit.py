@@ -8,7 +8,7 @@ from io import BytesIO
 from math import hypot, isfinite
 from pathlib import Path
 import re
-from struct import iter_unpack
+from struct import iter_unpack, pack
 
 import pikepdf as pdf
 import pypdfium2 as pdfium
@@ -24,6 +24,7 @@ POSITION = {"Tm", "Td", "TD", "T*", "'", '"', "ET"}
 FAMILIES = ("LiberationSans", "LiberationSerif", "LiberationMono")
 UNDERLINE = pdf.Name.PBUnderline
 STRIKE = pdf.Name.PBStrike
+SCALE_RESTORE = pdf.Name.PBSelectionScaleRestore
 SCRIPT_SCALE = .75
 
 
@@ -128,10 +129,22 @@ def union(first, second):
     return min(first[0], second[0]), min(first[1], second[1]), max(first[2], second[2]), max(first[3], second[3])
 
 
-def underline_marks(operators, token):
+def after_text_paint(operators, token):
     after = token
-    while after < len(operators) and str(operators[after].operator) == "Ts":
-        after += 1
+    while after < len(operators):
+        entry = operators[after]
+        if str(entry.operator) == "Ts":
+            after += 1
+        elif (str(entry.operator) == "MP" and list(entry.operands) == [SCALE_RESTORE]
+              and after+1 < len(operators) and str(operators[after+1].operator) == "cm"):
+            after += 2
+        else:
+            break
+    return after
+
+
+def underline_marks(operators, token):
+    after = after_text_paint(operators, token)
     following = operators[after:after+5]
     if ([str(entry.operator) for entry in following] == ["ET", "BMC", "re", "f", "EMC"]
             and tuple(following[1].operands) == (UNDERLINE,)):
@@ -159,8 +172,7 @@ def strike_marks(operators, token):
     underline = underline_marks(operators, token)
     start = underline.stop-1 if underline else token
     if not underline:
-        while start < len(operators) and str(operators[start].operator) == "Ts":
-            start += 1
+        start = after_text_paint(operators, start)
         if start >= len(operators) or str(operators[start].operator) != "ET":
             return range(0)
         start += 1
@@ -410,8 +422,38 @@ def stored_paragraph_spacing(text):
     return {}
 
 
+def transform_block_properties(properties, transform):
+    properties = pdf.Dictionary(properties)
+    if transform is None:
+        del properties["/PBTextBlock"]
+        return properties
+    scale, x, y = transform
+    properties.PBFirstX = round(scale*int(properties.PBFirstX) + x*1000)
+    properties.PBFirstY = round(scale*int(properties.PBFirstY) + y*1000)
+    if scale == 1:
+        return properties
+    for key in ("/PBWidth", "/PBBaselineOffset"):
+        if key in properties:
+            properties[key] = round(int(properties[key])*scale)
+    for key, layout, limits in (
+            ("/PBParagraphSpacing", ">HH", (2400, 2400)),
+            ("/PBParagraphIndents", ">HHh", (4535, 4535, 2268))):
+        value = properties.get(key)
+        stride = len(limits)*2
+        if not isinstance(value, pdf.String) or len(bytes(value)) % stride:
+            continue
+        data = bytearray()
+        for row in iter_unpack(layout, bytes(value)):
+            scaled = [round(field*scale) for field in row]
+            if any(abs(field) > limit for field, limit in zip(scaled, limits)):
+                raise TextError("Zmenšete měřítko, aby rozestupy a odsazení odstavce zůstaly upravitelné.")
+            data.extend(pack(layout, *scaled))
+        properties[key] = pdf.String(bytes(data))
+    return properties
+
+
 def text_tree(page, document=None, *, probe=False, replacements=None, discard=(),
-              move_context=None, translations=None, graphics=None, blocks=None, decoration_offsets=None,
+              move_context=None, translations=None, graphics=None, blocks=None, decorations=None,
               strike_edits=None, form_roots=None):
     """Assign each show an ID in page paint order, including instances of shared Forms."""
     root_operators = pikepdf_operators(page)
@@ -443,7 +485,7 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
         output, new_resources, changed = [], None, False
         for index, token in mapping.items():
             if token not in discard and not (
-                    decoration_offsets and token in decoration_offsets or strike_edits and token in strike_edits):
+                    decorations and token in decorations or strike_edits and token in strike_edits):
                 continue
             underline, strike = underline_marks(operators, index), strike_marks(operators, index)
             if token in discard:
@@ -452,11 +494,11 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
             if strike and strike_edits and token in strike_edits:
                 edited_strikes[strike.start] = strike_edits[token]
                 strike_skip.update(strike)
-            if decoration_offsets and token in decoration_offsets:
+            if decorations and token in decorations:
                 if underline:
-                    translated_rects[underline.start+1] = decoration_offsets[token]
+                    translated_rects[underline.start+1] = decorations[token]
                 for rect in range(strike.start+1, strike.stop-2):
-                    translated_rects[rect] = decoration_offsets[token]
+                    translated_rects[rect] = decorations[token]
         xobjects = resources.get("/XObject", {})
         ctm, matrices = outer, []
         for index, op in enumerate(operators, 1):
@@ -513,22 +555,16 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                 output.extend(graphics[index])
                 changed = True
             elif index in translated_rects:
-                dx, dy = translated_rects[index]
-                x, y, width, height = operands
-                output.append(instruction("re", float(x)+dx, float(y)+dy, width, height))
+                scale, dx, dy = translated_rects[index]
+                x, y, width, height = map(float, operands)
+                output.append(instruction("re", scale*x+dx, scale*y+dy, scale*width, scale*height))
                 changed = True
             elif translations is not None and token in translations:
                 output.extend(translations[token])
                 changed = True
             elif blocks and name == "BDC" and isinstance(operands[1], pdf.Dictionary) and "/PBTextBlock" in operands[1] and (
                     group := (root_form, int(operands[1].PBTextBlock))) in blocks:
-                properties = pdf.Dictionary(operands[1])
-                delta = blocks[group]
-                if delta is None:
-                    del properties["/PBTextBlock"]
-                else:
-                    properties.PBFirstX = int(properties.PBFirstX) + round(delta[0]*1000)
-                    properties.PBFirstY = int(properties.PBFirstY) + round(delta[1]*1000)
+                properties = transform_block_properties(operands[1], blocks[group])
                 output.append(instruction("BDC", operands[0], properties))
                 changed = True
             elif probe and token is not None:
@@ -671,12 +707,16 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                         if embedded[font_key] is not None:
                             face, display, data = embedded[font_key]
                             font_catalog.setdefault(face, {"name": display, "data": b64encode(data).decode("ascii")})
+            a, b, c, d, _, _ = matrix
+            horizontal = hypot(a, b)
+            stretch_y = abs(a*d-b*c)/horizontal if horizontal else 1
             if "PBWordSpacing" in metadata:
-                word_spacing = metadata["PBWordSpacing"]/1000
+                word_spacing = metadata["PBWordSpacing"]*stretch_y/1000
             block = stored_block(text, metadata.get("PBTextBlock", 0))
             bold = font.get_weight() >= 600 or "bold" in generic or "bold" in base_name
             italic = any(word in base_name for word in ("italic", "oblique"))
             if block:
+                block["tracking"] *= stretch_y
                 bold = bold if block["bold"] is None else bool(block["bold"])
                 italic = italic if block["italic"] is None else bool(block["italic"])
                 if block["id"] not in seen_blocks:

@@ -411,6 +411,17 @@ def check_strikethrough(folder, fonts):
     for (x, y, width, height), actual in zip(rectangles, moved_rectangles, strict=True):
         assert all(abs(a-b) < .001 for a, b in zip(actual, (x+15, y-20, width, height)))
 
+    scaled = folder / "strike-scaled.pdf"
+    dispatch(dict(action="object_edit", input=str(target), output=str(scaled),
+                  text_selection=[dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))],
+                  object_edit=dict(operation="scale_selection", selection_scale=.8, anchor=[35, 185])))
+    scaled_runs, scaled_rectangles = decorations(scaled)
+    span = next(item for item in scaled_runs if item["text"] == word)
+    assert span["strike"] and span["underline"] and span["block_token"]
+    for (x, y, width, height), actual in zip(rectangles, scaled_rectangles, strict=True):
+        desired = (x*.8, y*.8, width*.8, height*.8)  # Rectangles are relative to the authored frame origin.
+        assert all(abs(a-b) < .001 for a, b in zip(actual, desired))
+
     left, right = 3, 6
     glyphs = run["glyphs"]
     replacement = word[left:right]
@@ -949,6 +960,36 @@ def check_paragraph_indents(folder, fonts):
     with pdf.Pdf.open(revised) as document:
         assert not document.check_pdf_syntax()
     assert source.read_bytes() == original
+
+    grown = folder / "paragraph-indents-scaled.pdf"
+    pivot, factor = (180, 95), 1.2
+    dispatch(dict(action="object_edit", input=str(target), output=str(grown), text_selection=selected,
+                  object_edit=dict(operation="scale_selection", selection_scale=factor, anchor=list(pivot))))
+    scaled = frame(grown)
+    assert len(scaled) == len(runs)
+    assert scaled[0]["block"]["paragraph_spacing"] == [
+        {key: round(value*factor, 2) for key, value in layout.items()} for layout in expected]
+    for before, after in zip(runs, scaled):
+        assert after["editable"] and after["text"] == before["text"]
+        assert after["block"]["origin"] == pivot and after["block"]["width"] == 186
+        assert abs(after["matrix"][1]-factor) < .001
+        for glyph, actual in zip(before["glyphs"], after["glyphs"]):
+            desired = tuple(anchor + (value-anchor)*factor for value, anchor in zip(glyph["origin"], pivot))
+            assert all(abs(a-b) < .02 for a, b in zip(actual["origin"], desired))
+    reopened = folder / "paragraph-indents-scaled-reopened.pdf"
+    grown_selection = [dict(token=r["block_token"], glyphs=list(range(len(r["glyphs"])))) for r in scaled]
+    new_size = block["runs"][0]["size"]*factor
+    grown_edit = {**block, "width": scaled[0]["block"]["width"],
+                  "baseline_offset": scaled[0]["block"]["baseline_offset"],
+                  "paragraph_spacing": scaled[0]["block"]["paragraph_spacing"],
+                  "runs": [{**block["runs"][0], "size": new_size}], "selection": grown_selection}
+    dispatch({**request, "input": str(grown), "output": str(reopened),
+              "text_edit": {"size": new_size, "block": grown_edit}})
+    reread = frame(reopened)
+    assert [r["text"] for r in reread] == [r["text"] for r in scaled]
+    for run, prior in zip(reread, scaled):
+        for glyph, before in zip(run["glyphs"], prior["glyphs"], strict=True):
+            assert all(abs(a-b) < .02 for a, b in zip(glyph["origin"], before["origin"]))
 
     for bad_indent in (dict(left=-1), dict(first=120), dict(left=150, right=8), dict(left=20, first=108, right=30)):
         try:

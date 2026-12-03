@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 3. prosince 2026 · C2.2 Proporcionální změna velikosti smíšeného výběru
+
+Společný rámeček textu a objektů má čtyři rohové úchyty s diagonálním kurzorem. Tažení drží protější roh a poměr stran, bez převrácení a v hranicích stránky. Tažení za obsah dál přesouvá výběr. Pouhé kliknutí na úchyt nezapisuje změnu. Živý náhled zpracovává stejnou geometrii jako zápis a překresluje dotčený výřez. PDF zachová písmo, vektorové příkazy, pořadí kresby a hodnoty podporovaných polí. Úplně vybraný textový rámeček zachová odstavce a přepočte jejich rozměry a odsazení. U podtržených a přeškrtnutých úseků je třeba vybrat celý úsek, stejně jako při přesunu.
+
+Go testy a okno Windows x64 ve Wine ověřují čtyři rohy, otočené zobrazení, živé tažení, zápis, Zpět a Znovu. Kontroly PDF zahrnují částečný výběr znaků, nezměněný sousední text a stránku, vektorovou geometrii, průhlednost, formulářové pole, podtržení a přeškrtnutí i opětovnou úpravu uloženého odstavce. Poppler nezávisle potvrdil 150% měřítko a původní polohu sousedního řádku.
+
+Čítač Codexu je **2 od posledního ověřeného EXE**. Další navržený krok C2.3 je rotace smíšeného výběru kolem středu rámečku s živým náhledem a ověřením nativního zápisu. Podmínky společného sestavení platí podle [koordinačního postupu](https://github.com/Liborias/PDF-Blacksmith/blob/chatgpt/ui-review/docs/pracovni/chatgpt/BUILD_COORDINATION.md).
+
 ## 3. prosince 2026 · C2.1 Pořadí vykreslení při tažení
 
 Schválená oprava používá pro náhled stejný přesun PDF jako zápis. PDFium vykreslí výřez kolem původní a nové polohy oříznutý na viditelnou část stránky. Náhled respektuje překrytí, ořez a průhlednost. Čtečka má jeden požadavek popředí a po jeho dokončení zpracuje aktuální polohu kurzoru. První snímek dočasně zastupuje obrys. Po puštění zůstane poslední hotový snímek viditelný do aktualizace příslušných dlaždic. Výslovná volba seskupit samostatné objekty při puštění používá dosavadní pořadí kresby skupiny.

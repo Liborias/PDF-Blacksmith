@@ -74,16 +74,20 @@ type textRun struct {
 }
 
 func (run textRun) nominalSize() float64 {
-	m := run.Matrix
 	size := run.Size
 	if run.BaseSize > 0 {
 		size = run.BaseSize
 	}
+	return size * run.sizeFactor()
+}
+
+func (run textRun) sizeFactor() float64 {
+	m := run.Matrix
 	if horizontal := math.Hypot(m[0], m[1]); horizontal > 0 && (run.Block != nil || run.BaseSize > 0) {
 		// In our frames the italic shear does not change the point size.
-		return size * math.Abs(m[0]*m[3]-m[1]*m[2]) / horizontal
+		return math.Abs(m[0]*m[3]-m[1]*m[2]) / horizontal
 	}
-	return size * math.Hypot(m[2], m[3])
+	return math.Hypot(m[2], m[3])
 }
 
 func (run textRun) lineOrigin(origin textPoint) textPoint {

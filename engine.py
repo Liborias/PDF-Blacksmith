@@ -962,9 +962,9 @@ def edit_object_document(src, request):
                 cleared = prepare_edit(document, request)
                 tracked = capture_working_targets(page, request)
                 operators = pikepdf_operators(page)
-                if edit.get("operation") == "move_selection":
-                    from text_move import move_selection
-                    move_selection(document, page, operators, list(draws(page, operators)), edit, request.get("text_selection"))
+                if edit.get("operation") in {"move_selection", "scale_selection"}:
+                    from text_move import transform_selection
+                    transform_selection(document, page, operators, list(draws(page, operators)), edit, request.get("text_selection"))
                 elif edit.get("operation") == "paste":
                     paste_object(document, page, operators, edit, rotation, box_options(view)[0])
                 else:
@@ -980,6 +980,8 @@ def edit_object_document(src, request):
         raise UserError(str(exc)) from exc
     if edit.get("operation") == "move_selection":
         return {**description, "message": "Výběr byl přesunut."}
+    if edit.get("operation") == "scale_selection":
+        return {**description, "message": "Velikost výběru byla změněna."}
     if edit.get("operation") in ("crop", "replace_crop"):
         return {**description, "message": "Obrázek byl oříznut v otevřené kartě."}
     if edit.get("operation") == "translate_crop":

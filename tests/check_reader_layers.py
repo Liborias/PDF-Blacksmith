@@ -183,9 +183,60 @@ def check_drag_order(folder):
     assert src.read_bytes() == original
 
 
+def check_resize(folder):
+    source, output = folder / "resize-source.pdf", folder / "resize-output.pdf"
+    fixture(source)
+    original = source.read_bytes()
+    api = {"input": str(source)}
+    _, red, _, _, field = dispatch({**api, "action": "object_probe"})["object_page"]["objects"]
+    text = dispatch({**api, "action": "text_probe"})["text_page"]["objects"][0]
+    scale, anchor, rotation = 1.5, (36, 328), 90
+    edit = {"operation": "scale_selection", "tokens": [red["token"], field["token"]],
+            "selection_scale": scale, "anchor": list(anchor)}
+    request = {**api, "action": "object_drag_preview", "object_edit": edit,
+               "text_selection": [{"token": text["block_token"], "glyphs": [1]}],
+               "view": {"page": 1, "box": "crop", "rotation": rotation, "drag_bounds": [0, 0, .8, .8], "drag_zoom": 1}}
+    preview = dispatch(request, raster=True)
+    result = dispatch({**request, "action": "object_edit", "output": str(output), "page_local": True})
+    assert result["changed_pages"] == [1]
+    compare_drag_with_saved(preview, output, 600, 440, rotation)
+    assert bytes(screen(source, 2)["raster"]) == bytes(screen(output, 2)["raster"])
+    assert source.read_bytes() == original
+
+    def expect(values):
+        return tuple(anchor[i%2] + (value-anchor[i%2])*scale for i, value in enumerate(values))
+
+    moved = dispatch({"input": str(output), "action": "text_probe"})["text_page"]["objects"]
+    assert [run["text"] for run in moved] == ["A", "B", "C"]
+    assert all(run["editable"] for run in moved)
+    for before, run in zip(text["glyphs"], moved):
+        after = run["glyphs"][0]
+        for key in ("bounds", "origin"):
+            target = expect(before[key]) if before["text"] == "B" else before[key]
+            assert all(abs(a-b) < .02 for a, b in zip(after[key], target)), (key, after, target)
+    with Pdf.open(output) as pdf:
+        assert not pdf.check_pdf_syntax()
+        page = pdf.pages[0]
+        widget = page.Annots[0]
+        assert tuple(widget.Rect) == expect(field["bounds"])
+        assert str(widget.V) == "Keep this value"
+        assert not page.resources.get("/XObject"), "Scaling rasterized vector paths"
+        assert any(str(op.operator) == "re" for op in parse_content_stream(page))
+    for factor in (-1, 0, 21):
+        invalid = folder / "invalid-scale.pdf"
+        try:
+            dispatch({**request, "action": "object_edit", "output": str(invalid),
+                      "object_edit": {**edit, "selection_scale": factor}})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError(f"Invalid scale {factor} was accepted")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="pdfbs-layers-") as directory:
         folder = Path(directory)
         check_layers(folder)
         check_drag_order(folder)
-    print("Ordered drag previews, editable mixed movement, form fields and reader reuse passed.")
+        check_resize(folder)
+    print("Ordered drag previews, native mixed movement and resizing, form fields and reader reuse passed.")

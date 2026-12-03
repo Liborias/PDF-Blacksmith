@@ -8,7 +8,7 @@ import pikepdf as pdf
 from object_edit import ObjectError, modify_page
 from proof import box_options, page_size
 from reader_render import render_screen
-from text_move import move_selection
+from text_move import transform_selection
 from working_view import copy_view_catalog
 
 
@@ -38,8 +38,8 @@ def drag_preview(document, page, number, operators, candidates, edit, selected, 
     region, display = preview_region(page, view)
     # Match the edit's drawing order and blend against the real backdrop.
     # This document is private to the preview request and is never saved.
-    if selected:
-        move_selection(document, page, operators, candidates, edit, selected)
+    if selected or edit.get("operation") == "scale_selection":
+        transform_selection(document, page, operators, candidates, edit, selected)
     else:
         modify_page(document, page, operators, candidates, {**edit, "operation": "move"})
     with pdf.Pdf.new() as sample:

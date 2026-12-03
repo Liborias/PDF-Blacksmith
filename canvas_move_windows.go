@@ -9,6 +9,7 @@ type canvasContentMove struct {
 	bounds     []searchRect // Page-normalized coordinates at the start of the gesture.
 	box        searchRect
 	rotation   int
+	resize     selectionResize
 	requested  bool
 	requestAt  point
 	failed     bool
@@ -24,10 +25,12 @@ func (v *documentView) beginCanvasContentMove(pick textSelection, start point) b
 		return false
 	}
 	// Area tools still start a new selection normally. Alt drags existing content.
-	if _, area := v.canvasRegionMode(); (area || a.canvasTextCursor) && !keyDown(0x12) {
+	resize := v.mixedResizeAt(start)
+	if _, area := v.canvasRegionMode(); !resize.active() &&
+		((area || a.canvasTextCursor) && !keyDown(0x12) || a.mode == idTextTab && a.textTool.mode == textFrame) {
 		return false
 	}
-	move := canvasContentMove{pick: pick, start: start, end: start}
+	move := canvasContentMove{pick: pick, start: start, end: start, resize: resize}
 	var model *textPage
 	var glyphs []layoutGlyph
 	var lines []searchRect
@@ -58,22 +61,24 @@ func (v *documentView) beginCanvasContentMove(pick textSelection, start point) b
 	}
 	move.rotation %= 360
 	r := searchRect{pick.point[0], pick.point[1], pick.point[0], pick.point[1]}
+	hit := resize.active() && pick.sameCanvasPage(v.mixed.pick)
 	for _, bounds := range move.bounds {
-		if boundsContain(bounds, r) {
-			v.moveSerial++
-			move.serial = v.moveSerial
-			v.dragging = false
-			v.contentMove = move
-			setFocus.Call(a.window)
-			// A probe may hand off an already captured press to this gesture.
-			// Calling SetCapture again can send WM_CAPTURECHANGED even to us.
-			if capture, _, _ := user32.NewProc("GetCapture").Call(); capture != a.window {
-				user32.NewProc("SetCapture").Call(a.window)
-			}
-			return true
-		}
+		hit = hit || boundsContain(bounds, r)
 	}
-	return false
+	if !hit {
+		return false
+	}
+	v.moveSerial++
+	move.serial = v.moveSerial
+	v.dragging = false
+	v.contentMove = move
+	setFocus.Call(a.window)
+	// A probe may hand off an already captured press to this gesture.
+	// Calling SetCapture again can send WM_CAPTURECHANGED even to us.
+	if capture, _, _ := user32.NewProc("GetCapture").Call(); capture != a.window {
+		user32.NewProc("SetCapture").Call(a.window)
+	}
+	return true
 }
 
 func (m *canvasContentMove) activePixels(scale int) bool {
@@ -102,6 +107,22 @@ func (m *canvasContentMove) destination(target textPoint) (textPoint, searchRect
 	return textPoint{end[0] - start[0], end[1] - start[1]}, unionPageRects(base, moveCropBounds(base, shift))
 }
 
+func (m *canvasContentMove) editAt(target textPoint) (objectEditRequest, searchRect) {
+	if m.resize.active() {
+		pivot := textPointToPDF(m.resize.pivot(), m.box, m.rotation)
+		factor := m.resize.factor(m.pick.point, target, m.box, m.rotation)
+		base := m.paintBounds()
+		return objectEditRequest{Operation: "scale_selection", Tokens: m.tokens, SelectionScale: factor, Anchor: &pivot},
+			unionPageRects(base, m.resize.boundsAt(base, factor))
+	}
+	delta, area := m.destination(target)
+	operation := "move_selection"
+	if len(m.text) == 0 {
+		operation = "move"
+	}
+	return objectEditRequest{Operation: operation, Tokens: m.tokens, Delta: delta}, area
+}
+
 func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool {
 	m := &v.contentMove
 	if m.pick.source == 0 || m.dropped {
@@ -117,7 +138,7 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 		wasDragged := m.activePixels(a.scale(4))
 		m.end = point{x, y}
 		dragged := m.activePixels(a.scale(4))
-		if m.preview == nil || dragged != wasDragged {
+		if m.resize.active() || m.preview == nil || dragged != wasDragged {
 			v.redrawContentDrag(previous)
 		}
 		if message == 0x0200 {
@@ -137,8 +158,9 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 			return true
 		}
 		if !dragged {
+			resizing := m.resize.active()
 			v.cancelCanvasContentMove()
-			if !a.editFrameAt(target) && v.mixed.pick.source == 0 {
+			if !resizing && !a.editFrameAt(target) && v.mixed.pick.source == 0 {
 				v.selectionClick(x, y, false)
 			}
 			return true
@@ -153,23 +175,28 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 func (v *documentView) commitCanvasContentMove(target textSelection) bool {
 	a, m := v.app, &v.contentMove
 	source := m.pick.source
-	operation, grouping := "move_selection", ""
-	if len(m.text) == 0 {
+	edit, area := m.editAt(target.point)
+	status := uiMovingSelection
+	if m.resize.active() {
+		status = uiScalingSelection
+		if edit.SelectionScale == 1 {
+			v.cancelCanvasContentMove()
+			return true
+		}
+	} else if len(m.text) == 0 {
 		var accepted bool
-		grouping, accepted = a.chooseObjectGrouping()
+		edit.Grouping, accepted = a.chooseObjectGrouping()
 		if !accepted || m.pick.source != source {
 			v.cancelCanvasContentMove()
 			return true
 		}
-		operation = "move"
 	}
-	delta, area := m.destination(target.point)
 	damage := &pageDamage{source, m.pick.box, area}
 	req := v.request("object_edit")
 	req.View.Page, req.View.Rotation = source, v.rotations[source-1]
-	req.ObjectEdit = &objectEditRequest{Operation: operation, Grouping: grouping, Tokens: m.tokens, Delta: delta}
+	req.ObjectEdit = &edit
 	req.TextSelection = m.text
-	a.runDamagedDraft(req, a.uiText(uiMovingSelection), 0, damage)
+	a.runDamagedDraft(req, a.uiText(status), 0, damage)
 	if !a.busy {
 		v.cancelCanvasContentMove()
 	}
@@ -205,7 +232,7 @@ func (v *documentView) scheduleContentDragPreview() bool {
 	visible := intersectInlineRect(v.viewport, page)
 	upper := normalizedTextPoint(page, visible.left, visible.top)
 	lower := normalizedTextPoint(page, visible.right, visible.bottom)
-	delta, area := m.destination(target.point)
+	edit, area := m.editAt(target.point)
 	area = searchRect{max(area[0], upper[0]), max(area[1], upper[1]), min(area[2], lower[0]), min(area[3], lower[1])}
 	if area[0] >= area[2] || area[1] >= area[3] {
 		return false
@@ -216,7 +243,7 @@ func (v *documentView) scheduleContentDragPreview() bool {
 	req := v.request("object_drag_preview")
 	req.View.Page, req.View.Rotation = m.pick.source, v.rotations[m.pick.source-1]
 	req.View.DragBounds, req.View.DragZoom = &area, min(v.zoom, 64)
-	req.ObjectEdit = &objectEditRequest{Tokens: m.tokens, Delta: delta}
+	req.ObjectEdit = &edit
 	req.TextSelection = m.text
 	v.launch(req, m.pick.source, 0, false, nil)
 	return true
@@ -281,6 +308,16 @@ func (v *documentView) redrawContentDrag(previous point) {
 	if page, source := v.textSheetAt(0, 0, m.pick.source); source != 0 {
 		if m.preview != nil {
 			v.invalidateDragArea(dragScreenBounds(page, m.coverage, 0, 0))
+		}
+		if m.resize.active() {
+			for _, cursor := range []point{previous, m.end} {
+				at := normalizedTextPoint(page, cursor.x, cursor.y)
+				scale := m.resize.factor(m.pick.point, at, m.box, m.rotation)
+				v.invalidateDragArea(dragScreenBounds(page, m.resize.boundsAt(m.resize.frame, scale), 0, 0))
+			}
+			return
+		}
+		if m.preview != nil {
 			return
 		}
 		bounds := m.paintBounds()
@@ -291,7 +328,8 @@ func (v *documentView) redrawContentDrag(previous point) {
 }
 
 func (v *documentView) invalidateDragArea(area rect) {
-	area = intersectInlineRect(rect{area.left - 3, area.top - 3, area.right + 3, area.bottom + 3}, v.viewport)
+	padding := int32(max(3, v.app.scale(4)))
+	area = intersectInlineRect(rect{area.left - padding, area.top - padding, area.right + padding, area.bottom + padding}, v.viewport)
 	if area.right > area.left && area.bottom > area.top {
 		v.invalidateOverlay(area)
 	}
@@ -300,6 +338,9 @@ func (v *documentView) invalidateDragArea(area rect) {
 func (v *documentView) paintCanvasContentMove(dc uintptr) {
 	m := &v.contentMove
 	if !m.activePixels(v.app.scale(4)) {
+		if page, frame, ok := v.mixedResizeFrame(); ok {
+			v.paintSelectionResizeFrame(dc, page, frame)
+		}
 		return
 	}
 	page, source := v.textSheetAt(0, 0, m.pick.source)
@@ -314,6 +355,16 @@ func (v *documentView) paintCanvasContentMove(dc uintptr) {
 	if m.preview != nil {
 		area := dragScreenBounds(page, m.coverage, 0, 0)
 		drawBitmap(dc, m.preview, int(area.left), int(area.top), int(area.right-area.left), int(area.bottom-area.top))
+	}
+	if m.resize.active() {
+		if !m.dropped {
+			at := normalizedTextPoint(page, m.end.x, m.end.y)
+			scale := m.resize.factor(m.pick.point, at, m.box, m.rotation)
+			v.paintSelectionResizeFrame(dc, page, m.resize.boundsAt(m.resize.frame, scale))
+		}
+		return
+	}
+	if m.preview != nil {
 		return
 	}
 	// Keep the initial gesture responsive while the first frame is rendered.

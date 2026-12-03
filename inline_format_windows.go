@@ -83,7 +83,7 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 			Color:    uint32(paletteColor{source.Fill[0], source.Fill[1], source.Fill[2]}.win()),
 			Bold:     source.Bold, Italic: source.Italic, Underline: source.Underline,
 			Strike: source.Strike, Script: source.Script, SmallCaps: source.SmallCaps,
-			BaselineShift: source.BaselineShift, HorizontalScale: source.HorizontalScale, WordSpace: source.WordSpace}
+			BaselineShift: source.BaselineShift * source.sizeFactor(), HorizontalScale: source.HorizontalScale, WordSpace: source.WordSpace}
 		if source.Block != nil {
 			style.Tracking = source.Block.Tracking
 		}

@@ -39,6 +39,8 @@ type objectEditRequest struct {
 	Token      int         `json:"token,omitempty"`
 	Tokens     []int       `json:"tokens,omitempty"`
 	Delta      textPoint   `json:"delta,omitempty"`
+	SelectionScale float64  `json:"selection_scale,omitempty"`
+	Anchor      *textPoint  `json:"anchor,omitempty"`
 	At         *textPoint  `json:"at,omitempty"`
 	Clipboard  []byte      `json:"clipboard,omitempty"`
 	Crop       *searchRect `json:"crop,omitempty"`
