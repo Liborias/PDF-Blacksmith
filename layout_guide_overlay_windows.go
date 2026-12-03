@@ -2,9 +2,9 @@ package main
 
 import "math"
 
-// Keep the native overlay dormant until the shared input dispatcher,
-// lifecycle checks and controls are ready. No dead user-facing toggle.
-const nativeGuideOverlayReady = false
+// Enable the overlay together with its input dispatcher for the
+// coordinated review build. Not a production release acceptance.
+const nativeGuideOverlayReady = true
 
 func (v *documentView) visibleGuidePages() []layoutGuideVisiblePage {
  if !v.ready()||v.describing||v.overview||v.proofMode()||v.canvasDirty||!v.canvas.complete||!v.canvasReady(){return nil}

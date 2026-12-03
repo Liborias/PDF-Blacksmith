@@ -4,9 +4,10 @@ import (
  "unsafe"
 )
 
-// One owner in the existing application pointer dispatcher. It is
-// deliberately dormant until preview and commit are connected.
-const nativeGuideInputReady = false
+// One owner in the existing application pointer dispatcher.
+// Enabled for the coordinated review build after step 289 audit;
+// real Windows interaction and PDF integrity smoke tests remain required.
+const nativeGuideInputReady = true
 
 type nativeGuideGesture struct {
  view *documentView
