@@ -27,6 +27,9 @@ type inlineTextEditor struct {
 	typographySpans       []inlineTypographySpan
 	importedWordSpaces    []float64
 	wordSpacePending      bool
+	paragraphPending      [2]bool
+	hasParagraphSpacing   bool
+	paragraphSpacing      []paragraphSpacing
 	sourceBounds, bounds  searchRect
 	firstBaseline         float64
 	leftLimit, rightLimit float64
@@ -146,7 +149,8 @@ func (a *app) inlineDirty() bool {
 	}
 	modified, _, _ := sendMessage.Call(e.handle, 0x00c6, 0, 0) // EM_CANUNDO
 	style := a.inlineStyle()
-	return a.inlineValue() != e.original || e.wordSpacePending || modified != 0 || e.fixedWidth != e.initialFixedWidth ||
+	return a.inlineValue() != e.original || e.wordSpacePending || e.paragraphPending[0] || e.paragraphPending[1] ||
+		modified != 0 || e.fixedWidth != e.initialFixedWidth ||
 		e.fixedWidth && style.width != e.initialStyle.width ||
 		style.leading != e.initialStyle.leading || style.alignment != e.initialStyle.alignment
 }
@@ -279,6 +283,8 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.hasExtraTypography, e.typographySpans = false, nil
 	e.importedWordSpaces = nil
 	e.wordSpacePending = false
+	e.paragraphPending = [2]bool{}
+	e.hasParagraphSpacing, e.paragraphSpacing = false, nil
 	e.mixedFormat = 0
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
@@ -304,6 +310,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 		a.setInlineCharacters(run.Start, run.End, run, inlineBaseMask|inlineExtraMask, true)
 	}
 	a.formatInlineParagraph(e.initialStyle)
+	a.loadParagraphSpacing(content, frame.stored)
 	sendMessage.Call(e.handle, 0x00b1, 0, 0)
 	sendMessage.Call(e.handle, 0x00cf, uintptr(boolFlag(!frame.editable)), 0) // EM_SETREADONLY
 	if frame.newBounds != nil {
@@ -482,8 +489,14 @@ func (a *app) layoutInlineEditor() {
 		place(e.handle, int(box.left), int(box.top), int(box.right-box.left), int(height))
 	}
 	lines, _, _ := sendMessage.Call(e.handle, 0x00ba, 0, 0) // EM_GETLINECOUNT
-	lines = max(lines, uintptr(strings.Count(a.inlineValue(), "\n")+1))
+	content := a.inlineValue()
+	lines = max(lines, uintptr(strings.Count(content, "\n")+1))
 	wantedHeight := int32(math.Ceil((1.25+float64(max(1, int(lines))-1)*style.leading)*float64(px))) + padding*2 + 4
+	var paragraphHeight float64
+	for _, spacing := range a.inlineParagraphSpacing(content) {
+		paragraphHeight += spacing.Before + spacing.After
+	}
+	wantedHeight += int32(math.Ceil(paragraphHeight * scale))
 	wantedHeight = max(wantedHeight, int32(math.Ceil((e.sourceBounds[3]-top)*scale))+padding*3)
 	box.bottom = min(area.bottom+1, box.top+wantedHeight)
 	e.bounds = searchRect{left, top, left + width, min(p.dim[1], top+float64(wantedHeight)/scale)}
@@ -562,10 +575,21 @@ func (a *app) inlineControlChange(handle uintptr) {
 		a.refreshFooterInfo()
 		return
 	}
+	for i, field := range p.paragraphSpacing {
+		if handle == field {
+			e.paragraphPending[i] = true
+			a.refreshFooterInfo()
+			if a.activeTab != nil {
+				invalidate(a.activeTab.button)
+			}
+			return
+		}
+	}
 	switch handle {
 	case e.handle, p.size, p.leading, p.tracking, p.width, p.baselineShift, p.charScale:
 		if handle == e.handle {
 			e.typographySpans = nil
+			e.paragraphSpacing = nil
 		}
 		if a.activeTab != nil { invalidate(a.activeTab.button) }
 		a.refreshFooterInfo()

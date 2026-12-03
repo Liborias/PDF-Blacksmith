@@ -3,11 +3,12 @@
 from base64 import b64encode
 from collections import Counter
 from contextlib import closing
-from ctypes import byref, c_double, c_float, c_int, c_ubyte, c_uint, c_ushort, c_void_p, cast
+from ctypes import byref, c_double, c_float, c_int, c_ubyte, c_uint, c_ulong, c_ushort, c_void_p, cast
 from io import BytesIO
 from math import hypot, isfinite
 from pathlib import Path
 import re
+from struct import iter_unpack
 
 import pikepdf as pdf
 import pypdfium2 as pdfium
@@ -374,6 +375,28 @@ def stored_block(text, group):
                 fixed_width=bool(block.get("PBFixedWidth")), space_after=bool(block.get("PBSpaceAfter")),
                 bold=block.get("PBBold"), italic=block.get("PBItalic"))
 
+
+def stored_paragraph_spacing(text):
+    key = b"PBParagraphSpacing"
+    for index in range(raw.FPDFPageObj_CountMarks(text)):
+        handle = raw.FPDFPageObj_GetMark(text, index)
+        length = c_ulong()
+        if not raw.FPDFPageObjMark_GetParamBlobValue(handle, key, None, 0, byref(length)):
+            continue
+        if not 4 <= length.value <= 256*4 or length.value % 4:
+            return {}
+        data = (c_ubyte*length.value)()
+        if not raw.FPDFPageObjMark_GetParamBlobValue(handle, key, data, len(data), byref(length)):
+            return {}
+        pairs = list(iter_unpack(">HH", bytes(data)))
+        baseline = integer_marks(text, ("PBBaselineOffset",)).get("PBBaselineOffset", -1)
+        if not 0 <= baseline <= 1200000 or any(max(pair) > 2400 for pair in pairs):
+            return {}
+        return dict(baseline_offset=baseline/1000,
+                    paragraph_spacing=[dict(before=before/20, after=after/20) for before, after in pairs])
+    return {}
+
+
 def text_tree(page, document=None, *, probe=False, replacements=None, discard=(),
               move_context=None, translations=None, graphics=None, blocks=None, decoration_offsets=None,
               paint_only=None, strike_edits=None, form_roots=None):
@@ -566,6 +589,7 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
             del probe.pages[0].obj["/Annots"]
         probe.save(buffer)
     objects, code_maps, embedded = [], {}, {}
+    seen_blocks = set()
     with pdfium.PdfDocument(buffer.getvalue()) as probe, closing(probe[0]) as native, closing(native.get_textpage()) as layer:
         native_objects = list(native.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], textpage=layer))
         glyphs = {}
@@ -674,6 +698,9 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
             if block:
                 bold = bold if block["bold"] is None else bool(block["bold"])
                 italic = italic if block["italic"] is None else bool(block["italic"])
+                if block["id"] not in seen_blocks:
+                    block.update(stored_paragraph_spacing(text))
+                    seen_blocks.add(block["id"])
             red, green, blue, alpha = c_uint(), c_uint(), c_uint(), c_uint()
             raw.FPDFPageObj_GetFillColor(text, byref(red), byref(green), byref(blue), byref(alpha))
             objects.append(dict(token=token if whole and root else 0, block_token=token, advances=advance, glyph_indices=glyph_indices,

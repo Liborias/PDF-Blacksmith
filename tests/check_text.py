@@ -858,6 +858,58 @@ def check_justified_frame(folder, fonts):
     assert source.read_bytes() == original
 
 
+def check_paragraph_spacing(folder, fonts):
+    source, plain, target, revised, invalid = (folder / f"paragraph-gaps-{name}.pdf"
+                                               for name in ("source", "plain", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "A B C " + "M"*12 + "\n\nD E\n"
+    style = dict(font="Liberation Sans", size=12, tracking=0, color=0)
+    gaps = [dict(before=6.25, after=9), dict(before=3.5, after=4), {}, dict(before=6)]
+    block = dict(text=content, align="justify", width=124, height=140, leading=1.2, tracking=0,
+                 baseline_offset=10.8, origin=[180, 95], rotation=90, wrap=True,
+                 runs=[dict(style, start=0, end=len(content))])
+    request = dict(action="text_edit", input=str(source), text_fonts=str(fonts))
+    for path, spacing in ((plain, {}), (target, dict(paragraph_spacing=gaps))):
+        dispatch({**request, "output": str(path), "text_edit": {
+            "insert": True, "size": 12, "block": {**block, **spacing}}})
+
+    def frame(path):
+        result = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return [run for run in result["objects"] if run["block"]]
+
+    base, moved = frame(plain), frame(target)
+    assert [r["text"] for r in moved] == ["A B C", "M"*12, "D E"]
+    assert "paragraph_spacing" not in base[0]["block"]
+    assert moved[0]["block"]["baseline_offset"] == 10.8
+    expected = [dict(before=item.get("before", 0), after=item.get("after", 0)) for item in gaps]
+    assert moved[0]["block"]["paragraph_spacing"] == expected
+    assert all("paragraph_spacing" not in run["block"] for run in moved[1:])
+    for natural, expanded, offset in zip(base, moved, (6.25, 6.25, 22.75)):
+        x, y = natural["glyphs"][0]["origin"]
+        after_x, after_y = expanded["glyphs"][0]["origin"]
+        assert abs(after_x-x-offset) < .001 and after_y == y
+
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in moved]
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 12, "block": {**block, "selection": selection, "paragraph_spacing": expected}}})
+    assert [r["glyphs"] for r in frame(revised)] == [r["glyphs"] for r in moved]
+    assert frame(revised)[0]["block"]["paragraph_spacing"] == expected
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+    assert source.read_bytes() == original
+
+    for wrong, height in (([{**gaps[0], "before": -.1}, *gaps[1:]], 140),
+                          ([*gaps[:3], dict(after=121)], 140), (gaps[:3], 140), (gaps, 54)):
+        try:
+            dispatch({**request, "output": str(invalid), "text_edit": {
+                "insert": True, "size": 12, "block": {**block, "paragraph_spacing": wrong, "height": height}}})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError("Invalid paragraph spacing was written.")
+
+
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
     from fontTools.ttLib import TTFont
@@ -968,6 +1020,7 @@ if __name__ == "__main__":
         check_character_width(Path(tmp), fonts)
         check_word_spacing(Path(tmp), fonts)
         check_justified_frame(Path(tmp), fonts)
+        check_paragraph_spacing(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

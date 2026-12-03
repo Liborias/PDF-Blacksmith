@@ -21,6 +21,34 @@ type storedTextBlock struct {
 	WordWrap                 bool `json:"word_wrap"`
 	FixedWidth               bool `json:"fixed_width"`
 	SpaceAfter               bool `json:"space_after"`
+	BaselineOffset           float64 `json:"baseline_offset"`
+	ParagraphSpacing         []paragraphSpacing `json:"paragraph_spacing"`
+}
+
+func (block *storedTextBlock) reopensRows() bool {
+	return block.FixedWidth || len(block.ParagraphSpacing) != 0
+}
+
+func (block *storedTextBlock) edgeParagraphBreaks(paragraph int, trailing bool) string {
+	count := len(block.ParagraphSpacing)
+	if paragraph < 0 || paragraph >= count {
+		return ""
+	}
+	if trailing {
+		paragraph = count - 1 - paragraph
+	}
+	return strings.Repeat("\n", paragraph)
+}
+
+func (block *storedTextBlock) paragraphOffset(paragraph int) float64 {
+	if paragraph < 0 || paragraph >= len(block.ParagraphSpacing) {
+		return 0
+	}
+	offset := block.ParagraphSpacing[paragraph].Before
+	for _, prior := range block.ParagraphSpacing[:paragraph] {
+		offset += prior.Before + prior.After
+	}
+	return offset
 }
 
 type textRun struct {
@@ -92,6 +120,7 @@ type textBlockEdit struct {
 	Lines     []textPoint      `json:"original_lines,omitempty"`
 	Wrap      bool             `json:"wrap,omitempty"`
 	Selection []glyphSelection `json:"selection"`
+	ParagraphSpacing []paragraphSpacing `json:"paragraph_spacing,omitempty"`
 }
 
 type textEditRequest struct {
@@ -351,8 +380,8 @@ func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow
 		}
 		runs = append(runs, run)
 	}
-	if len(runs) > 0 && len(selected) > 0 && runs[0].Block.FixedWidth {
-		return storedFrameLayout(model, selected), runs[0].Block
+	if len(runs) > 0 && len(selected) > 0 && runs[0].Block.reopensRows() {
+		return storedFrameLayout(model, selected, runs[0].Block), runs[0].Block
 	}
 	flow := layoutText(selected)
 	if len(runs) == 0 || len(flow.paragraphs) == 0 {
@@ -395,7 +424,7 @@ func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow
 
 // A saved frame's rows and paragraphs are known. Geometric detection can
 // mistake a wide justified gap for the space between two columns.
-func storedFrameLayout(model *textPage, glyphs []layoutGlyph) textFlow {
+func storedFrameLayout(model *textPage, glyphs []layoutGlyph, saved *storedTextBlock) textFlow {
 	blockOf := func(g layoutGlyph) *storedTextBlock { return model.Objects[g.run].Block }
 	slices.SortFunc(glyphs, func(a, b layoutGlyph) int {
 		if rowA, rowB := blockOf(a).Row, blockOf(b).Row; rowA != rowB {
@@ -408,6 +437,7 @@ func storedFrameLayout(model *textPage, glyphs []layoutGlyph) textFlow {
 	})
 	var flow textFlow
 	var content strings.Builder
+	content.WriteString(saved.edgeParagraphBreaks(blockOf(glyphs[0]).Paragraph, false))
 	var previous *storedTextBlock
 	var lastText string
 	for _, glyph := range glyphs {
@@ -430,6 +460,7 @@ func storedFrameLayout(model *textPage, glyphs []layoutGlyph) textFlow {
 		content.WriteString(glyph.text)
 		previous, lastText = block, glyph.text
 	}
+	content.WriteString(saved.edgeParagraphBreaks(previous.Paragraph, true))
 	flow.text = content.String()
 	return flow
 }
@@ -438,7 +469,7 @@ func savedFrameLineBreak(previous, next *storedTextBlock, lastText string) strin
 	if previous == nil || next == nil || next.ID != previous.ID {
 		return "\n"
 	}
-	if count := min(64, next.Paragraph-previous.Paragraph); count > 0 {
+	if count := min(256, next.Paragraph-previous.Paragraph); count > 0 {
 		return strings.Repeat("\n", count)
 	}
 	if next.Row != previous.Row && previous.SpaceAfter && lastText != " " {

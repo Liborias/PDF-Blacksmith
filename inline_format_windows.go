@@ -101,7 +101,7 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 		for _, line := range group {
 			if previous.run >= 0 {
 				separator := "\n"
-				if frame.stored != nil && frame.stored.FixedWidth {
+				if frame.stored != nil && frame.stored.reopensRows() {
 					before := p.model.Objects[previous.run].Block
 					next := p.model.Objects[line.glyphs[0].run].Block
 					separator = savedFrameLineBreak(before, next, previous.text)
@@ -110,6 +110,12 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 					appendText(separator, previous)
 				}
 				row++
+			} else if frame.stored != nil {
+				first := line.glyphs[0]
+				leading := frame.stored.edgeParagraphBreaks(p.model.Objects[first.run].Block.Paragraph, false)
+				if leading != "" {
+					appendText(leading, first)
+				}
 			}
 			write := func(value string, glyph layoutGlyph) {
 				appendText(value, glyph)
@@ -120,7 +126,7 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 				continue
 			}
 			ordered := line.glyphs
-			if !frame.stored.FixedWidth {
+			if !frame.stored.reopensRows() {
 				ordered = slices.Clone(ordered)
 				slices.SortFunc(ordered, func(a, b layoutGlyph) int {
 					if a.run != b.run {
@@ -132,6 +138,12 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 			for _, glyph := range ordered {
 				write(glyph.text, glyph)
 			}
+		}
+	}
+	if previous.run >= 0 && frame.stored != nil {
+		trailing := frame.stored.edgeParagraphBreaks(p.model.Objects[previous.run].Block.Paragraph, true)
+		if trailing != "" {
+			appendText(trailing, previous)
 		}
 	}
 	return content.String(), runs

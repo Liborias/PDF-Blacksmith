@@ -5602,10 +5602,34 @@
       "context": "validation",
       "status": "native-ui"
     },
-    "win32.text.AdvancedPending": {
-      "cs": "Připravujeme pokročilé nastavení odstavců.",
-      "en": "Advanced paragraph settings are planned.",
+    "win32.text.ParagraphAdvanced": {
+      "cs": "Pokročilé nastavení odstavce",
+      "en": "Advanced paragraph settings",
       "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphBefore": {
+      "cs": "Mezera před odstavcem (pt)",
+      "en": "Space before paragraph (pt)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphAfter": {
+      "cs": "Mezera za odstavcem (pt)",
+      "en": "Space after paragraph (pt)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphSpacingHelp": {
+      "cs": "Určuje odstup před nebo za odstavci ve výběru. Bez výběru upraví odstavec pod kurzorem.",
+      "en": "Set spacing before or after selected paragraphs. With no selection, apply it to the paragraph at the caret.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidParagraphSpacing": {
+      "cs": "Zadejte mezeru před nebo za odstavcem v rozsahu 0 až 120 bodů.",
+      "en": "Enter paragraph spacing between 0 and 120 points.",
+      "context": "validation",
       "status": "native-ui"
     },
     "win32.properties.iconHelpProofPlatesDefault": {

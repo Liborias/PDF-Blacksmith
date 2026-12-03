@@ -175,6 +175,7 @@ func (a *app) syncInlineControls(edited uintptr) {
 	}
 	e.loading = true
 	defer func() { e.loading = false }()
+	a.syncParagraphSpacingControls()
 	start, end := inlineSelection(e.handle)
 	// Without a character selection the Typography commands address the active frame.
 	content := a.inlineValue()

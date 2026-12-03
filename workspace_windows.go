@@ -879,6 +879,10 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.applyPendingWordSpace()
 			return 0
 		}
+		if notification == 0x0200 && (lParam == a.textTool.paragraphSpacing[0] || lParam == a.textTool.paragraphSpacing[1]) {
+			a.applyPendingParagraphSpacing(lParam)
+			return 0
+		}
 		if notification == 0x0300 {
 			if a.searchInputChanged(lParam) {
 				return 0
@@ -1813,7 +1817,8 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if msg.wParam == 0x0d && a.mode == idTextTab && a.textTool.inline.visible && !a.busy {
 		p := &a.textTool
 		switch msg.window {
-		case p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.wordSpace:
+		case p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.wordSpace,
+			p.paragraphSpacing[0], p.paragraphSpacing[1]:
 			a.focusInlineEditor()
 			return true
 		}

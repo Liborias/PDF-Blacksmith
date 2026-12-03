@@ -51,6 +51,7 @@ type textPanel struct {
 	baselineShift                                     uintptr
 	charScale, charScalePresets                       uintptr
 	wordSpace                                         uintptr
+	paragraphSpacing                                  [2]uintptr
 	inkButton, strike uintptr
 	superscript, subscript, smallCaps                 uintptr
 	actionMask uint8
@@ -83,10 +84,10 @@ const (
 	idTextWordSpaceHelp = 1799
 )
 const idTextMetricHelpFirst = 1880
+const idTextParagraphSpaceHelp = 1883
 const (
  uiTextChooseInk uiMessage = "win32.text.ChooseInk"
  uiTextChooseInkHelp uiMessage = "win32.text.ChooseInkHelp"
- uiTextAdvancedPending uiMessage = "win32.text.AdvancedPending"
 )
 
 func (a *app) buildTextPanel() {
@@ -231,8 +232,21 @@ func (a *app) buildTextPanel() {
 		{wordSpaceHelp, "i-word_spacing", uiTextWordSpaceHelp},
 		{p.wordSpace, "", uiTextWordSpaceHelp},
 	})
-	pending := a.add("STATIC", "", 0, 16, 1026, 298, 70, 0, 0, a.normalFont)
-	a.bindUILabel(pending, uiTextAdvancedPending)
+	a.beginPropertySection(uiTextParagraphAdvanced, 1026, uiTextParagraphSpacingHelp)
+	var paragraphHelp []propertyIconHelpItem
+	for i, label := range [...]uiMessage{uiTextParagraphBefore, uiTextParagraphAfter} {
+		y := 1058 + i*36
+		info := a.uiTextIconButton(label, idTextParagraphSpaceHelp+i, 16, y, 23)
+		a.uiLabel(label, 45, y, 171, false)
+		field := a.edit(218, y-5, 90, false)
+		p.paragraphSpacing[i] = field
+		a.bindUIHelp(info, uiTextParagraphSpacingHelp)
+		a.bindUIHelp(field, uiTextParagraphSpacingHelp)
+		watchNavigationHover(info)
+		paragraphHelp = append(paragraphHelp, propertyIconHelpItem{info, "i-paragraph_spacing", uiTextParagraphSpacingHelp},
+			propertyIconHelpItem{field, "", uiTextParagraphSpacingHelp})
+	}
+	a.addPropertyIconHelpRow(1130, uiTextParagraphSpacingHelp, paragraphHelp)
 	// All typography controls share the existing owner-draw hover state.
 	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.undo, p.ocr} {
 		watchNavigationHover(handle)
@@ -281,7 +295,8 @@ func (a *app) clearTextSelection() {
 	p.pick = textSelection{}
 	a.view.nativeText.next = textSelection{}
 	a.view.nativeText.flight = textSelection{}
-	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.wordSpace, p.report} {
+	for _, control := range []uintptr{p.original, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale,
+		p.wordSpace, p.paragraphSpacing[0], p.paragraphSpacing[1], p.report} {
 		setText(control, "")
 	}
 	for _, option := range []uintptr{p.bold, p.italic, p.underline, p.strike, p.smallCaps} {
@@ -307,6 +322,7 @@ func (a *app) updateTextActions() {
 		sendMessage.Call(p.inline.handle, 0x00cf, uintptr(boolFlag(!edit)), 0)
 	}
 	for _, h := range []uintptr{p.font, p.size, p.width, p.leading, p.tracking, p.baselineShift, p.charScale, p.charScalePresets, p.wordSpace,
+		p.paragraphSpacing[0], p.paragraphSpacing[1],
 		p.regular, p.bold, p.italic, p.underline, p.strike, p.inkButton} {
 		setEnabled(h, edit)
 	}
@@ -359,6 +375,10 @@ func (a *app) textCommand(id, notification int) bool {
 		return true
 	}
 	if id>=idTextMetricHelpFirst && id<idTextMetricHelpFirst+3 { a.refreshPropertyIconHelp(); return true }
+	if id == idTextParagraphSpaceHelp || id == idTextParagraphSpaceHelp+1 {
+		a.refreshPropertyIconHelp()
+		return true
+	}
 	if a.typographyCommand(id) {
 		return true
 	}
@@ -539,7 +559,7 @@ func (a *app) startTextEdit() {
 		a.reportUI(uiTextInvalidCharScale)
 		return
 	}
-	if !a.applyPendingWordSpace() {
+	if !a.applyPendingWordSpace() || !a.applyPendingParagraphSpacing(0) {
 		return
 	}
 	if style.size <= 0 || e.fixedWidth && style.width <= 0 || style.leading <= 0 || !trackingOK {
@@ -552,6 +572,9 @@ func (a *app) startTextEdit() {
 	baseline := e.firstBaseline - b[1]
 	if frame.newBounds != nil {
 		baseline = .9 * style.size
+	} else if saved := frame.stored; saved != nil && len(saved.ParagraphSpacing) != 0 && saved.Rotation == p.rotation {
+		anchor := pdfPointToText(saved.Origin, p.model.Boxes[p.pick.box], p.rotation)
+		baseline = anchor[1]*p.dim[1] + saved.BaselineOffset - b[1]
 	}
 	content := a.inlineValue()
 	if !a.inlineDirty() {
@@ -560,7 +583,8 @@ func (a *app) startTextEdit() {
 	block := textBlockEdit{Text: content, Runs: a.inlineRuns(content), Wrap: e.fixedWidth,
 		Align: textAlignments[style.alignment], Width: b[2] - b[0], Height: p.dim[1] - b[1],
 		Leading: style.leading, Tracking: style.tracking, Baseline: &baseline,
-		Origin: textPointToPDF(top, p.model.Boxes[p.pick.box], p.rotation), Rotation: p.rotation}
+		Origin: textPointToPDF(top, p.model.Boxes[p.pick.box], p.rotation), Rotation: p.rotation,
+		ParagraphSpacing: a.inlineParagraphSpacing(content)}
 	if style.leading == e.initialStyle.leading && !e.fixedWidth {
 		for _, group := range frame.flow.paragraphs {
 			for _, line := range group {
@@ -577,7 +601,12 @@ func (a *app) startTextEdit() {
 					origin := run.lineOrigin(run.Glyphs[first.index].Origin)
 					left = pdfPointToText(origin, p.model.Boxes[p.pick.box], p.rotation)[0]*p.dim[0] - b[0]
 				}
-				block.Lines = append(block.Lines, textPoint{left, line.baseline - b[1]})
+				rowBaseline := line.baseline - b[1]
+				if saved := frame.stored; saved != nil {
+					run := p.model.Objects[line.glyphs[0].run]
+					rowBaseline -= saved.paragraphOffset(run.Block.Paragraph)
+				}
+				block.Lines = append(block.Lines, textPoint{left, rowBaseline})
 			}
 		}
 	}

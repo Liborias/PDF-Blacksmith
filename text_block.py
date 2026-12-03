@@ -3,6 +3,7 @@
 from itertools import groupby
 from math import isfinite
 import re
+from struct import pack
 from typing import NamedTuple
 
 import pikepdf as pdf
@@ -115,6 +116,15 @@ class RichStyle(NamedTuple):
 
 def rich_block_commands(document, page, block, content, folder, size, width, height,
                         leading, alignment, origin, angle, color, group, palette, embedded):
+    paragraphs = block.get("paragraph_spacing")
+    if paragraphs is not None:
+        if not isinstance(paragraphs, list) or len(paragraphs) != content.count("\n")+1 or len(paragraphs) > 256:
+            raise TextError("Textový blok obsahuje neplatný počet odstavců.")
+        if any(not isinstance(item, dict) for item in paragraphs):
+            raise TextError("Textový blok obsahuje neplatné nastavení odstavců.")
+        message = "Mezery před a za odstavcem musí být mezi 0 a 120 body."
+        paragraphs = [(round(20*numeric(item.get("before", 0), 0, 120, message)),
+                       round(20*numeric(item.get("after", 0), 0, 120, message))) for item in paragraphs]
     ranges = block.get("runs")
     if not isinstance(ranges, list) or not 1 <= len(ranges) <= len(content):
         raise TextError("Textový blok obsahuje neplatné formátování.")
@@ -202,20 +212,29 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                             PBFirstY=round(origin[1]*1000), PBAngle=angle,
                             PBAlign=("left", "center", "right", "justify").index(alignment),
                             PBLeading=round(leading*1000), PBFixedWidth=int(bool(block.get("wrap"))))
+    if paragraphs is not None:
+        marked.PBParagraphSpacing = pdf.String(b"".join(pack(">HH", before, after) for before, after in paragraphs))
+        marked.PBBaselineOffset = round(ascent*1000)
     result = [instruction("q"), instruction("cm", *matrix, *origin), instruction("BDC", pdf.Name.Div, marked)]
     stroke = {"g": "G", "rg": "RG", "k": "K", "cs": "CS", "sc": "SC", "scn": "SCN"}
     first_ink = ranges[0]["color"]
-    baseline = ascent
+    natural_baseline, paragraph_spacing = ascent, 0.
     for row, (line, paragraph, wrapped) in enumerate(lines):
         line_size = max((style.size for _, style, _ in line), default=size)
         descent = max((style.painted_size*.22-style.rise for _, style, _ in line if style.rise < 0), default=0.)
         indent = 0.
         if original:
-            indent, baseline = original[row]
-        if baseline + max(line_size*.22, descent) > height:
+            indent, natural_baseline = original[row]
+        before, after = paragraphs[paragraph] if paragraphs is not None else (0, 0)
+        if row == 0 or lines[row-1][1] != paragraph:
+            paragraph_spacing += before/20
+        baseline = natural_baseline + paragraph_spacing
+        if row == len(lines)-1 or lines[row+1][1] != paragraph:
+            paragraph_spacing += after/20
+        if natural_baseline + paragraph_spacing + max(line_size*.22, descent) > height:
             raise TextError("Text se nevejde na stránku. Zmenšete řádkování nebo písmo.")
+        natural_baseline += line_size*leading
         if not line:
-            baseline += line_size*leading
             continue
         justified = alignment == "justify" and wrapped
         value = "".join(char for char, _, _ in line)
@@ -304,7 +323,6 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                 result.extend((instruction("Q"), instruction("EMC")))
                 x += length
                 start += len(chars)
-        baseline += line_size*leading
     return [*result, instruction("EMC"), instruction("Q")]
 
 

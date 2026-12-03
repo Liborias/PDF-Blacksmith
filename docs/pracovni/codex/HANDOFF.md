@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 3. prosince 2026 · C1.8 Mezery před a za odstavcem
+
+Schválená dávka navazuje na zarovnání do bloku v commitu `f111a31`. **Text → Pokročilé nastavení odstavce** nabízí mezery před a za odstavcem v rozsahu 0 až 120 bodů se schválenou ikonou `i-paragraph_spacing`. Hodnota platí pro odstavce ve výběru nebo pro odstavec pod kurzorem. Smíšený výběr se značí pomlčkou. Enter nebo odchod z pole zapíše jeden krok historie.
+
+RichEdit používá vlastní formátování odstavců. V PDF tvoří mezeru mezi dvěma odstavci součet hodnoty za prvním a před druhým. Běžné řádkování uvnitř odstavce určuje samostatná volba. Zapisovač uloží rozestupy a výchozí polohu účaří do značek textového rámečku. Znovuotevření dohledá také prázdné odstavce a použije uložené rozestupy jednou.
+
+Test PDF ověřuje samostatné hodnoty, prázdné a automaticky zalomené řádky, otočenou stránku, opakovaný zápis a odmítnutí hodnot mimo rozsah či sazby mimo stránku. Poppler potvrdil přesné posuny a shodnou polohu po novém zápisu. V aplikaci ve Wine prošel smíšený výběr, Zpět a Znovu v editoru i nad dokumentem, znovuotevření s koncovým prázdným odstavcem a vynulování po kliknutí mimo pole u pevného rámečku i volného textu. Prošly Go testy pro Linux a Windows ve Wine, PDF kontroly textu, objektů, vrstev, vykreslení a záložek a všech 107 exportních testů.
+
+Další navržená dávka C1 je odsazení odstavce zleva, zprava a na prvním řádku. Pracovní EXE se řídí pravidlem dokončeného úkolu a nejméně osmi dokončených implementačních kroků.
+
 ## 3. prosince 2026 · C1.7 Zarovnání do bloku
 
 Schválená dávka navazuje na mezery mezi slovy v commitu `8ffdcf0`. Stávající tlačítko **Zarovnat do bloku** a zkratka **Ctrl+J** používají celý prostor pevného rámečku pro řádky vzniklé automatickým zalomením. Každá vnitřní mezera mezi slovy dostane stejný přírůstek. Poslední řádky odstavců a řádky s jediným slovem mají přirozený rozestup. Koncové mezery se uchovají v uloženém textu.
