@@ -1,5 +1,18 @@
 # Předání Codexu · PDF Blacksmith
 
+## 3. prosince 2026 · Pracovní sestavení Windows x64 po typografii C1
+
+Schválené sestavení zahrnuje devět dokončených kroků C1 na větvi `codex/ui-palette-v6`. Zdroj funkcí je commit `d2465b6d4d10ff6efa34757bd6d7f14edd2fe64e`. Sestavovací commit `7a4531e64ebc39345f379025cd585ab7203a30ff` přidal spouštěcí soubor Codexu do existujícího workflow `review-build.yml`. Go testy a sestavení Windows x64 přes `build.sh` prošly. [Běh GitHub Actions 47112451132](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47112451132)
+
+ZIP obsahuje `PDFBlacksmith-review-7a4531e64ebc.exe`, `SHA256SUMS.txt`, `BUILD_INFO.txt` a licenci ikon Lucide. GitHub uvádí 76 748 371 bajtů a dostupnost do 2. ledna 2027 ve 14:08 SEČ. [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47112451132/artifacts/15722646920)
+
+- SHA-256 souboru EXE je `3805653291af7b0297d6e2397a668113a53136f72fd1354fd53edf4861cde5d5`.
+- SHA-256 archivu ZIP je `9c7bda8010ffe4f96961b7f321f0d086fa5764c790d3303927571bbb0ada6b60`.
+
+Stažený archiv prošel ověřením obou součtů, souboru `BUILD_INFO.txt` i formátu EXE pro Windows x64 s grafickým rozhraním. Ze staženého EXE se ve Wine podařilo otevřít PDF, změnit odsazení, vrátit i zopakovat úpravu a po novém otevření přečíst uložené hodnoty. Zabalené moduly Pythonu a JSON soubory odpovídají zdrojovému stromu sestavení. S přibaleným Pythonem a Ghostscriptem 10.08.0 prošlo všech 107 exportních testů. Ověřením sestavení se čítač implementačních kroků Codexu vrací na nulu.
+
+Další navržený krok je audit přesunu a transformací smíšeného výběru textu a objektů v bloku C2.
+
 ## 3. prosince 2026 · C1.9 Odsazení odstavce
 
 Schválená dávka navazuje na mezery před a za odstavcem v commitu `eed38e1`. **Text → Pokročilé nastavení odstavce** nabízí odsazení zleva a zprava od 0 do 80 mm a relativní odsazení prvního řádku od −40 do 40 mm. Šipky podle HTML v3.26 mění levé odsazení po 5 mm. Bez výběru se upraví odstavec pod kurzorem. Smíšená hodnota se značí pomlčkou.
