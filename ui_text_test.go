@@ -10,14 +10,19 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1202 {
-		t.Fatalf("got %d canonical entries, want 1202", len(uiTranslations))
+	if len(uiTranslations) != 1207 {
+		t.Fatalf("got %d canonical entries, want 1207", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
 		czech, english string
 	}{
 		{uiFile, "Soubor", "File"},
+		{"win32.GuideGroup.Name", "Název skupiny vodítek", "Guide group name"},
+		{"win32.GuideGroup.Rename", "Přejmenovat skupinu", "Rename group"},
+		{"win32.GuideGroup.AddSelected", "Přidat označená do skupiny", "Add selected to group"},
+		{"win32.GuideGroup.NameHelp", "Zadejte název a potvrďte vytvoření nebo přejmenování skupiny.", "Enter a name and confirm creation or renaming of the group."},
+		{"win32.GuideGroup.AddHelp", "Označte vodítka jedné skupiny a volná vodítka. Poté přidejte volná vodítka do skupiny.", "Select members of one group and ungrouped guides. Then add the ungrouped guides to the group."},
 		{uiFitWidth, "Přizpůsobit šířce", "Fit width"},
 		{uiInterfaceLanguage, "Jazyk rozhraní", "Interface language"},
 		{uiOpenFile, "Otevřít soubor", "Open file"},
