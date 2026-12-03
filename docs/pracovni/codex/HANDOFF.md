@@ -1,5 +1,9 @@
 # Předání Codexu · PDF Blacksmith
 
+## 3. prosince 2026 · Společný stav vodítek a C2.3
+
+Ověřené sloučení `0399b7af854d0af87251a913c2cbe9fb199f772c` spojuje ChatGPT `9f0602f` a Codex `5bfa563`. Ve Wine je ověřené zachování vodítka po otočení, po Zpět i po Znovu. Prošlo všech 107 exportních testů i pixelové kontroly tisku a separací. Zveřejňuje se zdrojový stav na integrační větvi. Pracovní EXE bude samostatný krok podle koordinačního postupu. Čítače zůstávají 3 za Codex a 13 za ChatGPT. [Záznam integrace](INTEGRACE_VODITKA_C2_3.md)
+
 ## 3. prosince 2026 · C2.3 Otáčení smíšeného výběru
 
 Kruhový úchyt u rámečku otáčí text a objekty kolem společného středu. Čtečka používá stejnou transformaci pro živý výřez i výsledné PDF. Zápis zachová nativní text, vektorovou kresbu a vzhled podtržení a přeškrtnutí. Otočený text lze dál upravovat ve vodorovném textovém poli, po potvrzení se zapíše pod původním úhlem. Výběr s formulářovým polem má dostupný přesun a změnu velikosti, kruhový úchyt se u něj nezobrazuje.
