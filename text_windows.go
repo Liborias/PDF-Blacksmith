@@ -604,7 +604,7 @@ func (a *app) startTextEdit() {
 	baseline := e.firstBaseline - b[1]
 	if frame.newBounds != nil {
 		baseline = .9 * style.size
-	} else if saved := frame.stored; saved != nil && len(saved.ParagraphSpacing) != 0 && saved.Rotation == p.rotation {
+	} else if saved := frame.stored; saved != nil && len(saved.ParagraphSpacing) != 0 && saved.Rotation == float64(p.rotation) {
 		anchor := pdfPointToText(saved.Origin, p.model.Boxes[p.pick.box], p.rotation)
 		baseline = anchor[1]*p.dim[1] + saved.BaselineOffset - b[1]
 	}
@@ -615,7 +615,7 @@ func (a *app) startTextEdit() {
 	block := textBlockEdit{Text: content, Runs: a.inlineRuns(content), Wrap: e.fixedWidth,
 		Align: textAlignments[style.alignment], Width: b[2] - b[0], Height: p.dim[1] - b[1],
 		Leading: style.leading, Tracking: style.tracking, Baseline: &baseline,
-		Origin: textPointToPDF(top, p.model.Boxes[p.pick.box], p.rotation), Rotation: p.rotation,
+		Origin: textPointToPDF(top, p.model.Boxes[p.pick.box], p.rotation), Rotation: float64(p.rotation),
 		ParagraphSpacing: a.inlineParagraphSpacing(content)}
 	if style.leading == e.initialStyle.leading && !e.fixedWidth {
 		for _, group := range frame.flow.paragraphs {
@@ -649,6 +649,7 @@ func (a *app) startTextEdit() {
 			}
 		}
 	}
+	a.preserveInlineRotation(frame, &block)
 	block.Selection = a.inlineGlyphSelection(frame)
 	req := v.request("text_edit")
 	req.View.Page = p.pick.source

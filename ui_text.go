@@ -135,6 +135,7 @@ const (
 	uiPrint                uiMessage = "win32.Print"
 	uiMovingSelection      uiMessage = "win32.MovingSelection"
 	uiScalingSelection     uiMessage = "win32.ScalingSelection"
+	uiRotatingSelection    uiMessage = "win32.RotatingSelection"
 	uiSwitchToCanvasText   uiMessage = "win32.SwitchToCanvasText"
 	uiSwitchToCanvasArrow  uiMessage = "win32.SwitchToCanvasArrow"
 	uiCanvasRectangle      uiMessage = "win32.CanvasRectangle"
@@ -204,6 +205,7 @@ var win32Translations = map[uiMessage]uiTranslation{
 	uiPrint:                {Czech: "Tisk", English: "Print"},
 	uiMovingSelection:      {Czech: "Přesouvám výběr…", English: "Moving selection…"},
 	uiScalingSelection:     {Czech: "Měním velikost výběru…", English: "Resizing selection…"},
+	uiRotatingSelection:    {Czech: "Otáčím výběr…", English: "Rotating selection…"},
 	uiSwitchToCanvasText:   {Czech: "Přepnout na textový kurzor", English: "Switch to text cursor"},
 	uiSwitchToCanvasArrow:  {Czech: "Přepnout na šipku", English: "Switch to arrow"},
 	uiCanvasRectangle:      {Czech: "Výběr obdélníkem", English: "Select with rectangle"},

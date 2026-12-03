@@ -5,7 +5,7 @@ from collections import Counter
 from contextlib import closing
 from ctypes import byref, c_double, c_float, c_int, c_ubyte, c_uint, c_ulong, c_ushort, c_void_p, cast
 from io import BytesIO
-from math import hypot, isfinite
+from math import cos, hypot, isfinite, radians, sin
 from pathlib import Path
 import re
 from struct import iter_unpack, pack
@@ -40,6 +40,21 @@ def compose(outer, inner):
     a, b, c, d, e, f = outer
     g, h, i, j, k, l = inner
     return a*g+c*h, b*g+d*h, a*i+c*j, b*i+d*j, a*k+c*l+e, b*k+d*l+f
+
+
+def orientation_matrix(degrees):
+    quarter = {0: IDENTITY[:4], 90: (0, 1, -1, 0), 180: (-1, 0, 0, -1), 270: (0, -1, 1, 0)}
+    if degrees % 360 in quarter:
+        return quarter[degrees % 360]
+    angle = radians(degrees)
+    c, s = cos(angle), sin(angle)
+    return c, s, -s, c
+
+
+def transform_point(matrix, point):
+    a, b, c, d, x, y = matrix
+    u, v = point
+    return a*u+c*v+x, b*u+d*v+y
 
 
 def invert(matrix):
@@ -145,10 +160,12 @@ def after_text_paint(operators, token):
 
 def underline_marks(operators, token):
     after = after_text_paint(operators, token)
-    following = operators[after:after+5]
-    if ([str(entry.operator) for entry in following] == ["ET", "BMC", "re", "f", "EMC"]
+    following = operators[after:after+2]
+    if ([str(entry.operator) for entry in following] == ["ET", "BMC"]
             and tuple(following[1].operands) == (UNDERLINE,)):
-        return range(after+2, after+6)
+        rectangles, stop = decoration_rects(operators, after+1)
+        if len(rectangles) == 1:
+            return range(after+2, stop+1)
     return range(0)
 
 
@@ -156,14 +173,21 @@ def has_underline(operators, token):
     return bool(underline_marks(operators, token))
 
 
-def strike_end(operators, start):
-    """Return the exclusive, zero-based end of a well-formed strike span."""
-    cursor = start+1
+def decoration_rects(operators, start):
+    """Return zero-based rectangle indices and the end of one marked decoration."""
+    transformed = [str(op.operator) for op in operators[start+1:start+3]] == ["q", "cm"]
+    first = start + (3 if transformed else 1)
+    cursor = first
     while cursor < len(operators) and str(operators[cursor].operator) == "re" and len(operators[cursor].operands) == 4:
         cursor += 1
-    if cursor > start+1 and [str(op.operator) for op in operators[cursor:cursor+2]] == ["f", "EMC"]:
-        return cursor+2
-    return start
+    tail = ["f", "Q", "EMC"] if transformed else ["f", "EMC"]
+    if cursor > first and [str(op.operator) for op in operators[cursor:cursor+len(tail)]] == tail:
+        return range(first, cursor), cursor+len(tail)
+    return range(0), start
+
+
+def strike_end(operators, start):
+    return decoration_rects(operators, start)[1]
 
 
 def strike_marks(operators, token):
@@ -184,11 +208,30 @@ def strike_marks(operators, token):
 
 def strike_fragment(operators, marks, code_count, keep):
     """Keep rectangles for retained PDF character codes in the original coordinates."""
-    rectangles = operators[marks.start:marks.stop-3]
+    indices, end = decoration_rects(operators, marks.start-1)
+    rectangles = operators[indices.start:indices.stop]
     if len(rectangles) != code_count:
         raise TextError("Část tohoto přeškrtnutého úseku nelze bezpečně upravit.")
     retained = [rect for index, rect in enumerate(rectangles) if index in keep]
-    return [operators[marks.start-1], *retained, *operators[marks.stop-3:marks.stop-1]] if retained else []
+    return [*operators[marks.start-1:indices.start], *retained, *operators[indices.stop:end]] if retained else []
+
+
+def transformed_decoration(operators, marks, matrix):
+    start = marks.start-1
+    indices, end = decoration_rects(operators, start)
+    rectangles = operators[indices.start:indices.stop]
+    if indices.start == start+3:
+        old = tuple(map(float, operators[start+2].operands))
+        matrix = compose(matrix, old)
+    a, b, c, d, x, y = matrix
+    if abs(b) < 1e-12 and abs(c) < 1e-12 and a > 0 and d > 0:
+        changed = []
+        for rectangle in rectangles:
+            left, bottom, width, height = map(float, rectangle.operands)
+            changed.append(instruction("re", a*left+x, d*bottom+y, a*width, d*height))
+        return [operators[start], *changed, instruction("f"), operators[end-1]]
+    return [operators[start], instruction("q"), instruction("cm", *matrix), *rectangles,
+            instruction("f"), instruction("Q"), operators[end-1]]
 
 
 def source_styles(operators, resources, marked, initial_color=(), initial_spacing=0.):
@@ -375,13 +418,14 @@ def stored_block(text, group):
         return None
     block = integer_marks(text, ("PBWidth", "PBFirstX", "PBFirstY", "PBAngle", "PBAlign",
                                  "PBLeading", "PBTracking", "PBRow", "PBParagraph", "PBWordWrap", "PBBold", "PBItalic",
-                                 "PBFixedWidth", "PBSpaceAfter"))
+                                 "PBFixedWidth", "PBSpaceAfter", "PBAngleMicro"))
     required = ("PBWidth", "PBFirstX", "PBFirstY", "PBAngle", "PBAlign", "PBLeading", "PBTracking",
                 "PBRow", "PBParagraph", "PBWordWrap")
     if not all(name in block for name in required):
         return None
     return dict(id=group, width=block["PBWidth"]/1000,
-                origin=(block["PBFirstX"]/1000, block["PBFirstY"]/1000), rotation=block["PBAngle"],
+                origin=(block["PBFirstX"]/1000, block["PBFirstY"]/1000),
+                rotation=block.get("PBAngleMicro", block["PBAngle"]*1_000_000)/1_000_000,
                 alignment=block["PBAlign"], leading=block["PBLeading"]/1000, tracking=block["PBTracking"]/1000,
                 row=block["PBRow"], paragraph=block["PBParagraph"], word_wrap=bool(block["PBWordWrap"]),
                 fixed_width=bool(block.get("PBFixedWidth")), space_after=bool(block.get("PBSpaceAfter")),
@@ -427,9 +471,13 @@ def transform_block_properties(properties, transform):
     if transform is None:
         del properties["/PBTextBlock"]
         return properties
-    scale, x, y = transform
-    properties.PBFirstX = round(scale*int(properties.PBFirstX) + x*1000)
-    properties.PBFirstY = round(scale*int(properties.PBFirstY) + y*1000)
+    matrix, scale, angle = transform
+    x, y = transform_point(matrix, (float(properties.PBFirstX)/1000, float(properties.PBFirstY)/1000))
+    properties.PBFirstX, properties.PBFirstY = round(x*1000), round(y*1000)
+    if angle:
+        prior = int(properties.get("/PBAngleMicro", int(properties.PBAngle)*1_000_000))
+        properties.PBAngleMicro = (prior + round(angle*1_000_000)) % 360_000_000
+        properties.PBAngle = round(int(properties.PBAngleMicro)/1_000_000) % 360
     if scale == 1:
         return properties
     for key in ("/PBWidth", "/PBBaselineOffset"):
@@ -481,7 +529,7 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
             if move_context is not None:
                 ctm, line = block_states[index]
                 move_context[token] = compose(outer, compose(ctm, line)), parameters[index], root_form, compose(outer, ctm)
-        edited_strikes, strike_skip, translated_rects, skip = {}, set(), {}, set()
+        edited_strikes, strike_skip, changed_decorations, decoration_skip, skip = {}, set(), {}, set(), set()
         output, new_resources, changed = [], None, False
         for index, token in mapping.items():
             if token not in discard and not (
@@ -495,10 +543,11 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                 edited_strikes[strike.start] = strike_edits[token]
                 strike_skip.update(strike)
             if decorations and token in decorations:
-                if underline:
-                    translated_rects[underline.start+1] = decorations[token]
-                for rect in range(strike.start+1, strike.stop-2):
-                    translated_rects[rect] = decorations[token]
+                matrix, include_underline = decorations[token]
+                for marks in (underline if include_underline else (), strike):
+                    if marks:
+                        changed_decorations[marks.start] = transformed_decoration(operators, marks, matrix)
+                        decoration_skip.update(marks)
         xobjects = resources.get("/XObject", {})
         ctm, matrices = outer, []
         for index, op in enumerate(operators, 1):
@@ -554,10 +603,8 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
             if graphics is not None and not parents and index in graphics:
                 output.extend(graphics[index])
                 changed = True
-            elif index in translated_rects:
-                scale, dx, dy = translated_rects[index]
-                x, y, width, height = map(float, operands)
-                output.append(instruction("re", scale*x+dx, scale*y+dy, scale*width, scale*height))
+            elif index in decoration_skip:
+                output.extend(changed_decorations.get(index, ()))
                 changed = True
             elif translations is not None and token in translations:
                 output.extend(translations[token])

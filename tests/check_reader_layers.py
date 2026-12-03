@@ -1,6 +1,7 @@
 """Check ordered drag previews, native PDF moves and durable page-local edits."""
 
 import json
+from math import atan2, cos, degrees, radians, sin
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -233,10 +234,56 @@ def check_resize(folder):
             raise AssertionError(f"Invalid scale {factor} was accepted")
 
 
+def check_rotation(folder):
+    source, output = folder / "rotate-source.pdf", folder / "rotate-output.pdf"
+    fixture(source)
+    original = source.read_bytes()
+    api = {"input": str(source)}
+    _, red, _, _, field = dispatch({**api, "action": "object_probe"})["object_page"]["objects"]
+    text = dispatch({**api, "action": "text_probe"})["text_page"]["objects"][0]
+    anchor, angle = (83, 248), 37.25
+    edit = {"operation": "rotate_selection", "tokens": [red["token"]],
+            "selection_angle": angle, "anchor": list(anchor)}
+    request = {**api, "action": "object_drag_preview", "object_edit": edit,
+               "text_selection": [{"token": text["block_token"], "glyphs": [1]}],
+               "view": {"page": 1, "box": "crop", "rotation": 270, "drag_bounds": [0, 0, .8, .8], "drag_zoom": 1}}
+    preview = dispatch(request, raster=True)
+    result = dispatch({**request, "action": "object_edit", "output": str(output), "page_local": True})
+    assert result["changed_pages"] == [1]
+    compare_drag_with_saved(preview, output, 600, 440, 270)
+    assert bytes(screen(source, 2)["raster"]) == bytes(screen(output, 2)["raster"])
+    assert source.read_bytes() == original
+    left, middle, right = dispatch({"input": str(output), "action": "text_probe"})["text_page"]["objects"]
+    assert [run["text"] for run in (left, middle, right)] == ["A", "B", "C"]
+    assert all(run["editable"] for run in (left, middle, right))
+    assert abs(degrees(atan2(middle["matrix"][1], middle["matrix"][0]))-angle) < .001
+    x, y = (value-pivot for value, pivot in zip(text["glyphs"][1]["origin"], anchor))
+    c, s = cos(radians(angle)), sin(radians(angle))
+    expected = (anchor[0]+c*x-s*y, anchor[1]+s*x+c*y)
+    assert all(abs(a-b) < .002 for a, b in zip(middle["glyphs"][0]["origin"], expected))
+    for unchanged, before in ((left, text["glyphs"][0]), (right, text["glyphs"][2])):
+        glyph, = unchanged["glyphs"]
+        for key in ("bounds", "origin"):
+            assert all(abs(a-b) < .0002 for a, b in zip(glyph[key], before[key])), (glyph, before)
+    with Pdf.open(output) as pdf:
+        assert not pdf.check_pdf_syntax()
+        assert not pdf.pages[0].resources.get("/XObject")
+        assert tuple(pdf.pages[0].Annots[0].Rect) == field["bounds"]
+    for edit in ({**edit, "selection_angle": 200}, {**edit, "tokens": [red["token"], field["token"]]}):
+        invalid = folder / "invalid-rotation.pdf"
+        try:
+            dispatch({**request, "action": "object_edit", "output": str(invalid), "object_edit": edit})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError("Invalid rotation was written")
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="pdfbs-layers-") as directory:
         folder = Path(directory)
         check_layers(folder)
         check_drag_order(folder)
         check_resize(folder)
-    print("Ordered drag previews, native mixed movement and resizing, form fields and reader reuse passed.")
+        check_rotation(folder)
+    print("Ordered drag previews, native mixed transformations, form fields and reader reuse passed.")

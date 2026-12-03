@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 3. prosince 2026 · C2.3 Otáčení smíšeného výběru
+
+Kruhový úchyt u rámečku otáčí text a objekty kolem společného středu. Čtečka používá stejnou transformaci pro živý výřez i výsledné PDF. Zápis zachová nativní text, vektorovou kresbu a vzhled podtržení a přeškrtnutí. Otočený text lze dál upravovat ve vodorovném textovém poli, po potvrzení se zapíše pod původním úhlem. Výběr s formulářovým polem má dostupný přesun a změnu velikosti, kruhový úchyt se u něj nezobrazuje.
+
+Kontroly PDF ověřují otočení o 37,25°, otočené zobrazení stránky, shodu náhledu s uloženým výřezem, zachování sousedních znaků a druhé stránky, dekorace a přepsání otočeného odstavce. Poppler nezávisle přečetl celý text s otočeným prostředním znakem. Go testy prošly na Linuxu a pro Windows x64 ve Wine. Testy okna ve Wine ověřily otáčení, Zpět a Znovu, přepsání otočeného textu se zachováním úhlu a účaří a regresi přesunu a změny velikosti.
+
+Čítač Codexu je **3 od posledního ověřeného EXE**. Návrh pro příští integrační krok je aktualizovat schválený rozsah z `c69a5e2` na tento dokončený stav včetně změny velikosti C2.2 a rotace C2.3. Základ ChatGPT zůstává `9f0602f`, novější záznamy ChatGPT mění pouze dokumentaci. Společný předek je `d01753b` a draft PR #3 hlásí konflikty. Po schválení rozsahu použít existující integrační větev `integration/exe-guides-c1-c2-1` a ověřit společný stav před případným sestavením. [Integrační zadání](https://github.com/Liborias/PDF-Blacksmith/blob/chatgpt/ui-review/docs/pracovni/chatgpt/CODEX_INTEGRATION_TASK.md)
+
 ## 3. prosince 2026 · C2.2 Proporcionální změna velikosti smíšeného výběru
 
 Společný rámeček textu a objektů má čtyři rohové úchyty s diagonálním kurzorem. Tažení drží protější roh a poměr stran, bez převrácení a v hranicích stránky. Tažení za obsah dál přesouvá výběr. Pouhé kliknutí na úchyt nezapisuje změnu. Živý náhled zpracovává stejnou geometrii jako zápis a překresluje dotčený výřez. PDF zachová písmo, vektorové příkazy, pořadí kresby a hodnoty podporovaných polí. Úplně vybraný textový rámeček zachová odstavce a přepočte jejich rozměry a odsazení. U podtržených a přeškrtnutých úseků je třeba vybrat celý úsek, stejně jako při přesunu.

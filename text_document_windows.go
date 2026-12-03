@@ -16,7 +16,8 @@ type textGlyph struct {
 type storedTextBlock struct {
 	ID, Row, Paragraph       int
 	Width, Leading, Tracking float64
-	Alignment, Rotation      int
+	Alignment                int
+	Rotation                 float64
 	Origin                   textPoint
 	WordWrap                 bool `json:"word_wrap"`
 	FixedWidth               bool `json:"fixed_width"`
@@ -90,6 +91,10 @@ func (run textRun) sizeFactor() float64 {
 	return math.Hypot(m[2], m[3])
 }
 
+func (run textRun) angle() float64 {
+	return math.Mod(math.Atan2(run.Matrix[1], run.Matrix[0])*180/math.Pi+360, 360)
+}
+
 func (run textRun) lineOrigin(origin textPoint) textPoint {
 	rise := run.ScriptRise + run.BaselineShift
 	if rise == 0 {
@@ -119,7 +124,7 @@ type textBlockEdit struct {
 	Tracking  float64          `json:"tracking"`
 	Baseline  *float64         `json:"baseline_offset,omitempty"`
 	Origin    textPoint        `json:"origin"`
-	Rotation  int              `json:"rotation"`
+	Rotation  float64          `json:"rotation"`
 	Runs      []inlineTextRun  `json:"runs,omitempty"`
 	Lines     []textPoint      `json:"original_lines,omitempty"`
 	Wrap      bool             `json:"wrap,omitempty"`
@@ -260,7 +265,7 @@ func (a *app) matchTextSelection(v *documentView, model *textPage, pick textSele
 	} else if pick.region() && dim[0] > 0 && dim[1] > 0 {
 		flow = layoutText(glyphsInRegion(glyphs, dim, pick))
 	} else {
-		flow, stored = textAtPoint(model, glyphs, dim, pick)
+		flow, stored = textAtPoint(model, glyphs, dim, rotation, pick)
 	}
 	if flow.text != "" {
 		pick.insertPoint = false
@@ -318,7 +323,7 @@ func (model *textPage) glyphsForInventory(glyphs []layoutGlyph, token int) []lay
 	})
 }
 
-func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, pick textSelection) (textFlow, *storedTextBlock) {
+func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, rotation int, pick textSelection) (textFlow, *storedTextBlock) {
 	bounds := make([]searchRect, len(glyphs))
 	for i, g := range glyphs {
 		bounds[i] = g.bounds
@@ -329,8 +334,21 @@ func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, pick text
 		return textFlow{}, nil
 	}
 	seed := glyphs[hit]
-	if block := model.Objects[seed.run].Block; block != nil {
-		return storedBlockFlow(model, glyphs, block.ID)
+	run := model.Objects[seed.run]
+	if block := run.Block; block != nil {
+		return storedBlockFlow(model, glyphs, block.ID, rotation)
+	}
+	if math.Abs(math.Remainder(run.angle()-float64(rotation), 360)) > .01 {
+		line := textLine{baseline: seed.baseline, em: seed.em}
+		var value strings.Builder
+		for _, glyph := range glyphs {
+			if glyph.run == seed.run {
+				line.glyphs = append(line.glyphs, glyph)
+				line.bounds = mergeTextBounds(line.bounds, glyph.bounds)
+				value.WriteString(glyph.text)
+			}
+		}
+		return textFlow{text: value.String(), bounds: line.bounds, paragraphs: [][]textLine{{line}}}, nil
 	}
 	if pick.mode == textBlock || pick.caretGesture {
 		return paragraphOrCellAt(glyphs, seed, pick.paragraphRequested), nil
@@ -365,7 +383,7 @@ func (a *app) applyTextSelection(v *documentView, model *textPage, pick textSele
 	v.invalidateCanvas()
 }
 
-func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow, *storedTextBlock) {
+func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group, rotation int) (textFlow, *storedTextBlock) {
 	selected := slices.DeleteFunc(glyphs, func(g layoutGlyph) bool {
 		block := model.Objects[g.run].Block
 		return block == nil || block.ID != group
@@ -384,7 +402,7 @@ func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow
 		}
 		runs = append(runs, run)
 	}
-	if len(runs) > 0 && len(selected) > 0 && runs[0].Block.reopensRows() {
+	if len(runs) > 0 && len(selected) > 0 && (runs[0].Block.reopensRows() || runs[0].Block.Rotation != float64(rotation)) {
 		return storedFrameLayout(model, selected, runs[0].Block), runs[0].Block
 	}
 	flow := layoutText(selected)

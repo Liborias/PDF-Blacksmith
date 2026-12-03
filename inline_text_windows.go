@@ -377,7 +377,16 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 	a.setChecked(p.strike, first.Strike)
 	a.setChecked(p.smallCaps, first.SmallCaps)
 	a.setInlineScriptChecks(first.Script)
-	if saved := frame.stored; saved != nil && saved.Rotation == p.rotation {
+	if saved := frame.stored; saved != nil && saved.Rotation != float64(p.rotation) {
+		e.fixedWidth = saved.FixedWidth
+		p.alignment = min(max(saved.Alignment, 0), len(textAlignments)-1)
+		setText(p.leading, formatTextNumber(saved.Leading))
+		setText(p.tracking, formatTextNumber(saved.Tracking))
+		setText(p.width, formatTextNumber(saved.Width))
+		e.leftLimit, e.rightLimit = 0, p.dim[0]
+		return
+	}
+	if saved := frame.stored; saved != nil && saved.Rotation == float64(p.rotation) {
 		anchor := pdfPointToText(saved.Origin, p.model.Boxes[p.pick.box], p.rotation)
 		x, y := anchor[0]*p.dim[0], anchor[1]*p.dim[1]
 		if x >= 0 && y >= 0 && saved.Width >= 1 && x+saved.Width <= p.dim[0]+.003 {
@@ -399,6 +408,57 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 	}
 	glyphs, _, _ := a.view.nativeTextGeometry(p.model, p.pick)
 	e.leftLimit, e.rightLimit = inlineNeighbourEdges(e.sourceBounds, glyphs, included, p.dim[0])
+}
+
+// RichEdit displays a horizontal editing surface. Write the new text in the
+// original PDF axes so reopening and editing a rotated run keeps its baseline.
+func (a *app) preserveInlineRotation(frame *inlineTextFrame, block *textBlockEdit) {
+	p := &a.textTool
+	first := frame.flow.paragraphs[0][0].glyphs[0]
+	run := p.model.Objects[first.run]
+	angle := run.angle()
+	if frame.stored != nil {
+		angle = frame.stored.Rotation
+	}
+	if math.Abs(math.Remainder(angle-float64(p.rotation), 360)) <= .01 {
+		return
+	}
+	sine, cosine := math.Sincos(angle * math.Pi / 180)
+	baseline := .9 * run.nominalSize()
+	at := run.lineOrigin(run.Glyphs[first.index].Origin)
+	block.Origin = textPoint{at[0] - sine*baseline, at[1] + cosine*baseline}
+	if saved := frame.stored; saved != nil {
+		block.Origin = saved.Origin
+		if saved.BaselineOffset > 0 {
+			baseline = saved.BaselineOffset
+		} else {
+			baseline = max(0, (at[0]-block.Origin[0])*sine-(at[1]-block.Origin[1])*cosine-saved.paragraphOffset(run.Block.Paragraph))
+		}
+	}
+	block.Rotation = angle
+	block.Baseline = &baseline
+	block.Height = min(20000, math.Hypot(p.dim[0], p.dim[1]))
+	block.Lines = nil
+	if !block.Wrap && block.Align == "left" {
+		for _, paragraph := range frame.flow.paragraphs {
+			for _, line := range paragraph {
+				glyph := line.glyphs[0]
+				lineRun := p.model.Objects[glyph.run]
+				origin := lineRun.lineOrigin(lineRun.Glyphs[glyph.index].Origin)
+				dx, dy := origin[0]-block.Origin[0], origin[1]-block.Origin[1]
+				left, down := dx*cosine+dy*sine, dx*sine-dy*cosine
+				if saved := frame.stored; saved != nil {
+					index := lineRun.Block.Paragraph
+					if index >= 0 && index < len(saved.ParagraphSpacing) {
+						layout := saved.ParagraphSpacing[index]
+						left -= layout.Left + layout.First
+						down -= saved.paragraphOffset(index)
+					}
+				}
+				block.Lines = append(block.Lines, textPoint{left, max(0, down)})
+			}
+		}
+	}
 }
 
 func boolFlag(value bool) uint32 {

@@ -668,17 +668,13 @@ def isolated_move_span(operators, item):
     return item
 
 
-def draw_transform(matrix, scale, offset):
-    a, b, c, d, _, _ = invert(matrix)
-    dx, dy = offset
-    dx += (scale-1)*matrix[4]
-    dy += (scale-1)*matrix[5]
-    return scale, 0, 0, scale, a*dx+c*dy, b*dx+d*dy
+def draw_transform(matrix, transform):
+    return compose(invert(matrix), compose(transform, matrix))
 
 
-def transformed_draw(operators, item, scale, offset):
+def transformed_draw(operators, item, transform):
     try:
-        local = draw_transform(item.matrix, scale, offset)
+        local = draw_transform(item.matrix, transform)
     except TextError as exc:
         raise ObjectError(str(exc)) from exc
     return [instruction("q"), instruction("cm", *local),
@@ -686,7 +682,7 @@ def transformed_draw(operators, item, scale, offset):
 
 
 def translated_draw(operators, item, delta):
-    return transformed_draw(operators, item, 1, delta)
+    return transformed_draw(operators, item, (*IDENTITY[:4], *delta))
 
 
 def omit_draws(operators, items):

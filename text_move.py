@@ -7,8 +7,9 @@ from math import isfinite
 import pikepdf as pdf
 
 from object_edit import ObjectError, clip_point, draw_transform, isolated_move_span, selected_page_items, transformed_draw
-from text_edit import (SCALE_RESTORE, TextError, code_size, instruction, invert, show_items, source_objects,
-                       strike_marks, text_tree, underline_marks)
+from text_edit import (IDENTITY, SCALE_RESTORE, TextError, code_size, decoration_rects,
+                       instruction, invert, orientation_matrix, show_items, source_objects,
+                       strike_marks, text_tree, transform_point, underline_marks)
 
 
 def show_groups(entry, selected_codes, step):
@@ -45,7 +46,7 @@ def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical):
     return commands
 
 
-def scaled_show(entry, selected_codes, step, local):
+def transformed_show(entry, selected_codes, step, local):
     # cm leaves the text matrix and its advances alone. Undo the graphics
     # transform explicitly: restoring q/Q inside BT can reset PDFium's advance.
     # Keep extra precision so rounding a reciprocal does not shift later text.
@@ -84,28 +85,41 @@ def selected_text_runs(page, selected):
 
 
 def selection_transform(edit):
-    if edit.get("operation") != "scale_selection":
-        return 1, clip_point(edit.get("delta"), "posun")
-    factor = edit.get("selection_scale")
-    if type(factor) not in (int, float) or not .05 <= factor <= 20:
-        raise ObjectError("Měřítko výběru musí být v rozsahu 5 až 2 000 %.")
+    operation = edit.get("operation")
+    if operation not in {"scale_selection", "rotate_selection"}:
+        return (*IDENTITY[:4], *clip_point(edit.get("delta"), "posun")), 1, 0
     anchor = clip_point(edit.get("anchor"), "kotva")
-    return factor, tuple((1-factor)*value for value in anchor)
+    if operation == "rotate_selection":
+        angle = edit.get("selection_angle", 0)
+        if type(angle) not in (int, float) or not -180 <= angle <= 180:
+            raise ObjectError("Úhel otočení výběru je neplatný.")
+        factor, linear = 1, orientation_matrix(angle)
+    else:
+        factor = edit.get("selection_scale")
+        if type(factor) not in (int, float) or not .05 <= factor <= 20:
+            raise ObjectError("Měřítko výběru musí být v rozsahu 5 až 2 000 %.")
+        angle, linear = 0, (factor, 0, 0, factor)
+    unshifted = (*linear, 0, 0)
+    x, y = transform_point(unshifted, anchor)
+    return (*linear, anchor[0]-x, anchor[1]-y), factor, angle
 
 
 def transform_selection(document, page, operators, candidates, edit, selected):
-    factor, offset = selection_transform(edit)
-    scaling = edit.get("operation") == "scale_selection"
+    transform, factor, angle = selection_transform(edit)
+    moving = edit.get("operation") == "move_selection"
     items, widgets, indexed = selected_page_items(document, page, candidates, edit) if edit.get("tokens") else ([], [], {})
+    if widgets and angle:
+        raise ObjectError("Pro otočení vyberte obsah bez formulářových polí.")
     for token in widgets:
         widget = indexed[token]
-        widget.Rect = pdf.Array([factor*float(value)+offset[i%2] for i, value in enumerate(widget.Rect)])
+        x, y, right, top = map(float, widget.Rect)
+        widget.Rect = pdf.Array((*transform_point(transform, (x, y)), *transform_point(transform, (right, top))))
     graphics = {}
     for item in items:
         item = isolated_move_span(operators, item)
         for index in range(item.first+1, item.end+1):
             graphics[index] = []
-        graphics[item.first+1] = transformed_draw(operators, item, factor, offset)
+        graphics[item.first+1] = transformed_draw(operators, item, transform)
 
     runs, chosen_runs, sources, context = selected_text_runs(page, selected)
     translations, moved_glyphs, blocks, decorations = {}, {}, {}, {}
@@ -130,22 +144,24 @@ def transform_selection(document, page, operators, candidates, edit, selected):
                 raise ObjectError("U tohoto kódování písma vyberte celý textový objekt.")
             raw_codes = {run["glyph_indices"][i] for i in chosen}
         try:
-            local = draw_transform(graphic_matrix, factor, offset)
+            local = draw_transform(graphic_matrix, transform)
             underline = underline_marks(source, index)
             strike = strike_marks(source, index)
-            if strike or underline and (root or underline.start+1 not in graphics):
+            underline_selected = underline and not root and decoration_rects(source, underline.start-1)[0].start+1 in graphics
+            if strike or underline and not underline_selected:
                 if len(chosen) != count:
                     if strike:
                         raise ObjectError("Vyberte celý přeškrtnutý úsek textu.")
                     raise ObjectError("Vyberte celý podtržený úsek textu.")
-                decorations[token] = factor, local[4], local[5]
-            if scaling:
-                translations[token] = scaled_show(source[index-1], raw_codes, step, local)
+                decorations[token] = local, not underline_selected
+            if not moving:
+                translations[token] = transformed_show(source[index-1], raw_codes, step, local)
                 continue
             a, b, c, d, _, _ = invert(matrix)
         except TextError as exc:
             raise ObjectError(str(exc)) from exc
-        horizontal, vertical = a*offset[0]+c*offset[1], b*offset[0]+d*offset[1]
+        dx, dy = transform[4:]
+        horizontal, vertical = a*dx+c*dy, b*dx+d*dy
         size = style[1]*scale/100
         if not size or not all(map(isfinite, (size, rise, horizontal, vertical))):
             raise ObjectError("Text má neplatnou transformaci.")
@@ -160,7 +176,7 @@ def transform_selection(document, page, operators, candidates, edit, selected):
         if root in graphics:
             continue
         if token in translations:
-            blocks.setdefault(key, (factor, *offset))
+            blocks.setdefault(key, (transform, factor, angle))
     for run in runs:
         token, block = run["block_token"], run["block"]
         if block and token and (key := (context[token][2], block["id"])) in blocks:

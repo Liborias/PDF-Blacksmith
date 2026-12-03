@@ -382,7 +382,7 @@ def check_strikethrough(folder, fonts):
     dispatch(request)
 
     def decorations(path):
-        from text_edit import source_objects, strike_marks, text_tree
+        from text_edit import decoration_rects, source_objects, strike_marks, text_tree, transform_point
         with pdf.Pdf.open(path) as document:
             assert not document.check_pdf_syntax()
             page = document.pages[0]
@@ -393,7 +393,13 @@ def check_strikethrough(folder, fonts):
                 if run["strike"]:
                     operators, token, *_ = shows[run["block_token"]]
                     span = strike_marks(operators, token)
-                    marks.extend(tuple(map(float, op.operands)) for op in operators[span.start:span.stop-3])
+                    rects, _ = decoration_rects(operators, span.start-1)
+                    for index in rects:
+                        x, y, w, h = map(float, operators[index].operands)
+                        if rects.start == span.start+2:
+                            matrix = tuple(map(float, operators[span.start+1].operands))
+                            x, y = transform_point(matrix, (x, y))
+                        marks.append((x, y, w, h))
             return runs, marks
 
     initial, rectangles = decorations(target)
@@ -421,6 +427,16 @@ def check_strikethrough(folder, fonts):
     for (x, y, width, height), actual in zip(rectangles, scaled_rectangles, strict=True):
         desired = (x*.8, y*.8, width*.8, height*.8)  # Rectangles are relative to the authored frame origin.
         assert all(abs(a-b) < .001 for a, b in zip(actual, desired))
+
+    rotated = folder / "strike-rotated.pdf"
+    dispatch(dict(action="object_edit", input=str(target), output=str(rotated),
+                  text_selection=[dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))],
+                  object_edit=dict(operation="rotate_selection", selection_angle=90, anchor=[35, 185])))
+    rotated_runs, rotated_rectangles = decorations(rotated)
+    span = next(item for item in rotated_runs if item["text"] == word)
+    assert span["strike"] and span["underline"] and span["block_token"]
+    for (x, y, width, height), actual in zip(rectangles, rotated_rectangles, strict=True):
+        assert all(abs(a-b) < .001 for a, b in zip(actual, (-y, x, width, height)))
 
     left, right = 3, 6
     glyphs = run["glyphs"]
@@ -990,6 +1006,22 @@ def check_paragraph_indents(folder, fonts):
     for run, prior in zip(reread, scaled):
         for glyph, before in zip(run["glyphs"], prior["glyphs"], strict=True):
             assert all(abs(a-b) < .02 for a, b in zip(glyph["origin"], before["origin"]))
+
+    rotated, edited = (folder / f"paragraph-indents-{suffix}.pdf" for suffix in ("rotated", "rotated-edited"))
+    dispatch(dict(action="object_edit", input=str(target), output=str(rotated), text_selection=selected,
+                  object_edit=dict(operation="rotate_selection", selection_angle=37.25, anchor=[180, 95])))
+    turned = frame(rotated)
+    assert [r["text"] for r in turned] == [r["text"] for r in runs]
+    saved = turned[0]["block"]
+    assert saved["rotation"] == 127.25 and saved["origin"] == (180, 95)
+    assert saved["paragraph_spacing"] == expected
+    tokens = [dict(token=r["block_token"], glyphs=list(range(len(r["glyphs"])))) for r in turned]
+    dispatch({**request, "input": str(rotated), "output": str(edited), "text_edit": {
+        "size": 12, "block": {**block, "selection": tokens, "rotation": saved["rotation"]}}})
+    for after, before in zip(frame(edited), turned, strict=True):
+        assert after["text"] == before["text"] and after["block"]["rotation"] == 127.25
+        for glyph, rotated_glyph in zip(after["glyphs"], before["glyphs"], strict=True):
+            assert all(abs(a-b) < .02 for a, b in zip(glyph["origin"], rotated_glyph["origin"]))
 
     for bad_indent in (dict(left=-1), dict(first=120), dict(left=150, right=8), dict(left=20, first=108, right=30)):
         try:

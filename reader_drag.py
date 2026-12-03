@@ -38,7 +38,7 @@ def drag_preview(document, page, number, operators, candidates, edit, selected, 
     region, display = preview_region(page, view)
     # Match the edit's drawing order and blend against the real backdrop.
     # This document is private to the preview request and is never saved.
-    if selected or edit.get("operation") == "scale_selection":
+    if selected or edit.get("operation") in {"scale_selection", "rotate_selection"}:
         transform_selection(document, page, operators, candidates, edit, selected)
     else:
         modify_page(document, page, operators, candidates, {**edit, "operation": "move"})

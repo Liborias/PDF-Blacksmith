@@ -9,7 +9,7 @@ from typing import NamedTuple
 import pikepdf as pdf
 
 from block_fonts import embed_face, embed_glyphs, encoded_fragment, fonts_for_block, small_cap_glyphs
-from text_edit import (SCRIPT_SCALE, STRIKE, UNDERLINE, TextError, code_size, instruction, show_items,
+from text_edit import (SCRIPT_SCALE, STRIKE, UNDERLINE, TextError, code_size, instruction, orientation_matrix, show_items,
                        strike_fragment, strike_marks)
 
 SCRIPT_RISE = {1: .32, -1: -.20, 0: 0.}
@@ -237,9 +237,10 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         numeric(offset[0], -20000, 20000, "Textový blok obsahuje neplatné umístění řádku.")
         numeric(offset[1], 0, 20000, "Textový blok obsahuje neplatné umístění řádku.")
 
-    matrix = {0: (1, 0, 0, 1), 90: (0, 1, -1, 0), 180: (-1, 0, 0, -1), 270: (0, -1, 1, 0)}[angle]
+    matrix = orientation_matrix(angle)
     marked = pdf.Dictionary(PBTextBlock=group, PBWidth=round(width*1000), PBFirstX=round(origin[0]*1000),
-                            PBFirstY=round(origin[1]*1000), PBAngle=angle,
+                            PBFirstY=round(origin[1]*1000), PBAngle=round(angle)%360,
+                            PBAngleMicro=round(angle*1_000_000)%360_000_000,
                             PBAlign=("left", "center", "right", "justify").index(alignment),
                             PBLeading=round(leading*1000), PBFixedWidth=int(bool(block.get("wrap"))))
     if paragraphs:
@@ -371,7 +372,8 @@ def block_commands(document, page, block, style, folder, color, group, palette=N
     line_spacing = numeric(block.get("leading"), .7, 5, "Řádkování musí být v rozsahu 0,7 až 5.")
     tracking = numeric(block.get("tracking"), -72, 72, "Zadejte menší záporný rozestup nebo rozestup nejvýš 72 bodů.")
     alignment, origin, angle = block.get("align"), block.get("origin"), block.get("rotation")
-    if (alignment not in ("left", "center", "right", "justify") or angle not in (0, 90, 180, 270)
+    if (alignment not in ("left", "center", "right", "justify")
+            or type(angle) not in (int, float) or not 0 <= angle < 360
             or not isinstance(origin, list) or len(origin) != 2
             or not all(type(value) in (float, int) and isfinite(value) and abs(value) <= 2e6 for value in origin)):
         raise TextError("Vyberte platné umístění a zarovnání textového bloku.")
@@ -387,10 +389,10 @@ def block_commands(document, page, block, style, folder, color, group, palette=N
     if ascent + (len(lines)-1)*line_spacing*size + size*.22 > height or len(lines) > 256:
         raise TextError("Text se nevejde na stránku. Zvětšete šířku bloku nebo zmenšete řádkování či písmo.")
     used = {char for value, _, _, _ in lines for char in value}
-    matrix = {0: (1, 0, 0, 1), 90: (0, 1, -1, 0), 180: (-1, 0, 0, -1),
-              270: (0, -1, 1, 0)}[angle]
+    matrix = orientation_matrix(angle)
     marked = pdf.Dictionary(PBTextBlock=group, PBWidth=round(width*1000), PBFirstX=round(origin[0]*1000),
-                            PBFirstY=round(origin[1]*1000), PBAngle=angle,
+                            PBFirstY=round(origin[1]*1000), PBAngle=round(angle)%360,
+                            PBAngleMicro=round(angle*1_000_000)%360_000_000,
                             PBAlign=("left", "center", "right", "justify").index(alignment),
                             PBLeading=round(line_spacing*1000), PBTracking=round(tracking*1000),
                             PBBold=int(bool(style.get("bold"))), PBItalic=int(bool(style.get("italic"))))
