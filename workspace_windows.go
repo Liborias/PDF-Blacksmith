@@ -1824,6 +1824,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 			return true
 		}
 	}
+	if a.guideCanvasDelete(msg){return true}
 	if a.objectKey(msg) || a.textKey(msg) || a.documentKey(msg) {
 		return true
 	}

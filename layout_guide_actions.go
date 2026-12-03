@@ -184,3 +184,23 @@ func guideInspectorOutside(temporary,selected,canvasLeft,excluded bool)guideInsp
  if selected&&canvasLeft{return guideInspectorClear}
  return guideInspectorKeep
 }
+
+// A guide selection owns an unmodified Delete on its canvas even when
+// deletion is blocked. Never fall through to destructive PDF editing.
+func deleteCanvasGuideSelection(state *layoutGuideState,sel *layoutGuideSelection,source int)(owned,changed bool){
+ if state==nil||sel==nil||source<1||sel.source!=source||len(sel.ids)==0{return false,false}
+ sel.reconcile(state,source)
+ if len(sel.ids)==0{return true,false}
+ if !state.deleteGuideSelection(*sel,source){return true,false}
+ sel.reconcile(state,source)
+ return true,true
+}
+// Restore caret by stable identity after list rebuild. A missing row
+// (e.g. collapsed member) falls back to the nearest remaining index.
+func guidePanelCaret(rows []layoutGuidePanelRow,id layoutGuideID,group layoutGuideGroupID,previous int)int{
+ if len(rows)==0{return -1}
+ if id!=0||group!=0{
+  for i,r:=range rows{if r.guide.ID==id&&r.group.ID==group{return i}}
+ }
+ return max(0,min(previous,len(rows)-1))
+}

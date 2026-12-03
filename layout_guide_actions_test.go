@@ -115,3 +115,20 @@ func TestLayoutGuidesInspectorDismiss(t *testing.T){
   {false,false,true,false,guideInspectorKeep},
  }{if got:=guideInspectorOutside(c.temporary,c.selected,c.canvasLeft,c.excluded);got!=c.want{t.Fatal(c,got)}}
 }
+
+func TestLayoutGuidesCanvasDeleteAndCaret(t *testing.T){
+ var s layoutGuideState
+ a,_:=s.add(1,guidePDFX,20);b,_:=s.add(1,guidePDFY,30);c,_:=s.add(2,guidePDFX,40)
+ sel:=layoutGuideSelection{source:1,ids:[]layoutGuideID{a,b}}
+ if owned,changed:=deleteCanvasGuideSelection(&s,&sel,2);owned||changed{t.Fatal("foreign page")}
+ s.setGuideLocked(1,b,true)
+ if owned,changed:=deleteCanvasGuideSelection(&s,&sel,1);!owned||changed||s.find(a)<0{t.Fatal("locked mixed selection must consume without partial deletion")}
+ s.setGuideLocked(1,b,false)
+ s.setAllGuidesLocked(true)
+ if owned,changed:=deleteCanvasGuideSelection(&s,&sel,1);!owned||changed{t.Fatal("global lock")}
+ s.setAllGuidesLocked(false)
+ if owned,changed:=deleteCanvasGuideSelection(&s,&sel,1);!owned||!changed||s.find(a)>=0||s.find(b)>=0||s.find(c)<0||len(sel.ids)!=0{t.Fatal("guide only deletion")}
+ if owned,changed:=deleteCanvasGuideSelection(&s,&sel,1);owned||changed{t.Fatal("empty selection")}
+ rows:=[]layoutGuidePanelRow{{guide:layoutGuide{ID:b}},{group:layoutGuideGroup{ID:5}},{guide:layoutGuide{ID:a}}}
+ if guidePanelCaret(rows,a,0,0)!=2||guidePanelCaret(rows,0,5,0)!=1||guidePanelCaret(rows,c,0,9)!=2||guidePanelCaret(nil,a,0,0)!=-1{t.Fatal("caret identity/fallback")}
+}

@@ -101,6 +101,11 @@ func (a *app) syncGuidePanel(){
  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation||!slices.Equal(p.rows,rows)||!slices.Equal(p.labels,labels){
   if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{p.pressedID=0;p.pressedGroup=0;p.nameSelection=nil;p.nameTarget=0;setText(p.groupName,"")}
   a.clearGuideRowTooltip()
+  sameContext:=p.tab==a.activeTab&&p.source==source&&p.generation==v.generation
+  caret,_,_:=sendMessage.Call(p.list,0x019f,0,0)
+  previous:=0
+  var caretID layoutGuideID;var caretGroup layoutGuideGroupID
+  if sameContext&&caret<uintptr(len(p.rows)){previous=int(caret);caretID=p.rows[caret].guide.ID;caretGroup=p.rows[caret].group.ID}
   p.tab,p.source,p.generation,p.rows,p.labels=a.activeTab,source,v.generation,rows,labels
   sendMessage.Call(p.list,0x000b,0,0)
   top,_,_:=sendMessage.Call(p.list,0x018e,0,0)
@@ -111,6 +116,8 @@ func (a *app) syncGuidePanel(){
    sendMessage.Call(p.list,0x0180,0,uintptr(unsafe.Pointer(wideString(label))))
    if row.selected{sendMessage.Call(p.list,0x0185,1,uintptr(i))}
   }
+  if !sameContext{top=0}
+  if index:=guidePanelCaret(rows,caretID,caretGroup,previous);index>=0{sendMessage.Call(p.list,0x019e,uintptr(index),0)}
   if top<uintptr(len(rows)){sendMessage.Call(p.list,0x0197,top,0)}
   sendMessage.Call(p.list,0x000b,1,0)
   invalidate(p.list)

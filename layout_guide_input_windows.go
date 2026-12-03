@@ -158,7 +158,8 @@ func (a *app) guideMouseContext(v *documentView,pos point)bool{
   ctx,ok:=beginLayoutGuideContext(&v.guides,p.source,id)
   if !ok{continue}
   session:=guideContextStripSession{view:v,tab:v.rulerTab(),generation:v.generation,page:p,context:ctx,anchor:pos,color:guideContextColorStage{ctx.original.Color,ctx.original.Color}}
-  if a.showGuideContextStrip(session){a.layoutAids.revision++}
+  a.layoutAids.revision++ // preserve any inspector through this right release
+  if !a.showGuideContextStrip(session){a.trackGuideContextFallback(session)}
   return true
  }
  return false
@@ -340,4 +341,43 @@ func (a *app) guideContextStripInput(msg *winMessage)bool{
   if !inside{a.hideGuideContextStrip(false)}
  }
  return false
+}
+
+// Narrow viewport or native strip allocation failure: retain accessible
+// guide actions via the existing themed menu, with the same pinned target.
+func (a *app) trackGuideContextFallback(s guideContextStripSession){
+ if !a.guideStripValid(s){return}
+ v:=s.view
+ lock,icon:=uiMessage("ui.zamknout.voditko.15d1866047"),"i-guide_lock"
+ if s.context.original.Locked{lock,icon="ui.odemknout.voditko.4ef4cd09a1","i-guide_unlock"}
+ items:=[]popupItem{
+  {label:a.uiText(uiMessage("ui.barva.voditka.34219a4a1d"))},
+  {label:a.uiText(lock),disabled:!s.context.enabled(&v.guides,s.page.source,guideContextLock)},
+  {label:a.uiText(uiMessage("ui.smazat.voditko.9af96e1638")),disabled:!s.context.enabled(&v.guides,s.page.source,guideContextDelete)},
+ }
+ width:=180
+ for _,item:=range items{width=max(width,(a.captionWidth(item.label,a.normalFont)*96+a.dpi-1)/a.dpi+44)}
+ pos:=s.anchor
+ if ok,_,_:=user32.NewProc("ClientToScreen").Call(a.window,uintptr(unsafe.Pointer(&pos)));ok==0{return}
+ index:=a.trackPopupAt(pos,width,items,"",icon,"i-guide_trash")
+ if index<0||index>=len(items)||!a.guideStripValid(s){return}
+ action:=guideContextAction(index)
+ color:=s.color.original
+ if action==guideContextColor{
+  var ok bool
+  color,ok=guideColorDialog(a.window,color)
+  if !ok||!a.guideStripValid(s){return}
+ }
+ if s.context.apply(&v.guides,&v.guideSelection,s.page.source,action,color,true){
+  if action==guideContextDelete{a.guideSelectionChanged(v)}else{v.invalidateOverlay(v.viewport);if v==a.view{a.syncGuidePanel()}}
+ }
+}
+func (a *app) guideCanvasDelete(msg *winMessage)bool{
+ if !nativeGuideOverlayReady||!nativeGuideInputReady||msg.window!=a.window||msg.message!=0x0100||msg.wParam!=0x2e||
+  keyDown(0x11)||keyDown(0x12)||keyDown(0x10)||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.guideGesture.view!=nil||!a.guideInspectorValid(){return false}
+ v:=a.view
+ if a.comparisonVisible()&&a.comparison.canvasFocused{return false}
+ owned,changed:=deleteCanvasGuideSelection(&v.guides,&v.guideSelection,a.layoutAids.guideScope.source)
+ if changed{a.guideSelectionChanged(v)}
+ return owned
 }
