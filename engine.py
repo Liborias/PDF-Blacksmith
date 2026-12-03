@@ -21,7 +21,7 @@ from color_conversion import (ColorConversionError, resolve_gray_icc, convert_ri
                               convert_spot_vectors)
 from pdfx import PDFXError, check_profile, finish_pdfx, pdfx_prefix
 from page_transfer import convert_inserted_artwork, transfer_color_plan
-from proof import ProofError, box_options, describe, page_box, page_proof, scan_plates, screen_page
+from proof import ProofError, box_options, describe, describe_changed_geometry, page_box, page_proof, scan_plates, screen_page
 from reader_render import ScreenReader, render_screen
 
 
@@ -804,7 +804,20 @@ def is_page_local(request, cleared_signatures):
 
 def describe_edit(pdf, request, changed, cleared_signatures, *, pending=None):
     if is_page_local(request, cleared_signatures):
-        return {"pages": len(pdf.pages), "changed_pages": changed}
+        # Certify geometry against the actual written revision when available.
+        # Optional metadata must not turn a successful edit into a failure.
+        geometry = None
+        try:
+            if pending is not None:
+                with open_pdf(pending, request.get("pdf_password", "")) as written:
+                    if len(written.pages) == len(pdf.pages):
+                        geometry = describe_changed_geometry(written, changed)
+            else:
+                geometry = describe_changed_geometry(pdf, changed)
+        except (OSError, UserError, pikepdf.PdfError, ValueError, TypeError, RuntimeError):
+            pass
+        return {"pages": len(pdf.pages), "changed_pages": changed,
+                "changed_page_geometry": geometry}
     if pending is not None:
         with open_pdf(pending, request.get("pdf_password", "")) as written:
             return {**describe(written), "bookmarks": describe_bookmarks(written)}

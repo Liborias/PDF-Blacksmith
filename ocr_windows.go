@@ -125,8 +125,8 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		}
 		a.dropRedo(a.activeTab)
 		next := base
-		// Partial replies do not certify new geometry for edited pages.
-		next.geometry = invalidateReaderGeometry(base.geometry, data.ChangedPages)
+		// Optional partial geometry is checked against the unchanged reader dimensions.
+		next.geometry = refreshReaderGeometry(base.geometry, base.sizes, data.ChangedPages, data.ChangedPageGeometry)
 		next.draft, next.draftInfo = req.Output, info
 		next.history = []pageEdit{{draftBase: &base, draftAction: req.Action, changedPages: data.ChangedPages, damage: a.draftDamage}}
 		a.swapLocalVersion(next, data.ChangedPages, a.draftDamage, req.Action == "ocr")

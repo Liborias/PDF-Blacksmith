@@ -43,3 +43,19 @@ func TestReaderPageGeometryVersionSnapshots(t *testing.T){
  // retains original coordinates and intrinsic rotation.
  for _,source:=range []int{2,1}{if _,_,_,ok:=readerGeometryForPage(base,source,"media");!ok{t.Fatal(source)}}
 }
+
+func TestReaderPageGeometryRefresh(t *testing.T){
+ sizes:=[]map[string][2]float64{{"media":{100,100}},{"media":{200,100}},{"media":{100,100}}}
+ base:=decodeReaderGeometry(json.RawMessage(`[{"boxes":{"media":[0,0,100,100]},"user_unit":1,"rotation":0},{"boxes":{"media":[0,0,200,100]},"user_unit":1,"rotation":0},{"boxes":{"media":[0,0,100,100]},"user_unit":1,"rotation":0}]`),sizes)
+ raw:=json.RawMessage(`[{"boxes":{"media":[10,20,110,120]},"user_unit":1,"rotation":180},{"boxes":{"media":[0,0,100,50]},"user_unit":2,"rotation":0}]`)
+ next:=refreshReaderGeometry(base,sizes,[]int{3,2},raw)
+ if b,_,r,ok:=readerGeometryForPage(next,3,"media");!ok||b.bounds[0]!=10||r!=180{t.Fatal(b,r,ok)}
+ if _,u,_,ok:=readerGeometryForPage(next,2,"media");!ok||u!=2{t.Fatal(u,ok)}
+ if _,u,_,ok:=readerGeometryForPage(base,2,"media");!ok||u!=1{t.Fatal("history changed")}
+ for _,bad:=range []json.RawMessage{nil,json.RawMessage(`[null,null]`),json.RawMessage(`[{}]`),json.RawMessage(`[{"boxes":{"media":[0,0,50,50]},"user_unit":1,"rotation":0},null]`)}{
+  p:=refreshReaderGeometry(base,sizes,[]int{3,2},bad)
+  for _,n:=range []int{2,3}{if _,_,_,ok:=readerGeometryForPage(p,n,"media");ok{t.Fatal("stale",n)}}
+  if _,_,_,ok:=readerGeometryForPage(p,1,"media");!ok{t.Fatal("untouched lost")}
+ }
+ if refreshReaderGeometry(base,sizes,[]int{4},raw)!=nil{t.Fatal("invalid index")}
+}

@@ -192,16 +192,35 @@ def describe_page_geometry(page, bounds, sizes):
         return None
 
 
+def describe_page_dimensions(page):
+    media = page_box(page, "mediabox")
+    units = page_units(page)
+    bounds = {name: media if attr == "mediabox" else page_box(page, attr, media=media)
+              for name, (attr, _) in BOXES.items()}
+    dimensions = {name: box_size(box, *units) for name, box in bounds.items()}
+    return dimensions, describe_page_geometry(page, bounds, dimensions)
+
+
+def describe_changed_geometry(pdf, changed):
+    """Only changed source pages; order matches changed_pages in the reply."""
+    geometry = []
+    for number in changed:
+        try:
+            if type(number) is not int or not 1 <= number <= len(pdf.pages):
+                return None
+            _, entry = describe_page_dimensions(pdf.pages[number-1])
+        except (ValueError, TypeError, OverflowError, RuntimeError, pikepdf.PdfError):
+            entry = None
+        geometry.append(entry)
+    return geometry
+
+
 def describe(pdf):
     sizes, geometry = [], []
     for page in pdf.pages:
-        media = page_box(page, "mediabox")
-        units = page_units(page)
-        bounds = {name: media if attr == "mediabox" else page_box(page, attr, media=media)
-                  for name, (attr, _) in BOXES.items()}
-        dimensions = {name: box_size(box, *units) for name, box in bounds.items()}
+        dimensions, entry = describe_page_dimensions(page)
         sizes.append(dimensions)
-        geometry.append(describe_page_geometry(page, bounds, dimensions))
+        geometry.append(entry)
     return dict(pages=len(sizes), sizes=sizes, output_intent=output_intent(pdf),
                 page_geometry=geometry)
 

@@ -83,6 +83,12 @@ func (v *documentView) invalidateRasterArea(bounds rect) {
 	}
 	v.canvasDirty = true
 	v.invalidateOverlay(bounds)
+	// The last raster patch may make a previously blank ruler usable.
+	// Invalidate strips, not the whole raster cache.
+	if v.rulerStrips.visible {
+		v.invalidateOverlay(nativeRulerRect(v.rulerStrips.horizontal))
+		v.invalidateOverlay(nativeRulerRect(v.rulerStrips.vertical))
+	}
 }
 
 func (v *documentView) invalidateOverlay(bounds rect) {

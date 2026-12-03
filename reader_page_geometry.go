@@ -78,3 +78,19 @@ func readerGeometryForPage(pages []readerPageGeometry, source int, box string) (
  }
  return readerGeometryBox{},0,0,false
 }
+
+// Changed geometry is positional to changed_pages, not display order.
+// Validate against unchanged legacy size records. Missing/mismatching
+// metadata invalidates only affected sources; no history is mutated.
+func refreshReaderGeometry(base []readerPageGeometry, sizes []map[string][2]float64, changed []int, raw json.RawMessage) []readerPageGeometry {
+ if len(sizes)==0{return nil}
+ if len(base)!=len(sizes){base=make([]readerPageGeometry,len(sizes))}
+ next:=invalidateReaderGeometry(base,changed)
+ if next==nil{return nil}
+ selected:=make([]map[string][2]float64,len(changed))
+ for i,n:=range changed{selected[i]=sizes[n-1]}
+ fresh:=decodeReaderGeometry(raw,selected)
+ if len(fresh)!=len(changed){return next}
+ for i,n:=range changed{next[n-1]=fresh[i]}
+ return next
+}

@@ -6,7 +6,7 @@ import tempfile
 
 import pikepdf
 
-from proof import describe, describe_page_geometry, page_box, page_size
+from proof import describe_changed_geometry, describe, describe_page_geometry, page_box, page_size
 
 
 class PageGeometryTests(unittest.TestCase):
@@ -60,6 +60,21 @@ class PageGeometryTests(unittest.TestCase):
             self.assertEqual(g["boxes"]["media"], (-10., -20., 590., 780.))
             self.assertEqual(g["boxes"]["crop"], (10., 20., 500., 700.))
             self.assertEqual(g["user_unit"], 1)
+
+    def test_changed_geometry_source_order(self):
+        with pikepdf.Pdf.new() as pdf:
+            for angle in (0, 90, 180):
+                page = pdf.add_blank_page(page_size=(100, 200))
+                page.obj.Rotate = angle
+            pdf.pages[2].obj.UserUnit = 2
+            changed = describe_changed_geometry(pdf, [3, 1])
+            self.assertEqual(changed, [describe(pdf)["page_geometry"][2],
+                                       describe(pdf)["page_geometry"][0]])
+            self.assertEqual(changed[0]["user_unit"], 2)
+            self.assertEqual(changed[0]["rotation"], 180)
+            self.assertIsNone(describe_changed_geometry(pdf, [4]))
+            pdf.pages[1].obj.Rotate = 45
+            self.assertEqual(describe_changed_geometry(pdf, [2]), [None])
 
     def test_unconfirmed_geometry_is_not_invented(self):
         with pikepdf.Pdf.new() as pdf:
