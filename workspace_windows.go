@@ -1022,6 +1022,7 @@ func (a *app) loadDocument(path, password string, info os.FileInfo) {
 }
 
 func (a *app) command(id, notification int) {
+ if a.guidePanelCommand(id,notification){return}
 	if a.inlineFileCommand(id,notification) || a.inlineViewCommand(id,notification) { return }
 	if index := id - idFileMenuFirst; index >= 0 && index < len(fileOptions) && notification == 0 {
 		preview := a.fileMenu.hoverOnly
@@ -1403,6 +1404,7 @@ func (a *app) startAction(id int) {
 
 func (a *app) updateActions() {
  a.syncActiveRulers()
+ a.syncGuidePanel()
 	documentReady := a.view.ready()
 	if a.documentTools != documentReady {
 		a.documentTools = documentReady

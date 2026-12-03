@@ -64,6 +64,7 @@ on:
       - 'layout_guide_input_windows.go'
       - 'layout_guide_properties.go'
       - 'layout_guide_properties_test.go'
+      - 'layout_guide_panel_windows.go'
       - 'layout_guides.go'
       - 'layout_guides_test.go'
       - 'layout_ruler.go'

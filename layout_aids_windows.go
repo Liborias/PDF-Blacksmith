@@ -9,6 +9,7 @@ const (
 
 type layoutAidsPanel struct {
 	grid, rulers uintptr
+ guides nativeGuidePanel
 	temporary bool
 	revision  uint64
 }
@@ -26,6 +27,7 @@ func (a *app) buildLayoutAidsPanel() {
  a.layoutAids.rulers=a.uiButton(uiShowRulers,idToggleLayoutRulers,16,169,34,bsAutoCheck)
  a.addPropertyIconHelpRow(207,uiMessage("win32.LayoutHelp.RulerDetail"),[]propertyIconHelpItem{{a.layoutAids.rulers,"i-toggle_rulers",uiMessage("win32.LayoutHelp.RulerDetail")}})
  a.syncActiveRulers()
+ a.buildGuidePanel()
 }
 
 func layoutGridCaptionKey(checked bool) uiMessage {
