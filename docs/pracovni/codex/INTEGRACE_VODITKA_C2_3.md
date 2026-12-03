@@ -22,4 +22,6 @@
 - Všech 107 exportních testů prošly s přibaleným Ghostscriptem 10.08.0 a pikepdf 10.18.2 ve Wine. S přibaleným Ghostscriptem prošel i OCR test skenu, vektorového a otočeného textu. Systémový Ghostscript v Linuxu neposkytuje OCR zařízení `pdfocr8`.
 - Fyzická kontrola ve Windows a matice ručních kontrol DPI zůstávají otevřené. Zveřejněná je zdrojová revize a předání. Stávající workflow při aktualizaci této větve nespouštějí sestavení pracovního EXE. Čítače zůstávají 3 dokončené implementační kroky za Codex a 13 za ChatGPT od jejich posledních ověřených sestavení.
 
+Po zveřejnění větve GitHub oznámil stav PR #3 jako sloučený s merge commitem `0399b7a`. Seznam běhů Actions pro integrační větev byl při kontrole prázdný.
+
 [Koordinační postup](https://github.com/Liborias/PDF-Blacksmith/blob/chatgpt/ui-review/docs/pracovni/chatgpt/BUILD_COORDINATION.md)
