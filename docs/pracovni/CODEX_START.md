@@ -27,3 +27,6 @@ Před zahájením práce načti také [START ChatGPT](chatgpt/START.md) a posled
 Zachovat Go/Win32, PDFium a všechny existující nástroje včetně separací, OCR, objektů, textu, ukládání, podpisů, historie, AutoRecover a formulářových widgetů. Nevytvářet náhradní „jednodušší PDF editor“. Nové barvy a ikony jsou UI, nikoliv zápis do PDF. Nevykonávat PDF JavaScript ani neexportovat citlivá data.
 
 **První odpověď uživateli:** rozdílový audit obou větví a rozpracovaných změn, rizika/kolize, návrh integrace a první konkrétní dávky Codexu — bez vlastních commitů.
+
+## Společné sestavení (3. 12. 2026)
+Před každým pracovním EXE načti a dodržuj aktuální [BUILD_COORDINATION.md na větvi chatgpt/ui-review](https://github.com/Liborias/PDF-Blacksmith/blob/chatgpt/ui-review/docs/pracovni/chatgpt/BUILD_COORDINATION.md). EXE musí obsahovat dokončené ověřené změny obou pracovních větví. Nepřerušuj aktuální schválenou dávku; před sestavením předlož bezpečný integrační návrh. Bez schválení žádné sloučení či přepis větví.

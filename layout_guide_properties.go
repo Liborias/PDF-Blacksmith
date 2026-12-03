@@ -70,13 +70,16 @@ func (s *layoutGuideState) applySelectedGuideColor(sel layoutGuideSelection,sour
 type layoutGuidePanelRow struct{
  guide layoutGuide
  selected,effectiveHidden,effectiveLocked bool
+ group layoutGuideGroup // nonzero ID only for a group header
+ member,mixedSelection,mixedColor,canRemove bool
+ color layoutGuideColor
 }
 func planLayoutGuidePanel(state *layoutGuideState,sel layoutGuideSelection,source int)[]layoutGuidePanelRow{
  if state==nil||source<1{return nil}
  var rows []layoutGuidePanelRow
  for _,g:=range state.guides{
   if g.Source!=source{continue}
-  rows=append(rows,layoutGuidePanelRow{g,sel.source==source&&slices.Contains(sel.ids,g.ID),!state.visible(g),!state.editable(g)})
+  rows=append(rows,layoutGuidePanelRow{guide:g,selected:sel.source==source&&slices.Contains(sel.ids,g.ID),effectiveHidden:!state.visible(g),effectiveLocked:!state.editable(g),color:g.Color})
  }
  return rows
 }
@@ -90,6 +93,8 @@ const (
  guideRowEye
  guideRowLock
  guideRowTrash
+ guideRowExpand
+ guideRowColor
 )
 type guideRowLayout struct{cell,width int;actions bool}
 func planGuideRow(width,cell int)guideRowLayout{
@@ -160,4 +165,78 @@ func (s *layoutGuideSelection) selectGuideGroup(state *layoutGuideState,source i
  s.ids=next
  if len(next)==0{s.clear()}
  return true
+}
+
+// Group headers and members have disjoint stable identities. Collapse
+// affects this list only, not the guide selection or overlay.
+func planLayoutGuideTree(state *layoutGuideState,sel layoutGuideSelection,source int)[]layoutGuidePanelRow{
+ flat:=planLayoutGuidePanel(state,sel,source)
+ if len(flat)==0{return nil}
+ var result []layoutGuidePanelRow
+ for _,g:=range state.groups{
+  if g.Source!=source||g.ID==0{continue}
+  header:=layoutGuidePanelRow{group:g,effectiveHidden:state.hidden||g.Hidden,effectiveLocked:state.locked||g.Locked,canRemove:state.guideGroupCanRemove(source,g.ID)}
+  var members []layoutGuidePanelRow
+  count:=0
+  for _,row:=range flat{
+   if row.guide.Group!=g.ID{continue}
+   row.member=true
+   if len(members)==0{header.color=row.guide.Color}else if header.color!=row.guide.Color{header.mixedColor=true}
+   if row.selected{count++}
+   members=append(members,row)
+  }
+  if len(members)==0{continue}
+  header.selected=count==len(members)
+  header.mixedSelection=count>0&&!header.selected
+  result=append(result,header)
+  if !g.Collapsed{result=append(result,members...)}
+ }
+ for _,row:=range flat{
+  if _,ok:=state.group(row.guide.Group,source);!ok{result=append(result,row)}
+ }
+ return result
+}
+func guideTreeRowLayout(width,cell int,row layoutGuidePanelRow)(guideRowLayout,int){
+ inset:=0
+ if row.group.ID!=0||row.member{inset=cell}
+ l:=planGuideRow(width-inset,cell)
+ if !l.actions{return guideRowLayout{cell:cell,width:width},0}
+ return l,inset
+}
+func guideTreeRowHit(width,cell,x int,row layoutGuidePanelRow)guideRowAction{
+ if x<0||x>=width{return guideRowNone}
+ l,inset:=guideTreeRowLayout(width,cell,row)
+ if inset>0&&x<inset{
+  if row.group.ID!=0{return guideRowExpand}
+  return guideRowSelect
+ }
+ if row.group.ID!=0&&l.actions&&x-inset>=l.cell&&x-inset<2*l.cell{return guideRowColor}
+ return l.hit(x-inset)
+}
+func applyGuideGroupRowAction(state *layoutGuideState,sel *layoutGuideSelection,source int,id layoutGuideGroupID,action guideRowAction,ctrl bool)bool{
+ g,ok:=state.group(id,source)
+ if !ok{return false}
+ switch action{
+ case guideRowExpand:return state.setGuideGroupCollapsed(source,id,!g.Collapsed)
+ case guideRowCheck,guideRowSelect:
+  members:=state.groupMembers(source,id)
+  if len(members)==0{return false}
+  if action==guideRowSelect&&!ctrl{
+   if sel.source==source&&slices.Equal(sel.ids,members){return false}
+   sel.source,sel.ids=source,members
+   return true
+  }
+  all:=sel.source==source
+  for _,n:=range members{all=all&&slices.Contains(sel.ids,n)}
+  return sel.selectGuideGroup(state,source,id,!all)
+ case guideRowEye:
+  if state.hidden{return false}
+  return state.setGuideGroupHidden(source,id,!g.Hidden)
+ case guideRowLock:return state.setGuideGroupLocked(source,id,!g.Locked)
+ case guideRowTrash:
+  if !state.deleteGuideGroup(source,id){return false}
+  sel.reconcile(state,source)
+  return true
+ }
+ return false
 }

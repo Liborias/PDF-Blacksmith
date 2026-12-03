@@ -25,6 +25,7 @@ type nativeGuidePanel struct {
  labels []string
  hoverLabel string
  pressedID layoutGuideID
+ pressedGroup layoutGuideGroupID
  pressedAction guideRowAction
  pressedCtrl bool
 }
@@ -53,7 +54,7 @@ func (a *app) syncGuidePanel(){
  v:=a.view
  source:=a.guidePanelSource()
  v.guideSelection.reconcile(&v.guides,source)
- rows:=planLayoutGuidePanel(&v.guides,v.guideSelection,source)
+ rows:=planLayoutGuideTree(&v.guides,v.guideSelection,source)
  labels:=make([]string,len(rows))
  var page layoutRulerPage
  var geometryOK bool
@@ -61,6 +62,7 @@ func (a *app) syncGuidePanel(){
   page,geometryOK=readerLayoutRulerPage(v.geometry,v.order,v.rotations,v.page,v.box(),searchRect{0,0,1,1},v.pageDimensions(source,v.box()))
  }
  for i,row:=range rows{
+  if row.group.ID!=0{labels[i]=row.group.Name;continue}
   g:=row.guide
   axis:="X";if g.Axis==guidePDFY{axis="Y"}
   labels[i]=fmt.Sprintf("PDF %s %.3f",axis,g.Coordinate)
@@ -72,14 +74,15 @@ func (a *app) syncGuidePanel(){
   }
  }
  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation||!slices.Equal(p.rows,rows)||!slices.Equal(p.labels,labels){
-  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{p.pressedID=0}
+  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{p.pressedID=0;p.pressedGroup=0}
   a.clearGuideRowTooltip()
   p.tab,p.source,p.generation,p.rows,p.labels=a.activeTab,source,v.generation,rows,labels
   sendMessage.Call(p.list,0x000b,0,0)
   top,_,_:=sendMessage.Call(p.list,0x018e,0,0)
   sendMessage.Call(p.list,0x0184,0,0)
   for i,row:=range rows{
-   label:=fmt.Sprintf("%s  #%02X%02X%02X",labels[i],row.guide.Color.R,row.guide.Color.G,row.guide.Color.B)
+   label:=labels[i]
+   if row.group.ID==0{label=fmt.Sprintf("%s  #%02X%02X%02X",label,row.guide.Color.R,row.guide.Color.G,row.guide.Color.B)}
    sendMessage.Call(p.list,0x0180,0,uintptr(unsafe.Pointer(wideString(label))))
    if row.selected{sendMessage.Call(p.list,0x0185,1,uintptr(i))}
   }
@@ -116,12 +119,16 @@ func (a *app) guidePanelCommand(id,notification int)bool{
  source:=a.guidePanelSource()
  if source<1||p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{a.syncGuidePanel();return true}
  if id==idGuidePanelList&&notification==1{
-  var sel layoutGuideSelection
-  for i,row:=range p.rows{
-   checked,_,_:=sendMessage.Call(p.list,0x0187,uintptr(i),0)
-   if checked==1{sel.panelClick(&v.guides,source,row.guide.ID,true)}
+  // A collapsed group may contain selected invisible rows. Use the
+  // caret's stable identity, not a reconstruction from visible rows.
+  index,_,_:=sendMessage.Call(p.list,0x019f,0,0)
+  if index<uintptr(len(p.rows)){
+   row:=p.rows[index]
+   ctrl:=keyDown(0x11)
+   if row.group.ID!=0{applyGuideGroupRowAction(&v.guides,&v.guideSelection,source,row.group.ID,guideRowSelect,ctrl)
+   }else{applyGuideRowAction(&v.guides,&v.guideSelection,source,row.guide.ID,guideRowSelect,ctrl)}
   }
-  v.guideSelection=sel
+  p.labels=nil
  }else if notification==0{
   sel:=v.guideSelection
   switch id{
@@ -211,7 +218,7 @@ func (a *app) drawGuidePanel(item *buttonDraw)bool{
  if list{
   i:=int(item.itemID)
   if i>=0&&i<len(p.rows)&&i<len(p.labels){
-   color,valid=p.rows[i].guide.Color,true
+   color,valid=p.rows[i].color,!p.rows[i].mixedColor
    label=p.labels[i]
    if a.paintGuideRowActions(item,p.rows[i],style.fill,style.ink){return true}
   }
@@ -234,28 +241,33 @@ func (a *app) drawGuidePanel(item *buttonDraw)bool{
 
 func (a *app) paintGuideRowActions(item *buttonDraw,row layoutGuidePanelRow,background,ink paletteColor)bool{
  b:=item.bounds
- l:=planGuideRow(int(b.right-b.left),a.scale(24))
+ l,inset:=guideTreeRowLayout(int(b.right-b.left),a.scale(24),row)
  size:=a.scale(16)
  if !l.actions||size<=0||int(b.bottom-b.top)<size{return false}
  y:=int(b.top+b.bottom)/2-size/2
- x:=int(b.left)
+ x:=int(b.left)+inset
+ if row.group.ID!=0&&inset>0{drawTreeChevron(item.dc,b.left+int32(inset/2),(b.top+b.bottom)/2,a.scale(4),a.scale(2),ink,row.group.Collapsed)}
  check:=rect{int32(x+(l.cell-size)/2),int32(y),int32(x+(l.cell+size)/2),int32(y+size)}
  rounded(item.dc,check,a.scale(3),inputColor,divider)
- if row.selected{drawCheck(item.dc,check,selectionColor)}
+ if row.selected{drawCheck(item.dc,check,selectionColor)}else if row.mixedSelection{mid:=(check.top+check.bottom)/2;fillColor(item.dc,rect{check.left+3,mid,check.right-3,mid+int32(max(1,a.scale(2)))},selectionColor)}
  swatch:=rect{int32(x+l.cell+(l.cell-size)/2),int32(y),int32(x+l.cell+(l.cell+size)/2),int32(y+size)}
  fillColor(item.dc,swatch,divider)
- fillColor(item.dc,rect{swatch.left+1,swatch.top+1,swatch.right-1,swatch.bottom-1},paletteColor{row.guide.Color.R,row.guide.Color.G,row.guide.Color.B})
+ interior:=rect{swatch.left+1,swatch.top+1,swatch.right-1,swatch.bottom-1}
+ if row.mixedColor{fillColor(item.dc,interior,inputColor);drawText(item.dc,"–",interior,a.normalFont,mutedColor,1)}else{fillColor(item.dc,interior,paletteColor{row.color.R,row.color.G,row.color.B})}
  eye,lock:="i-guide_eye","i-guide_unlock"
  if row.effectiveHidden{eye="i-guide_eye_off"}
  if row.effectiveLocked{lock="i-guide_lock"}
  for _,entry:=range []struct{action guideRowAction;symbol string}{{guideRowEye,eye},{guideRowLock,lock},{guideRowTrash,"i-guide_trash"}}{
   color:=ink
-  if !guideRowActionEnabled(row,entry.action)||item.state&4!=0{color=disabledColor}
+  enabled:=guideRowActionEnabled(row,entry.action)
+  if row.group.ID!=0{enabled=entry.action!=guideRowTrash||row.canRemove;if a.view!=nil{if entry.action==guideRowEye&&a.view.guides.hidden||entry.action==guideRowLock&&a.view.guides.locked{enabled=false}}}
+  if !enabled||item.state&4!=0{color=disabledColor}
   drawUIIcon(item.dc,entry.symbol,x+l.left(entry.action)+(l.cell-size)/2,y,size,color,background)
  }
  label:=a.layoutAids.guides.labels[int(item.itemID)]
- textBounds:=rect{b.left+int32(2*l.cell),b.top,b.right-int32(3*l.cell),b.bottom}
- if textBounds.right>textBounds.left{drawText(item.dc,label,textBounds,a.normalFont,ink,0x8000)}
+ textBounds:=rect{int32(x+2*l.cell),b.top,b.right-int32(3*l.cell),b.bottom}
+ font:=a.normalFont;if row.group.ID!=0{font=a.labelFont}
+ if textBounds.right>textBounds.left{drawText(item.dc,label,textBounds,font,ink,0x8000)}
  if item.state&16!=0{a.drawFocus(item.dc,b)}
  return true
 }
@@ -279,9 +291,9 @@ func (a *app) guidePanelRowAt(location uintptr)(layoutGuidePanelRow,guideRowActi
  if index>>16!=0||index>=uintptr(len(p.rows)){return layoutGuidePanelRow{},guideRowNone,false}
  result,_,_:=sendMessage.Call(p.list,0x0198,index,uintptr(unsafe.Pointer(&bounds)))
  if int32(result)<0||!contains(bounds,pos.x,pos.y){return layoutGuidePanelRow{},guideRowNone,false}
- l:=planGuideRow(int(bounds.right-bounds.left),a.scale(24))
- if int(bounds.bottom-bounds.top)<a.scale(16){l.actions=false}
- action:=l.hit(int(pos.x-bounds.left))
+ row:=p.rows[index]
+ action:=guideTreeRowHit(int(bounds.right-bounds.left),a.scale(24),int(pos.x-bounds.left),row)
+ if int(bounds.bottom-bounds.top)<a.scale(16){action=guideRowSelect}
  return p.rows[index],action,action!=guideRowNone
 }
 func (a *app) guidePanelInput(msg *winMessage)bool{
@@ -289,7 +301,7 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
  if p.list==0{return false}
  if msg.window!=p.list{
   a.clearGuideRowTooltip()
-  if msg.message==0x0201||msg.message==0x0202||msg.message==0x0100{p.pressedID=0}
+  if msg.message==0x0201||msg.message==0x0202||msg.message==0x0100{p.pressedID=0;p.pressedGroup=0}
   return false
  }
  switch msg.message{
@@ -305,6 +317,14 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
    key="ui.zamknout.voditko.15d1866047";if row.effectiveLocked{key="ui.odemknout.voditko.4ef4cd09a1"}
   case guideRowTrash:key="ui.smazat.voditko.9af96e1638"
   }
+  if row.group.ID!=0{switch action{
+  case guideRowExpand:key="ui.sbalit.skupinu.a1944766d4";if row.group.Collapsed{key="ui.rozbalit.skupinu.d0903673cc"}
+  case guideRowCheck,guideRowSelect:key="ui.oznacit.celou.skupinu.b79dd6f2fb"
+  case guideRowColor:key="ui.barva.cele.skupiny.d765406f0b"
+  case guideRowEye:key="ui.skryt.skupinu.e15c0509f8";if row.group.Hidden{key="ui.zobrazit.skupinu.40f3a076d8"}
+  case guideRowLock:key="ui.zamknout.skupinu.c42710cc80";if row.group.Locked{key="ui.odemknout.skupinu.45a46cdb95"}
+  case guideRowTrash:key="ui.smazat.skupinu.a.jeji.voditka.9f9c27668e"
+  }}
   label:=a.uiText(key)
   if label!=p.hoverLabel{
    if a.tooltip!=0{sendMessage.Call(a.tooltip,0x0400+28,0,0)}
@@ -312,34 +332,47 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
   }
  case 0x0201:
   a.clearGuideRowTooltip()
-  p.pressedID=0
+  p.pressedID=0;p.pressedGroup=0
   row,action,ok:=a.guidePanelRowAt(msg.lParam)
   if ok{
    setFocus.Call(p.list)
-   p.pressedID,p.pressedAction,p.pressedCtrl=row.guide.ID,action,msg.wParam&8!=0
+   p.pressedID,p.pressedGroup,p.pressedAction,p.pressedCtrl=row.guide.ID,row.group.ID,action,msg.wParam&8!=0
   }
   return true
  case 0x0202:
-  id,action,ctrl:=p.pressedID,p.pressedAction,p.pressedCtrl
-  p.pressedID=0
+  id,group,action,ctrl:=p.pressedID,p.pressedGroup,p.pressedAction,p.pressedCtrl
+  p.pressedID=0;p.pressedGroup=0
   row,hit,ok:=a.guidePanelRowAt(msg.lParam)
-  if ok&&id!=0&&row.guide.ID==id&&hit==action{
+  if ok&&(id!=0||group!=0)&&row.guide.ID==id&&row.group.ID==group&&hit==action{
    v:=a.view
-   if applyGuideRowAction(&v.guides,&v.guideSelection,p.source,id,action,ctrl){
-    v.invalidateOverlay(v.viewport)
-    a.syncGuidePanel()
-   }
-   for i,r:=range p.rows{if r.guide.ID==id{sendMessage.Call(p.list,0x019e,uintptr(i),0);break}}
+   changed:=false
+   if group!=0{
+    if action==guideRowColor{a.chooseGuideGroupColor(group,row.color);return true}
+    changed=applyGuideGroupRowAction(&v.guides,&v.guideSelection,p.source,group,action,ctrl)
+   }else{changed=applyGuideRowAction(&v.guides,&v.guideSelection,p.source,id,action,ctrl)}
+   if changed{v.invalidateOverlay(v.viewport);a.syncGuidePanel()}
+   for i,r:=range p.rows{if r.guide.ID==id&&r.group.ID==group{sendMessage.Call(p.list,0x019e,uintptr(i),0);break}}
   }
   return true
  case 0x0203:
-  p.pressedID=0
+  p.pressedID=0;p.pressedGroup=0
   return true
  case 0x0100:
-  p.pressedID=0;a.clearGuideRowTooltip()
+  p.pressedID=0;p.pressedGroup=0;a.clearGuideRowTooltip()
   if msg.wParam==0x2e{a.guidePanelCommand(idGuidePanelDelete,0);return true}
  case 0x02a3,0x020a,0x020e,0x0115,0x0204,0x0205:
-  p.pressedID=0;a.clearGuideRowTooltip()
+  p.pressedID=0;p.pressedGroup=0;a.clearGuideRowTooltip()
  }
  return false
+}
+
+func (a *app) chooseGuideGroupColor(id layoutGuideGroupID,initial layoutGuideColor){
+ v,tab,source:=a.view,a.activeTab,a.guidePanelSource()
+ if v==nil||tab==nil||source<1||a.busy{return}
+ generation:=v.generation
+ members:=v.guides.groupMembers(source,id)
+ if len(members)==0{return}
+ color,ok:=guideColorDialog(a.window,initial)
+ if !ok||a.busy||a.view!=v||a.activeTab!=tab||v.generation!=generation||a.guidePanelSource()!=source||!slices.Equal(members,v.guides.groupMembers(source,id)){return}
+ if v.guides.applyGuideGroupColor(source,id,color,true){v.invalidateOverlay(v.viewport);a.syncGuidePanel()}
 }
