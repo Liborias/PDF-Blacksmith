@@ -3,7 +3,8 @@ package main
 const (
 	idLayoutAids = 233 + iota
 	idToggleLayoutGrid
- idToggleLayoutRulers = 235
+ // 235 is reserved by idFitOverviewPage; bookmark controls begin at 240.
+ idToggleLayoutRulers = 239
 )
 
 type layoutAidsPanel struct {
