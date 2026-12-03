@@ -93,3 +93,53 @@ func (d *layoutGuideDrag) setGrabOffset(p layoutRulerPage) bool {
 func (d *layoutGuideDrag) updateThreshold(point textPoint) {
  if rulerFinite(point[0])&&rulerFinite(point[1])&&math.Hypot(point[0]-d.start[0],point[1]-d.start[1])>=d.threshold{d.crossed=true}
 }
+
+// A context target pins the visible guide and its effective lock. Modal
+// menu/color dialogs cannot silently retarget to another guide or revision.
+type layoutGuideContext struct{
+ original layoutGuide
+ locked bool
+}
+func beginLayoutGuideContext(state *layoutGuideState,source int,id layoutGuideID)(layoutGuideContext,bool){
+ if state==nil||source<1{return layoutGuideContext{},false}
+ i:=state.find(id)
+ if i<0{return layoutGuideContext{},false}
+ g:=state.guides[i]
+ if g.Source!=source||!state.visible(g){return layoutGuideContext{},false}
+ return layoutGuideContext{g,!state.editable(g)},true
+}
+func (c layoutGuideContext) valid(state *layoutGuideState,source int)bool{
+ if state==nil||source<1||c.original.ID==0||c.original.Source!=source{return false}
+ i:=state.find(c.original.ID)
+ return i>=0&&state.guides[i]==c.original&&state.visible(c.original)&&c.locked==!state.editable(c.original)
+}
+type guideContextAction uint8
+const (
+ guideContextColor guideContextAction=iota
+ guideContextLock
+ guideContextDelete
+)
+func (c layoutGuideContext) enabled(state *layoutGuideState,source int,action guideContextAction)bool{
+ if !c.valid(state,source){return false}
+ switch action{
+ case guideContextColor:return true
+ case guideContextLock:return !state.locked&&(!c.locked||c.original.Locked)
+ case guideContextDelete:return !c.locked
+ }
+ return false
+}
+func (c layoutGuideContext) apply(state *layoutGuideState,sel *layoutGuideSelection,source int,action guideContextAction,color layoutGuideColor,confirmed bool)bool{
+ if !confirmed||!c.enabled(state,source,action){return false}
+ id:=c.original.ID
+ switch action{
+ case guideContextColor:
+  return state.applySelectedGuideColor(layoutGuideSelection{source:source,ids:[]layoutGuideID{id}},source,color,true)
+ case guideContextLock:
+  return state.setGuideLocked(source,id,!c.original.Locked)
+ case guideContextDelete:
+  if !state.remove(id){return false}
+  sel.reconcile(state,source)
+  return true
+ }
+ return false
+}

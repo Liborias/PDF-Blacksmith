@@ -42,3 +42,36 @@ func TestLayoutGuidesGrabOffsetAndThreshold(t *testing.T){
  if _,ok:=d.commit(&s,1,p,textPoint{0,80});ok{t.Fatal("offset beyond edge")}
  if _,ok:=d.commit(&s,1,p,textPoint{83,80});!ok||!rulerNear(s.guides[0].Coordinate,40){t.Fatal("commit")}
 }
+
+func TestLayoutGuidesContextTarget(t *testing.T){
+ var s layoutGuideState
+ a,_:=s.add(1,guidePDFX,20);b,_:=s.add(1,guidePDFY,30);c,_:=s.add(2,guidePDFX,40)
+ sel:=layoutGuideSelection{source:1,ids:[]layoutGuideID{a,b}}
+ if _,ok:=beginLayoutGuideContext(&s,2,a);ok{t.Fatal("wrong page")}
+ ctx,ok:=beginLayoutGuideContext(&s,1,a)
+ if !ok||!ctx.enabled(&s,1,guideContextDelete){t.Fatal("context")}
+ color:=layoutGuideColor{11,22,33}
+ old:=s
+ if ctx.apply(&s,&sel,1,guideContextColor,color,false)||!ctx.apply(&s,&sel,1,guideContextColor,color,true){t.Fatal("confirmation")}
+ if s.guides[s.find(a)].Color!=color||s.guides[s.find(b)].Color==color||old.guides[old.find(a)].Color==color||len(sel.ids)!=2{t.Fatal("scope/COW")}
+ if ctx.apply(&s,&sel,1,guideContextDelete,color,true){t.Fatal("stale color snapshot")}
+ ctx,_=beginLayoutGuideContext(&s,1,a)
+ if !ctx.apply(&s,&sel,1,guideContextLock,color,true){t.Fatal("lock")}
+ ctx,_=beginLayoutGuideContext(&s,1,a)
+ if ctx.enabled(&s,1,guideContextDelete)||!ctx.enabled(&s,1,guideContextColor)||!ctx.enabled(&s,1,guideContextLock){t.Fatal("locked actions")}
+ if !ctx.apply(&s,&sel,1,guideContextLock,color,true){t.Fatal("unlock")}
+ group,ok:=s.createGuideGroup(1,sel,"G")
+ if !ok||!s.setGuideGroupLocked(1,group,true){t.Fatal("group")}
+ ctx,_=beginLayoutGuideContext(&s,1,a)
+ if ctx.enabled(&s,1,guideContextLock)||ctx.enabled(&s,1,guideContextDelete){t.Fatal("inherited lock")}
+ s.setGuideGroupLocked(1,group,false)
+ if ctx.valid(&s,1){t.Fatal("stale effective lock")}
+ ctx,_=beginLayoutGuideContext(&s,1,a)
+ s.setGuideGroupHidden(1,group,true)
+ if ctx.valid(&s,1){t.Fatal("hidden target")}
+ if _,ok:=beginLayoutGuideContext(&s,1,a);ok{t.Fatal("hidden hit")}
+ s.setGuideGroupHidden(1,group,false)
+ ctx,_=beginLayoutGuideContext(&s,1,a)
+ if !ctx.apply(&s,&sel,1,guideContextDelete,color,true)||s.find(a)>=0||s.find(c)<0||len(sel.ids)!=1||sel.ids[0]!=b{t.Fatal("single target deletion")}
+ if ctx.valid(&s,1){t.Fatal("removed identity")}
+}

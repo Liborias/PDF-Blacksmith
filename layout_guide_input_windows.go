@@ -1,5 +1,10 @@
 package main
 
+import (
+ "fmt"
+ "unsafe"
+)
+
 // One owner in the existing application pointer dispatcher. It is
 // deliberately dormant until preview and commit are connected.
 const nativeGuideInputReady = false
@@ -118,6 +123,65 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=a.window{a.cancelNativeGuide()}
    return true
   }
+ }
+ return false
+}
+
+// Resolve the same clipped overlay geometry as painting. Only genuine
+// visible guide hits supersede the existing document context menu.
+func (a *app) guideContextReady(v *documentView)bool{
+ if !nativeGuideOverlayReady||!nativeGuideInputReady||v==nil||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.comparisonWheelBlocked()||a.guideGesture.view!=nil||a.popup!=nil||!v.ready()||v.overview||v.rulerTab()==nil||v.guides.hidden{return false}
+ if v!=a.view&&(!a.comparisonVisible()||v!=a.comparison.view){return false}
+ capture,_,_:=user32.NewProc("GetCapture").Call()
+ return capture==0
+}
+func (a *app) guideMouseContext(v *documentView,pos point)bool{
+ if !a.guideContextReady(v)||!contains(v.viewport,pos.x,pos.y){return false}
+ cursor:=textPoint{float64(pos.x),float64(pos.y)}
+ b:=v.viewport
+ for _,p:=range v.visibleGuidePages(){
+  if cursor[0]<p.page.bounds[0]||cursor[0]>=p.page.bounds[2]||cursor[1]<p.page.bounds[1]||cursor[1]>=p.page.bounds[3]{continue}
+  overlays:=planLayoutGuideOverlay(&v.guides,v.guideSelection,[]layoutGuideVisiblePage{p},searchRect{float64(b.left),float64(b.top),float64(b.right),float64(b.bottom)})
+  lines:=make([]layoutGuideLine,0,len(overlays))
+  for _,l:=range overlays{lines=append(lines,l.line)}
+  id,hit:=layoutGuideHit(lines,p.source,cursor,float64(max(2,a.scale(4))))
+  if routeLayoutGuideInput(layoutGuideInput{event:guideRight,enabled:true,validReader:true,validPage:true,hit:hit})!=guideContext{continue}
+  ctx,ok:=beginLayoutGuideContext(&v.guides,p.source,id)
+  if !ok{continue}
+  tab,generation:=v.rulerTab(),v.generation
+  valid:=func()bool{
+   if !a.guideContextReady(v)||v.rulerTab()!=tab||v.generation!=generation||!ctx.valid(&v.guides,p.source){return false}
+   for _,current:=range v.visibleGuidePages(){if current==p{return true}}
+   return false
+  }
+  screen:=pos
+  if ok,_,_:=user32.NewProc("ClientToScreen").Call(a.window,uintptr(unsafe.Pointer(&screen)));ok==0{return true}
+  // Keep selection changes separate from a cancelled context operation.
+  // Temporary native menu until the compact icon-strip presentation lands.
+  lockLabel,lockIcon:=uiMessage("ui.zamknout.voditko.15d1866047"),"i-guide_lock"
+  if ctx.original.Locked{lockLabel,lockIcon="ui.odemknout.voditko.4ef4cd09a1","i-guide_unlock"}
+  col:=ctx.original.Color
+  items:=[]popupItem{
+   {label:fmt.Sprintf("%s  #%02X%02X%02X",a.uiText(uiMessage("ui.barva.voditka.34219a4a1d")),col.R,col.G,col.B)},
+   {label:a.uiText(lockLabel),disabled:!ctx.enabled(&v.guides,p.source,guideContextLock)},
+   {label:a.uiText(uiMessage("ui.smazat.voditko.9af96e1638")),disabled:!ctx.enabled(&v.guides,p.source,guideContextDelete)},
+  }
+  width:=180
+  for _,item:=range items{width=max(width,(a.captionWidth(item.label,a.normalFont)*96+a.dpi-1)/a.dpi+44)}
+  index:=a.trackPopupAt(screen,width,items,"",lockIcon,"i-guide_trash")
+  if index<0||index>=len(items)||!valid(){return true}
+  action:=guideContextAction(index)
+  if !ctx.enabled(&v.guides,p.source,action){return true}
+  if action==guideContextColor{
+   chosen,confirmed:=guideColorDialog(a.window,col)
+   if !confirmed||!valid(){return true}
+   col=chosen
+  }
+  if ctx.apply(&v.guides,&v.guideSelection,p.source,action,col,true){
+   v.invalidateOverlay(v.viewport)
+   if v==a.view{a.syncGuidePanel()}
+  }
+  return true
  }
  return false
 }
