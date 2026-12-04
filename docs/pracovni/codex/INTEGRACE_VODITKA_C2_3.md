@@ -20,8 +20,21 @@
 - Ve Wine ověřeny přesun, změna velikosti, otáčení a opětovná editace otočeného textu. Ve společném okně ověřena tvorba vodítka z pravítka, jeho zachování po otočení, po Zpět i po Znovu a nepřítomnost vodítka v PDF, náhledu tisku a náhledu separací.
 - Kontroly PDF pro text, objekty, vrstvy, záložky, geometrii, sloučení a vložení stran. Pixelové kontroly tištěného a šifrovaného PDF. Pracovní skrytí nemění separační ani tiskový rastr a kopie zachovává bajty originálu.
 - Všech 107 exportních testů prošly s přibaleným Ghostscriptem 10.08.0 a pikepdf 10.18.2 ve Wine. S přibaleným Ghostscriptem prošel i OCR test skenu, vektorového a otočeného textu. Systémový Ghostscript v Linuxu neposkytuje OCR zařízení `pdfocr8`.
-- Fyzická kontrola ve Windows a matice ručních kontrol DPI zůstávají otevřené. Zveřejněná je zdrojová revize a předání. Stávající workflow při aktualizaci této větve nespouštějí sestavení pracovního EXE. Čítače zůstávají 3 dokončené implementační kroky za Codex a 13 za ChatGPT od jejich posledních ověřených sestavení.
+- Přímá kontrola ve Windows a ruční kontrola různých nastavení DPI zůstávají otevřené. Při zveřejnění zdrojové integrace se sestavení pracovního EXE nespustilo. Před společným sestavením byly čítače na 3 dokončených implementačních krocích za Codex a 13 za ChatGPT od jejich předchozích ověřených sestavení.
 
 Po zveřejnění větve GitHub oznámil stav PR #3 jako sloučený s merge commitem `0399b7a`. Seznam běhů Actions pro integrační větev byl při kontrole prázdný.
 
 [Koordinační postup](https://github.com/Liborias/PDF-Blacksmith/blob/chatgpt/ui-review/docs/pracovni/chatgpt/BUILD_COORDINATION.md)
+
+## Pracovní sestavení Windows x64 · 4. prosince 2026
+
+Schválené sestavení vychází ze sloučení `0399b7af854d0af87251a913c2cbe9fb199f772c` a sestavovací revize `51f4b48da92b535bcb4b57ee7d8fb55fc6afb8f2`. Při přípravě sestavení byly špičky větví ChatGPT `a466f48e383bfeeaede4918e76259faeaa373ae5` a Codex `5bfa563a42ec6340253be85bccd13ce04aa69464`. Produktový kód ChatGPT odpovídá ověřenému rodiči sloučení `9f0602f`. Následující revize ChatGPT `5484bf34b117ce099703f9b4f10a129d2849cfe2` vznikla po sestavení a doplnila předání. Obnovitelný bod před přípravou sestavení je `9b5cccaf79eb2181fe13db948e0d2406cd3a89a5`. [GitHub Actions](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47395686805)
+
+ZIP obsahuje `PDFBlacksmith-review-51f4b48da92b.exe`, `BUILD_INFO.txt`, `SHA256SUMS.txt` a licenci ikon Lucide. GitHub uvádí 77 054 035 bajtů a dostupnost do 3. ledna 2027 v 19:16 SEČ. [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47395686805/artifacts/15872673837)
+
+- SHA-256 EXE je `15e53da824a4600314aa6175cbef3be19ead18209fd827345d2b7ac1752bc5f6`.
+- SHA-256 ZIP je `fc6f8bc099e9743a70b36bb18c2f19cb33ed2c767b08b7f70798df13f527c985`.
+
+GitHub Actions úspěšně dokončil Go testy a sestavení Windows x64. Stažený archiv prošel kontrolou obou součtů, souboru `BUILD_INFO.txt` a formátu EXE pro Windows x64. Ve Wine stažené EXE vytvořilo vodítko z pravítka, otočilo text a vektorovou kresbu a zachovalo vodítko po Zpět i Znovu. Vodítko se ve výsledném PDF, v náhledu tisku ani v náhledu separací neprojevilo. S přibaleným Ghostscriptem 10.08.0 a pikepdf 10.18.2 prošlo 107 exportních testů a kontrola OCR skenu, vektorového a otočeného textu se zachováním vzhledu a stávajícího textu. Přímá kontrola ve Windows a ruční kontrola DPI zůstávají otevřené.
+
+Toto je výchozí bod dalšího počítání implementačních kroků pro společné sestavení.

@@ -1,5 +1,11 @@
 # Předání Codexu · PDF Blacksmith
 
+## 4. prosince 2026 · Společné pracovní EXE Windows x64
+
+Sestavovací revize `51f4b48da92b535bcb4b57ee7d8fb55fc6afb8f2` obsahuje ověřené sloučení vodítek ChatGPT, typografie C1 a transformací smíšeného výběru C2.1–C2.3. GitHub Actions dokončil sestavení a ze staženého souboru prošly ve Wine kontroly okna, 107 exportních testů a OCR. Oba kontrolní součty souhlasí. Tato revize je výchozím bodem dalšího počítání kroků pro společné sestavení. [Záznam integrace a ověření](INTEGRACE_VODITKA_C2_3.md)
+
+Soubor `PDFBlacksmith-review-51f4b48da92b.exe` je v archivu GitHub Actions dostupném do 3. ledna 2027 v 19:16 SEČ. [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47395686805/artifacts/15872673837)
+
 ## 3. prosince 2026 · Společný stav vodítek a C2.3
 
 Ověřené sloučení `0399b7af854d0af87251a913c2cbe9fb199f772c` spojuje ChatGPT `9f0602f` a Codex `5bfa563`. Ve Wine je ověřené zachování vodítka po otočení, po Zpět i po Znovu. Prošlo všech 107 exportních testů i pixelové kontroly tisku a separací. Zveřejňuje se zdrojový stav na integrační větvi. Pracovní EXE bude samostatný krok podle koordinačního postupu. Čítače zůstávají 3 za Codex a 13 za ChatGPT. [Záznam integrace](INTEGRACE_VODITKA_C2_3.md)
