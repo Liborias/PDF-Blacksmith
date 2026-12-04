@@ -1,1 +1,5 @@
-Pracovní Windows x64 EXE pro dokončenou typografii C1. Zdrojový základ d2465b6d4d10ff6efa34757bd6d7f14edd2fe64e. Sestavit existujícím build.sh a uložit k ověření do GitHub Actions.
+Schválené společné pracovní sestavení Windows x64 z 4. prosince 2026.
+Merge 0399b7af854d0af87251a913c2cbe9fb199f772c.
+ChatGPT 9f0602f5b3531977f201468ddd56f4a665c5af30.
+Codex 5bfa563a42ec6340253be85bccd13ce04aa69464.
+Použít build.sh a uložit ověřitelný archiv do GitHub Actions.
