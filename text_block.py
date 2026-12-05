@@ -3,11 +3,16 @@
 from itertools import groupby
 from math import isfinite
 import re
+from struct import pack
+from typing import NamedTuple
 
 import pikepdf as pdf
 
-from block_fonts import embed_face, encoded_fragment, fonts_for_block
-from text_edit import TextError, UNDERLINE, code_size, has_underline, instruction, show_items
+from block_fonts import embed_face, embed_glyphs, encoded_fragment, fonts_for_block, small_cap_glyphs
+from text_edit import (SCRIPT_SCALE, STRIKE, UNDERLINE, TextError, code_size, instruction, orientation_matrix, show_items,
+                       strike_fragment, strike_marks)
+
+SCRIPT_RISE = {1: .32, -1: -.20, 0: 0.}
 
 
 def numeric(value, low, high, message):
@@ -52,28 +57,104 @@ def wrap_block(content, advances, size, width, tracking):
         yield value, extent-tracking if value else 0, False, paragraph_index
 
 
-def rich_lines(glyphs, width, wrap):
+def rich_lines(glyphs, width, wrap, paragraphs):
     for row, source in enumerate(glyphs):
+        layout = paragraphs[row] if paragraphs else ParagraphLayout()
+        indent = (layout.left + layout.first)/20
+        right = layout.right/20
+        available = width - indent - right
+        rest = width - layout.left/20 - right
+        if min(available, rest) <= 0:
+            raise TextError("Odsazení překračuje šířku textového rámečku.")
         line = source
         while wrap and line:
             extent = 0.
             end, gap = len(line), 0
-            for index, (char, _, advance) in enumerate(line):
-                if index and extent + advance > width:
+            seen_word = False
+            for index, (char, style, advance) in enumerate(line):
+                if char == " ":
+                    if seen_word:
+                        gap = index + 1
+                elif seen_word and extent + advance - style.tracking > available + .000001:
                     end = gap or index
                     break
+                else:
+                    seen_word = True
                 extent += advance
-                if char == " ":
-                    gap = index + 1
             if end == len(line):
                 break
-            yield line[:end], row, True
+            yield line[:end], row, True, indent, available
             line = line[end:]
-        yield line, row, False
+            indent, available = layout.left/20, rest
+        yield line, row, False, indent, available
+
+
+def justification_gaps(text):
+    """Return one expandable space per gap between words."""
+    first = len(text) - len(text.lstrip(" "))
+    last = len(text.rstrip(" "))
+    return {i for i in range(first, last-1) if text[i] == " " and text[i+1] != " "}
+
+
+class RichStyle(NamedTuple):
+    font: tuple[str, bool, bool]
+    size: float
+    tracking: float
+    underline: bool
+    strike: bool
+    ink: int
+    script: int
+    small_caps: bool
+    baseline_shift: float
+    horizontal_scale: float
+    word_spacing: float
+
+    @property
+    def painted_size(self):
+        return self.size*SCRIPT_SCALE if self.script else self.size
+
+    @property
+    def script_rise(self):
+        return round(self.size*SCRIPT_RISE[self.script]*1000)/1000
+
+    @property
+    def rise(self):
+        return self.script_rise + self.baseline_shift
+
+
+class ParagraphLayout(NamedTuple):
+    # Distances in twips, shared by RichEdit and the persisted frame.
+    before: int = 0
+    after: int = 0
+    left: int = 0
+    right: int = 0
+    first: int = 0
+
+
+def paragraph_layout(items, content):
+    if items is None:
+        return []
+    if not isinstance(items, list) or len(items) != content.count("\n")+1 or len(items) > 256:
+        raise TextError("Textový blok obsahuje neplatný počet odstavců.")
+    if any(not isinstance(item, dict) for item in items):
+        raise TextError("Textový blok obsahuje neplatné nastavení odstavců.")
+    result = []
+    side, first = (max(mm*72/25.4, round(mm*1440/25.4)/20) for mm in (80, 40))
+    for item in items:
+        space_error = "Mezery před a za odstavcem musí být mezi 0 a 120 body."
+        indent_error = "Odsazení odstavce musí odpovídat rozsahu nastavení."
+        result.append(ParagraphLayout(
+            round(20*numeric(item.get("before", 0), 0, 120, space_error)),
+            round(20*numeric(item.get("after", 0), 0, 120, space_error)),
+            round(20*numeric(item.get("left", 0), 0, side, indent_error)),
+            round(20*numeric(item.get("right", 0), 0, side, indent_error)),
+            round(20*numeric(item.get("first", 0), -first, first, indent_error))))
+    return result
 
 
 def rich_block_commands(document, page, block, content, folder, size, width, height,
                         leading, alignment, origin, angle, color, group, palette, embedded):
+    paragraphs = paragraph_layout(block.get("paragraph_spacing"), content)
     ranges = block.get("runs")
     if not isinstance(ranges, list) or not 1 <= len(ranges) <= len(content):
         raise TextError("Textový blok obsahuje neplatné formátování.")
@@ -89,9 +170,21 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         span_size = numeric(run.get("size"), 1, 600, "Zadejte platnou velikost písma.")
         tracking = numeric(run.get("tracking"), -72, 72, "Zadejte platný proklad písmen.")
         ink = int(numeric(run.get("color"), 0, 0xffffff, "Zadejte platnou barvu textu."))
-        layout_style = key, span_size, tracking, bool(run.get("underline")), ink
+        script = run.get("script", 0)
+        if type(script) is not int or script not in (-1, 0, 1):
+            raise TextError("Textový úsek obsahuje neplatný horní nebo dolní index.")
+        small_caps = run.get("small_caps", False)
+        if type(small_caps) is not bool:
+            raise TextError("Textový úsek obsahuje neplatné nastavení kapitálek.")
+        shift = numeric(run.get("baseline_shift", 0), -20, 20, "Posun účaří musí být mezi −20 a +20 body.")
+        scale = numeric(run.get("horizontal_scale", 100), 50, 200, "Šířka znaků musí být mezi 50 a 200 %.")
+        word_spacing = numeric(run.get("word_spacing", 0), -5, 40, "Mezery mezi slovy musí být mezi −5 a 40 body.")
+        layout_style = RichStyle(key, span_size, tracking, bool(run.get("underline")),
+                                 bool(run.get("strike")), ink, script, small_caps, round(shift, 3), scale,
+                                 round(word_spacing, 3))
         value = content[start:end].replace("\t", "    ")
-        style_keys.setdefault(key, set()).update(" " if char.isspace() else char for char in value if char != "\n")
+        style_keys.setdefault(key, set()).update((" " if char.isspace() else char, small_caps)
+                                                 for char in value if char != "\n")
         for index in range(start, end):
             letters[index] = layout_style
         cursor = end
@@ -102,16 +195,20 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
     resources.Font = pdf.Dictionary(resources.get("/Font", pdf.Dictionary()))
     page.obj.Resources = resources
     fonts = {}
-    for key, chars in style_keys.items():
+    for key, variants in style_keys.items():
         family, bold, italic = key
-        faces, assigned, advances = fonts_for_block(dict(font=family, bold=bold, italic=italic), "".join(chars),
-                                                  folder, embedded.get(family))
-        references = {}
+        faces, assigned, _ = fonts_for_block(dict(font=family, bold=bold, italic=italic),
+                                             "".join(char for char, _ in variants), folder, embedded.get(family))
+        references, glyphs = {}, {}
         for index, face in enumerate(faces):
-            used = sorted(char for char in chars if assigned.get(char) == index)
+            used = sorted((char, caps) for char, caps in variants if assigned.get(char) == index)
             if used:
-                references[index] = embed_face(document, page, face, used)
-        fonts[key] = faces, assigned, advances, references
+                capitals = small_cap_glyphs(face, [char for char, caps in used if caps])
+                face_glyphs = {(char, caps): capitals[char] if caps else face.glyph(char) for char, caps in used}
+                glyphs.update(face_glyphs)
+                name, cids = embed_glyphs(document, page, face, face_glyphs.values(), base_cmap=True)
+                references[index] = name, {variant: cids[glyph] for variant, glyph in face_glyphs.items()}
+        fonts[key] = faces, assigned, glyphs, references
 
     rows = [[]]
     for index, char in enumerate(content):
@@ -119,11 +216,15 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
             rows.append([])
             continue
         style = letters[index]
-        advances = fonts[style[0]][2]
+        glyphs = fonts[style.font][2]
+        painted_size = style.painted_size
+        factor = style.horizontal_scale/100
         for letter in ("    " if char == "\t" else char):
             letter = " " if letter.isspace() else letter
-            rows[-1].append((letter, style, advances[letter]*style[1]+style[2]))
-    lines = list(rich_lines(rows, width, block.get("wrap", False)))
+            glyph = glyphs[letter, style.small_caps]
+            advance = glyph.width*glyph.scale*painted_size*factor/1000+style.tracking
+            rows[-1].append((letter, style, advance + (style.word_spacing if letter == " " else 0)))
+    lines = list(rich_lines(rows, width, block.get("wrap", False), paragraphs))
     if len(lines) > 256:
         raise TextError("Zmenšete počet řádků v bloku.")
     ascent = numeric(block.get("baseline_offset", size*.9), 0, 1200, "Vyberte platné umístění textového bloku.")
@@ -136,67 +237,125 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         numeric(offset[0], -20000, 20000, "Textový blok obsahuje neplatné umístění řádku.")
         numeric(offset[1], 0, 20000, "Textový blok obsahuje neplatné umístění řádku.")
 
-    matrix = {0: (1, 0, 0, 1), 90: (0, 1, -1, 0), 180: (-1, 0, 0, -1), 270: (0, -1, 1, 0)}[angle]
+    matrix = orientation_matrix(angle)
     marked = pdf.Dictionary(PBTextBlock=group, PBWidth=round(width*1000), PBFirstX=round(origin[0]*1000),
-                            PBFirstY=round(origin[1]*1000), PBAngle=angle,
+                            PBFirstY=round(origin[1]*1000), PBAngle=round(angle)%360,
+                            PBAngleMicro=round(angle*1_000_000)%360_000_000,
                             PBAlign=("left", "center", "right", "justify").index(alignment),
                             PBLeading=round(leading*1000), PBFixedWidth=int(bool(block.get("wrap"))))
+    if paragraphs:
+        marked.PBParagraphSpacing = pdf.String(b"".join(pack(">HH", p.before, p.after) for p in paragraphs))
+        if any(p.left or p.right or p.first for p in paragraphs):
+            marked.PBParagraphIndents = pdf.String(b"".join(pack(">HHh", p.left, p.right, p.first) for p in paragraphs))
+        marked.PBBaselineOffset = round(ascent*1000)
     result = [instruction("q"), instruction("cm", *matrix, *origin), instruction("BDC", pdf.Name.Div, marked)]
     stroke = {"g": "G", "rg": "RG", "k": "K", "cs": "CS", "sc": "SC", "scn": "SCN"}
     first_ink = ranges[0]["color"]
-    baseline = ascent
-    for row, (line, paragraph, wrapped) in enumerate(lines):
-        line_size = max((style[1] for _, style, _ in line), default=size)
+    natural_baseline, paragraph_spacing = ascent, 0.
+    for row, (line, paragraph, wrapped, inset, available) in enumerate(lines):
+        line_size = max((style.size for _, style, _ in line), default=size)
+        descent = max((style.painted_size*.22-style.rise for _, style, _ in line if style.rise < 0), default=0.)
         indent = 0.
         if original:
-            indent, baseline = original[row]
-        if baseline + line_size*.22 > height:
+            indent, natural_baseline = original[row]
+        layout = paragraphs[paragraph] if paragraphs else ParagraphLayout()
+        if row == 0 or lines[row-1][1] != paragraph:
+            paragraph_spacing += layout.before/20
+        baseline = natural_baseline + paragraph_spacing
+        if row == len(lines)-1 or lines[row+1][1] != paragraph:
+            paragraph_spacing += layout.after/20
+        if natural_baseline + paragraph_spacing + max(line_size*.22, descent) > height:
             raise TextError("Text se nevejde na stránku. Zmenšete řádkování nebo písmo.")
+        natural_baseline += line_size*leading
         if not line:
-            baseline += line_size*leading
             continue
-        extent = sum(advance for _, _, advance in line) - line[-1][1][2]
-        left = indent
+        justified = alignment == "justify" and wrapped
+        value = "".join(char for char, _, _ in line)
+        painted = len(value.rstrip(" ")) if justified else len(line)
+        extent = sum(advance for _, _, advance in line[:painted])
+        if painted:
+            extent -= line[painted-1][1].tracking
+        left = indent + inset
         if alignment == "center":
-            left = max(0., (width-extent)/2)
+            left = inset + max(0., (available-extent)/2)
         elif alignment == "right":
-            left = max(0., width-extent)
-        spaces = sum(char == " " for char, _, _ in line)
-        extra = max(0., width-extent)/spaces if spaces and alignment == "justify" and wrapped else 0.
-        x = left
+            left = inset + max(0., available-extent)
+        gaps = justification_gaps(value) if justified else set()
+        extra = max(0., available-extent)/len(gaps) if gaps else 0.
+        x, start = left, 0
         for style, spans in groupby(line, key=lambda glyph: glyph[1]):
-            key, span_size, tracking, underlined, ink = style
+            key, span_size, tracking, ink = style.font, style.painted_size, style.tracking, style.ink
+            rise = style.rise
+            factor = style.horizontal_scale/100
             _, bold, italic = key
-            faces, assigned, advances, references = fonts[key]
+            faces, assigned, glyphs, references = fonts[key]
             span = list(spans)
             paint = palette.get(ink, color if ink == first_ink else (
                 pdf.ContentStreamInstruction(*instruction("rg", *((ink >> shift & 255)/255 for shift in (0, 8, 16)))),
             ))
-            for index, letters in groupby(span, key=lambda glyph: assigned[glyph[0]]):
-                piece = "".join(glyph[0] for glyph in letters)
+            def placement(glyph):
+                char = glyph[0]
+                return assigned[char], glyphs[char, style.small_caps].scale
+
+            for (index, cap_scale), letters in groupby(span, key=placement):
+                chars = list(letters)
+                piece = "".join(glyph[0] for glyph in chars)
+                actual_size = span_size * cap_scale
                 face = faces[index]
-                name, cids = references[index]
+                name, variants = references[index]
+                cids = {char: variants[char, style.small_caps] for char in set(piece)}
                 row_mark = pdf.Dictionary(PBRow=row, PBParagraph=paragraph, PBWordWrap=int(wrapped),
                                           PBSpaceAfter=int(wrapped and line[-1][0] == " "),
                                           PBBold=int(bold), PBItalic=int(italic), PBTracking=round(tracking*1000))
-                length = sum(advances[char]*span_size+tracking for char in piece) + extra*piece.count(" ")
+                if style.script:
+                    row_mark.PBScript = style.script
+                    row_mark.PBScriptRise = round(style.script_rise*1000)
+                if style.baseline_shift:
+                    row_mark.PBBaselineShift = round(style.baseline_shift*1000)
+                if style.word_spacing:
+                    row_mark.PBWordSpacing = round(style.word_spacing*1000)
+                if style.small_caps:
+                    row_mark.PBSmallCaps = 1
+                    row_mark.PBSmallCapsScale = round(cap_scale*1000)
+                added = [extra if start+i in gaps else 0. for i in range(len(chars))]
+                advances = [glyph[2]+expansion for glyph, expansion in zip(chars, added)]
+                adjustments = {i: (style.word_spacing+expansion)/factor
+                               for i, (char, expansion) in enumerate(zip(piece, added)) if char == " "}
+                length = sum(advances)
+                visible = min(len(chars), max(0, painted-start))
                 result.extend((instruction("BDC", pdf.Name.Span, row_mark), instruction("q"), *paint))
                 if face.fake_bold:
                     result.extend(instruction(stroke[str(op.operator)], *op.operands)
                                   for op in paint if str(op.operator) in stroke)
-                    result.append(instruction("w", span_size*.035))
+                    result.append(instruction("w", actual_size*.035))
                 result.extend((instruction("BT"), instruction("Tr", 2 if face.fake_bold else 0),
-                               instruction("Tc", tracking), instruction("Tf", name, span_size),
+                               instruction("Tz", style.horizontal_scale),
+                               instruction("Tc", tracking/factor), instruction("Tw", 0), instruction("Tf", name, actual_size),
                                instruction("Tm", 1, 0, .21 if face.fake_italic else 0, 1, x, -baseline),
-                               encoded_fragment(piece, cids, extra, span_size), instruction("ET")))
-                if underlined:
+                               instruction("Ts", rise),
+                               encoded_fragment(piece, cids, adjustments, actual_size),
+                               instruction("ET")))
+                stroke_x = x + (.21*rise if face.fake_italic else 0)
+                ink_baseline = -baseline+rise
+                if style.underline:
                     result.extend((instruction("BMC", UNDERLINE),
-                                   instruction("re", x, -baseline-span_size*.13,
-                                               max(0., length-tracking), span_size*.055),
+                                   instruction("re", stroke_x, ink_baseline-actual_size*.13,
+                                               max(0., sum(advances[:visible])-tracking) if visible else 0.,
+                                               actual_size*.055),
                                    instruction("f"), instruction("EMC")))
+                if style.strike:
+                    # The rectangles are filled together. Keeping one per character
+                    # code lets a later edit remove only its part of the decoration.
+                    result.append(instruction("BMC", STRIKE))
+                    for offset, advance in enumerate(advances):
+                        stroke_width = advance if offset < visible-1 else advance-tracking if offset < visible else 0.
+                        result.append(instruction("re", stroke_x, ink_baseline+actual_size*.27,
+                                                  max(0., stroke_width), actual_size*.055))
+                        stroke_x += advance
+                    result.extend((instruction("f"), instruction("EMC")))
                 result.extend((instruction("Q"), instruction("EMC")))
                 x += length
-        baseline += line_size*leading
+                start += len(chars)
     return [*result, instruction("EMC"), instruction("Q")]
 
 
@@ -213,7 +372,8 @@ def block_commands(document, page, block, style, folder, color, group, palette=N
     line_spacing = numeric(block.get("leading"), .7, 5, "Řádkování musí být v rozsahu 0,7 až 5.")
     tracking = numeric(block.get("tracking"), -72, 72, "Zadejte menší záporný rozestup nebo rozestup nejvýš 72 bodů.")
     alignment, origin, angle = block.get("align"), block.get("origin"), block.get("rotation")
-    if (alignment not in ("left", "center", "right", "justify") or angle not in (0, 90, 180, 270)
+    if (alignment not in ("left", "center", "right", "justify")
+            or type(angle) not in (int, float) or not 0 <= angle < 360
             or not isinstance(origin, list) or len(origin) != 2
             or not all(type(value) in (float, int) and isfinite(value) and abs(value) <= 2e6 for value in origin)):
         raise TextError("Vyberte platné umístění a zarovnání textového bloku.")
@@ -229,10 +389,10 @@ def block_commands(document, page, block, style, folder, color, group, palette=N
     if ascent + (len(lines)-1)*line_spacing*size + size*.22 > height or len(lines) > 256:
         raise TextError("Text se nevejde na stránku. Zvětšete šířku bloku nebo zmenšete řádkování či písmo.")
     used = {char for value, _, _, _ in lines for char in value}
-    matrix = {0: (1, 0, 0, 1), 90: (0, 1, -1, 0), 180: (-1, 0, 0, -1),
-              270: (0, -1, 1, 0)}[angle]
+    matrix = orientation_matrix(angle)
     marked = pdf.Dictionary(PBTextBlock=group, PBWidth=round(width*1000), PBFirstX=round(origin[0]*1000),
-                            PBFirstY=round(origin[1]*1000), PBAngle=angle,
+                            PBFirstY=round(origin[1]*1000), PBAngle=round(angle)%360,
+                            PBAngleMicro=round(angle*1_000_000)%360_000_000,
                             PBAlign=("left", "center", "right", "justify").index(alignment),
                             PBLeading=round(line_spacing*1000), PBTracking=round(tracking*1000),
                             PBBold=int(bool(style.get("bold"))), PBItalic=int(bool(style.get("italic"))))
@@ -258,25 +418,27 @@ def block_commands(document, page, block, style, folder, color, group, palette=N
             left = max(0., width-advance)
         elif alignment == "center":
             left = max(0., (width-advance)/2)
-        justify = alignment == "justify" and justification and value.count(" ") > 0
-        extra = max(0., width-advance) / value.count(" ") if justify else 0.
+        gaps = justification_gaps(value) if alignment == "justify" and justification else set()
+        extra = max(0., width-advance) / len(gaps) if gaps else 0.
         baseline = -(ascent+row*line_spacing*size)
         row_mark = pdf.Dictionary(PBRow=row, PBParagraph=paragraph, PBWordWrap=int(justification))
         result.extend((instruction("BDC", pdf.Name.Span, row_mark), instruction("BT"),
                        instruction("Tc", tracking), instruction("Tw", 0), instruction("Tz", 100), instruction("Ts", 0)))
-        x = left
+        x, start = left, 0
         for index, group_chars in groupby(value, key=assigned.__getitem__):
             piece = "".join(group_chars)
             face = faces[index]
             key, cids = references[index]
+            adjustments = {i: extra for i in range(len(piece)) if start+i in gaps}
             result.extend((instruction("Tr", 2 if face.fake_bold else 0), instruction("Tf", key, size),
                            instruction("Tm", 1, 0, .21 if face.fake_italic else 0, 1, x, baseline),
-                           encoded_fragment(piece, cids, extra, size)))
-            x += sum(advances[char]*size+tracking for char in piece) + extra*piece.count(" ")
+                           encoded_fragment(piece, cids, adjustments, size)))
+            x += sum(advances[char]*size+tracking for char in piece) + sum(adjustments.values())
+            start += len(piece)
         result.append(instruction("ET"))
         if style.get("underline"):
             result.extend((instruction("BMC", UNDERLINE),
-                           instruction("re", left, baseline-size*.13, width if justify else advance, size*.055),
+                           instruction("re", left, baseline-size*.13, advance+extra*len(gaps), size*.055),
                            instruction("f"), instruction("EMC")))
         result.append(instruction("EMC"))
     return [*result, instruction("EMC"), instruction("Q")]
@@ -325,7 +487,7 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
     if not isinstance(selected, list) or not 1 <= len(selected) <= 4000:
         raise TextError("Vyberte platnou oblast textu.")
     indexed = {run["block_token"]: run for run in objects if run["block_token"]}
-    replacements, discard, examined = {}, set(), set()
+    replacements, strike_edits, discard, examined = {}, {}, set(), set()
     glyph_count = 0
     for item in selected:
         token, glyphs = item.get("token"), item.get("glyphs")
@@ -335,7 +497,7 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
         operators, index, style, independent, _, root = sources[token]
         source = style[0]
         if embedded is not None and requested and source is not None:
-            key = source.objgen, source_stretch(run["matrix"])
+            key = source.objgen, source_stretch(run["matrix"], run.get("horizontal_scale", 100))
             if key not in examined:
                 examined.add(key)
                 if face := embedded_truetype(source, unicode_codes(source), key[1]):
@@ -366,10 +528,14 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
             replacements[token] = instruction("TJ", pdf.Array())
         else:
             raise TextError("U tohoto kódování písma vyberte celý textový objekt.")
-        if len(chosen) == count and has_underline(operators, index):
+        complete = len(chosen) == count
+        if complete:
             discard.add(token)
+        elif marks := strike_marks(operators, index):
+            strike_edits[token] = strike_fragment(
+                operators, marks, len(advances), set(range(len(advances)))-raw_glyphs)
 
-    original, _ = text_tree(page, document, replacements=replacements, discard=discard)
+    original, _ = text_tree(page, document, replacements=replacements, discard=discard, strike_edits=strike_edits)
     group = max((run["block"]["id"] for run in objects if run["block"]), default=0) + 1
     return original, first_color, group
 

@@ -222,13 +222,16 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 	pick := v.textAt(x, y)
 	a.cancelCanvasSelectionProbes()
 	mode, region := v.canvasRegionMode()
+	pos := point{x, y}
 	if message == 0x0203 {
+		if (v.mixedResizeAt(pos).active() || v.mixedRotationAt(pos) != nil) && v.beginCanvasContentMove(pick, pos) {
+			return true
+		}
 		if pick.source != 0 && !polygonSelectionMode(mode) {
 			v.selectCanvasPoint(pick, true)
 		}
 		return true
 	}
-	pos := point{x, y}
 	if message == 0x0207 && polygonSelectionMode(mode) {
 		alternate := textLasso
 		if mode == textLasso {
@@ -245,15 +248,15 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 	if keyDown(0x20) {
 		return false
 	}
+	if v.beginCanvasContentMove(pick, pos) {
+		return true
+	}
 	if a.mode == idTextTab && a.textTool.mode == textFrame && pick.change == replaceSelection {
 		if pick.source != 0 {
 			v.beginCanvasSelection(pick, pos, textFrame, 0x0202)
 		} else {
 			setFocus.Call(a.window)
 		}
-		return true
-	}
-	if v.beginCanvasContentMove(pick, pos) {
 		return true
 	}
 	if !v.secondary && region && keyDown(0x12) && a.mode == idObjectsTab && v.objectPointer(message, x, y) {
@@ -563,7 +566,31 @@ func (v *documentView) paintCanvasSelection(dc uintptr) {
 
 func (a *app) setCanvasCursor() bool {
 	cropping := a.mode == idObjectsTab && a.objects.crop.active
-	if a.mode != idTextTab && !cropping || a.full || a.busy || keyDown(0x20) {
+	if a.full || a.busy || keyDown(0x20) || a.mode != idTextTab && !cropping && a.view.mixed.pick.source == 0 {
+		return false
+	}
+	var p point
+	user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&p)))
+	user32.NewProc("ScreenToClient").Call(a.window, uintptr(unsafe.Pointer(&p)))
+	if a.view.contentMove.rotate != nil || a.view.mixedRotationAt(p) != nil {
+		cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32649) // IDC_HAND
+		user32.NewProc("SetCursor").Call(cursor)
+		return true
+	}
+	resize := a.view.contentMove.resize
+	if !resize.active() {
+		resize = a.view.mixedResizeAt(p)
+	}
+	if resize.active() {
+		cursorID := uintptr(32642) // IDC_SIZENWSE
+		if resize.corner[0] != resize.corner[1] {
+			cursorID = 32643 // IDC_SIZENESW
+		}
+		cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, cursorID)
+		user32.NewProc("SetCursor").Call(cursor)
+		return true
+	}
+	if a.mode != idTextTab && !cropping {
 		return false
 	}
 	cursorID := uintptr(32513) // IDC_IBEAM
@@ -572,9 +599,6 @@ func (a *app) setCanvasCursor() bool {
 	} else if !a.canvasTextCursor || a.textTool.mode >= textRectangle {
 		return false
 	}
-	var p point
-	user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&p)))
-	user32.NewProc("ScreenToClient").Call(a.window, uintptr(unsafe.Pointer(&p)))
 	v := a.view
 	if a.comparisonVisible() && contains(a.comparison.view.viewport, p.x, p.y) {
 		if cropping {

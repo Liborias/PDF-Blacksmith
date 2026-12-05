@@ -73,6 +73,14 @@ def embedded_truetype(font, codes, stretch=1.):
             gid = code if mapping is None else int.from_bytes(mapping[2*code:2*code+2], "big")
             if 0 < gid < len(glyphs):
                 cmap.setdefault(ord(char), glyphs[gid])
+        base = tt.getBestCmap() or {}
+        # A marked font can use different CIDs for stylistic variants. For
+        # older fonts, require their PDF mappings to agree with the base cmap.
+        use_base = (all(base.get(code) not in (None, ".notdef") for code in cmap)
+                    if descendant.get("/PBBaseCMap") is True
+                    else all(base.get(code) == name for code, name in cmap.items()))
+        if cmap and use_base:
+            cmap = {code: name for code, name in base.items() if name != ".notdef"}
         if 32 not in cmap:
             # FontBuilder and the text writer require a space metric.
             return None

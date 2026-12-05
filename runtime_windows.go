@@ -77,6 +77,10 @@ type printContentOptions struct {
 }
 
 type viewRequest struct {
+	TrackWorkingTokens []int `json:"track_working_tokens,omitempty"`
+	BlockedText    []int `json:"blocked_text,omitempty"`
+	BlockedObjects []int `json:"blocked_objects,omitempty"`
+	HiddenObjects  []int `json:"hidden_objects,omitempty"`
  PrintContent *printContentOptions `json:"print_content,omitempty"`
 	Pixels       int              `json:"pixels,omitempty"`
 	Page         int              `json:"page,omitempty"`
@@ -104,6 +108,7 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+	WorkingRemap map[int]int `json:"working_remap,omitempty"`
 	ExportTarget json.RawMessage `json:"export_target,omitempty"`
  ExportSources json.RawMessage `json:"export_sources,omitempty"`
 	Inventory    *pageInventory         `json:"inventory,omitempty"`
@@ -122,9 +127,7 @@ type viewResponse struct {
 	RasterWidth  int                     `json:"raster_width"`
 	RasterHeight int                     `json:"raster_height"`
 	RasterScale  float64                 `json:"raster_scale"`
-	DragLayer    bool                    `json:"drag_layer,omitempty"`
 	DragBounds   searchRect              `json:"drag_bounds,omitempty"`
-	dragPixels   []byte
 	Plates       []plateInfo             `json:"plates"`
 	UsedPlates   []plateInfo             `json:"used_plates"`
 	MergeInfo    []mergeSourceInfo       `json:"merge_info"`

@@ -12,7 +12,7 @@ from PIL import Image
 
 from proof import BOXES, page_box
 from reader_render import render_screen
-from text_edit import IDENTITY, compose, instruction, integer_marks, invert, pikepdf_operators, TextError
+from text_edit import IDENTITY, STRIKE, compose, instruction, integer_marks, invert, pikepdf_operators, strike_end, TextError
 
 
 class ObjectError(ValueError):
@@ -78,6 +78,11 @@ def draws(page, operators):
 
         if in_text:
             continue
+        if first is None and name == "BMC" and tuple(args) == (STRIKE,):
+            end = strike_end(operators, index)
+            if end > index:
+                skip = end
+                continue
         if first is None and name == "BMC" and list(args) == [IMAGE_CROP]:
             if cropped := cropped_image_draw(operators, index, matrix, xobjects):
                 skip = cropped.end
@@ -614,11 +619,14 @@ def translate_image_crop(page, operators, item, edit):
     return moved
 
 
-def crop_motion_preview(page, operators, items, edit, view):
+def crop_motion_preview(document, page, number, operators, items, edit, view):
+    from working_view import copy_view_catalog
+
     updated = translate_image_crop(page, operators, selected_image(items), edit)
     buffer = BytesIO()
     with pdf.Pdf.new() as sample:
-        sample.pages.append(page)
+        sample.add_pages_from(document, [number-1], forms="preserve", outlines="ignore")
+        copy_view_catalog(document, sample)
         sample.pages[0].obj.Contents = sample.make_stream(pdf.unparse_content_stream(updated))
         sample.save(buffer, fix_metadata_version=False)
         preview = render_screen(sample, buffer.getvalue(), {**view, "page": 1, "pixels": 1200}, "")
@@ -660,14 +668,21 @@ def isolated_move_span(operators, item):
     return item
 
 
-def translated_draw(operators, item, delta):
-    dx, dy = delta
+def draw_transform(matrix, transform):
+    return compose(invert(matrix), compose(transform, matrix))
+
+
+def transformed_draw(operators, item, transform):
     try:
-        a, b, c, d, _, _ = invert(item.matrix)
+        local = draw_transform(item.matrix, transform)
     except TextError as exc:
         raise ObjectError(str(exc)) from exc
-    return [instruction("q"), instruction("cm", 1, 0, 0, 1, a*dx+c*dy, b*dx+d*dy),
+    return [instruction("q"), instruction("cm", *local),
             *operators[item.first:item.end], instruction("Q")]
+
+
+def translated_draw(operators, item, delta):
+    return transformed_draw(operators, item, (*IDENTITY[:4], *delta))
 
 
 def omit_draws(operators, items):

@@ -25,7 +25,7 @@ func (a *app) swapLocalVersion(next documentContent, pages []int, damage *pageDa
 	v.resetSearch()
 	a.clearTextSelection()
 	move := &v.contentMove
-	if move.dropped && move.backdrop != nil && damage != nil && move.pick.source == damage.page {
+	if move.dropped && move.preview != nil && damage != nil && move.pick.source == damage.page {
 		move.settling = true
 	} else {
 		v.cancelCanvasContentMove()
@@ -40,15 +40,16 @@ func (a *app) swapLocalVersion(next documentContent, pages []int, damage *pageDa
 	// pages and outstanding caches while switching the file revision.
 	v.draft, v.draftInfo, v.history = next.draft, next.draftInfo, next.history
 	v.geometry = next.geometry // immutable version snapshot, including Undo/Redo
- v.guides=next.guides
- v.guideSelection.clear()
+	v.guides = next.guides
+	v.guideSelection.clear()
+	v.restoreWorkingPages(next.workingPages, pages)
 	if !visuallyUnchanged {
 		for _, page := range pages {
 			v.invalidateEditedPage(page, damage)
 		}
 		invalidate(v.pageList)
 	}
-	setText(v.search.input, query)
+	v.setSearchInputs(query)
 	v.updateDocumentInfo()
 	a.updateActions()
 	v.changedViewport()
@@ -59,11 +60,14 @@ func (v *documentView) invalidateEditedPage(page int, damage *pageDamage) {
 	// Thumbnails and print proof may use a different page box or color model.
 	v.thumbnails.remove(page)
 	v.printPreview.remove(page)
-	delete(v.prefetchFailed, page)
 	if v.proofPage == page {
 		v.clearPlateView()
 	}
+	v.invalidateReadingPage(page, damage)
+}
 
+func (v *documentView) invalidateReadingPage(page int, damage *pageDamage) {
+	delete(v.prefetchFailed, page)
 	repair := damage != nil && damage.page == page && damage.box == v.box() && !v.proofMode()
 	base := screenTile{page: page}
 	if frame := v.reading.frames[page]; repair && frame.image != nil && frame.scale > 0 {
@@ -182,6 +186,9 @@ func (v *documentView) finishRasterPatch(job readerJob) {
 		v.invalidateRasterArea(rect{dirty.left - 2, dirty.top - 2, dirty.right + 2, dirty.bottom + 2})
 	}
 	v.settleContentPreview(target.page)
+	// These overlays were suppressed while the page was damaged. The
+	// raster patch alone does not invalidate their full length.
+	v.invalidateRestoredGuides(target.page)
 	v.schedule()
 }
 

@@ -128,6 +128,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		// Optional partial geometry is checked against the unchanged reader dimensions.
 		next.geometry = refreshReaderGeometry(base.geometry, base.sizes, data.ChangedPages, data.ChangedPageGeometry)
 		next.draft, next.draftInfo = req.Output, info
+		next.workingPages = v.remapWorkingPages(data.ChangedPages, data.WorkingRemap)
 		next.history = []pageEdit{{draftBase: &base, draftAction: req.Action, changedPages: data.ChangedPages, damage: a.draftDamage}}
 		a.swapLocalVersion(next, data.ChangedPages, a.draftDamage, req.Action == "ocr")
 		return true
@@ -169,7 +170,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	if found {
 		v.restore(anchor, w/2, h/2)
 	}
-	setText(v.search.input, query)
+	v.setSearchInputs(query)
 	v.updateDocumentInfo()
 	v.changedViewport()
 	return true

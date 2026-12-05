@@ -90,6 +90,21 @@ var uiItalicIcon []byte
 //go:embed assets/ui_underline.png
 var uiUnderlineIcon []byte
 
+//go:embed assets/ui_strikethrough.png
+var uiStrikethroughIcon []byte
+
+//go:embed assets/ui_small_caps.png
+var uiSmallCapsIcon []byte
+
+//go:embed assets/ui_baseline_up.png
+var uiBaselineUpIcon []byte
+
+//go:embed assets/ui_superscript.png
+var uiSuperscriptIcon []byte
+
+//go:embed assets/ui_subscript.png
+var uiSubscriptIcon []byte
+
 //go:embed assets/ui_duplicate.png
 var uiDuplicateIcon []byte
 
@@ -162,6 +177,18 @@ var uiStep97IconStrip []byte
 
 var uiStep97IconNames = []string{"i-font_width", "i-line_spacing", "i-letter_spacing"}
 
+//go:embed assets/ui_word_spacing.png
+var uiWordSpaceIcon []byte
+
+//go:embed assets/ui_paragraph_spacing.png
+var uiParagraphSpacingIcon []byte
+
+//go:embed assets/ui_indent_increase.png
+var uiIndentIncreaseIcon []byte
+
+//go:embed assets/ui_indent_decrease.png
+var uiIndentDecreaseIcon []byte
+
 // Approved Lucide magnet v0.456.0. ISC license in docs/pracovni/rozhrani/ikony/lucide/LICENSE.
 //go:embed assets/ui_snap_magnet.png
 var uiSnapMagnetIcon []byte
@@ -227,6 +254,11 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-bold", uiBoldIcon},
 		{"i-italic", uiItalicIcon},
 		{"i-underline", uiUnderlineIcon},
+		{"i-strikethrough", uiStrikethroughIcon},
+		{"i-small_caps", uiSmallCapsIcon},
+		{"i-baseline_up", uiBaselineUpIcon},
+		{"i-superscript", uiSuperscriptIcon},
+		{"i-subscript", uiSubscriptIcon},
 		{"i-duplicate", uiDuplicateIcon},
 		{"i-page_previous", uiPagePreviousIcon},
 		{"i-page_next", uiPageNextIcon},
@@ -265,8 +297,12 @@ func loadUIIconAtlas() uiIconAtlas {
 	atlas.appendStrip(uiStep97IconStrip,uiStep97IconNames)
  atlas.appendPDFDocument()
  atlas.appendRulerSymbol()
- atlas.appendGuideRowSymbols()
+ atlas.appendGuideTrash()
  atlas.appendStrip(uiSnapMagnetIcon,[]string{"i-snap_magnet"})
+	atlas.appendStrip(uiWordSpaceIcon, []string{"i-word_spacing"})
+	atlas.appendStrip(uiParagraphSpacingIcon, []string{"i-paragraph_spacing"})
+	atlas.appendStrip(uiIndentIncreaseIcon, []string{"i-indent_increase"})
+	atlas.appendStrip(uiIndentDecreaseIcon, []string{"i-indent_decrease"})
 	return atlas
 }
 
@@ -375,38 +411,25 @@ func (atlas *uiIconAtlas) appendRulerSymbol(){
  atlas.pixels=combined
 }
 
-// Approved v3.26 guide trash and unlock geometry; round stroke 1.7.
-// SVG arcs sampled at one-degree intervals.
-func (atlas *uiIconAtlas) appendGuideRowSymbols(){
- type segment [4]float64
- trash:=[]segment{{4,7,20,7},{9,4,15,4},{15,4,16,7},{16,7,8,7},{8,7,9,4},{7,7,8,20},{8,20,16,20},{16,20,17,7},{10,10,10,17},{14,10,14,17}}
- unlock:=[]segment{{8,10,16,10},{18,12,18,19},{16,21,8,21},{6,19,6,12},{9,10,9,7}}
- arc:=func(lines *[]segment,cx,cy,r float64,start,end int){
-  for i:=start;i<end;i++{
-   a,b:=float64(i)*math.Pi/180,float64(i+1)*math.Pi/180
-   *lines=append(*lines,segment{cx+r*math.Cos(a),cy+r*math.Sin(a),cx+r*math.Cos(b),cy+r*math.Sin(b)})
+// The shared unlock symbol is already in the embedded atlas.
+func (atlas *uiIconAtlas) appendGuideTrash() {
+ const name="i-guide_trash"
+ if _,ok:=atlas.slots[name];ok{panic("duplicate UI icon: "+name)}
+ lines:=[][4]float64{{4,7,20,7},{9,4,15,4},{15,4,16,7},{16,7,8,7},{8,7,9,4},{7,7,8,20},{8,20,16,20},{16,20,17,7},{10,10,10,17},{14,10,14,17}}
+ n,width:=atlas.tile,atlas.pixels.Bounds().Dx()
+ combined:=image.NewRGBA(image.Rect(0,0,width+n,n))
+ draw.Draw(combined,image.Rect(0,0,width,n),atlas.pixels,atlas.pixels.Bounds().Min,draw.Src)
+ for y:=0;y<n;y++{for x:=0;x<n;x++{
+  px,py:=(float64(x)+0.5)*24/float64(n),(float64(y)+0.5)*24/float64(n)
+  distance:=math.Inf(1)
+  for _,l:=range lines{
+   dx,dy:=l[2]-l[0],l[3]-l[1]
+   t:=max(0.,min(1.,((px-l[0])*dx+(py-l[1])*dy)/(dx*dx+dy*dy)))
+   distance=min(distance,math.Hypot(px-l[0]-t*dx,py-l[1]-t*dy))
   }
- }
- arc(&unlock,8,12,2,180,270);arc(&unlock,16,12,2,270,360)
- arc(&unlock,16,19,2,0,90);arc(&unlock,8,19,2,90,180)
- arc(&unlock,12,7,3,180,360)
- for _,entry:=range []struct{name string;lines []segment}{{"i-guide_trash",trash},{"i-guide_unlock",unlock}}{
-  if _,ok:=atlas.slots[entry.name];ok{panic("duplicate UI icon: "+entry.name)}
-  n,width:=atlas.tile,atlas.pixels.Bounds().Dx()
-  combined:=image.NewRGBA(image.Rect(0,0,width+n,n))
-  draw.Draw(combined,image.Rect(0,0,width,n),atlas.pixels,atlas.pixels.Bounds().Min,draw.Src)
-  for y:=0;y<n;y++{for x:=0;x<n;x++{
-   px,py:=(float64(x)+.5)*24/float64(n),(float64(y)+.5)*24/float64(n)
-   distance:=math.Inf(1)
-   for _,l:=range entry.lines{
-    dx,dy:=l[2]-l[0],l[3]-l[1]
-    t:=max(0.,min(1.,((px-l[0])*dx+(py-l[1])*dy)/(dx*dx+dy*dy)))
-    distance=min(distance,math.Hypot(px-l[0]-t*dx,py-l[1]-t*dy))
-   }
-   alpha:=uint8(math.Round(255*max(0.,min(1.,(.85-distance)*float64(n)/24+0.5))))
-   combined.SetRGBA(width+x,y,color.RGBA{alpha,alpha,alpha,alpha})
-  }}
-  atlas.slots[entry.name]=len(atlas.slots)
-  atlas.pixels=combined
- }
+  alpha:=uint8(math.Round(255*max(0.,min(1.,(.85-distance)*float64(n)/24+0.5))))
+  combined.SetRGBA(width+x,y,color.RGBA{alpha,alpha,alpha,alpha})
+ }}
+ atlas.slots[name]=len(atlas.slots)
+ atlas.pixels=combined
 }

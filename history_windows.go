@@ -2,7 +2,6 @@ package main
 
 import (
 	"math"
-	"unsafe"
 )
 
 const (
@@ -31,8 +30,9 @@ func (a *app) doInlineHistory(command documentCommand) {
 		message = 0x00c7 // EM_UNDO
 	}
 	sendMessage.Call(e.handle, message, 0, 0)
-	format := inlineParaFormat{size: uint32(unsafe.Sizeof(inlineParaFormat{}))}
-	sendMessage.Call(e.handle, 0x043d, 0, uintptr(unsafe.Pointer(&format))) // EM_GETPARAFORMAT
+	e.typographySpans = nil
+	e.paragraphSpacing = nil
+	format := readInlineParagraph(e.handle)
 	e.loading = true
 	if format.mask&0x100 != 0 && format.rule == 5 && format.spacing != int32(math.Round(e.previewStyle.leading*20)) {
 		leading := float64(format.spacing) / 20

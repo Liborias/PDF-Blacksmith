@@ -174,6 +174,8 @@ def check_block(folder, fonts):
     end = start + len("editable words")
     assert run["token"] == 0 and run["editable"] and run["block_token"] > 0
     assert abs(run["tracking"] - 0.243) < 0.00001
+    assert run["horizontal_scale"] == 81
+    assert run["word_spacing"] == .891
     original_bytes = original.read_bytes()
     selection = [{"token": run["block_token"], "glyphs": list(range(start, end))}]
     output = folder / "laid-out.pdf"
@@ -362,6 +364,674 @@ def check_rich_text_in_shared_form(folder, fonts):
     assert all(run["block"] and run["editable"] for run in (first, second, heading))
 
 
+def check_strikethrough(folder, fonts):
+    source, target, revised = (folder / f"strike-{name}.pdf" for name in ("source", "inserted", "revised"))
+    fixture(source)
+    original = source.read_bytes()
+    word = "Přeškrtnutí"
+    content = "Úvod " + word + " závěr"
+    regular = dict(font="Liberation Sans", size=16, tracking=.35, color=0, bold=True)
+    start, end = 5, 5+len(word)
+    block = dict(text=content, align="left", width=265, height=110, leading=1.2,
+                 tracking=.35, baseline_offset=15, origin=[35, 185], rotation=0,
+                 runs=[dict(regular, start=0, end=start, underline=True),
+                       dict(regular, start=start, end=end, strike=True, underline=True),
+                       dict(regular, start=end, end=len(content))])
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=16, block=block))
+    dispatch(request)
+
+    def decorations(path):
+        from text_edit import decoration_rects, source_objects, strike_marks, text_tree, transform_point
+        with pdf.Pdf.open(path) as document:
+            assert not document.check_pdf_syntax()
+            page = document.pages[0]
+            _, shows = text_tree(page)
+            runs = source_objects(page, shows)
+            marks = []
+            for run in runs:
+                if run["strike"]:
+                    operators, token, *_ = shows[run["block_token"]]
+                    span = strike_marks(operators, token)
+                    rects, _ = decoration_rects(operators, span.start-1)
+                    for index in rects:
+                        x, y, w, h = map(float, operators[index].operands)
+                        if rects.start == span.start+2:
+                            matrix = tuple(map(float, operators[span.start+1].operands))
+                            x, y = transform_point(matrix, (x, y))
+                        marks.append((x, y, w, h))
+            return runs, marks
+
+    initial, rectangles = decorations(target)
+    run = next(run for run in initial if run["text"] == word)
+    assert run["strike"] and run["bold"] and run["underline"]
+    assert len(rectangles) == len(word)
+    assert next(run for run in initial if run["text"] == "Úvod")["underline"]
+    assert not next(run for run in initial if run["text"] == "závěr")["strike"]
+    moved = folder / "strike-moved.pdf"
+    dispatch(dict(action="object_edit", input=str(target), output=str(moved),
+                  text_selection=[dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))],
+                  object_edit=dict(operation="move_selection", delta=[15, -20], tokens=[])))
+    moved_runs, moved_rectangles = decorations(moved)
+    assert next(item for item in moved_runs if item["text"] == word)["strike"]
+    for (x, y, width, height), actual in zip(rectangles, moved_rectangles, strict=True):
+        assert all(abs(a-b) < .001 for a, b in zip(actual, (x+15, y-20, width, height)))
+
+    scaled = folder / "strike-scaled.pdf"
+    dispatch(dict(action="object_edit", input=str(target), output=str(scaled),
+                  text_selection=[dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))],
+                  object_edit=dict(operation="scale_selection", selection_scale=.8, anchor=[35, 185])))
+    scaled_runs, scaled_rectangles = decorations(scaled)
+    span = next(item for item in scaled_runs if item["text"] == word)
+    assert span["strike"] and span["underline"] and span["block_token"]
+    for (x, y, width, height), actual in zip(rectangles, scaled_rectangles, strict=True):
+        desired = (x*.8, y*.8, width*.8, height*.8)  # Rectangles are relative to the authored frame origin.
+        assert all(abs(a-b) < .001 for a, b in zip(actual, desired))
+
+    rotated = folder / "strike-rotated.pdf"
+    dispatch(dict(action="object_edit", input=str(target), output=str(rotated),
+                  text_selection=[dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))],
+                  object_edit=dict(operation="rotate_selection", selection_angle=90, anchor=[35, 185])))
+    rotated_runs, rotated_rectangles = decorations(rotated)
+    span = next(item for item in rotated_runs if item["text"] == word)
+    assert span["strike"] and span["underline"] and span["block_token"]
+    for (x, y, width, height), actual in zip(rectangles, rotated_rectangles, strict=True):
+        assert all(abs(a-b) < .001 for a, b in zip(actual, (-y, x, width, height)))
+
+    left, right = 3, 6
+    glyphs = run["glyphs"]
+    replacement = word[left:right]
+    block = {**block, "text": replacement, "origin": [glyphs[left]["origin"][0], 185],
+             "selection": [dict(token=run["block_token"], glyphs=list(range(left, right)))],
+             "runs": [dict(regular, start=0, end=len(replacement), underline=True)]}
+    dispatch({**request, "input": str(target), "output": str(revised),
+              "text_edit": dict(size=16, block=block)})
+    reopened, retained = decorations(revised)
+    assert retained == rectangles[:left] + rectangles[right:]
+    plain = next(run for run in reopened if run["text"] == replacement and not run["strike"])
+    assert plain["bold"] and plain["underline"]
+    assert abs(plain["glyphs"][0]["origin"][0] - glyphs[left]["origin"][0]) < .001
+    assert next(run for run in reopened if run["text"] == "Úvod")["underline"]
+    assert source.read_bytes() == original
+    before_probe = dispatch(dict(action="object_probe", input=str(source)))["object_page"]["objects"]
+    after_probe = dispatch(dict(action="object_probe", input=str(target)))["object_page"]["objects"]
+    # Strikethrough stays attached to the text. Only the two existing-style
+    # underlines are exposed as independent paths by the object probe.
+    assert len(after_probe) == len(before_probe) + 2
+    with pdfium.PdfDocument(source) as a, pdfium.PdfDocument(revised) as b:
+        assert ImageChops.difference(read_page(a, 1)[1], read_page(b, 1)[1]).getbbox() is None
+
+
+
+def check_scripts(folder, fonts):
+    source, target, revised, invalid = (folder / f"script-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "H2O x3"
+    regular = dict(font="Liberation Sans", size=20, tracking=.35, color=0, bold=True)
+    runs = [dict(regular, start=start, end=end, script=script) for start, end, script in
+            ((0, 1, 0), (1, 2, -1), (2, 5, 0), (5, 6, 1))]
+    runs[-1]["strike"] = True
+    block = dict(text=content, align="left", width=140, height=140, leading=1.2,
+                 tracking=.35, baseline_offset=18, origin=[180, 95], rotation=90, wrap=True,
+                 runs=runs)
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return {run["text"]: run for run in desc["objects"] if run["block"]}
+
+    inserted = frame(target)
+    assert set(inserted) == {"H", "2", "O x", "3"}
+    assert all(run["editable"] and run["bold"] for run in inserted.values())
+    base = inserted["H"]["glyphs"][0]["origin"][0]
+    for digit, kind, expected_rise in (("2", -1, -4.), ("3", 1, 6.4)):
+        run = inserted[digit]
+        assert run["script"] == kind and run["base_size"] == 20 and run["size"] == 15
+        assert run["script_rise"] == expected_rise
+        # A quarter turn maps positive rise to decreasing page X.
+        assert abs(run["glyphs"][0]["origin"][0] + expected_rise - base) < .001
+        assert run["block"]["row"] == inserted["H"]["block"]["row"]
+    assert inserted["3"]["strike"] and "script" not in inserted["O x"]
+
+    wrapped = folder / "script-wrapped.pdf"
+    dispatch({**request, "output": str(wrapped), "text_edit": {
+        "insert": True, "size": 20, "block": {**block, "width": 48}}})
+    wrapped_runs = frame(wrapped)
+    assert wrapped_runs["2"]["block"]["row"] == 0 and wrapped_runs["3"]["block"]["row"] == 1
+    assert wrapped_runs["2"]["block"]["paragraph"] == wrapped_runs["3"]["block"]["paragraph"]
+
+    full_frame = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))
+                  for run in inserted.values()]
+    replacement = [dict(run) for run in runs]
+    replacement[-1]["script"] = 0
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 20, "block": {**block, "selection": full_frame, "runs": replacement}}})
+    reopened = frame(revised)
+    assert reopened["2"]["script"] == -1 and reopened["2"]["glyphs"] == inserted["2"]["glyphs"]
+    assert reopened["3"]["size"] == 20 and reopened["3"]["strike"] and "script" not in reopened["3"]
+    assert abs(reopened["3"]["glyphs"][0]["origin"][0] - base) < .001
+    assert source.read_bytes() == original
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+    with pdfium.PdfDocument(source) as a, pdfium.PdfDocument(revised) as b:
+        assert ImageChops.difference(read_page(a, 1)[1], read_page(b, 1)[1]).getbbox() is None
+
+    replacement[-1]["script"] = 2
+    try:
+        dispatch({**request, "output": str(invalid), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "runs": replacement}}})
+    except UserError:
+        assert not invalid.exists()
+    else:
+        raise AssertionError("Invalid script format was written.")
+
+
+def check_small_caps(folder, fonts):
+    from io import BytesIO
+    import shutil
+
+    from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+    from fontTools.ttLib import TTFont
+
+    from block_fonts import block_face, embed_face, small_cap_glyphs
+    from embedded_fonts import embedded_truetype, unicode_codes
+    from text_edit import show_items, text_tree
+
+    local_fonts = folder / "small-caps-fonts"
+    local_fonts.mkdir()
+    font_path = local_fonts / "LiberationSans-Regular.ttf"
+    shutil.copyfile(fonts / font_path.name, font_path)
+    with TTFont(font_path) as font:
+        # Deliberately distinctive substitutions with a supported default
+        # Latin feature. The b is left alone to exercise synthetic fallback.
+        addOpenTypeFeaturesFromString(font, """
+            languagesystem latn dflt;
+            lookup caps useExtension { sub a by A; sub ccaron by Ccaron; } caps;
+            feature smcp { lookup caps; } smcp;
+        """)
+        font.save(font_path)
+
+    # Older app PDFs may use a complete font but include only lowercase
+    # characters in the PDF mapping. The uppercase fallback still exists.
+    with pdf.Pdf.new() as document:
+        page = document.add_blank_page()
+        face = block_face("Liberation Sans", {}, fonts)
+        name, _ = embed_face(document, page, face, ["b"])
+        embedded_font = page.Resources.Font[name]
+        alias, _, data = embedded_truetype(embedded_font, unicode_codes(embedded_font))
+        recovered = block_face(alias, {}, fonts, data)
+        assert small_cap_glyphs(recovered, "b")["b"].glyph == "B"
+
+    source, target, revised = (folder / f"small-caps-{name}.pdf" for name in ("source", "inserted", "revised"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "aA čab"
+    normal = dict(font="Liberation Sans", size=20, tracking=.3, color=0)
+    block = dict(text=content, align="left", width=135, height=125, leading=1.2,
+                 tracking=.3, baseline_offset=18, origin=[35, 185], rotation=0, wrap=True,
+                 runs=[dict(normal, start=0, end=1), dict(normal, start=1, end=6, small_caps=True)])
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(local_fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    probe = dict(action="text_probe", input=str(target))
+    description = dispatch(probe)["text_page"]
+    runs = [run for run in description["objects"] if run["block"]]
+    assert [run["text"] for run in runs] == ["a", "A ča", "b"], runs
+    assert [run.get("small_caps", False) for run in runs] == [False, True, True]
+    assert runs[1]["size"] == 20 and runs[2]["size"] == 16 and runs[2]["base_size"] == 20
+    assert all(run["editable"] for run in runs)
+    aliases = {run["face"] for run in runs}
+    assert len(aliases) == 1
+    alias = aliases.pop()
+    assert alias in description["fonts"]
+
+    def painted_glyphs(path, spans):
+        painted = []
+        with pdf.Pdf.open(path) as document:
+            assert not document.check_pdf_syntax()
+            page = document.pages[0]
+            _, shows = text_tree(page)
+            for run in spans:
+                operators, index, state, *_ = shows[run["block_token"]]
+                font = state[0].DescendantFonts[0]
+                mapping = font.CIDToGIDMap.read_bytes()
+                with TTFont(BytesIO(font.FontDescriptor.FontFile2.read_bytes())) as embedded:
+                    codes = b"".join(bytes(value) for value in show_items(operators[index-1])
+                                     if isinstance(value, pdf.String))
+                    for start in range(0, len(codes), 2):
+                        cid = int.from_bytes(codes[start:start+2], "big")
+                        painted.append(embedded.getGlyphName(int.from_bytes(mapping[2*cid:2*cid+2], "big")))
+        return painted
+
+    assert painted_glyphs(target, runs) == ["a", "A", "space", "Ccaron", "A", "B"]
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in runs]
+    dispatch({**request, "input": str(target), "output": str(revised), "text_fonts": str(fonts), "text_edit": {
+        "size": 20, "block": {**block, "selection": selection,
+                               "runs": [dict(normal, font=alias, start=0, end=len(content))]}}})
+    reopened = [run for run in dispatch({**probe, "input": str(revised)})["text_page"]["objects"] if run["block"]]
+    assert len(reopened) == 1 and reopened[0]["text"] == content and reopened[0]["size"] == 20
+    assert not reopened[0].get("small_caps", False)
+    assert painted_glyphs(revised, reopened) == ["a", "A", "space", "ccaron", "a", "b"]
+    assert source.read_bytes() == original
+
+
+def check_baseline_shift(folder, fonts):
+    source, target, revised, invalid = (folder / f"baseline-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "ArčK"
+    style = dict(font="Liberation Sans", size=20, tracking=.3, color=0)
+    runs = [dict(style, start=0, end=1, baseline_shift=5.5),
+            dict(style, start=1, end=2, baseline_shift=-3.25, underline=True),
+            dict(style, start=2, end=3, baseline_shift=-6.4, script=1, small_caps=True),
+            dict(style, start=3, end=4)]
+    block = dict(text=content, align="left", width=140, height=140, leading=1.2,
+                 tracking=.3, baseline_offset=18, origin=[180, 95], rotation=90, wrap=True,
+                 runs=runs)
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return {run["text"]: run for run in desc["objects"] if run["block"]}
+
+    inserted = frame(target)
+    assert set(inserted) == set(content)
+    assert all(run["editable"] for run in inserted.values())
+    base = inserted["K"]["glyphs"][0]["origin"][0]
+    for char, shift, total in (("A", 5.5, 5.5), ("r", -3.25, -3.25), ("č", -6.4, 0)):
+        run = inserted[char]
+        assert run["baseline_shift"] == shift
+        # A quarter turn maps positive rise to decreasing page X.
+        assert abs(run["glyphs"][0]["origin"][0] + total - base) < .001
+        assert run["block"]["row"] == inserted["K"]["block"]["row"]
+    assert inserted["r"]["underline"] and inserted["r"]["size"] == 20
+    scripted = inserted["č"]
+    assert scripted["script"] == 1 and scripted["script_rise"] == 6.4 and scripted["small_caps"]
+    assert abs(scripted["size"] - 12) < .001 and abs(scripted["base_size"] - 20) < .001
+
+    replacement = [dict(run) for run in runs]
+    replacement[1]["baseline_shift"] = 0
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))
+                 for run in inserted.values()]
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 20, "block": {**block, "selection": selection, "runs": replacement}}})
+    reopened = frame(revised)
+    assert reopened["A"]["glyphs"] == inserted["A"]["glyphs"] and reopened["A"]["baseline_shift"] == 5.5
+    assert "baseline_shift" not in reopened["r"] and reopened["r"]["underline"]
+    assert abs(reopened["r"]["glyphs"][0]["origin"][0] - base) < .001
+    assert reopened["č"]["baseline_shift"] == -6.4 and reopened["č"]["script"] == 1
+    assert source.read_bytes() == original
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+    with pdfium.PdfDocument(source) as a, pdfium.PdfDocument(revised) as b:
+        assert ImageChops.difference(read_page(a, 1)[1], read_page(b, 1)[1]).getbbox() is None
+
+    replacement[0]["baseline_shift"] = 20.05
+    try:
+        dispatch({**request, "output": str(invalid), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "runs": replacement}}})
+    except UserError:
+        assert not invalid.exists()
+    else:
+        raise AssertionError("Invalid baseline shift was written.")
+
+
+def check_character_width(folder, fonts):
+    from block_fonts import block_face
+
+    source, target, revised, invalid = (folder / f"char-width-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "MM MM MM"
+    style = dict(font="Liberation Sans", size=20, tracking=1.5, color=0)
+    runs = [dict(style, start=0, end=3, horizontal_scale=75, underline=True),
+            dict(style, start=3, end=6, horizontal_scale=150, baseline_shift=3),
+            dict(style, start=6, end=8)]
+    block = dict(text=content, align="left", width=160, height=140, leading=1.2,
+                 tracking=1.5, baseline_offset=18, origin=[180, 95], rotation=90, wrap=True,
+                 runs=runs)
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return desc, [run for run in desc["objects"] if run["block"]]
+
+    nominal_advance = block_face("Liberation Sans", {}, fonts).widths["M"] * .02
+    desc, spans = frame(target)
+    assert len(spans) == 3 and all(run["editable"] for run in spans)
+    assert {run["block"]["width"] for run in spans} == {160}
+    aliases = {run["face"] for run in spans}
+    assert len(aliases) == 1
+    alias = aliases.pop()
+    assert alias in desc["fonts"]
+    for run, scale in zip(spans, (75, 150, 100)):
+        assert run.get("horizontal_scale", 100) == scale
+        assert run["text"] == "MM" and run["size"] == 20
+        assert abs(run["tracking"] - 1.5) < .001
+        # With the frame turned by 90°, advance goes along the PDF Y axis.
+        first, second = run["glyphs"][:2]
+        assert abs(second["origin"][1] - first["origin"][1] - nominal_advance*scale/100 - 1.5) < .001
+    assert spans[0]["underline"] and spans[1]["baseline_shift"] == 3
+
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in spans]
+    changed = [dict(run, font=alias) for run in runs]
+    changed[1]["horizontal_scale"] = 100
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 20, "block": {**block, "selection": selection, "runs": changed}}})
+    _, reopened = frame(revised)
+    assert reopened[0]["glyphs"] == spans[0]["glyphs"]
+    assert reopened[1]["baseline_shift"] == 3 and "horizontal_scale" not in reopened[1]
+    first, second = reopened[1]["glyphs"][:2]
+    assert abs(second["origin"][1] - first["origin"][1] - nominal_advance - 1.5) < .001
+    assert source.read_bytes() == original
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+        assert {75, 100} <= {float(args[0]) for args, op in pdf.parse_content_stream(document.pages[0]) if str(op) == "Tz"}
+        assert all(run.get("horizontal_scale", 100) != 150 for run in reopened)
+
+    for scale, expected in ((75, [3, 1]), (150, [1, 1, 1, 1])):
+        wrapped = folder / f"char-width-wrap-{scale}.pdf"
+        dispatch({**request, "output": str(wrapped), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "width": 45, "text": "MMMM",
+                "runs": [dict(style, start=0, end=4, horizontal_scale=scale)]}}})
+        _, wrapped_runs = frame(wrapped)
+        assert [len(run["text"]) for run in wrapped_runs] == expected
+
+    changed[0] = dict(style, start=0, end=3, horizontal_scale=200.05)
+    try:
+        dispatch({**request, "output": str(invalid), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "runs": changed}}})
+    except UserError:
+        assert not invalid.exists()
+    else:
+        raise AssertionError("Invalid character scale was written.")
+
+
+def check_word_spacing(folder, fonts):
+    from block_fonts import block_face
+
+    source, target, revised, invalid = (folder / f"word-space-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "A B C D"
+    style = dict(font="Liberation Sans", size=20, tracking=1.5, color=0)
+    runs = [dict(style, start=0, end=4, horizontal_scale=150, word_spacing=7.25, underline=True),
+            dict(style, start=4, end=7, horizontal_scale=75, word_spacing=-2.5)]
+    block = dict(text=content, align="left", width=160, height=140, leading=1.2, tracking=1.5,
+                 baseline_offset=18, origin=[180, 95], rotation=90, wrap=True, runs=runs)
+    request = dict(action="text_edit", input=str(source), output=str(target),
+                   text_fonts=str(fonts), text_edit=dict(insert=True, size=20, block=block))
+    dispatch(request)
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return [run for run in desc["objects"] if run["block"]]
+
+    def spacing(run, glyph):
+        widths = block_face("Liberation Sans", {}, fonts).widths
+        scale = run["horizontal_scale"]/100
+        displayed = run["glyphs"][2]["origin"][1] - run["glyphs"][0]["origin"][1]
+        return displayed - (widths[glyph] + widths[" "])*.02*scale - 3
+
+    before = frame(target)
+    assert [run["text"] for run in before] == ["A B", "C D"]
+    assert all(run["editable"] for run in before)
+    assert before[0]["underline"]
+    for run, glyph, expected in zip(before, "AC", (7.25, -2.5)):
+        assert run["word_spacing"] == expected
+        assert abs(spacing(run, glyph) - expected) < .001
+
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in before]
+    changed = [dict(run, font=source_run["face"]) for run, source_run in zip(runs, before)]
+    changed[1]["word_spacing"] = 0
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 20, "block": {**block, "selection": selection, "runs": changed}}})
+    reopened = frame(revised)
+    assert reopened[0]["glyphs"] == before[0]["glyphs"]
+    assert reopened[1].get("word_spacing", 0) == 0
+    assert abs(spacing(reopened[1], "C")) < .001
+    assert all(run["tracking"] == 1.5 for run in reopened)
+    assert source.read_bytes() == original
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+        assert any(str(op) == "TJ" for _, op in pdf.parse_content_stream(document.pages[0]))
+
+    for gap, rows in ((0, [0, 0, 0]), (15.5, [0, 0, 1])):
+        tight = folder / f"word-space-wrap-{gap}.pdf"
+        separate = [dict(style, start=index, end=index+1, word_spacing=gap if index == 1 else 0,
+                         horizontal_scale=75 if index == 1 else 100) for index in range(3)]
+        dispatch({**request, "output": str(tight), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "width": 40, "text": "A B", "runs": separate}}})
+        spans = frame(tight)
+        assert [run["block"]["row"] for run in spans] == rows
+        assert "".join(glyph["text"] for run in spans for glyph in run["glyphs"]) == "A B"
+        assert spans[1].get("word_spacing", 0) == gap and spans[1]["editable"]
+
+    changed[0]["word_spacing"] = 40.1
+    try:
+        dispatch({**request, "output": str(invalid), "text_edit": {
+            "insert": True, "size": 20, "block": {**block, "runs": changed}}})
+    except UserError:
+        assert not invalid.exists()
+    else:
+        raise AssertionError("Invalid word spacing was written.")
+
+
+def check_justified_frame(folder, fonts):
+    from block_fonts import block_face
+
+    source, left, justified, reopened = (folder / f"justify-{name}.pdf"
+                                         for name in ("source", "left", "block", "reopened"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "A  B C " + "M"*12 + "\nD E\n\nF G"
+    style = dict(font="Liberation Sans", size=12, tracking=.35, color=0)
+    runs = [dict(style, start=0, end=3, horizontal_scale=125, word_spacing=1.75, underline=True),
+            dict(style, start=3, end=7, horizontal_scale=75, word_spacing=-.5, strike=True),
+            dict(style, start=7, end=len(content))]
+    block = dict(text=content, align="justify", width=124, height=140, leading=1.2, tracking=.35,
+                 baseline_offset=10.8, origin=[180, 95], rotation=90, wrap=True, runs=runs)
+    request = dict(action="text_edit", input=str(source), text_fonts=str(fonts))
+    for path, alignment in ((left, "left"), (justified, "justify")):
+        dispatch({**request, "output": str(path), "text_edit": {
+            "insert": True, "size": 12, "block": {**block, "align": alignment}}})
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return [run for run in desc["objects"] if run["block"]]
+
+    def origins(spans, row):
+        return [glyph["origin"][1] for run in spans if run["block"]["row"] == row
+                for glyph in run["glyphs"] if glyph["text"] != " "]
+
+    natural, aligned = frame(left), frame(justified)
+    assert all(run["editable"] for run in aligned)
+    assert {run["block"]["alignment"] for run in aligned} == {3}
+    assert [(run["block"]["row"], run["block"]["paragraph"]) for run in aligned] == [
+        (0, 0), (0, 0), (1, 0), (2, 1), (4, 3)]
+    assert all(run["block"]["word_wrap"] == (run["block"]["row"] == 0) for run in aligned)
+    assert ["".join(glyph["text"] for glyph in run["glyphs"]) for run in aligned[:2]] == ["A  ", "B C "]
+    assert aligned[0]["word_spacing"] == 1.75 and aligned[1]["word_spacing"] == -.5
+    before, after = origins(natural, 0), origins(aligned, 0)
+    assert len(before) == len(after) == 3
+    assert abs(after[0]-before[0]) < .001
+    assert after[1]-before[1] > 10
+    assert abs((after[2]-before[2]) - 2*(after[1]-before[1])) < .001
+    final_c = block_face("Liberation Sans", {}, fonts).widths["C"]*.012*.75
+    assert abs((after[2]+final_c)-after[0]-block["width"]) < .001
+    for row in (1, 2, 4):
+        assert origins(natural, row) == origins(aligned, row)
+
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in aligned]
+    changed = [dict(run, font=source_run["face"]) for run, source_run in zip(runs, aligned)]
+    dispatch({**request, "input": str(justified), "output": str(reopened), "text_edit": {
+        "size": 12, "block": {**block, "selection": selection, "runs": changed}}})
+    saved = frame(reopened)
+    assert [run["glyphs"] for run in saved] == [run["glyphs"] for run in aligned]
+    with pdf.Pdf.open(reopened) as document:
+        assert not document.check_pdf_syntax()
+    assert source.read_bytes() == original
+
+
+def check_paragraph_spacing(folder, fonts):
+    source, plain, target, revised, invalid = (folder / f"paragraph-gaps-{name}.pdf"
+                                               for name in ("source", "plain", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "A B C " + "M"*12 + "\n\nD E\n"
+    style = dict(font="Liberation Sans", size=12, tracking=0, color=0)
+    gaps = [dict(before=6.25, after=9), dict(before=3.5, after=4), {}, dict(before=6)]
+    block = dict(text=content, align="justify", width=124, height=140, leading=1.2, tracking=0,
+                 baseline_offset=10.8, origin=[180, 95], rotation=90, wrap=True,
+                 runs=[dict(style, start=0, end=len(content))])
+    request = dict(action="text_edit", input=str(source), text_fonts=str(fonts))
+    for path, spacing in ((plain, {}), (target, dict(paragraph_spacing=gaps))):
+        dispatch({**request, "output": str(path), "text_edit": {
+            "insert": True, "size": 12, "block": {**block, **spacing}}})
+
+    def frame(path):
+        result = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return [run for run in result["objects"] if run["block"]]
+
+    base, moved = frame(plain), frame(target)
+    assert [r["text"] for r in moved] == ["A B C", "M"*12, "D E"]
+    assert "paragraph_spacing" not in base[0]["block"]
+    assert moved[0]["block"]["baseline_offset"] == 10.8
+    expected = [dict(before=item.get("before", 0), after=item.get("after", 0)) for item in gaps]
+    assert moved[0]["block"]["paragraph_spacing"] == expected
+    assert all("paragraph_spacing" not in run["block"] for run in moved[1:])
+    for natural, expanded, offset in zip(base, moved, (6.25, 6.25, 22.75)):
+        x, y = natural["glyphs"][0]["origin"]
+        after_x, after_y = expanded["glyphs"][0]["origin"]
+        assert abs(after_x-x-offset) < .001 and after_y == y
+
+    selection = [dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"])))) for run in moved]
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 12, "block": {**block, "selection": selection, "paragraph_spacing": expected}}})
+    assert [r["glyphs"] for r in frame(revised)] == [r["glyphs"] for r in moved]
+    assert frame(revised)[0]["block"]["paragraph_spacing"] == expected
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+    assert source.read_bytes() == original
+
+    for wrong, height in (([{**gaps[0], "before": -.1}, *gaps[1:]], 140),
+                          ([*gaps[:3], dict(after=121)], 140), (gaps[:3], 140), (gaps, 54)):
+        try:
+            dispatch({**request, "output": str(invalid), "text_edit": {
+                "insert": True, "size": 12, "block": {**block, "paragraph_spacing": wrong, "height": height}}})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError("Invalid paragraph spacing was written.")
+
+
+def check_paragraph_indents(folder, fonts):
+    source, target, revised, invalid = (folder / f"paragraph-indents-{name}.pdf"
+                                         for name in ("source", "inserted", "revised", "invalid"))
+    fixture(source)
+    original = source.read_bytes()
+    content = "AAA BBB CCC DDD EEE FFF GGG HHH\n\nIII JJJ"
+    style = dict(font="Liberation Mono", size=12, tracking=0, color=0)
+    formats = [dict(left=20, right=30, first=-8.5, before=5),
+               dict(left=7, right=8, first=-2),
+               dict(left=10, right=12, first=6)]
+    block = dict(text=content, align="justify", width=155, height=150, leading=1.2, tracking=0,
+                 baseline_offset=10.8, origin=[180, 95], rotation=90, wrap=True,
+                 paragraph_spacing=formats, runs=[dict(style, start=0, end=len(content))])
+    request = dict(action="text_edit", input=str(source), text_fonts=str(fonts))
+    dispatch({**request, "output": str(target), "text_edit": {"insert": True, "size": 12, "block": block}})
+
+    def frame(path):
+        desc = dispatch(dict(action="text_probe", input=str(path)))["text_page"]
+        return [r for r in desc["objects"] if r["block"]]
+
+    runs = frame(target)
+    assert [r["text"] for r in runs] == ["AAA BBB CCC DDD", "EEE FFF GGG", "HHH", "III JJJ"]
+    assert [r["block"]["paragraph"] for r in runs] == [0, 0, 0, 2]
+    for r, inset in zip(runs, (11.5, 20, 20, 16)):
+        assert abs(r["glyphs"][0]["origin"][1] - (95+inset)) < .001
+    for r in runs[:2]:
+        last = next(g for g in reversed(r["glyphs"]) if g["text"] != " ")
+        assert abs(last["origin"][1] + 7.2 - (95+155-30)) < .001
+    expected = [{**dict(before=0., after=0.), **item} for item in formats]
+    assert runs[0]["block"]["paragraph_spacing"] == expected
+
+    selected = [dict(token=r["block_token"], glyphs=list(range(len(r["glyphs"])))) for r in runs]
+    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+        "size": 12, "block": {**block, "selection": selected, "paragraph_spacing": expected}}})
+    assert [r["glyphs"] for r in frame(revised)] == [r["glyphs"] for r in runs]
+    assert frame(revised)[0]["block"]["paragraph_spacing"] == expected
+    with pdf.Pdf.open(revised) as document:
+        assert not document.check_pdf_syntax()
+    assert source.read_bytes() == original
+
+    grown = folder / "paragraph-indents-scaled.pdf"
+    pivot, factor = (180, 95), 1.2
+    dispatch(dict(action="object_edit", input=str(target), output=str(grown), text_selection=selected,
+                  object_edit=dict(operation="scale_selection", selection_scale=factor, anchor=list(pivot))))
+    scaled = frame(grown)
+    assert len(scaled) == len(runs)
+    assert scaled[0]["block"]["paragraph_spacing"] == [
+        {key: round(value*factor, 2) for key, value in layout.items()} for layout in expected]
+    for before, after in zip(runs, scaled):
+        assert after["editable"] and after["text"] == before["text"]
+        assert after["block"]["origin"] == pivot and after["block"]["width"] == 186
+        assert abs(after["matrix"][1]-factor) < .001
+        for glyph, actual in zip(before["glyphs"], after["glyphs"]):
+            desired = tuple(anchor + (value-anchor)*factor for value, anchor in zip(glyph["origin"], pivot))
+            assert all(abs(a-b) < .02 for a, b in zip(actual["origin"], desired))
+    reopened = folder / "paragraph-indents-scaled-reopened.pdf"
+    grown_selection = [dict(token=r["block_token"], glyphs=list(range(len(r["glyphs"])))) for r in scaled]
+    new_size = block["runs"][0]["size"]*factor
+    grown_edit = {**block, "width": scaled[0]["block"]["width"],
+                  "baseline_offset": scaled[0]["block"]["baseline_offset"],
+                  "paragraph_spacing": scaled[0]["block"]["paragraph_spacing"],
+                  "runs": [{**block["runs"][0], "size": new_size}], "selection": grown_selection}
+    dispatch({**request, "input": str(grown), "output": str(reopened),
+              "text_edit": {"size": new_size, "block": grown_edit}})
+    reread = frame(reopened)
+    assert [r["text"] for r in reread] == [r["text"] for r in scaled]
+    for run, prior in zip(reread, scaled):
+        for glyph, before in zip(run["glyphs"], prior["glyphs"], strict=True):
+            assert all(abs(a-b) < .02 for a, b in zip(glyph["origin"], before["origin"]))
+
+    rotated, edited = (folder / f"paragraph-indents-{suffix}.pdf" for suffix in ("rotated", "rotated-edited"))
+    dispatch(dict(action="object_edit", input=str(target), output=str(rotated), text_selection=selected,
+                  object_edit=dict(operation="rotate_selection", selection_angle=37.25, anchor=[180, 95])))
+    turned = frame(rotated)
+    assert [r["text"] for r in turned] == [r["text"] for r in runs]
+    saved = turned[0]["block"]
+    assert saved["rotation"] == 127.25 and saved["origin"] == (180, 95)
+    assert saved["paragraph_spacing"] == expected
+    tokens = [dict(token=r["block_token"], glyphs=list(range(len(r["glyphs"])))) for r in turned]
+    dispatch({**request, "input": str(rotated), "output": str(edited), "text_edit": {
+        "size": 12, "block": {**block, "selection": tokens, "rotation": saved["rotation"]}}})
+    for after, before in zip(frame(edited), turned, strict=True):
+        assert after["text"] == before["text"] and after["block"]["rotation"] == 127.25
+        for glyph, rotated_glyph in zip(after["glyphs"], before["glyphs"], strict=True):
+            assert all(abs(a-b) < .02 for a, b in zip(glyph["origin"], rotated_glyph["origin"]))
+
+    for bad_indent in (dict(left=-1), dict(first=120), dict(left=150, right=8), dict(left=20, first=108, right=30)):
+        try:
+            dispatch({**request, "output": str(invalid), "text_edit": {
+                "insert": True, "size": 12, "block": {**block, "paragraph_spacing": [bad_indent, *formats[1:]]}}})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError("Invalid paragraph indentation was written.")
+
 
 def check_embedded_subset(folder, fonts):
     from io import BytesIO
@@ -466,6 +1136,15 @@ if __name__ == "__main__":
         check_font_fallback(Path(tmp), fonts)
         check_catalog(Path(tmp), fonts)
         check_rich_text_in_shared_form(Path(tmp), fonts)
+        check_strikethrough(Path(tmp), fonts)
+        check_scripts(Path(tmp), fonts)
+        check_small_caps(Path(tmp), fonts)
+        check_baseline_shift(Path(tmp), fonts)
+        check_character_width(Path(tmp), fonts)
+        check_word_spacing(Path(tmp), fonts)
+        check_justified_frame(Path(tmp), fonts)
+        check_paragraph_spacing(Path(tmp), fonts)
+        check_paragraph_indents(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

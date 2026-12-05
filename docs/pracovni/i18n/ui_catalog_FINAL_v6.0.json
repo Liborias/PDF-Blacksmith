@@ -5307,8 +5307,8 @@
       "status": "native-ui"
     },
     "win32.properties.iconHelpTextStyleDefault": {
-      "cs": "Zvolte řez písma a případné podtržení.",
-      "en": "Choose a font style and optional underlining.",
+      "cs": "Zvolte řez písma, podtržení nebo přeškrtnutí.",
+      "en": "Choose a font style, underline or strikethrough.",
       "context": "property icon explanation",
       "status": "native-ui"
     },
@@ -5486,10 +5486,214 @@
       "context": "property icon explanation",
       "status": "native-ui"
     },
-    "win32.text.AdvancedPending": {
-      "cs": "Připravujeme: přeškrtnutí, kapitálky, indexy, mezery mezi slovy, posun účaří a odsazení odstavců.",
-      "en": "Planned: strikethrough, small caps, scripts, word spacing, baseline shift and paragraph indents.",
+    "win32.text.Strike": {
+      "cs": "Přeškrtnutí",
+      "en": "Strikethrough",
       "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.StrikeHelp": {
+      "cs": "Přepne přeškrtnutí vybraných znaků. Bez výběru se mění celý textový rámeček.",
+      "en": "Toggle strikethrough for selected characters. With no selection, change the entire text frame.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.AdvancedTypography": {
+      "cs": "Pokročilá typografie",
+      "en": "Advanced typography",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ScriptScope": {
+      "cs": "Nastavte kapitálky, index nebo posun účaří pro vybrané znaky. Bez výběru se mění celý textový rámeček.",
+      "en": "Apply small caps, a script or a baseline shift to selected characters. With no selection, change the entire text frame.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.SmallCaps": {
+      "cs": "Kapitálky",
+      "en": "Small caps",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.SmallCapsHelp": {
+      "cs": "Použije kapitálky z písma. Chybějící znaky nahradí zmenšenými velkými písmeny, pokud jsou dostupná.",
+      "en": "Use the font’s small caps. Where they are missing, use scaled capitals when available.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.Superscript": {
+      "cs": "Horní index",
+      "en": "Superscript",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.Subscript": {
+      "cs": "Dolní index",
+      "en": "Subscript",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.SuperscriptHelp": {
+      "cs": "Přepne horní index. Dalším stisknutím vrátí znaky na účaří.",
+      "en": "Toggle superscript. Click again to return the characters to the baseline.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.SubscriptHelp": {
+      "cs": "Přepne dolní index. Dalším stisknutím vrátí znaky na účaří.",
+      "en": "Toggle subscript. Click again to return the characters to the baseline.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.BaselineShift": {
+      "cs": "Posun účaří (pt)",
+      "en": "Baseline shift (pt)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.BaselineShiftHelp": {
+      "cs": "Kladná hodnota zvedne vybrané znaky, záporná je sníží. Nula vrátí běžné nastavení. Rozsah −20 až +20 pt.",
+      "en": "Positive values raise the selected characters and negative values lower them. Zero resets the shift. Range −20 to +20 pt.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidBaselineShift": {
+      "cs": "Zadejte posun účaří v rozsahu −20 až +20 pt.",
+      "en": "Enter a baseline shift between −20 and +20 pt.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.CharScale": {
+      "cs": "Šířka znaků (%)",
+      "en": "Character width (%)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.CharScaleHelp": {
+      "cs": "Zúží nebo rozšíří vybrané znaky v rozsahu 50 až 200 %. Výslednou šířku uvidíte po potvrzení úpravy.",
+      "en": "Condense or expand the selected characters from 50 to 200%. The result appears after confirming the edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.CharScalePresets": {
+      "cs": "Předvolby šířky znaků",
+      "en": "Character width presets",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidCharScale": {
+      "cs": "Zadejte šířku znaků v rozsahu 50 až 200 %.",
+      "en": "Enter a character width between 50 and 200%.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.WordSpace": {
+      "cs": "Mezery mezi slovy (pt)",
+      "en": "Word spacing (pt)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.WordSpaceHelp": {
+      "cs": "Přidá nebo ubere prostor u mezer mezi slovy. Nula obnoví běžný rozestup. Výsledek uvidíte po potvrzení úpravy.",
+      "en": "Add or remove space between words. Zero restores the standard spacing. The result appears after confirming the edit.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidWordSpace": {
+      "cs": "Zadejte mezery mezi slovy v rozsahu −5 až 40 bodů.",
+      "en": "Enter word spacing between −5 and 40 points.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.WordSpaceCapacity": {
+      "cs": "Tento textový rámeček už obsahuje příliš mnoho různých hodnot mezer mezi slovy. Použijte některou ze stávajících hodnot nebo hodnotu po 0,5 bodu.",
+      "en": "This text frame already contains too many different word spacing values. Use an existing value or a half-point increment.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphAdvanced": {
+      "cs": "Pokročilé nastavení odstavce",
+      "en": "Advanced paragraph settings",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphBefore": {
+      "cs": "Mezera před odstavcem (pt)",
+      "en": "Space before paragraph (pt)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphAfter": {
+      "cs": "Mezera za odstavcem (pt)",
+      "en": "Space after paragraph (pt)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphSpacingHelp": {
+      "cs": "Určuje odstup před nebo za odstavci ve výběru. Bez výběru upraví odstavec pod kurzorem.",
+      "en": "Set spacing before or after selected paragraphs. With no selection, apply it to the paragraph at the caret.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphLeft": {
+      "cs": "Odsazení zleva (mm)",
+      "en": "Left indent (mm)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphRight": {
+      "cs": "Odsazení zprava (mm)",
+      "en": "Right indent (mm)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphFirst": {
+      "cs": "První řádek (mm)",
+      "en": "First-line indent (mm)",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.ParagraphIndentHelp": {
+      "cs": "Nastaví odsazení od okrajů rámečku. Záporná hodnota prvního řádku jej posune doleva vůči zbytku odstavce.",
+      "en": "Set indents relative to the frame edges. A negative first-line value moves it to the left of the rest of the paragraph.",
+      "context": "property icon explanation",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidSideIndent": {
+      "cs": "Zadejte odsazení zleva nebo zprava v rozsahu 0 až 80 mm.",
+      "en": "Enter a left or right indent between 0 and 80 mm.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidFirstIndent": {
+      "cs": "Zadejte odsazení prvního řádku v rozsahu −40 až 40 mm.",
+      "en": "Enter a first-line indent between −40 and 40 mm.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.TooManyParagraphs": {
+      "cs": "Rozdělte text do rámečků s nejvýše 256 odstavci.",
+      "en": "Split the text into frames with no more than 256 paragraphs.",
+      "context": "validation",
+      "status": "native-ui"
+    },
+    "win32.text.IndentLess": {
+      "cs": "Zmenšit odsazení zleva o 5 mm",
+      "en": "Decrease left indent by 5 mm",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.IndentMore": {
+      "cs": "Zvětšit odsazení zleva o 5 mm",
+      "en": "Increase left indent by 5 mm",
+      "context": "property control",
+      "status": "native-ui"
+    },
+    "win32.text.InvalidParagraphSpacing": {
+      "cs": "Zadejte mezeru před nebo za odstavcem v rozsahu 0 až 120 bodů.",
+      "en": "Enter paragraph spacing between 0 and 120 points.",
+      "context": "validation",
       "status": "native-ui"
     },
     "win32.properties.iconHelpProofPlatesDefault": {
@@ -5895,8 +6099,8 @@
       "status": "native-ui"
     },
     "win32.properties.iconHelpLayerDefault": {
-      "cs": "Vyberte dostupný objekt nebo rozbalte větev. Oči a zámky pouze ukazují stav.",
-      "en": "Select an available object or expand a branch. Eyes and locks only indicate status.",
+      "cs": "Oko a zámek u objektu mění pracovní náhled a výběr. Řádky vrstev PDF ukazují stav uložený v souboru.",
+      "en": "Use an object's eye and lock to control the preview and selection. PDF layer rows show the saved state.",
       "context": "property icon explanation",
       "status": "native-ui"
     },
@@ -6889,6 +7093,42 @@
       "en": "PDF pages",
       "context": "print dialog",
       "status": "native-ui"
+    },
+    "win32.layers.work.hide": {
+      "cs": "Skrýt v náhledu",
+      "en": "Hide in preview",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.show": {
+      "cs": "Zobrazit v náhledu",
+      "en": "Show in preview",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.lock": {
+      "cs": "Pracovně zamknout",
+      "en": "Lock in workspace",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.unlock": {
+      "cs": "Pracovně odemknout",
+      "en": "Unlock in workspace",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.locked": {
+      "cs": "pracovně zamčeno",
+      "en": "locked in workspace",
+      "context": "layers.tree",
+      "status": "implemented-win32"
+    },
+    "win32.layers.work.hidden": {
+      "cs": "skryto v náhledu",
+      "en": "hidden in preview",
+      "context": "layers.tree",
+      "status": "implemented-win32"
     }
   },
   "dynamic_messages": {

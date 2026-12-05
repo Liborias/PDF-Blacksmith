@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strings"
@@ -15,11 +16,40 @@ type textGlyph struct {
 type storedTextBlock struct {
 	ID, Row, Paragraph       int
 	Width, Leading, Tracking float64
-	Alignment, Rotation      int
+	Alignment                int
+	Rotation                 float64
 	Origin                   textPoint
 	WordWrap                 bool `json:"word_wrap"`
 	FixedWidth               bool `json:"fixed_width"`
 	SpaceAfter               bool `json:"space_after"`
+	BaselineOffset           float64 `json:"baseline_offset"`
+	ParagraphSpacing         []paragraphLayout `json:"paragraph_spacing"`
+}
+
+func (block *storedTextBlock) reopensRows() bool {
+	return block.FixedWidth || len(block.ParagraphSpacing) != 0
+}
+
+func (block *storedTextBlock) edgeParagraphBreaks(paragraph int, trailing bool) string {
+	count := len(block.ParagraphSpacing)
+	if paragraph < 0 || paragraph >= count {
+		return ""
+	}
+	if trailing {
+		paragraph = count - 1 - paragraph
+	}
+	return strings.Repeat("\n", paragraph)
+}
+
+func (block *storedTextBlock) paragraphOffset(paragraph int) float64 {
+	if paragraph < 0 || paragraph >= len(block.ParagraphSpacing) {
+		return 0
+	}
+	offset := block.ParagraphSpacing[paragraph].Before
+	for _, prior := range block.ParagraphSpacing[:paragraph] {
+		offset += prior.Before + prior.After
+	}
+	return offset
 }
 
 type textRun struct {
@@ -33,8 +63,44 @@ type textRun struct {
 	Fill                    [3]uint8
 	Size, Tracking          float64
 	Matrix                  [6]float64
-	Bold, Italic, Underline bool
+	Bold, Italic, Underline, Strike bool
+	Script                   textScript
+	ScriptRise               float64 `json:"script_rise"`
+	BaselineShift            float64 `json:"baseline_shift"`
+	HorizontalScale          float64 `json:"horizontal_scale"`
+	WordSpace                float64 `json:"word_spacing"`
+	BaseSize                 float64 `json:"base_size"`
+	SmallCaps                bool `json:"small_caps"`
 	Glyphs                  []textGlyph
+}
+
+func (run textRun) nominalSize() float64 {
+	size := run.Size
+	if run.BaseSize > 0 {
+		size = run.BaseSize
+	}
+	return size * run.sizeFactor()
+}
+
+func (run textRun) sizeFactor() float64 {
+	m := run.Matrix
+	if horizontal := math.Hypot(m[0], m[1]); horizontal > 0 && (run.Block != nil || run.BaseSize > 0) {
+		// In our frames the italic shear does not change the point size.
+		return math.Abs(m[0]*m[3]-m[1]*m[2]) / horizontal
+	}
+	return math.Hypot(m[2], m[3])
+}
+
+func (run textRun) angle() float64 {
+	return math.Mod(math.Atan2(run.Matrix[1], run.Matrix[0])*180/math.Pi+360, 360)
+}
+
+func (run textRun) lineOrigin(origin textPoint) textPoint {
+	rise := run.ScriptRise + run.BaselineShift
+	if rise == 0 {
+		return origin
+	}
+	return textPoint{origin[0] - run.Matrix[2]*rise, origin[1] - run.Matrix[3]*rise}
 }
 
 type textPage struct {
@@ -58,11 +124,12 @@ type textBlockEdit struct {
 	Tracking  float64          `json:"tracking"`
 	Baseline  *float64         `json:"baseline_offset,omitempty"`
 	Origin    textPoint        `json:"origin"`
-	Rotation  int              `json:"rotation"`
+	Rotation  float64          `json:"rotation"`
 	Runs      []inlineTextRun  `json:"runs,omitempty"`
 	Lines     []textPoint      `json:"original_lines,omitempty"`
 	Wrap      bool             `json:"wrap,omitempty"`
 	Selection []glyphSelection `json:"selection"`
+	ParagraphSpacing []paragraphLayout `json:"paragraph_spacing,omitempty"`
 }
 
 type textEditRequest struct {
@@ -88,10 +155,10 @@ func (v *documentView) nativeTextGeometry(model *textPage, pick textSelection) (
 	}
 	var glyphs []layoutGlyph
 	for i, run := range model.Objects {
-		em := max(1., run.Size*math.Hypot(run.Matrix[2], run.Matrix[3]))
+		em := max(1., run.nominalSize())
 		for j, glyph := range run.Glyphs {
 			if b, ok := searchDisplayRect(glyph.Bounds, box, rotation); ok {
-				baseline := pdfPointToText(glyph.Origin, box, rotation)[1] * dim[1]
+				baseline := pdfPointToText(run.lineOrigin(glyph.Origin), box, rotation)[1] * dim[1]
 				glyphs = append(glyphs, layoutGlyph{i, j, glyph.Text,
 					searchRect{b[0] * dim[0], b[1] * dim[1], b[2] * dim[0], b[3] * dim[1]}, baseline, em})
 			}
@@ -198,7 +265,7 @@ func (a *app) matchTextSelection(v *documentView, model *textPage, pick textSele
 	} else if pick.region() && dim[0] > 0 && dim[1] > 0 {
 		flow = layoutText(glyphsInRegion(glyphs, dim, pick))
 	} else {
-		flow, stored = textAtPoint(model, glyphs, dim, pick)
+		flow, stored = textAtPoint(model, glyphs, dim, rotation, pick)
 	}
 	if flow.text != "" {
 		pick.insertPoint = false
@@ -256,7 +323,7 @@ func (model *textPage) glyphsForInventory(glyphs []layoutGlyph, token int) []lay
 	})
 }
 
-func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, pick textSelection) (textFlow, *storedTextBlock) {
+func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, rotation int, pick textSelection) (textFlow, *storedTextBlock) {
 	bounds := make([]searchRect, len(glyphs))
 	for i, g := range glyphs {
 		bounds[i] = g.bounds
@@ -267,8 +334,21 @@ func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, pick text
 		return textFlow{}, nil
 	}
 	seed := glyphs[hit]
-	if block := model.Objects[seed.run].Block; block != nil {
-		return storedBlockFlow(model, glyphs, block.ID)
+	run := model.Objects[seed.run]
+	if block := run.Block; block != nil {
+		return storedBlockFlow(model, glyphs, block.ID, rotation)
+	}
+	if math.Abs(math.Remainder(run.angle()-float64(rotation), 360)) > .01 {
+		line := textLine{baseline: seed.baseline, em: seed.em}
+		var value strings.Builder
+		for _, glyph := range glyphs {
+			if glyph.run == seed.run {
+				line.glyphs = append(line.glyphs, glyph)
+				line.bounds = mergeTextBounds(line.bounds, glyph.bounds)
+				value.WriteString(glyph.text)
+			}
+		}
+		return textFlow{text: value.String(), bounds: line.bounds, paragraphs: [][]textLine{{line}}}, nil
 	}
 	if pick.mode == textBlock || pick.caretGesture {
 		return paragraphOrCellAt(glyphs, seed, pick.paragraphRequested), nil
@@ -303,7 +383,7 @@ func (a *app) applyTextSelection(v *documentView, model *textPage, pick textSele
 	v.invalidateCanvas()
 }
 
-func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow, *storedTextBlock) {
+func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group, rotation int) (textFlow, *storedTextBlock) {
 	selected := slices.DeleteFunc(glyphs, func(g layoutGlyph) bool {
 		block := model.Objects[g.run].Block
 		return block == nil || block.ID != group
@@ -322,6 +402,9 @@ func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow
 		}
 		runs = append(runs, run)
 	}
+	if len(runs) > 0 && len(selected) > 0 && (runs[0].Block.reopensRows() || runs[0].Block.Rotation != float64(rotation)) {
+		return storedFrameLayout(model, selected, runs[0].Block), runs[0].Block
+	}
 	flow := layoutText(selected)
 	if len(runs) == 0 || len(flow.paragraphs) == 0 {
 		return flow, nil
@@ -339,9 +422,7 @@ func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow
 	for i, run := range runs {
 		if i > 0 {
 			previous := runs[i-1].Block
-			if previous.FixedWidth {
-				text.WriteString(savedFrameLineBreak(previous, run.Block))
-			} else if newlines := min(64, run.Block.Paragraph-previous.Paragraph); newlines > 0 {
+			if newlines := min(64, run.Block.Paragraph-previous.Paragraph); newlines > 0 {
 				text.WriteString(strings.Repeat("\n", newlines))
 			} else if run.Block.Row != previous.Row && (previous.WordWrap || run.Block.Row != previous.Row+1) {
 				text.WriteByte(' ')
@@ -363,14 +444,57 @@ func storedBlockFlow(model *textPage, glyphs []layoutGlyph, group int) (textFlow
 	return flow, runs[0].Block
 }
 
-func savedFrameLineBreak(previous, next *storedTextBlock) string {
+// A saved frame's rows and paragraphs are known. Geometric detection can
+// mistake a wide justified gap for the space between two columns.
+func storedFrameLayout(model *textPage, glyphs []layoutGlyph, saved *storedTextBlock) textFlow {
+	blockOf := func(g layoutGlyph) *storedTextBlock { return model.Objects[g.run].Block }
+	slices.SortFunc(glyphs, func(a, b layoutGlyph) int {
+		if rowA, rowB := blockOf(a).Row, blockOf(b).Row; rowA != rowB {
+			return cmp.Compare(rowA, rowB)
+		}
+		if a.run != b.run {
+			return cmp.Compare(a.run, b.run)
+		}
+		return cmp.Compare(a.index, b.index)
+	})
+	var flow textFlow
+	var content strings.Builder
+	content.WriteString(saved.edgeParagraphBreaks(blockOf(glyphs[0]).Paragraph, false))
+	var previous *storedTextBlock
+	var lastText string
+	for _, glyph := range glyphs {
+		block := blockOf(glyph)
+		if previous == nil || block.Row != previous.Row {
+			if previous == nil || block.Paragraph != previous.Paragraph {
+				flow.paragraphs = append(flow.paragraphs, nil)
+			}
+			paragraph := &flow.paragraphs[len(flow.paragraphs)-1]
+			*paragraph = append(*paragraph, textLine{baseline: glyph.baseline, em: glyph.em})
+			if previous != nil {
+				content.WriteString(savedFrameLineBreak(previous, block, lastText))
+			}
+		}
+		paragraph := flow.paragraphs[len(flow.paragraphs)-1]
+		line := &paragraph[len(paragraph)-1]
+		line.glyphs = append(line.glyphs, glyph)
+		line.bounds = mergeTextBounds(line.bounds, glyph.bounds)
+		flow.bounds = mergeTextBounds(flow.bounds, glyph.bounds)
+		content.WriteString(glyph.text)
+		previous, lastText = block, glyph.text
+	}
+	content.WriteString(saved.edgeParagraphBreaks(previous.Paragraph, true))
+	flow.text = content.String()
+	return flow
+}
+
+func savedFrameLineBreak(previous, next *storedTextBlock, lastText string) string {
 	if previous == nil || next == nil || next.ID != previous.ID {
 		return "\n"
 	}
-	if count := min(64, next.Paragraph-previous.Paragraph); count > 0 {
+	if count := min(256, next.Paragraph-previous.Paragraph); count > 0 {
 		return strings.Repeat("\n", count)
 	}
-	if next.Row != previous.Row && previous.SpaceAfter {
+	if next.Row != previous.Row && previous.SpaceAfter && lastText != " " {
 		return " "
 	}
 	return ""

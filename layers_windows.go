@@ -260,6 +260,13 @@ func (a *app) appendLayerRows() {
 						row.label += " · " + name
 					}
 				}
+				state := a.workingRowState(row)
+                if state&workHidden != 0 {
+                    row.label += " · " + a.uiText(uiWorkingHidden)
+                }
+                if state&workLocked != 0 {
+                    row.label += " · " + a.uiText(uiWorkingLocked)
+                }
 				// Full text remains in the native list for accessibility.
 				if layerItemUnavailable(row.branch,item.Object,item.Text) {
 					row.label += " · " + a.uiText(uiLayerItemUnavailable)
@@ -300,7 +307,7 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	selected:=row.item!=nil && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
 	unavailable:=row.item!=nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
 	// Native list focus is not equivalent to actual canvas selection.
-	style:=a.auxiliaryRowStyle(item,unavailable || item.state&4!=0,selected,item.state&1!=0)
+	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected,item.state&1!=0)
 	fillColor(item.dc,bounds,style.fill)
 	d:=a.scale
 	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
@@ -321,6 +328,32 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	iconWidth:=0
 	if symbol!="" { iconWidth=d(14) }
 	width:=int(bounds.right-bounds.left)
+    if a.layerShowWorkControls(row,bounds) {
+		eye, lock := a.layerControlBounds(bounds)
+		state := a.workingRowState(row)
+		for _, control := range []struct {
+			bounds  rect
+			action  workingItemState
+			off, on string
+		}{
+			{eye, workHidden, "i-guide_eye", "i-guide_eye_off"},
+			{lock, workLocked, "i-guide_unlock", "i-guide_lock"},
+		} {
+			if row.item.workingActions()&control.action != 0 {
+				symbol, foreground := control.off, style.ink
+				if state&control.action != 0 {
+					symbol, foreground = control.on, selectionColor
+				}
+				if control.action == workHidden && a.view.proofMode() {
+					foreground = mutedColor
+				}
+				size := d(16)
+				drawUIIcon(item.dc, symbol, (int(control.bounds.left+control.bounds.right)-size)/2,
+					(int(bounds.top+bounds.bottom)-size)/2, size, foreground, style.fill)
+			}
+		}
+        width = int(eye.left-bounds.left)
+    }
 	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),iconWidth,d(5),d(4),d(24),stateWidth)
 	if row.branch && layerChevronVisible(layout,d(12)) {
 		drawTreeChevron(item.dc,bounds.left+int32(layout.branchLeft+d(6)),(bounds.top+bounds.bottom)/2,d(4),d(2),style.ink,p.isFolded(row))
@@ -365,7 +398,18 @@ func (a *app) foldLayerRow(row layerTreeRow, folded bool) {
 	a.rebuildLayerRows(true)
 }
 
-func (a *app) layerMouseAction(location uintptr) {
+func (a *app) layerShowWorkControls(row layerTreeRow, bounds rect) bool {
+	return row.item.workingActions() != 0 && int(bounds.right-bounds.left) >= a.scale(112) && int(bounds.bottom-bounds.top) >= a.scale(16)
+}
+
+func (a *app) layerControlBounds(bounds rect) (rect, rect) {
+	right := bounds.right - int32(a.scale(2))
+	width := int32(a.scale(23))
+	return rect{right - 2*width, bounds.top, right - width, bounds.bottom},
+		rect{right - width, bounds.top, right, bounds.bottom}
+}
+
+func (a *app) layerMouseAction(location uintptr, menu bool) {
 	p := &a.layers
 	index, _, _ := sendMessage.Call(p.list, 0x01a9, 0, location) // LB_ITEMFROMPOINT
 	if index>>16 != 0 || index >= uintptr(len(p.rows)) {
@@ -377,6 +421,22 @@ func (a *app) layerMouseAction(location uintptr) {
 	x, y := int32(int16(location)), int32(int16(location>>16))
 	if !contains(bounds, x, y) {
 		return
+	}
+	if menu {
+		sendMessage.Call(p.list, 0x0186, index, 0) // LB_SETCURSEL
+		a.layerWorkMenu(row, point{x, y})
+		return
+	}
+	if a.layerShowWorkControls(row,bounds) {
+	eye, lock := a.layerControlBounds(bounds)
+	switch {
+	case row.item.workingActions()&workHidden != 0 && contains(eye, x, y):
+		a.toggleWorkingLayer(row, workHidden)
+		return
+	case row.item.workingActions()&workLocked != 0 && contains(lock, x, y):
+		a.toggleWorkingLayer(row, workLocked)
+		return
+	}
 	}
 	width:=int(bounds.right-bounds.left)
 	d:=a.scale
@@ -400,6 +460,13 @@ func (a *app) layerKey(msg *winMessage) bool {
 		}
 	}
 	row := a.layers.selected()
+	if msg.wParam == 0x5d || msg.wParam == 0x79 && keyDown(0x10) { // Menu or Shift+F10.
+		index, _, _ := sendMessage.Call(a.layers.list, 0x0188, 0, 0)
+		var bounds rect
+		sendMessage.Call(a.layers.list, 0x0198, index, uintptr(unsafe.Pointer(&bounds)))
+		a.layerWorkMenu(row, point{bounds.left, bounds.bottom})
+		return true
+	}
 	switch msg.wParam {
 	case 0x0d, 0x20: // Enter or Space.
 		if row.branch && (row.item == nil || row.item.Object == 0) {
@@ -417,7 +484,7 @@ func (a *app) layerKey(msg *winMessage) bool {
 
 func (a *app) selectLayerItem(row layerTreeRow) {
 	node, v := row.item, a.view
-	if node == nil || a.busy || v.overview || !v.ready() || node.Object == 0 && node.Text == 0 {
+	if node == nil || a.busy || v.overview || !v.ready() || node.workingActions() == 0 || a.workingRowState(row) != 0 {
 		return
 	}
 	pick := v.canvasPick()

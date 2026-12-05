@@ -23,6 +23,13 @@ type inlineTextEditor struct {
 	active                int
 	original              string
 	initialStyle          inlineTextStyle
+	hasExtraTypography    bool
+	typographySpans       []inlineTypographySpan
+	importedWordSpaces    []float64
+	wordSpacePending      bool
+	paragraphPending      [paragraphFieldCount]bool
+	hasParagraphSpacing   bool
+	paragraphSpacing      []paragraphLayout
 	sourceBounds, bounds  searchRect
 	firstBaseline         float64
 	leftLimit, rightLimit float64
@@ -142,7 +149,8 @@ func (a *app) inlineDirty() bool {
 	}
 	modified, _, _ := sendMessage.Call(e.handle, 0x00c6, 0, 0) // EM_CANUNDO
 	style := a.inlineStyle()
-	return a.inlineValue() != e.original || modified != 0 || e.fixedWidth != e.initialFixedWidth ||
+	return a.inlineValue() != e.original || e.wordSpacePending || slices.Contains(e.paragraphPending[:], true) ||
+		modified != 0 || e.fixedWidth != e.initialFixedWidth ||
 		e.fixedWidth && style.width != e.initialStyle.width ||
 		style.leading != e.initialStyle.leading || style.alignment != e.initialStyle.alignment
 }
@@ -272,6 +280,11 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	}
 	frame := &e.frames[index]
 	e.active, e.loading, e.fixedWidth, e.pixels = index, true, false, 0
+	e.hasExtraTypography, e.typographySpans = false, nil
+	e.importedWordSpaces = nil
+	e.wordSpacePending = false
+	e.paragraphPending = [paragraphFieldCount]bool{}
+	e.hasParagraphSpacing, e.paragraphSpacing = false, nil
 	e.mixedFormat = 0
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
@@ -290,14 +303,19 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	sendMessage.Call(e.handle, 0x00cf, 0, 0)
 	setText(e.handle, multiline(e.original))
 	for _, run := range runs {
-		a.setInlineCharacters(run.Start, run.End, run, inlineBaseMask, true)
+		e.hasExtraTypography = e.hasExtraTypography || run.WordSpace != 0 || run.HorizontalScale != 0 && run.HorizontalScale != 100
+		if _, ok := e.wordSpaceTag(run.WordSpace); !ok {
+			frame.editable = false
+		}
+		a.setInlineCharacters(run.Start, run.End, run, inlineBaseMask|inlineExtraMask, true)
 	}
 	a.formatInlineParagraph(e.initialStyle)
+	a.loadParagraphSpacing(content, frame.stored)
 	sendMessage.Call(e.handle, 0x00b1, 0, 0)
 	sendMessage.Call(e.handle, 0x00cf, uintptr(boolFlag(!frame.editable)), 0) // EM_SETREADONLY
 	if frame.newBounds != nil {
 		style := inlineTextRun{Font: e.initialStyle.font, Size: e.initialStyle.size, Color: uint32(e.foreground)}
-		a.formatEmptyTextFrame(style, inlineBaseMask)
+		a.formatEmptyTextFrame(style, inlineBaseMask|inlineExtraMask)
 	}
 	sendMessage.Call(e.handle, 0x00cd, 0, 0) // EM_EMPTYUNDOBUFFER
 	sendMessage.Call(e.handle, 0x00b9, 0, 0) // EM_SETMODIFY
@@ -334,7 +352,7 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 		original = first.Font
 	}
 	setText(p.original, original)
-	setText(p.size, formatTextNumber(first.Size*math.Hypot(first.Matrix[2], first.Matrix[3])))
+	setText(p.size, formatTextNumber(first.nominalSize()))
 	leading := 1.2
 	if lines := frame.flow.paragraphs[0]; len(lines) >= 2 {
 		size, _ := readTextNumber(p.size, 1, 600)
@@ -344,16 +362,39 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 	}
 	setText(p.leading, formatTextNumber(leading))
 	setText(p.tracking, formatTextNumber(first.Tracking))
+	setText(p.baselineShift, formatTextNumber(first.BaselineShift))
+	width := first.HorizontalScale
+	if width == 0 {
+		width = 100
+	}
+	setText(p.charScale, formatTextNumber(width))
+	setText(p.wordSpace, formatTextNumber(first.WordSpace))
 	setText(p.width, formatTextNumber(max(1, e.sourceBounds[2]-e.sourceBounds[0])))
 	p.alignment = 0
 	a.setChecked(p.bold, first.Bold)
 	a.setChecked(p.italic, first.Italic)
 	a.setChecked(p.underline, first.Underline)
-	if saved := frame.stored; saved != nil && saved.Rotation == p.rotation {
+	a.setChecked(p.strike, first.Strike)
+	a.setChecked(p.smallCaps, first.SmallCaps)
+	a.setInlineScriptChecks(first.Script)
+	if saved := frame.stored; saved != nil && saved.Rotation != float64(p.rotation) {
+		e.fixedWidth = saved.FixedWidth
+		p.alignment = min(max(saved.Alignment, 0), len(textAlignments)-1)
+		setText(p.leading, formatTextNumber(saved.Leading))
+		setText(p.tracking, formatTextNumber(saved.Tracking))
+		setText(p.width, formatTextNumber(saved.Width))
+		e.leftLimit, e.rightLimit = 0, p.dim[0]
+		return
+	}
+	if saved := frame.stored; saved != nil && saved.Rotation == float64(p.rotation) {
 		anchor := pdfPointToText(saved.Origin, p.model.Boxes[p.pick.box], p.rotation)
 		x, y := anchor[0]*p.dim[0], anchor[1]*p.dim[1]
 		if x >= 0 && y >= 0 && saved.Width >= 1 && x+saved.Width <= p.dim[0]+.003 {
-			e.sourceBounds[0], e.sourceBounds[1], e.sourceBounds[2] = x, y, x+saved.Width
+			right := x + saved.Width
+			if !saved.FixedWidth {
+				right = max(right, e.sourceBounds[2])
+			}
+			e.sourceBounds[0], e.sourceBounds[1], e.sourceBounds[2] = x, y, right
 			e.fixedWidth = saved.FixedWidth
 			p.alignment = min(max(saved.Alignment, 0), len(textAlignments)-1)
 			setText(p.leading, formatTextNumber(saved.Leading))
@@ -367,6 +408,57 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 	}
 	glyphs, _, _ := a.view.nativeTextGeometry(p.model, p.pick)
 	e.leftLimit, e.rightLimit = inlineNeighbourEdges(e.sourceBounds, glyphs, included, p.dim[0])
+}
+
+// RichEdit displays a horizontal editing surface. Write the new text in the
+// original PDF axes so reopening and editing a rotated run keeps its baseline.
+func (a *app) preserveInlineRotation(frame *inlineTextFrame, block *textBlockEdit) {
+	p := &a.textTool
+	first := frame.flow.paragraphs[0][0].glyphs[0]
+	run := p.model.Objects[first.run]
+	angle := run.angle()
+	if frame.stored != nil {
+		angle = frame.stored.Rotation
+	}
+	if math.Abs(math.Remainder(angle-float64(p.rotation), 360)) <= .01 {
+		return
+	}
+	sine, cosine := math.Sincos(angle * math.Pi / 180)
+	baseline := .9 * run.nominalSize()
+	at := run.lineOrigin(run.Glyphs[first.index].Origin)
+	block.Origin = textPoint{at[0] - sine*baseline, at[1] + cosine*baseline}
+	if saved := frame.stored; saved != nil {
+		block.Origin = saved.Origin
+		if saved.BaselineOffset > 0 {
+			baseline = saved.BaselineOffset
+		} else {
+			baseline = max(0, (at[0]-block.Origin[0])*sine-(at[1]-block.Origin[1])*cosine-saved.paragraphOffset(run.Block.Paragraph))
+		}
+	}
+	block.Rotation = angle
+	block.Baseline = &baseline
+	block.Height = min(20000, math.Hypot(p.dim[0], p.dim[1]))
+	block.Lines = nil
+	if !block.Wrap && block.Align == "left" {
+		for _, paragraph := range frame.flow.paragraphs {
+			for _, line := range paragraph {
+				glyph := line.glyphs[0]
+				lineRun := p.model.Objects[glyph.run]
+				origin := lineRun.lineOrigin(lineRun.Glyphs[glyph.index].Origin)
+				dx, dy := origin[0]-block.Origin[0], origin[1]-block.Origin[1]
+				left, down := dx*cosine+dy*sine, dx*sine-dy*cosine
+				if saved := frame.stored; saved != nil {
+					index := lineRun.Block.Paragraph
+					if index >= 0 && index < len(saved.ParagraphSpacing) {
+						layout := saved.ParagraphSpacing[index]
+						left -= layout.Left + layout.First
+						down -= saved.paragraphOffset(index)
+					}
+				}
+				block.Lines = append(block.Lines, textPoint{left, max(0, down)})
+			}
+		}
+	}
 }
 
 func boolFlag(value bool) uint32 {
@@ -437,9 +529,15 @@ func (a *app) layoutInlineEditor() {
 		sendMessage.Call(e.handle, 0x0448, 0, uintptr(boolFlag(!e.nativeWrap))) // EM_SETTARGETDEVICE
 	}
 	e.pixels = px
+	content := a.inlineValue()
+	paragraphs := a.inlineParagraphSpacing(content)
 	desired := style.width
 	if !e.fixedWidth {
-		desired = max(e.sourceBounds[2]-e.sourceBounds[0], a.measureInlineWidth(style, scale))
+		var inset float64
+		for _, paragraph := range paragraphs {
+			inset = max(inset, paragraph.Left+max(0., paragraph.First)+paragraph.Right)
+		}
+		desired = max(e.sourceBounds[2]-e.sourceBounds[0], a.measureInlineWidth(style, scale)+inset)
 		if p.pick.insertPoint {
 			desired = max(18, desired)
 		}
@@ -457,8 +555,13 @@ func (a *app) layoutInlineEditor() {
 		place(e.handle, int(box.left), int(box.top), int(box.right-box.left), int(height))
 	}
 	lines, _, _ := sendMessage.Call(e.handle, 0x00ba, 0, 0) // EM_GETLINECOUNT
-	lines = max(lines, uintptr(strings.Count(a.inlineValue(), "\n")+1))
+	lines = max(lines, uintptr(strings.Count(content, "\n")+1))
 	wantedHeight := int32(math.Ceil((1.25+float64(max(1, int(lines))-1)*style.leading)*float64(px))) + padding*2 + 4
+	var paragraphHeight float64
+	for _, spacing := range paragraphs {
+		paragraphHeight += spacing.Before + spacing.After
+	}
+	wantedHeight += int32(math.Ceil(paragraphHeight * scale))
 	wantedHeight = max(wantedHeight, int32(math.Ceil((e.sourceBounds[3]-top)*scale))+padding*3)
 	box.bottom = min(area.bottom+1, box.top+wantedHeight)
 	e.bounds = searchRect{left, top, left + width, min(p.dim[1], top+float64(wantedHeight)/scale)}
@@ -529,8 +632,30 @@ func (a *app) inlineControlChange(handle uintptr) {
 	if e.loading || a.inlineCurrent() == nil {
 		return
 	}
+	if handle == p.wordSpace {
+		e.wordSpacePending = true
+		if a.activeTab != nil {
+			invalidate(a.activeTab.button)
+		}
+		a.refreshFooterInfo()
+		return
+	}
+	for i, field := range p.paragraphFields {
+		if handle == field {
+			e.paragraphPending[i] = true
+			a.refreshFooterInfo()
+			if a.activeTab != nil {
+				invalidate(a.activeTab.button)
+			}
+			return
+		}
+	}
 	switch handle {
-	case e.handle, p.size, p.leading, p.tracking, p.width:
+	case e.handle, p.size, p.leading, p.tracking, p.width, p.baselineShift, p.charScale:
+		if handle == e.handle {
+			e.typographySpans = nil
+			e.paragraphSpacing = nil
+		}
 		if a.activeTab != nil { invalidate(a.activeTab.button) }
 		a.refreshFooterInfo()
 		if handle == p.width {
@@ -541,6 +666,15 @@ func (a *app) inlineControlChange(handle uintptr) {
 			postMessage.Call(a.window, wmInlineLayout, handle, 0)
 		}
 	}
+}
+
+// Commit a complete decimal value as one native edit, after the field loses focus.
+func (a *app) applyPendingWordSpace() bool {
+	e := &a.textTool.inline
+	if e.wordSpacePending && !e.loading && !a.busy {
+		a.changeInlineCharacters(inlineWordSpace)
+	}
+	return !e.wordSpacePending
 }
 
 func (a *app) paintInlineFrames(dc uintptr, area rect) {

@@ -41,6 +41,7 @@
     "i-mask_move_content",
     "i-mask_aspect_lock",
     "i-mask_invert",
-    "i-crossing_selection"
+    "i-crossing_selection",
+    "i-guide_unlock"
   ]
 }
