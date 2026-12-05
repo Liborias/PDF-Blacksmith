@@ -1162,7 +1162,7 @@ func (a *app) command(id, notification int) {
 	case idToggleLayoutGrid:
 		a.toggleLayoutGrid()
  case idToggleLayoutRulers:
-  a.toggleReaderRulers(a.view)
+  a.toggleLayoutRulers()
 	case idFitOverviewPage:
 		a.view.fitOverviewSelection()
 	case idOpen, idRecentFiles, idShowOutput, idSaveDocument, idSaveDocumentAs, idExportTab, idFileSign, idPrintDocument:

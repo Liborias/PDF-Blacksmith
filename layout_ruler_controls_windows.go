@@ -13,19 +13,54 @@ func (v *documentView) rulersRequested() bool {
  tab:=v.rulerTab()
  return tab!=nil&&tab.rulerVisible
 }
+// Read the tab preference, never the HWND check state. The header, panel
+// and reader-local controls must agree even when a control is hidden.
+func (a *app) activeRulersRequested() bool {
+ return a.activeTab!=nil&&a.activeTab.rulerVisible
+}
+
 func (a *app) syncActiveRulers(){
- h:=a.layoutAids.rulers
- if h==0{return}
- show:=a.activeTab!=nil&&a.activeTab.rulerVisible
- a.setChecked(h,show)
- a.syncPropertyIconCaption(h,rulerCaption(show))
- a.bindUIHelp(h,uiMessage("win32.LayoutHelp.RulerDetail"))
- if a.view!=nil{setEnabled(h,a.view.ready()&&!a.busy)}
+ show:=a.activeRulersRequested()
+ key:=rulerCaption(show)
+ ready:=a.view!=nil&&a.view.ready()&&!a.busy
+ if h:=a.layoutAids.rulers;h!=0{
+  a.setChecked(h,show)
+  a.syncPropertyIconCaption(h,key)
+  a.bindUIHelp(h,uiMessage("win32.LayoutHelp.RulerDetail"))
+  setEnabled(h,ready)
+ }
+ if h:=a.headerControl(idToggleLayoutRulers);h!=0{
+  label:=a.uiText(key)
+  if getText(h)!=label{
+   setText(h,label)
+   invalidate(h)
+  }
+  a.setTooltip(h,label)
+  setEnabled(h,ready)
+ }
 }
 func (a *app) toggleReaderRulers(v *documentView){
  if v==nil||a.busy||!v.ready(){a.syncActiveRulers();return}
  v.setReaderRulers(!v.rulersRequested())
  a.syncActiveRulers()
+}
+
+// Like the HTML aid button and native grid command, the single-reader
+// command opens temporary layout aids without replacing the active tool.
+// Do not overwrite an already active guide inspector or change dual roles.
+func (a *app) toggleLayoutRulers(){
+ if a.view==nil||a.busy||!a.view.ready()||a.activeTab==nil{a.syncActiveRulers();return}
+ a.toggleReaderRulers(a.view)
+ if a.comparisonVisible(){return}
+ // Keep the temporary panel open when the same header button is clicked
+ // again; the outside-click dispatcher compares this revision on release.
+ if a.layoutAids.temporary{a.layoutAids.revision++;return}
+ if a.detailsTab()!=idLayoutAids{
+  a.layoutAids.temporary=true
+  a.layoutAids.guideTemporary=false
+  a.layoutAids.revision++
+  a.layout()
+ }
 }
 
 func (a *app) rulerInput(msg *winMessage) bool {
