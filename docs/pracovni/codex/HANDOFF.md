@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 5. prosince 2026 · C2.4 Posun obsahu šipkami
+
+Běžné šipky při fokusu plátna v režimu šipky pohybují vybraným textem, grafikou nebo smíšeným výběrem o jeden fyzický bod PDF ve směru zobrazení stránky. Výpočet zahrnuje otočení stránky a `UserUnit`. Při psaní šipky pohybují kurzorem. Bez výběru vlevo a vpravo listují, nahoru a dolů posouvají zobrazení. Stisky čekající během úpravy se sečtou a zapíší po obnovení výběru jako další krok historie.
+
+Přesun používá shodnou úpravu nativního PDF jako tažení na plátně. Identifikátory vybraných znaků a kresby se v nové revizi odvozují z pozic příkazů v obsahových streamech. Další stisk proto pokračuje se stejnou kresbou i při přesném překrytí. Zápis mění pracovní kopii a obnovuje rastr dotčeného výřezu. Při potvrzení předchozích změn pořadí stránek se převezme odpovídající pozice cílové strany.
+
+Prošly Go testy na Linuxu a pro Windows x64 ve Wine. Test okna ve Wine ověřil pohyb kurzoru při psaní, pět stisků se zachováním výběru jediného slova, dva posuny vektorového tvaru, Zpět a Znovu, listování bez výběru a jeden bod ve správném směru na otočené stránce s `UserUnit = 2`. Kontroly PDF ověřily přesné opakované přesunutí překrývajících se vektorů, vybraných znaků ve sdíleném Form XObjectu, zachování hodnot formulářového pole, neporušenou další stranu a syntaxi PDF. Přímá kontrola ve Windows zbývá.
+
+Čítač je **1 dokončený implementační krok od společného sestavení**. Další navržený krok C2.5 jsou boční úchyty pro samostatnou změnu šířky a výšky. Ověřit následnou editaci textu, nezměněný protější okraj, otočené stránky a Zpět a Znovu.
+
 ## 5. prosince 2026 · Oprava výběru samotného textu po společném sestavení
 
 Ve společném EXE `51f4b48` byly rohové a otočný úchyt omezeny na současný výběr textu a grafiky. Výběr znaků v nativním textovém poli teď používá stejnou transformaci PDF. Rohy mění velikost proporcionálně a kruhový úchyt otáčí výběr. Pouhý textový kurzor úchyty nezobrazuje. Přepnutí nástroje zachová hotový výběr. Při potvrzení rozepsané úpravy se rozsah obnoví podle identifikátoru zapsaného textového rámečku a shodného znovu načteného obsahu. Náhled separací úchyty skryje a po návratu je výběr k dispozici.

@@ -502,12 +502,13 @@ def transform_block_properties(properties, transform):
 
 def text_tree(page, document=None, *, probe=False, replacements=None, discard=(),
               move_context=None, translations=None, graphics=None, blocks=None, decorations=None,
-              strike_edits=None, form_roots=None):
+              strike_edits=None, form_roots=None, moved_shows=None, show_paths=None):
     """Assign each show an ID in page paint order, including instances of shared Forms."""
     root_operators = pikepdf_operators(page)
     sources, serial, forms = {}, len(root_operators), 0
 
-    def visit(operators, resources, parents, outer, initial_color, root_form=0, inherited=(100., 0.), initial_spacing=0.):
+    def visit(operators, resources, parents, outer, initial_color, root_form=0,
+              inherited=(100., 0.), initial_spacing=0., call_path=()):
         nonlocal serial, forms
         states = positions(operators, resources)
         parameters = {}
@@ -523,6 +524,8 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
             else:
                 token = index
             mapping[index] = token
+            if show_paths is not None and (path := (*call_path, index)) in show_paths:
+                show_paths[path] = token
             sources[token] = (operators, index, (*styles[index], parameters[index][0]), index in states, outer, not parents)
             if form_roots is not None:
                 form_roots[token] = root_form
@@ -577,7 +580,8 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                         child, child_resources, update = visit(
                             child_ops, child_resources, (*parents, form.objgen),
                             child_matrix, styles[index][4], root_form or index,
-                            parameters[index], styles[index][3])
+                            parameters[index], styles[index][3],
+                            (*call_path, len(output)+1) if moved_shows is not None or show_paths is not None else ())
                         if update:
                             clone = document.make_stream(pdf.unparse_content_stream(child))
                             for key, value in form.stream_dict.items():
@@ -607,7 +611,12 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                 output.extend(changed_decorations.get(index, ()))
                 changed = True
             elif translations is not None and token in translations:
-                output.extend(translations[token])
+                replacement = translations[token]
+                if moved_shows is not None:
+                    tracked, paths = moved_shows
+                    paths.update((*call_path, position) for position, entry in enumerate(replacement, len(output)+1)
+                                 if id(entry) in tracked)
+                output.extend(replacement)
                 changed = True
             elif blocks and name == "BDC" and isinstance(operands[1], pdf.Dictionary) and "/PBTextBlock" in operands[1] and (
                     group := (root_form, int(operands[1].PBTextBlock))) in blocks:
@@ -845,7 +854,8 @@ def describe_text(page, blocked=(), blocked_forms=()):
         item["editable"] = item.pop("whole") or partial
         item["whole_run_only"] = not partial
     return dict(objects=objects, fonts=fonts, rotation=int(page.obj.get("/Rotate", 0)) % 360,
-                boxes={key: page_box(page, attribute) for key, (attribute, _) in BOXES.items()})
+                boxes={key: page_box(page, attribute) for key, (attribute, _) in BOXES.items()},
+                unit=float(page.obj.get("/UserUnit", 1)))
 
 
 def encoded_runs(values, style, folder, font_data=None):

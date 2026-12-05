@@ -35,8 +35,8 @@ func (v *documentView) cancelCanvasSelectionProbe() bool {
 	if v == nil {
 		return false
 	}
-	canceled := v.regionText != nil
-	v.regionText = nil
+	canceled := v.regionText != nil || v.canvasNudge != nil
+	v.regionText, v.canvasNudge = nil, nil
 	for _, pick := range []*textSelection{&v.nativeText.next, &v.nativeText.flight, &v.objectProbe.next, &v.objectProbe.flight} {
 		if pick.source != 0 {
 			*pick = textSelection{}
@@ -216,8 +216,13 @@ func (v *documentView) finishCanvasRegion(page *objectPage, pick textSelection) 
 		}
 		return
 	}
-	a.clearTextSelection()
-	a.clearObjectSelection()
+	v.applyMixedSelection(text, page, pick, glyphs, items, flow, dim)
+}
+
+func (v *documentView) applyMixedSelection(text *textPage, page *objectPage, pick textSelection,
+	glyphs []layoutGlyph, items []pdfObject, flow textFlow, dim textPoint) {
+	v.app.clearTextSelection()
+	v.app.clearObjectSelection()
 	previous := pick.history
 	pick.history = nil
 	v.mixed = mixedCanvasSelection{pick: pick, text: text, objects: page, glyphs: glyphs, items: items, textBounds: flow.selectionHighlightBounds(), dim: dim}
@@ -255,4 +260,3 @@ func (v *documentView) paintMixedSelection(dc uintptr, source int, area rect) {
 	gdiSelect.Call(dc, old)
 	gdiDelete.Call(pen)
 }
-

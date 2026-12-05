@@ -965,16 +965,25 @@ def edit_object_document(src, request):
                 cleared = prepare_edit(document, request)
                 tracked = capture_working_targets(page, request)
                 operators = pikepdf_operators(page)
+                moved = None
                 if edit.get("operation") in {"move_selection", "scale_selection", "rotate_selection"}:
                     from text_move import transform_selection
-                    transform_selection(document, page, operators, list(draws(page, operators)), edit, request.get("text_selection"))
+                    moved = transform_selection(document, page, operators, list(draws(page, operators)),
+                                                edit, request.get("text_selection"))
                 elif edit.get("operation") == "paste":
                     paste_object(document, page, operators, edit, rotation, box_options(view)[0])
                 else:
                     modify_page(document, page, operators, list(draws(page, operators)), edit)
+                if moved is not None:
+                    order = document_order(view, len(document.pages))
+                    if number not in order:
+                        raise ObjectError("Přesouvaný výběr je na straně mimo uložený rozsah.")
+                    moved["page_position"] = order.index(number)
                 clear_pdfx_claim(document)
                 write_page_edits(document, src, password, pending, view)
                 description = describe_edit(document, request, [number], cleared, pending=pending)
+                if moved is not None:
+                    description["moved_selection"] = moved
                 if tracked and "changed_pages" in description:
                     description["working_remap"] = remap_working_targets(page, tracked)
             if not same_file_state(state, src.stat()):

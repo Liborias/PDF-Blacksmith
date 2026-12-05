@@ -50,6 +50,7 @@ type objectEditRequest struct {
 	ImageDelta *textPoint  `json:"image_delta,omitempty"`
 	ImageScale float64     `json:"image_scale,omitempty"`
 	CapsuleOnly bool        `json:"capsule_only,omitempty"`
+	RetainSelection bool `json:"retain_selection,omitempty"`
 }
 
 type pdfObject struct {
@@ -407,6 +408,10 @@ func (v *documentView) finishObjects(job readerJob) {
 			pick, state.next = state.next, textSelection{}
 		}
 		if job.result.Status != "ok" || job.result.View == nil || job.result.View.ObjectPage == nil {
+            if pick.moved != nil {
+                v.cancelCanvasSelectionProbe()
+                return
+            }
 			if e.pressed && e.dragReady {
 				a.cancelObjectGesture()
 			}

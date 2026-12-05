@@ -108,6 +108,7 @@ type textPage struct {
 	Fonts    map[string]documentFont
 	Boxes    map[string]searchRect
 	Rotation int
+	Unit float64
 }
 
 type glyphSelection struct {
@@ -219,6 +220,10 @@ func (v *documentView) finishNativeText(job readerJob) {
 		pick, p.next = p.next, textSelection{}
 	}
 	if job.result.Status != "ok" || job.result.View == nil || job.result.View.TextPage == nil {
+            if pick.moved != nil {
+                v.cancelCanvasSelectionProbe()
+                return
+            }
 		if pick.combined {
 			v.failCanvasRegion()
 			return
@@ -244,6 +249,15 @@ func (a *app) matchTextSelection(v *documentView, model *textPage, pick textSele
 	if pick.tool != a.mode || pick.generation != v.generation {
 		return
 	}
+    if pick.moved != nil {
+        if len(pick.moved.ObjectTokens) != 0 {
+            v.regionText = model
+            v.requestObjects(pick)
+        } else {
+            v.finishCanvasNudge(pick, model, nil)
+        }
+        return
+    }
 	if pick.combined {
 		v.regionText = model
 		v.requestObjects(pick)

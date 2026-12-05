@@ -334,6 +334,7 @@ type documentView struct {
 	selection                                                                  canvasSelectionGesture
 	mixed                                                                      mixedCanvasSelection
 	contentMove                                                                canvasContentMove
+	canvasNudge *canvasNudgeState
 	moveSerial                                                                 uint64
 	selectionHistory canvasSelectionHistory
 	regionText                                                                 *textPage
@@ -1049,10 +1050,13 @@ func (v *documentView) wheel(delta int, control bool, cursor point, tick uint32)
 }
 
 func (v *documentView) key(key uintptr) bool {
-	if v.overview {
-		return v.overviewKey(key)
-	}
-	_, height := v.viewportSize()
+    if v.overview {
+        return v.overviewKey(key)
+    }
+    if v.canvasNudgeKey(key) {
+        return true
+    }
+    _, height := v.viewportSize()
 	switch key {
 	case 0x25:
 		v.gotoPage(v.page-1, false)

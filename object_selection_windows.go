@@ -52,6 +52,10 @@ func (v *documentView) matchObjectSelection(page *objectPage, pick textSelection
 	if pick.generation != v.generation || pick.tool != a.mode || a.busy {
 		return
 	}
+    if pick.moved != nil {
+        v.finishCanvasNudge(pick, v.regionText, page)
+        return
+    }
 	if pick.combined {
 		v.finishCanvasRegion(page, pick)
 		return

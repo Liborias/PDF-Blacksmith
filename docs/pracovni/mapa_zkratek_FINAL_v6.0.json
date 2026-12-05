@@ -211,9 +211,15 @@
       "status": "A_statically_documented_needs_Windows_runtime_recheck"
     },
     {
+      "shortcut": "Šipky",
+      "action": "Posunout vybraný obsah o 1 bod ve směru zobrazení stránky",
+      "scope": "Text nebo Objekty, režim šipky a fokus plátna",
+      "status": "A_statically_documented_needs_Windows_runtime_recheck"
+    },
+    {
       "shortcut": "Šipka vlevo / vpravo",
       "action": "Předchozí / následující stránka",
-      "scope": "canvas",
+      "scope": "plátno, pokud šipka neposouvá vybraný obsah",
       "status": "A_statically_documented_needs_Windows_runtime_recheck"
     },
     {

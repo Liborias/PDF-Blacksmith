@@ -279,6 +279,89 @@ def check_rotation(folder):
             raise AssertionError("Invalid rotation was written")
 
 
+def check_retained_move(folder):
+    source, output, again = (folder / f"retained-{name}.pdf" for name in ("source", "output", "again"))
+    fixture(source)
+    original = source.read_bytes()
+    text, = dispatch({"input": str(source), "action": "text_probe"})["text_page"]["objects"]
+    shapes = dispatch({"input": str(source), "action": "object_probe"})["object_page"]["objects"]
+    clipped = next(o for o in shapes if o["bounds"][0] == 95)
+    field = next(o for o in shapes if o["kind"] == "widget")
+    req = dict(input=str(source), action="object_edit", output=str(output), page_local=True, view={"page": 1},
+               text_selection=[dict(token=text["block_token"], glyphs=[1])],
+               object_edit=dict(operation="move_selection", tokens=[clipped["token"], field["token"]],
+                                delta=[1, 0], retain_selection=True))
+    moved = dispatch(req)["moved_selection"]
+    assert moved["page_position"] == 0
+    runs = dispatch({"input": str(output), "action": "text_probe"})["text_page"]["objects"]
+    assert [r["text"] for r in runs] == ["A", "B", "C"]
+    assert [r["block_token"] for r in runs if r["text"] == "B"] == moved["text_tokens"]
+    for i, (after, before) in enumerate(zip(runs, text["glyphs"])):
+        assert abs(after["glyphs"][0]["origin"][0] - before["origin"][0] - (i == 1)) < .001
+    remapped = dispatch({"input": str(output), "action": "object_probe"})["object_page"]["objects"]
+    selected = [o for o in remapped if o["token"] in moved["object_tokens"]]
+    assert [o["bounds"][0] for o in selected] == [96, 231]
+    result = dispatch({**req, "input": str(output), "output": str(again), "text_selection": [],
+                       "object_edit": {**req["object_edit"], "tokens": moved["object_tokens"]}})
+    assert not result["moved_selection"]["text_tokens"]
+    assert bytes(screen(again, 2)["raster"]) == bytes(screen(source, 2)["raster"])
+    with Pdf.open(again) as pdf:
+        assert not pdf.check_pdf_syntax()
+        assert tuple(pdf.pages[0].Annots[0].Rect) == (232, 286, 292, 312)
+        assert str(pdf.pages[0].Annots[0].V) == "Keep this value"
+    assert source.read_bytes() == original
+
+
+def check_moved_form_instance(folder):
+    source, output = (folder / f"form-relocation-{name}.pdf" for name in ("source", "output"))
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        other = pdf.add_blank_page()
+        font = Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica)
+        form = pdf.make_stream(b"BT /F 14 Tf 10 20 Td (AB) Tj ET", Type=Name.XObject,
+                               Subtype=Name.Form, BBox=Array([0, 0, 100, 100]),
+                               Resources=Dictionary(Font=Dictionary(F=font)))
+        page.Resources = Dictionary(XObject=Dictionary(X=form))
+        page.Contents = pdf.make_stream(b"q 1 0 0 1 30 180 cm /X Do Q q 1 0 0 1 110 180 cm /X Do Q")
+        other.Contents = pdf.make_stream(b"0 0 30 30 re f")
+        pdf.save(source)
+    beginning, second = dispatch({"input": str(source), "action": "text_probe"})["text_page"]["objects"]
+    result = dispatch({"input": str(source), "output": str(output), "action": "object_edit", "view": {"page": 1, "order": [2, 1]},
+                       "text_selection": [dict(token=second["block_token"], glyphs=[0])],
+                       "object_edit": {"operation": "move_selection", "delta": [1, 0], "retain_selection": True}})
+    moved = result["moved_selection"]
+    assert moved["page_position"] == 1
+    original_run, selected, following = dispatch({"input": str(output), "action": "text_probe", "view": {"page": 2}})["text_page"]["objects"]
+    assert original_run["glyphs"] == beginning["glyphs"]
+    assert selected["text"] == "A" and following["text"] == "B"
+    assert moved["text_tokens"] == [selected["block_token"]]
+    assert abs(selected["glyphs"][0]["origin"][0]-second["glyphs"][0]["origin"][0]-1) < .001
+    assert following["glyphs"] == second["glyphs"][1:]
+
+
+def check_coincident_moved_object(folder):
+    source, output, again = (folder / f"coincident-{name}.pdf" for name in ("source", "output", "again"))
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        page.Contents = pdf.make_stream(b"1 0 0 rg 70 80 20 30 re f 71 80 20 30 re f")
+        pdf.save(source)
+
+    def objects(path):
+        return dispatch(dict(input=str(path), action="object_probe"))["object_page"]["objects"]
+
+    left, right = objects(source)
+    req = dict(input=str(source), action="object_edit", output=str(output), page_local=True, view={"page": 1},
+               object_edit=dict(operation="move_selection", tokens=[left["token"]], delta=[1, 0],
+                                retain_selection=True))
+    moved = dispatch(req)["moved_selection"]
+    first, second = objects(output)
+    assert first["bounds"] == second["bounds"] == right["bounds"]
+    assert moved["object_tokens"] == [first["token"]]
+    dispatch({**req, "input": str(output), "output": str(again),
+              "object_edit": {**req["object_edit"], "tokens": moved["object_tokens"]}})
+    assert [o["bounds"][0] for o in objects(again)] == [72, 71]
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="pdfbs-layers-") as directory:
         folder = Path(directory)
@@ -286,4 +369,7 @@ if __name__ == "__main__":
         check_drag_order(folder)
         check_resize(folder)
         check_rotation(folder)
+        check_retained_move(folder)
+        check_moved_form_instance(folder)
+        check_coincident_moved_object(folder)
     print("Ordered drag previews, native mixed transformations, form fields and reader reuse passed.")

@@ -44,6 +44,7 @@ type textSelection struct {
 	combined, insertPoint          bool
 	change                         selectionChange
 	resumeRange                    *textRangeResume
+	moved *movedCanvasSelection
 }
 
 type textRangeResume struct {

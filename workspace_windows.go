@@ -1637,17 +1637,21 @@ func (a *app) finish(result response) {
 		result.Message = "Uložení zrušeno."
 	}
 	if draft {
+		nudge := a.view.canvasNudge
 		if result.Status == "ok" && !a.applyDocumentDraft(req, result) {
 			result = operationError("Upravené PDF se nepodařilo načíst do pracovní karty.")
 		}
 		if result.Status != "ok" || !a.view.contentMove.settling {
 			a.view.cancelCanvasContentMove()
 		}
-		a.draftDamage = nil
-		if result.Status != "ok" {
-			a.retiredDrafts = append(a.retiredDrafts, req.Output)
-		}
-	}
+        a.draftDamage = nil
+        if result.Status != "ok" {
+            a.view.canvasNudge = nil
+            a.retiredDrafts = append(a.retiredDrafts, req.Output)
+        } else if nudge != nil && req.ObjectEdit != nil && req.ObjectEdit.RetainSelection {
+            a.view.resumeCanvasNudge(result.View.MovedSelection, nudge.queued)
+        }
+    }
 	if result.Status == "ok" && req.Output != "" && !req.ReplaceSource && !draft {
 		a.lastOutput, a.lastPassword = req.Output, ""
 		if req.Action == "save_document" ||

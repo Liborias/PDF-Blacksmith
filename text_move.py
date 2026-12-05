@@ -32,7 +32,7 @@ def show_groups(entry, selected_codes, step):
         yield selected, [value for _, value in group]
 
 
-def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical):
+def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical, tracked=None):
     """Apply and compensate the displacement without changing the text advance."""
     commands = []
     for selected, values in show_groups(entry, selected_codes, step):
@@ -40,7 +40,10 @@ def moved_show(entry, selected_codes, step, x_adjustment, rise, vertical):
             if vertical:
                 commands.append(instruction("Ts", rise+vertical))
             values = [-x_adjustment, *values, x_adjustment]
-        commands.append(instruction("TJ", pdf.Array(values)))
+        paint = instruction("TJ", pdf.Array(values))
+        commands.append(paint)
+        if selected and tracked is not None:
+            tracked.add(id(paint))
         if selected and vertical:
             commands.append(instruction("Ts", rise))
     return commands
@@ -108,20 +111,30 @@ def transform_selection(document, page, operators, candidates, edit, selected):
     transform, factor, angle = selection_transform(edit)
     moving = edit.get("operation") == "move_selection"
     items, widgets, indexed = selected_page_items(document, page, candidates, edit) if edit.get("tokens") else ([], [], {})
+    if not (items or widgets or selected):
+        raise ObjectError("Vyberte platný obsah k přesunu.")
+    retain = moving and edit.get("retain_selection") is True
     if widgets and angle:
         raise ObjectError("Pro otočení vyberte obsah bez formulářových polí.")
     for token in widgets:
         widget = indexed[token]
         x, y, right, top = map(float, widget.Rect)
         widget.Rect = pdf.Array((*transform_point(transform, (x, y)), *transform_point(transform, (right, top))))
-    graphics = {}
+    graphics, object_anchors = {}, set()
     for item in items:
+        if retain:
+            # The original last instruction is preserved by transformed_draw.
+            object_anchors.add(id(operators[item.end-1]))
         item = isolated_move_span(operators, item)
         for index in range(item.first+1, item.end+1):
             graphics[index] = []
         graphics[item.first+1] = transformed_draw(operators, item, transform)
 
-    runs, chosen_runs, sources, context = selected_text_runs(page, selected)
+    if selected or not retain:
+        runs, chosen_runs, sources, context = selected_text_runs(page, selected)
+    else:
+        runs, chosen_runs, sources, context = (), {}, {}, {}
+    moved_shows = (set(), set()) if retain else None
     translations, moved_glyphs, blocks, decorations = {}, {}, {}, {}
     for token, (run, chosen) in chosen_runs.items():
         count = len(run["glyphs"])
@@ -165,7 +178,8 @@ def transform_selection(document, page, operators, candidates, edit, selected):
         size = style[1]*scale/100
         if not size or not all(map(isfinite, (size, rise, horizontal, vertical))):
             raise ObjectError("Text má neplatnou transformaci.")
-        translations[token] = moved_show(source[index-1], raw_codes, step, horizontal*1000/size, rise, vertical)
+        translations[token] = moved_show(source[index-1], raw_codes, step, horizontal*1000/size, rise, vertical,
+                                         moved_shows[0] if moved_shows is not None else None)
 
     for run in runs:
         token, block = run["block_token"], run["block"]
@@ -185,7 +199,18 @@ def transform_selection(document, page, operators, candidates, edit, selected):
 
     try:
         content, _ = text_tree(page, document, translations=translations, graphics=graphics, blocks=blocks,
-                               decorations=decorations)
+                               decorations=decorations, moved_shows=moved_shows)
     except TextError as exc:
         raise ObjectError(str(exc)) from exc
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+    if retain:
+        # Relocate by operator position in the rewritten streams. Content and
+        # geometry can legitimately be identical for several different paints.
+        paths = dict.fromkeys(moved_shows[1])
+        if paths:
+            text_tree(page, show_paths=paths)
+        return {
+            "text_tokens": sorted(token for token in paths.values() if token is not None),
+            "object_tokens": [*widgets, *(position for position, entry in enumerate(content, 1)
+                                         if id(entry) in object_anchors)],
+        }

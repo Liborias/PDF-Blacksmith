@@ -351,9 +351,11 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	if frame.newBounds == nil && !useCaret && (!a.canvasTextCursor || p.pick.region() || p.pick.mode == textBlock || p.pick.inventory.text != 0 || p.pick.change != replaceSelection) {
 		selectInline(e.handle, 0, -1)
 	}
-	if e.visible {
-		setFocus.Call(e.handle)
-		if useCaret {
+    if e.visible {
+        if p.pick.moved == nil {
+            setFocus.Call(e.handle)
+        }
+        if useCaret {
 			at := screenTextPoint(e.pageArea, caret)
 			index := a.originalInlinePosition(at.x, at.y)
 			selectInline(e.handle, index, index)

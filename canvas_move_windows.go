@@ -9,6 +9,7 @@ type canvasContentMove struct {
 	bounds      []searchRect // Page-normalized coordinates at the start of the gesture.
 	box         searchRect
 	rotation    int
+	unit        float64
 	resize      selectionResize
 	rotate      *searchRect
 	rotationArt searchRect
@@ -34,44 +35,7 @@ func (v *documentView) beginCanvasContentMove(pick textSelection, start point) b
 		return false
 	}
 	move := canvasContentMove{pick: pick, start: start, end: start, resize: resize, rotate: rotate}
-	var model *textPage
-	var glyphs []layoutGlyph
-	var lines []searchRect
-	var dim textPoint
-	var items []pdfObject
-	if m := &v.mixed; pick.sameCanvasPage(m.pick) {
-		model, glyphs, lines, dim = m.text, m.glyphs, m.textBounds, m.dim
-		items = m.items
-		move.box, move.rotation = m.objects.Boxes[pick.box], m.objects.Rotation+v.rotations[pick.source-1]
-	} else if p := &a.textTool; (a.mode == idTextTab || a.mode == idObjectsTab) &&
-		pick.sameCanvasPage(p.pick) && p.flow.text != "" && !a.inlineDirty() {
-		model, glyphs, dim = p.model, a.canvasTextGlyphs(), p.dim
-		lines = layoutText(glyphs).highlightBounds()
-	} else if e := &a.objects; a.mode == idObjectsTab && pick.sameCanvasPage(e.pick) {
-		items, move.box, move.rotation = e.items, e.page.Boxes[pick.box], e.rotation(v)
-	}
-	for _, item := range items {
-		if bounds, visible := searchDisplayRect(item.Bounds, move.box, move.rotation%360); visible {
-			move.bounds = append(move.bounds, bounds)
-		}
-		move.tokens = append(move.tokens, item.Token)
-	}
-	if model != nil && len(glyphs) > 0 && dim[0] > 0 && dim[1] > 0 {
-		for _, line := range lines {
-			move.bounds = append(move.bounds, searchRect{line[0] / dim[0], line[1] / dim[1], line[2] / dim[0], line[3] / dim[1]})
-		}
-		move.text = glyphSelectionFor(model, glyphs)
-		move.box, move.rotation = model.Boxes[pick.box], model.Rotation+v.rotations[pick.source-1]
-	}
-	move.rotation %= 360
-	if rotate != nil {
-		for _, item := range items {
-			move.includeRotationBounds(item.Bounds)
-		}
-		for _, g := range glyphs {
-			move.includeRotationBounds(model.Objects[g.run].Glyphs[g.index].Bounds)
-		}
-	}
+	v.resolveCanvasContentMove(&move)
 	r := searchRect{pick.point[0], pick.point[1], pick.point[0], pick.point[1]}
 	hit := (resize.active() || rotate != nil) && (len(move.text) != 0 || len(move.tokens) != 0)
 	for _, bounds := range move.bounds {
@@ -91,6 +55,51 @@ func (v *documentView) beginCanvasContentMove(pick textSelection, start point) b
 		user32.NewProc("SetCapture").Call(a.window)
 	}
 	return true
+}
+
+func (v *documentView) resolveCanvasContentMove(move *canvasContentMove) {
+	a, pick := v.app, move.pick
+	var model *textPage
+	var glyphs []layoutGlyph
+	var lines []searchRect
+	var dim textPoint
+	var items []pdfObject
+	if m := &v.mixed; pick.sameCanvasPage(m.pick) {
+		model, glyphs, lines, dim = m.text, m.glyphs, m.textBounds, m.dim
+		items = m.items
+		move.box, move.rotation = m.objects.Boxes[pick.box], m.objects.Rotation+v.rotations[pick.source-1]
+		move.unit = m.objects.Unit
+	} else if p := &a.textTool; (a.mode == idTextTab || a.mode == idObjectsTab) &&
+		pick.sameCanvasPage(p.pick) && p.flow.text != "" && !a.inlineDirty() {
+		model, glyphs, dim = p.model, a.canvasTextGlyphs(), p.dim
+		lines = layoutText(glyphs).highlightBounds()
+	} else if e := &a.objects; a.mode == idObjectsTab && e.page != nil && pick.sameCanvasPage(e.pick) {
+		items, move.box, move.rotation = e.items, e.page.Boxes[pick.box], e.rotation(v)
+		move.unit = e.page.Unit
+	}
+	for _, item := range items {
+		if bounds, visible := searchDisplayRect(item.Bounds, move.box, move.rotation%360); visible {
+			move.bounds = append(move.bounds, bounds)
+		}
+		move.tokens = append(move.tokens, item.Token)
+	}
+	if model != nil && len(glyphs) > 0 && dim[0] > 0 && dim[1] > 0 {
+		for _, line := range lines {
+			move.bounds = append(move.bounds, searchRect{line[0] / dim[0], line[1] / dim[1], line[2] / dim[0], line[3] / dim[1]})
+		}
+		move.text = glyphSelectionFor(model, glyphs)
+		move.box, move.rotation = model.Boxes[pick.box], model.Rotation+v.rotations[pick.source-1]
+		move.unit = model.Unit
+	}
+	move.rotation %= 360
+	if move.rotate != nil {
+		for _, item := range items {
+			move.includeRotationBounds(item.Bounds)
+		}
+		for _, g := range glyphs {
+			move.includeRotationBounds(model.Objects[g.run].Glyphs[g.index].Bounds)
+		}
+	}
 }
 
 func (m *canvasContentMove) activePixels(scale int) bool {
