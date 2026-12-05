@@ -158,6 +158,32 @@ func (a *app) inlineDirty() bool {
 // Editorial commands continue after the draft was written. On any error the
 // native editor and its selection stay open so the user can fix or undo the input.
 func (a *app) saveInlineBefore(next func()) bool {
+	return a.saveInlineWithContinuation(func(int) { next() })
+}
+
+func (a *app) saveInlineBeforeToolChange(next func()) bool {
+	if !a.inlineDirty() {
+		return false
+	}
+	v, tab := a.view, a.activeTab
+	source := a.textTool.pick.source
+	start, end := inlineSelection(a.textTool.inline.handle)
+	content := a.inlineValue()
+	return a.saveInlineWithContinuation(func(writtenBlock int) {
+		next()
+		if start == end || writtenBlock == 0 || a.activeTab != tab || a.view != v || !slices.Contains(v.order, source) {
+			return
+		}
+		// The text write created a new PDF revision and its old glyph IDs
+		// are stale. Reopen the exact written block before restoring offsets.
+		pick := v.canvasPick()
+		pick.source, pick.mode = source, textBlock
+		pick.resumeRange = &textRangeResume{writtenBlock, start, end, content}
+		v.requestNativeText(pick)
+	})
+}
+
+func (a *app) saveInlineWithContinuation(next func(int)) bool {
 	if !a.inlineDirty() {
 		return false
 	}
@@ -226,7 +252,7 @@ func (a *app) setInlineFrames(flow textFlow, stored *storedTextBlock, pick textS
 	}
 	for i, frame := range e.frames {
 		if frame.editable {
-			a.focusInlineFrame(i, pick.point, pick.inventory.text == 0 && !pick.region() && pick.mode != textBlock && pick.change == replaceSelection)
+			a.focusInlineFrame(i, pick.point, a.canvasTextCursor && pick.inventory.text == 0 && !pick.region() && pick.mode != textBlock && pick.change == replaceSelection)
 			if pick.caretGesture && e.visible {
 				a.resumeCaretGesture(pick)
 			}
@@ -319,14 +345,14 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	}
 	sendMessage.Call(e.handle, 0x00cd, 0, 0) // EM_EMPTYUNDOBUFFER
 	sendMessage.Call(e.handle, 0x00b9, 0, 0) // EM_SETMODIFY
-	e.loading = false
+	e.loading, e.pristine = false, frame.newBounds == nil
 	a.updateTextActions()
 	a.layoutInlineEditor()
+	if frame.newBounds == nil && !useCaret && (!a.canvasTextCursor || p.pick.region() || p.pick.mode == textBlock || p.pick.inventory.text != 0 || p.pick.change != replaceSelection) {
+		selectInline(e.handle, 0, -1)
+	}
 	if e.visible {
 		setFocus.Call(e.handle)
-		if frame.newBounds == nil && !useCaret && (p.pick.region() || p.pick.mode == textBlock || p.pick.inventory.text != 0 || p.pick.change != replaceSelection) {
-			selectInline(e.handle, 0, -1)
-		}
 		if useCaret {
 			at := screenTextPoint(e.pageArea, caret)
 			index := a.originalInlinePosition(at.x, at.y)

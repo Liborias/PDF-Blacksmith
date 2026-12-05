@@ -57,7 +57,7 @@ def check_inserted_frame(folder, fonts):
     request = dict(action="text_edit", input=str(source), output=str(output),
                    text_fonts=str(fonts), view={"page": 2}, text_edit=dict(insert=True, size=12, block=block))
 
-    dispatch(request)
+    result = dispatch(request)
     assert source.read_bytes() == original
     with pdf.Pdf.open(output) as changed:
         assert not changed.check_pdf_syntax()
@@ -68,7 +68,7 @@ def check_inserted_frame(folder, fonts):
     details = dispatch(dict(action="text_probe", input=str(output), view={"page": 2}))["text_page"]
     added = [run for run in details["objects"] if run["block"]]
     assert len(added) >= 3 and all(run["editable"] for run in added)
-    assert {run["block"]["id"] for run in added} == {1}
+    assert {run["block"]["id"] for run in added} == {result["written_text_block"]} == {1}
     assert {run["block"]["width"] for run in added} == {113}
     assert {run["block"]["paragraph"] for run in added} == {0, 1}
     assert all(run["block"]["fixed_width"] for run in added)
@@ -969,10 +969,12 @@ def check_paragraph_indents(folder, fonts):
     assert runs[0]["block"]["paragraph_spacing"] == expected
 
     selected = [dict(token=r["block_token"], glyphs=list(range(len(r["glyphs"])))) for r in runs]
-    dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
+    result = dispatch({**request, "input": str(target), "output": str(revised), "text_edit": {
         "size": 12, "block": {**block, "selection": selected, "paragraph_spacing": expected}}})
-    assert [r["glyphs"] for r in frame(revised)] == [r["glyphs"] for r in runs]
-    assert frame(revised)[0]["block"]["paragraph_spacing"] == expected
+    reopened_runs = frame(revised)
+    assert [r["glyphs"] for r in reopened_runs] == [r["glyphs"] for r in runs]
+    assert reopened_runs[0]["block"]["paragraph_spacing"] == expected
+    assert {run["block"]["id"] for run in reopened_runs} == {result["written_text_block"]}
     with pdf.Pdf.open(revised) as document:
         assert not document.check_pdf_syntax()
     assert source.read_bytes() == original

@@ -256,6 +256,18 @@ func (a *app) matchTextSelection(v *documentView, model *textPage, pick textSele
 	glyphs, dim, rotation := v.nativeTextGeometry(model, pick)
 	var flow textFlow
 	var stored *storedTextBlock
+	if resume := pick.resumeRange; resume != nil {
+		flow, stored = storedBlockFlow(model, glyphs, resume.block, rotation)
+		if stored != nil {
+			pick.resumeRange = nil
+			a.applyTextSelection(v, model, pick, flow, stored, dim, rotation)
+			if a.inlineValue() == resume.content {
+				selectInline(a.textTool.inline.handle, resume.start, resume.end)
+				a.syncInlineControls(0)
+			}
+		}
+		return
+	}
 	if pick.inventory.text != 0 {
 		flow = layoutText(model.glyphsForInventory(glyphs, pick.inventory.text))
 		if flow.text == "" {

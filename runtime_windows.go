@@ -109,6 +109,7 @@ type plateInfo struct {
 
 type viewResponse struct {
 	WorkingRemap map[int]int `json:"working_remap,omitempty"`
+	WrittenTextBlock int `json:"written_text_block,omitempty"`
 	ExportTarget json.RawMessage `json:"export_target,omitempty"`
  ExportSources json.RawMessage `json:"export_sources,omitempty"`
 	Inventory    *pageInventory         `json:"inventory,omitempty"`

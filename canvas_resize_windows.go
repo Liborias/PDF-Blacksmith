@@ -4,11 +4,48 @@ import "slices"
 
 var selectionCorners = [...]cropHandle{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}
 
-func (v *documentView) mixedResizeFrame() (rect, searchRect, bool) {
-	m := &v.mixed
+// Map the RichEdit range back to PDF glyphs. Separators inserted by the text
+// layout have no PDF glyph, and a caret alone does not select any characters.
+func (a *app) canvasTextGlyphs() []layoutGlyph {
+	p := &a.textTool
+	if p.model == nil || p.flow.text == "" {
+		return nil
+	}
+	frame := a.inlineCurrent()
+	if frame == nil || !frame.editable {
+		return p.flow.glyphs()
+	}
+	e := &p.inline
+	if e.loading || !e.pristine || frame.newBounds != nil {
+		return nil
+	}
+	start, end := inlineSelection(e.handle)
+	if start == end {
+		return nil
+	}
+	glyphs := make([]layoutGlyph, 0, min(end-start, len(e.glyphPositions)))
+	for _, position := range e.glyphPositions {
+		if position.original && start < position.end && end > position.start {
+			glyphs = append(glyphs, position.glyph)
+		}
+	}
+	if count := len(e.glyphPositions); len(e.frames) > 1 && count > 0 && start == 0 && end >= e.glyphPositions[count-1].end {
+		return p.flow.glyphs()
+	}
+	return glyphs
+}
+
+func (v *documentView) selectionTransformFrame() (rect, searchRect, bool) {
+	a := v.app
+	if v.secondary || a.full || v.overview || (a.mode != idTextTab && a.mode != idObjectsTab) {
+		return rect{}, searchRect{}, false
+	}
+	m, p := &v.mixed, &a.textTool
 	pick := m.pick
-	if v.secondary || v.app.full || pick.source == 0 || pick.generation != v.generation || pick.box != v.box() ||
-		v.app.mode != pick.tool || v.proofMode() || m.dim[0] <= 0 || m.dim[1] <= 0 {
+	if pick.source == 0 {
+		pick = p.pick
+	}
+	if pick.source == 0 || pick.generation != v.generation || pick.box != v.box() {
 		return rect{}, searchRect{}, false
 	}
 	page, source := v.textSheetAt(0, 0, pick.source)
@@ -16,21 +53,38 @@ func (v *documentView) mixedResizeFrame() (rect, searchRect, bool) {
 		return rect{}, searchRect{}, false
 	}
 	var bounds searchRect
-	for _, line := range m.textBounds {
-		bounds = unionPageRects(bounds, searchRect{line[0] / m.dim[0], line[1] / m.dim[1], line[2] / m.dim[0], line[3] / m.dim[1]})
-	}
-	box, rotation := m.objects.Boxes[pick.box], (m.objects.Rotation+v.rotations[source-1]+360)%360
-	for _, item := range m.items {
-		if b, ok := searchDisplayRect(item.Bounds, box, rotation); ok {
-			bounds = unionPageRects(bounds, b)
+	if m.pick.source != 0 {
+		for _, line := range m.textBounds {
+			bounds = unionPageRects(bounds, normalizedSelectionBounds(line, m.dim))
+		}
+		box, rotation := m.objects.Boxes[pick.box], (m.objects.Rotation+v.rotations[source-1]+360)%360
+		for _, item := range m.items {
+			if b, ok := searchDisplayRect(item.Bounds, box, rotation); ok {
+				bounds = unionPageRects(bounds, b)
+			}
+		}
+	} else if p.dim[0] > 0 && p.dim[1] > 0 {
+		for _, glyph := range a.canvasTextGlyphs() {
+			bounds = unionPageRects(bounds, normalizedSelectionBounds(glyph.bounds, p.dim))
 		}
 	}
 	bounds = searchRect{max(0, bounds[0]), max(0, bounds[1]), min(1, bounds[2]), min(1, bounds[3])}
 	return page, bounds, bounds[2] > bounds[0] && bounds[3] > bounds[1]
 }
 
-func (v *documentView) mixedResizeAt(pos point) selectionResize {
-	page, box, ok := v.mixedResizeFrame()
+func normalizedSelectionBounds(bounds searchRect, dim textPoint) searchRect {
+	return searchRect{bounds[0] / dim[0], bounds[1] / dim[1], bounds[2] / dim[0], bounds[3] / dim[1]}
+}
+
+func (v *documentView) paintSelectionTransformFrame(dc uintptr) {
+	if page, frame, ok := v.selectionTransformFrame(); ok {
+		v.paintSelectionResizeFrame(dc, page, frame)
+		v.paintSelectionRotateHandle(dc, page, frame)
+	}
+}
+
+func (v *documentView) selectionResizeAt(pos point) selectionResize {
+	page, box, ok := v.selectionTransformFrame()
 	if !ok || !contains(v.viewport, pos.x, pos.y) {
 		return selectionResize{}
 	}
@@ -63,8 +117,8 @@ func (v *documentView) selectionRotateHandle(page rect, bounds searchRect) (poin
 	return handle, stem
 }
 
-func (v *documentView) mixedRotationAt(pos point) *searchRect {
-	page, bounds, ok := v.mixedResizeFrame()
+func (v *documentView) selectionRotationAt(pos point) *searchRect {
+	page, bounds, ok := v.selectionTransformFrame()
 	if !ok || !contains(v.viewport, pos.x, pos.y) || v.mixed.hasWidgets() {
 		return nil
 	}

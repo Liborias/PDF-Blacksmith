@@ -552,6 +552,7 @@ def replace_block(document, page, edits, font_dir):
     commands = block_commands(document, page, block, edits, font_dir, color, group, palette, embedded)
     combined = [instruction("q"), *original, instruction("Q"), *commands] if commands else original
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(combined))
+    return group if commands else 0
 
 
 def insert_block(document, page, edits, font_dir):
@@ -571,3 +572,4 @@ def insert_block(document, page, edits, font_dir):
     # Isolate the original graphics state and retain the original content streams.
     page.contents_add(b"q\n", prepend=True)
     page.contents_add(b"Q\n" + pdf.unparse_content_stream(commands) + b"\n")
+    return group

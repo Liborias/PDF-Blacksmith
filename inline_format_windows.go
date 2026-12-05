@@ -92,7 +92,7 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 		runs = appendInlineRun(runs, style, offset, offset+length)
 		if !strings.HasPrefix(value, "\n") {
 			p.inline.glyphPositions = append(p.inline.glyphPositions,
-				inlineGlyphPosition{start: offset, end: offset + length, line: row, bounds: glyph.bounds})
+				inlineGlyphPosition{start: offset, end: offset + length, line: row, glyph: glyph, original: value == glyph.text})
 		}
 		offset += length
 	}

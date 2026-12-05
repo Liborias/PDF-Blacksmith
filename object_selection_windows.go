@@ -115,6 +115,9 @@ func (v *documentView) applyObjectSelection(page *objectPage, pick textSelection
 	a, e := v.app, &v.app.objects
 	previous := pick.history
 	pick.history = nil
+	if a.textTool.pick.source != 0 {
+		a.clearTextSelection()
+	}
 	showedCrop := a.hasImageCropTarget()
 	showedReset := showedCrop && e.selected.ImageMask != nil
 	same := e.page == page && e.source == pick.source && slices.EqualFunc(e.items, hits, func(first, second pdfObject) bool { return first.Token == second.Token })

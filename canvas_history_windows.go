@@ -3,20 +3,21 @@ package main
 import "slices"
 
 type canvasSelectionState struct {
-	view       *documentView
-	generation int
-	tool, mode int
-	textCursor bool
-	paragraph  bool
-	pick       textSelection
-	mixed      mixedCanvasSelection
-	page       *objectPage
-	objects    []pdfObject
-	text       *textPage
-	flow       textFlow
-	stored     *storedTextBlock
-	dim        textPoint
-	rotation   int
+	view               *documentView
+	generation         int
+	tool, mode         int
+	textCursor         bool
+	paragraph          bool
+	pick               textSelection
+	mixed              mixedCanvasSelection
+	page               *objectPage
+	objects            []pdfObject
+	text               *textPage
+	flow               textFlow
+	stored             *storedTextBlock
+	dim                textPoint
+	rotation           int
+	textStart, textEnd int
 }
 
 type canvasSelectionHistory struct {
@@ -36,13 +37,16 @@ func (v *documentView) captureCanvasSelection() canvasSelectionState {
 			state.pick, state.page, state.objects = a.objects.pick, a.objects.page, a.objects.items
 		}
 	case idTextTab:
-		p := &a.textTool
-		state.mode, state.paragraph = p.mode, p.explicitParagraph
-		if p.pick.generation == v.generation && p.pick.source != 0 && (p.flow.text != "" || p.pick.region()) {
-			state.pick, state.text, state.flow, state.dim, state.rotation = p.pick, p.model, p.flow, p.dim, p.rotation
-			if frame := a.inlineCurrent(); frame != nil {
-				state.stored = frame.stored
-			}
+		state.mode, state.paragraph = a.textTool.mode, a.textTool.explicitParagraph
+	}
+	p := &a.textTool
+	if state.page == nil && p.pick.generation == v.generation && p.pick.source != 0 && (p.flow.text != "" || p.pick.region()) {
+		state.pick, state.text, state.flow, state.dim, state.rotation = p.pick, p.model, p.flow, p.dim, p.rotation
+		if frame := a.inlineCurrent(); frame != nil {
+			state.stored = frame.stored
+		}
+		if p.inline.handle != 0 {
+			state.textStart, state.textEnd = inlineSelection(p.inline.handle)
 		}
 	}
 	if v.mixed.pick.generation == v.generation && v.mixed.pick.source != 0 {
@@ -55,7 +59,8 @@ func (v *documentView) captureCanvasSelection() canvasSelectionState {
 
 func (s canvasSelectionState) sameContent(next canvasSelectionState) bool {
 	if s.pick.source != next.pick.source || s.text != next.text || s.page != next.page ||
-		s.mixed.text != next.mixed.text || s.mixed.objects != next.mixed.objects {
+		s.mixed.text != next.mixed.text || s.mixed.objects != next.mixed.objects ||
+		s.textStart != next.textStart || s.textEnd != next.textEnd {
 		return false
 	}
 	sameObjects := func(a, b pdfObject) bool { return a.Token == b.Token }
@@ -130,6 +135,7 @@ func (v *documentView) stepCanvasHistory(command documentCommand) bool {
 		v.applyObjectSelection(state.page, state.pick, state.objects)
 	case state.text != nil:
 		a.applyTextSelection(v, state.text, state.pick, state.flow, state.stored, state.dim, state.rotation)
+		selectInline(a.textTool.inline.handle, state.textStart, state.textEnd)
 	}
 	a.updateObjectActions()
 	a.updateHistoryButtons()

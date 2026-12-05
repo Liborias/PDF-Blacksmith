@@ -884,10 +884,11 @@ def edit_text_document(src, request):
             tracked = capture_working_targets(page, request)
             try:
                 edits = request.get("text_edit", {})
+                written_block = 0
                 if "block" in edits:
                     from text_block import insert_block, replace_block
                     edit_block = insert_block if edits.get("insert") is True else replace_block
-                    edit_block(pdf, selected(pdf), edits, models)
+                    written_block = edit_block(pdf, page, edits, models)
                 else:
                     replace_runs(pdf, selected(pdf), edits, models)
             except TextError as exc:
@@ -897,6 +898,8 @@ def edit_text_document(src, request):
             description = describe_edit(pdf, request, [view.get("page", 1)], cleared, pending=pending)
             if tracked and "changed_pages" in description:
                 description["working_remap"] = remap_working_targets(page, tracked)
+            if written_block:
+                description["written_text_block"] = written_block
         if not same_file_state(source_state, src.stat()):
             raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
     return {**description, "message": "Text byl upraven v otevřené kartě."}

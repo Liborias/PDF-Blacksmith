@@ -92,7 +92,7 @@ func (v *documentView) hasCanvasSelection(pick textSelection) bool {
 	}
 	a := v.app
 	return pick.sameCanvasPage(v.mixed.pick) ||
-		(a.mode == idTextTab && a.textTool.flow.text != "" && pick.sameCanvasPage(a.textTool.pick)) ||
+		(a.textTool.flow.text != "" && pick.sameCanvasPage(a.textTool.pick)) ||
 		(a.mode == idObjectsTab && len(a.objects.items) != 0 && pick.sameCanvasPage(a.objects.pick))
 }
 
@@ -112,7 +112,7 @@ func (v *documentView) previousCanvasContent(pick textSelection, text *textPage,
 		return glyphs, items
 	}
 	if p := &v.app.textTool; p.model == text && pick.sameCanvasPage(p.pick) {
-		glyphs = p.flow.glyphs()
+		glyphs = v.app.canvasTextGlyphs()
 	}
 	if e := &v.app.objects; e.page == page && pick.sameCanvasPage(e.pick) {
 		items = e.items
@@ -238,7 +238,7 @@ func (v *documentView) reportMixedSelection() {
 
 func (v *documentView) paintMixedSelection(dc uintptr, source int, area rect) {
 	m := &v.mixed
-	if v.app.full || source != m.pick.source || v.generation != m.pick.generation {
+	if v.app.full || v.proofMode() || source != m.pick.source || v.generation != m.pick.generation || m.pick.box != v.box() {
 		return
 	}
 	paintTextSelectionTint(dc, area, m.textBounds, m.dim)

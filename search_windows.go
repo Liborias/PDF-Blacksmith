@@ -286,7 +286,7 @@ func (a *app) showSearch() {
 }
 
 func (a *app) showSearchFrom(source toolActivationSource) {
-	if a.saveInlineBefore(func(){a.showSearchFrom(source)}) {
+	if a.saveInlineBeforeToolChange(func(){a.showSearchFrom(source)}) {
 		return
 	}
 	if !a.view.ready() {

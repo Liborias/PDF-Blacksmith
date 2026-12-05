@@ -695,6 +695,9 @@ func (a *app) objectKey(msg *winMessage) bool {
 		previous := a.view.captureCanvasSelection()
 		a.cancelObjectGesture()
 		a.clearObjectSelection()
+		if a.textTool.pick.source != 0 {
+			a.clearTextSelection()
+		}
 		a.view.rememberCanvasSelection(&previous)
 		a.view.invalidateCanvas()
 		return true

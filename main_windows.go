@@ -516,6 +516,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			if notice.from == a.textTool.inline.handle && notice.code == 0x0702 {
 				a.syncInlineControls(0)
 				invalidate(a.textTool.inline.handle)
+				if !a.textTool.inline.loading {
+					a.view.invalidateOverlay(a.view.viewport)
+				}
 				return 0
 			}
 		}

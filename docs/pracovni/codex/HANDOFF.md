@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 5. prosince 2026 · Oprava výběru samotného textu po společném sestavení
+
+Ve společném EXE `51f4b48` byly rohové a otočný úchyt omezeny na současný výběr textu a grafiky. Výběr znaků v nativním textovém poli teď používá stejnou transformaci PDF. Rohy mění velikost proporcionálně a kruhový úchyt otáčí výběr. Pouhý textový kurzor úchyty nezobrazuje. Přepnutí nástroje zachová hotový výběr. Při potvrzení rozepsané úpravy se rozsah obnoví podle identifikátoru zapsaného textového rámečku a shodného znovu načteného obsahu. Náhled separací úchyty skryje a po návratu je výběr k dispozici.
+
+Go testy prošly na Linuxu a pro Windows x64 ve Wine. Ve zkušebním běhu kódu společného sestavení s touto opravou prošel výběr slova uvnitř jednoho textového příkazu při přepnutí mezi Textem, Zobrazením, Separacemi a Objekty. Po tažení úchytů prošly kontroly nativního textu, sousedního obsahu, druhé strany a syntaxe PDF. Výběr se zachoval i při potvrzení tučného řezu změnou nástroje. Prošly také kontroly textových rámečků, smíšených transformací a vodítek včetně Zpět, Znovu, tisku a náhledu separací.
+
+Jde o opravu C2.3 po ověřeném společném sestavení. Do čítače dalších implementačních kroků se nezapočítává. Pracovní EXE pro stažení zůstává revize `51f4b48`. [Společné sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47395686805)
+
 ## 3. prosince 2026 · C2.3 Otáčení smíšeného výběru
 
 Kruhový úchyt u rámečku otáčí text a objekty kolem společného středu. Čtečka používá stejnou transformaci pro živý výřez i výsledné PDF. Zápis zachová nativní text, vektorovou kresbu a vzhled podtržení a přeškrtnutí. Otočený text lze dál upravovat ve vodorovném textovém poli, po potvrzení se zapíše pod původním úhlem. Výběr s formulářovým polem má dostupný přesun a změnu velikosti, kruhový úchyt se u něj nezobrazuje.

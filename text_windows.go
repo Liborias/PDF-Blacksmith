@@ -43,6 +43,12 @@ type textSelection struct {
 	automatic, paragraphRequested  bool
 	combined, insertPoint          bool
 	change                         selectionChange
+	resumeRange                    *textRangeResume
+}
+
+type textRangeResume struct {
+	block, start, end int
+	content string
 }
 
 type textPanel struct {
@@ -70,7 +76,7 @@ type textPanel struct {
 	rotation                                          int
 	explicitParagraph                                 bool
 	inline                                            inlineTextEditor
-	afterEdit                                         func()
+	afterEdit                                         func(int)
 }
 
 const (
@@ -417,7 +423,7 @@ func (a *app) textCommand(id, notification int) bool {
 	p := &a.textTool
 	switch {
 	case id >= idTextSelectObject && id <= idTextSelectLasso || id == idTextNewFrame:
-		if a.saveInlineBefore(func() { a.textCommand(id, notification) }) {
+		if a.saveInlineBeforeToolChange(func() { a.textCommand(id, notification) }) {
 			return true
 		}
 		a.cancelCanvasSelections()
@@ -434,11 +440,8 @@ func (a *app) textCommand(id, notification int) bool {
 			a.canvasTextCursor = true
 		}
 		a.cancelCanvasSelectionProbes()
-		if p.mode < textRectangle || p.mode == textFrame {
-			a.view.clearMixedSelection()
-			a.clearTextSelection()
-		}
 		a.syncTextSelectionModes()
+		a.view.invalidateOverlay(a.view.viewport)
 	case id >= idTextAlignLeft && id <= idTextAlignJustify:
 		p.alignment = id - idTextAlignLeft
 		a.updateTextActions()
@@ -700,7 +703,12 @@ func (a *app) startTextOCR() {
 
 func (a *app) paintTextSelection(dc uintptr, source int, area rect) {
 	p := &a.textTool
-	if a.mode != idTextTab || a.full || p.pick.source != source || p.pick.generation != a.view.generation {
+	v := a.view
+	if a.full || v.proofMode() || p.pick.source != source || p.pick.generation != v.generation || p.pick.box != v.box() {
+		return
+	}
+	if a.mode != idTextTab {
+		paintTextSelectionTint(dc, area, layoutText(a.canvasTextGlyphs()).selectionHighlightBounds(), p.dim)
 		return
 	}
 	if p.flow.text == "" && p.pick.mode != textFrame {

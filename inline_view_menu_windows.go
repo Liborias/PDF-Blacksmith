@@ -36,7 +36,7 @@ func (a *app) inlineViewCommand(id,notification int) bool {
  i:=id-idInlineViewFirst
  if i<0 || i>=len(a.inlineViewButtons) {return false}
  if notification!=0 || !a.inlineViewOpen || a.full || a.toolsWidth<=0 || a.busy || a.view==nil || i>0 && !a.view.ready() {return true}
- if a.saveInlineBefore(func(){a.inlineViewCommand(id,notification)}) {return true}
+ if a.saveInlineBeforeToolChange(func(){a.inlineViewCommand(id,notification)}) {return true}
  v:=a.view
  switch i {
  case 0: a.selectTool(idBrowseTab,toolExplicit)

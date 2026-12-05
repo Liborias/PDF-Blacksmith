@@ -27,8 +27,8 @@ func (v *documentView) beginCanvasContentMove(pick textSelection, start point) b
 		return false
 	}
 	// Area tools still start a new selection normally. Alt drags existing content.
-	resize := v.mixedResizeAt(start)
-	rotate := v.mixedRotationAt(start)
+	resize := v.selectionResizeAt(start)
+	rotate := v.selectionRotationAt(start)
 	if _, area := v.canvasRegionMode(); !resize.active() && rotate == nil &&
 		((area || a.canvasTextCursor) && !keyDown(0x12) || a.mode == idTextTab && a.textTool.mode == textFrame) {
 		return false
@@ -43,9 +43,10 @@ func (v *documentView) beginCanvasContentMove(pick textSelection, start point) b
 		model, glyphs, lines, dim = m.text, m.glyphs, m.textBounds, m.dim
 		items = m.items
 		move.box, move.rotation = m.objects.Boxes[pick.box], m.objects.Rotation+v.rotations[pick.source-1]
-	} else if p := &a.textTool; a.mode == idTextTab &&
+	} else if p := &a.textTool; (a.mode == idTextTab || a.mode == idObjectsTab) &&
 		pick.sameCanvasPage(p.pick) && p.flow.text != "" && !a.inlineDirty() {
-		model, glyphs, lines, dim = p.model, p.flow.glyphs(), p.flow.highlightBounds(), p.dim
+		model, glyphs, dim = p.model, a.canvasTextGlyphs(), p.dim
+		lines = layoutText(glyphs).highlightBounds()
 	} else if e := &a.objects; a.mode == idObjectsTab && pick.sameCanvasPage(e.pick) {
 		items, move.box, move.rotation = e.items, e.page.Boxes[pick.box], e.rotation(v)
 	}
@@ -72,7 +73,7 @@ func (v *documentView) beginCanvasContentMove(pick textSelection, start point) b
 		}
 	}
 	r := searchRect{pick.point[0], pick.point[1], pick.point[0], pick.point[1]}
-	hit := (resize.active() || rotate != nil) && pick.sameCanvasPage(v.mixed.pick)
+	hit := (resize.active() || rotate != nil) && (len(move.text) != 0 || len(move.tokens) != 0)
 	for _, bounds := range move.bounds {
 		hit = hit || boundsContain(bounds, r)
 	}
@@ -354,7 +355,7 @@ func dragScreenBounds(page rect, coverage searchRect, dx, dy int32) rect {
 func (v *documentView) redrawContentDrag(previous point) {
 	m := &v.contentMove
 	if page, source := v.textSheetAt(0, 0, m.pick.source); source != 0 {
-		if _, frame, ok := v.mixedResizeFrame(); ok {
+		if _, frame, ok := v.selectionTransformFrame(); ok {
 			handle, stem := v.selectionRotateHandle(page, frame)
 			r := int32(v.app.scale(6))
 			v.invalidateDragArea(rect{handle.x - r, min(handle.y, stem.y) - r, handle.x + r + 1, max(handle.y, stem.y) + r + 1})
@@ -400,10 +401,7 @@ func (v *documentView) invalidateDragArea(area rect) {
 func (v *documentView) paintCanvasContentMove(dc uintptr) {
 	m := &v.contentMove
 	if !m.activePixels(v.app.scale(4)) {
-		if page, frame, ok := v.mixedResizeFrame(); ok {
-			v.paintSelectionResizeFrame(dc, page, frame)
-			v.paintSelectionRotateHandle(dc, page, frame)
-		}
+		v.paintSelectionTransformFrame(dc)
 		return
 	}
 	page, source := v.textSheetAt(0, 0, m.pick.source)

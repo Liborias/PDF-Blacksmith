@@ -224,7 +224,7 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 	mode, region := v.canvasRegionMode()
 	pos := point{x, y}
 	if message == 0x0203 {
-		if (v.mixedResizeAt(pos).active() || v.mixedRotationAt(pos) != nil) && v.beginCanvasContentMove(pick, pos) {
+		if (v.selectionResizeAt(pos).active() || v.selectionRotationAt(pos) != nil) && v.beginCanvasContentMove(pick, pos) {
 			return true
 		}
 		if pick.source != 0 && !polygonSelectionMode(mode) {
@@ -566,20 +566,20 @@ func (v *documentView) paintCanvasSelection(dc uintptr) {
 
 func (a *app) setCanvasCursor() bool {
 	cropping := a.mode == idObjectsTab && a.objects.crop.active
-	if a.full || a.busy || keyDown(0x20) || a.mode != idTextTab && !cropping && a.view.mixed.pick.source == 0 {
+	if a.full || a.busy || keyDown(0x20) || a.mode != idTextTab && a.mode != idObjectsTab && !cropping {
 		return false
 	}
 	var p point
 	user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&p)))
 	user32.NewProc("ScreenToClient").Call(a.window, uintptr(unsafe.Pointer(&p)))
-	if a.view.contentMove.rotate != nil || a.view.mixedRotationAt(p) != nil {
+	if a.view.contentMove.rotate != nil || a.view.selectionRotationAt(p) != nil {
 		cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32649) // IDC_HAND
 		user32.NewProc("SetCursor").Call(cursor)
 		return true
 	}
 	resize := a.view.contentMove.resize
 	if !resize.active() {
-		resize = a.view.mixedResizeAt(p)
+		resize = a.view.selectionResizeAt(p)
 	}
 	if resize.active() {
 		cursorID := uintptr(32642) // IDC_SIZENWSE

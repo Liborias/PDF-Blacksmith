@@ -189,7 +189,7 @@ func (a *app) detachComparisonSurfaces(first,second *documentTab) {
 		// Avoid stale proof/overview/selection overlays: only ordinary
 		// reading surfaces with a complete clean frame can be transferred.
 		if !v.ready() || !v.sourceUnchanged() || v.proofMode() || v.overview || !v.canvas.complete || v.canvasDirty || v.mixed.pick.source!=0 || v.selection.active() || len(v.rasterDamage)>0 || v.search.query!="" {continue}
-		if !v.secondary && (a.mode==idTextTab || a.mode==idObjectsTab || a.mode==idOCRTab) {continue}
+		if !v.secondary && (a.textTool.pick.source!=0 || a.mode==idTextTab || a.mode==idObjectsTab || a.mode==idOCRTab) {continue}
 		path,_:=v.readSource()
 		a.comparison.surfaces[i]=comparisonSurfaceTransfer{tab:tab,surface:v.canvas,path:path,box:v.box(),page:v.page,zoom:v.zoom,scrollX:v.scrollX,scrollY:v.scrollY,continuous:v.continuous}
 		v.canvas=viewportSurface{}

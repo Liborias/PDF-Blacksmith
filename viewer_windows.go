@@ -745,6 +745,26 @@ func (v *documentView) reframe() {
 	v.changedViewport()
 }
 
+// Entering proof or changing its settings changes the raster generation,
+// but the PDF glyph IDs and the original reading box still describe the selection.
+func (v *documentView) reframeProof() {
+	p := &v.app.textTool
+	generation, mixed := v.generation, v.mixed
+	v.reframe()
+	if p.pick.source != 0 && p.pick.generation == generation {
+		p.pick.generation = v.generation
+		v.nativeText = textProbeState{model: p.model, source: p.pick.source, generation: v.generation}
+		v.app.layoutInlineEditor()
+	}
+	if mixed.pick.source != 0 && mixed.pick.generation == generation {
+		mixed.pick.generation = v.generation
+		v.mixed = mixed
+		v.nativeText = textProbeState{model: mixed.text, source: mixed.pick.source, generation: v.generation}
+		v.objectProbe = objectProbeState{model: mixed.objects, source: mixed.pick.source, generation: v.generation}
+		v.reportMixedSelection()
+	}
+}
+
 func (v *documentView) sizesInOrder() []pageSize {
 	box := v.box()
 	result := make([]pageSize, len(v.order))
@@ -1806,7 +1826,7 @@ func (v *documentView) command(id, notification int) bool {
 		case idReaderProofBox, idReaderProof:
 			v.proofPage=-1
 			v.printPreview.clear()
-			v.reframe()
+			v.reframeProof()
 		case idReaderPageList:
 			v.readPageSelection()
 		case idReaderPlateList:

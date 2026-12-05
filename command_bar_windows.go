@@ -823,7 +823,7 @@ func (a *app) canUseHeaderSelection() bool {
 }
 
 func (a *app) setHeaderSelection(id int) {
-	if !a.canUseHeaderSelection() || a.saveInlineBefore(func() { a.setHeaderSelection(id) }) {
+	if !a.canUseHeaderSelection() || a.saveInlineBeforeToolChange(func() { a.setHeaderSelection(id) }) {
 		return
 	}
 	setFocus.Call(a.window)

@@ -21,14 +21,25 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 				postMessage.Call(a.window, wmInlineCommit, uintptr(e.serial), 0)
 			}
 		}
-		if e.visible && message == 0x0020 && uint16(lParam) == 1 && !a.canvasTextCursor { // WM_SETCURSOR, HTCLIENT
-			cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32512) // IDC_ARROW
-			user32.NewProc("SetCursor").Call(cursor)
-			return 1
+		if e.visible && message == 0x0020 && uint16(lParam) == 1 { // WM_SETCURSOR, HTCLIENT
+			if a.setCanvasCursor() {
+				return 1
+			}
+			if !a.canvasTextCursor {
+				cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32512) // IDC_ARROW
+				user32.NewProc("SetCursor").Call(cursor)
+				return 1
+			}
 		}
 		if e.visible {
 			view := a.view
 			x, y := int32(int16(lParam))+e.rect.left, int32(int16(lParam>>16))+e.rect.top
+			if message == 0x0201 || message == 0x0203 {
+				pos := point{x, y}
+				if (view.selectionResizeAt(pos).active() || view.selectionRotationAt(pos) != nil) && view.canvasPointer(message, x, y) {
+					return 0
+				}
+			}
 			_, selectingArea := view.canvasRegionMode()
 			ordinaryText:=a.canvasTextCursor && !selectingArea && a.textTool.mode==textObject && !keyDown(0x11) && !keyDown(0x12)
 			// Native RichEdit handles keyboard and ordinary modified-text
@@ -68,6 +79,10 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 						uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
 					if e.pristine {
 						a.paintOriginalInline(dc)
+						saved, _, _ := gdi32.NewProc("SaveDC").Call(dc)
+						surfaceOrigin.Call(dc, uintptr(-e.rect.left), uintptr(-e.rect.top), 0)
+						a.view.paintSelectionTransformFrame(dc)
+						gdi32.NewProc("RestoreDC").Call(dc, saved)
 						user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 						return 0
 					}

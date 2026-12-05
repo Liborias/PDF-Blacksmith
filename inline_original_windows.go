@@ -6,7 +6,8 @@ const wmInlineCommit = 0x801a
 
 type inlineGlyphPosition struct {
 	start, end, line int
-	bounds           searchRect
+	glyph            layoutGlyph
+	original         bool
 }
 
 func (a *app) originalInlinePosition(x, y int32) int {
@@ -19,7 +20,7 @@ func (a *app) originalInlinePosition(x, y int32) int {
 	docY := float64(y-e.pageArea.top) * p.dim[1] / h
 	result, best := 0, math.Inf(1)
 	for _, glyph := range e.glyphPositions {
-		box := glyph.bounds
+		box := glyph.glyph.bounds
 		dy := max(0, box[1]-docY, docY-box[3])
 		dx := max(0, box[0]-docX, docX-box[2])
 		distance := dy*4 + dx
@@ -36,10 +37,7 @@ func (a *app) originalInlinePosition(x, y int32) int {
 func (a *app) paintOriginalInline(dc uintptr) {
 	p, e := &a.textTool, &a.textTool.inline
 	focus, _, _ := user32.NewProc("GetFocus").Call()
-	if focus != e.handle {
-		return
-	}
-	if !e.caretHidden {
+	if focus == e.handle && !e.caretHidden {
 		hide := user32.NewProc("HideCaret")
 		hidden, _, _ := hide.Call(e.handle)
 		e.caretHidden = hidden != 0
@@ -57,7 +55,7 @@ func (a *app) paintOriginalInline(dc uintptr) {
 	var run searchRect
 	lastLine := -1
 	for _,glyph:=range e.glyphPositions {
-		box:=glyph.bounds
+		box:=glyph.glyph.bounds
 		top,bottom:=toLocal(box[0],box[1]),toLocal(box[2],box[3])
 		if start==end && start>=glyph.start {
 			x:=bottom.x
@@ -77,7 +75,7 @@ func (a *app) paintOriginalInline(dc uintptr) {
 	localPage:=rect{e.pageArea.left-e.rect.left,e.pageArea.top-e.rect.top,e.pageArea.right-e.rect.left,e.pageArea.bottom-e.rect.top}
 	paintTextSelectionTint(dc,localPage,marks,p.dim)
 
-	if start == end && caret.bottom > caret.top {
+	if focus == e.handle && start == end && caret.bottom > caret.top {
 		fillColor(dc, caret, color)
 	}
 }
@@ -141,6 +139,16 @@ func (a *app) textSettingsFocus(handle uintptr) bool {
 	}
 	for _, id := range []int{idHeaderPointer, idHeaderRectangle, idHeaderLasso} {
 		if button := a.headerControl(id); button != 0 && handle == button {
+			return true
+		}
+	}
+	for id, button := range a.toolButtons {
+		if handle == button && id != idFileTab {
+			return true
+		}
+	}
+	for _, button := range a.inlineViewButtons {
+		if handle == button {
 			return true
 		}
 	}

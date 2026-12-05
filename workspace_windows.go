@@ -512,7 +512,7 @@ func (a *app) revealToolDocks(id int,source toolActivationSource) {
 }
 
 func (a *app) activateFrom(id int,source toolActivationSource) {
-	if a.mode == idTextTab && id != idTextTab && a.saveInlineBefore(func() { a.activateFrom(id,source) }) {
+	if a.mode == idTextTab && id != idTextTab && a.saveInlineBeforeToolChange(func() { a.activateFrom(id,source) }) {
 		return
 	}
 	a.cancelPendingOpenView()
@@ -557,7 +557,12 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 			a.canvasTextCursor = false
 		}
 		a.cancelCanvasSelections()
-		a.view.clearCanvasContent()
+		a.cancelCanvasSelectionProbes()
+		a.view.invalidateCanvas()
+		if a.view.mixed.pick.source != 0 && (a.mode == idTextTab || a.mode == idObjectsTab) {
+			a.view.mixed.pick.tool = a.mode
+			a.view.reportMixedSelection()
+		}
 	}
 	a.layoutAids.temporary = false
 	if id == idSearchTab || id == idExportTab || id == idFileSign || id == idLayoutAids {
@@ -570,9 +575,9 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 		if a.comparisonVisible() {a.comparison.right.reveal(auxiliaryProperties)} else {a.rightDock.revealPrimary()}
 	}
 	if (old == idProofTab) != (a.mode == idProofTab) {
-		a.view.reframe()
+		a.view.reframeProof()
 	}
-	if old == idTextTab && a.mode != idTextTab {
+	if old == idTextTab && a.mode != idTextTab && a.textTool.flow.text == "" {
 		a.clearTextSelection()
 	}
 	if old == idObjectsTab && a.mode != idObjectsTab {
@@ -585,6 +590,9 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 		a.view.invalidateCanvas()
 	}
 	a.layout()
+	if old != a.mode && (old == idTextTab || a.mode == idTextTab) {
+		a.layoutInlineEditor()
+	}
 	a.updateCommandBar()
 	if scope, _ := a.scopeControls(); old != a.mode && (a.thumbnailScopes[scope] || comboIndex(scope) == exportAllPages) {
 		a.applyThumbnailScope()
@@ -1712,7 +1720,7 @@ func (a *app) finish(result response) {
 			return
 		}
 		if result.Status == "ok" && next != nil {
-			next()
+			next(result.View.WrittenTextBlock)
 			return
 		}
 	}
