@@ -1,7 +1,5 @@
 package main
 
-import "math"
-
 // Enable the overlay together with its input dispatcher for the
 // coordinated review build. Not a production release acceptance.
 const nativeGuideOverlayReady = true
@@ -70,7 +68,7 @@ func (v *documentView) paintLayoutGuides(dc uintptr){
     if !g.drag.create&&!g.drag.duplicate{
      for i:=range lines{if lines[i].line.ID==g.drag.original.ID{lines=append(lines[:i:i],lines[i+1:]...);break}}
     }
-    lines=append(lines,layoutGuideOverlayLine{line:line,color:preview.Color,selected:true})
+    lines=append(lines,layoutGuideOverlayLine{line:line,color:preview.Color,selected:true,clip:searchRect{max(canvas[0],p.page.bounds[0]),max(canvas[1],p.page.bounds[1]),min(canvas[2],p.page.bounds[2]),min(canvas[3],p.page.bounds[3])}})
    }
   }
  }
@@ -79,16 +77,36 @@ func (v *documentView) paintLayoutGuides(dc uintptr){
  if saved==0{return}
  defer gdi32.NewProc("RestoreDC").Call(dc,saved)
  gdi32.NewProc("IntersectClipRect").Call(dc,uintptr(b.left),uintptr(b.top),uintptr(b.right),uintptr(b.bottom))
+ // A single compatible 1px mask serves every translucent band.
+ mask,_,_:=createSurfaceDC.Call(dc)
+ var bitmap,old uintptr
+ if mask!=0{
+  bitmap,_,_=createSurfaceBitmap.Call(dc,1,1)
+  if bitmap!=0{old,_,_=gdiSelect.Call(mask,bitmap)}
+  defer deleteSurfaceDC.Call(mask)
+  if bitmap!=0{defer gdiDelete.Call(bitmap)}
+  if old!=0&&old!=^uintptr(0){defer gdiSelect.Call(mask,old)}
+ }
+ blendOK:=mask!=0&&bitmap!=0&&old!=0&&old!=^uintptr(0)
+ paint:=func(p layoutGuidePaintBand){
+  q:=p.bounds
+  if q[2]<=q[0]||q[3]<=q[1]{return}
+  r:=rect{int32(q[0]),int32(q[1]),int32(q[2]),int32(q[3])}
+  ink:=paletteColor{p.color.R,p.color.G,p.color.B}
+  if p.opacity==255{fillColor(dc,r,ink);return}
+  if !blendOK{return}
+  fillColor(mask,rect{right:1,bottom:1},ink)
+  alphaBlend.Call(dc,uintptr(r.left),uintptr(r.top),uintptr(r.right-r.left),uintptr(r.bottom-r.top),mask,0,0,1,1,uintptr(p.opacity)<<16)
+ }
+ // Paint halo first so crossing guides retain their true core color.
+ cores:=make([]layoutGuidePaintBand,0,len(lines))
  for _,entry:=range lines{
-  l:=entry.line
-  x,y:=int32(math.Round(l.A[0])),int32(math.Round(l.A[1]))
-  endX,endY:=int32(math.Round(l.B[0])),int32(math.Round(l.B[1]))
-  thickness:=int32(max(1,v.app.scale(1)))
-  if entry.selected{thickness=int32(max(2,v.app.scale(2)))}
-  ink:=paletteColor{entry.color.R,entry.color.G,entry.color.B}
-  var line rect
-  if l.Vertical{line=rect{x,y,x+thickness,endY}}else{line=rect{x,y,endX,y+thickness}}
-  line=intersectInlineRect(line,b)
-  if line.right>line.left&&line.bottom>line.top{fillColor(dc,line,ink)}
+  halo,core:=planGuidePaintBands(entry,v.app.dpi)
+  for _,band:=range halo{paint(band)}
+  cores=append(cores,core)
+ }
+ for _,core:=range cores{
+  if !blendOK{core.opacity=255} // keep the guide visible on GDI allocation failure
+  paint(core)
  }
 }

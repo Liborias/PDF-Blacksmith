@@ -23,6 +23,9 @@ func (a *app) cancelNativeGuide() bool {
  g:=a.guideGesture
  if g.view==nil{return false}
  a.guideGesture=nativeGuideGesture{}
+ // A canceled capture still owns the pending left release. The normal
+ // finish path clears this guard once it has consumed that release.
+ a.layoutAids.guideClickRelease=true
  a.cancelGuideInspectorPreview(g.inspectorRevision)
  g.view.invalidateOverlay(g.view.viewport)
  if capture,_,_:=user32.NewProc("GetCapture").Call();capture==a.window{
@@ -33,6 +36,45 @@ func (a *app) cancelNativeGuide() bool {
 func (a *app) guideOwnerValid(g nativeGuideGesture) bool {
  v:=g.view
  return v!=nil&&g.tab!=nil&&v.rulerTab()==g.tab&&v.generation==g.generation&&v.ready()&&!v.overview&&(!v.secondary||a.comparisonVisible())
+}
+// The same projected line and DPI-scaled hit band drive every pointer path.
+func (v *documentView) guideHitOnPage(p layoutGuideVisiblePage,cursor textPoint)(layoutGuideOverlayLine,bool){
+ b:=v.viewport
+ return layoutGuideOverlayHit(&v.guides,v.guideSelection,p,searchRect{float64(b.left),float64(b.top),float64(b.right),float64(b.bottom)},cursor,layoutGuideHitTolerance(v.app.dpi))
+}
+func applyLayoutGuideCursor(kind layoutGuideCursor)bool{
+ var id uintptr
+ switch kind{
+ case guideCursorArrow:id=32512 // IDC_ARROW, locked lines remain selectable
+ case guideCursorHorizontal:id=32644 // IDC_SIZEWE
+ case guideCursorVertical:id=32645 // IDC_SIZENS
+ default:return false
+ }
+ h,_,_:=user32.NewProc("LoadCursorW").Call(0,id)
+ if h==0{return false}
+ user32.NewProc("SetCursor").Call(h)
+ return true
+}
+func (a *app) setGuideCursor()bool{
+ if a.view==nil{return false}
+ if g:=a.guideGesture;g.view!=nil{
+  if !a.guideOwnerValid(g)||a.busy||g.view.guides.hidden||g.view.guides.locked{return false}
+  return applyLayoutGuideCursor(guideDirectionCursor((g.drag.axis==guidePDFX)!=(g.page.rotation%180!=0),false))
+ }
+ if keyDown(0x20){return false}
+ if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=0{return false}
+ var p point
+ if ok,_,_:=user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&p)));ok==0{return false}
+ if ok,_,_:=user32.NewProc("ScreenToClient").Call(a.window,uintptr(unsafe.Pointer(&p)));ok==0{return false}
+ v:=a.view
+ if a.comparisonVisible()&&contains(a.comparison.view.viewport,p.x,p.y){v=a.comparison.view}
+ if !a.guideContextReaderValid(v)||len(v.guides.guides)==0||!contains(v.viewport,p.x,p.y){return false}
+ for _,page:=range v.visibleGuidePages(){
+  if e,ok:=v.guideHitOnPage(page,textPoint{float64(p.x),float64(p.y)});ok{
+   return applyLayoutGuideCursor(guideDirectionCursor(e.line.Vertical,e.locked))
+  }
+ }
+ return false
 }
 func (a *app) guidePointer(message uint32,param uintptr) bool {
  if message==0x0202&&a.layoutAids.guideClickRelease{a.layoutAids.guideClickRelease=false;return true}
@@ -60,6 +102,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    if inside{g.preview,g.hasPreview=g.drag.preview(&v.guides,g.drag.source,g.page,cursor)}
    if message==0x0200{
     a.guideGesture=g
+    applyLayoutGuideCursor(guideDirectionCursor((g.drag.axis==guidePDFX)!=(g.page.rotation%180!=0),false))
     if g.hasPreview{a.previewGuideInspector(&a.guideGesture)}
     v.invalidateOverlay(v.viewport)
     return true
@@ -67,13 +110,14 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    changed:=false
    if inside{
     if g.drag.crossed{
-     if id,ok:=g.drag.commit(&v.guides,g.drag.source,g.page,cursor);ok{changed=v.guideSelection.click(&v.guides,g.drag.source,id,false)}
+     if id,ok:=g.drag.finishSelection(&v.guides,g.drag.source,g.page,cursor);ok{changed=v.guideSelection.click(&v.guides,g.drag.source,id,false)}
     }else if !g.drag.create{
      if _,ok:=guideCoordinateAt(g.page,g.drag.axis,cursor);ok{changed=v.guideSelection.click(&v.guides,g.drag.source,g.drag.original.ID,g.drag.duplicate)}
     }
    }
    if changed&&len(v.guideSelection.ids)>0{a.guideGesture.inspectorRevision=0} // retain provisional panel after successful selection
    a.cancelNativeGuide()
+   a.layoutAids.guideClickRelease=false
    if changed{a.guideCanvasSelectionChanged(v)}
    return true
   case 0x0201,0x0204,0x0207:
@@ -107,16 +151,10 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
     if vertical{axis=rulerVertical}
     drag,ok=beginLayoutGuideCreation(&v.guides,p.source,p.page,axis,cursor,float64(max(1,a.scale(7))))
    }else{
-    if cursor[0]<p.page.bounds[0]||cursor[0]>=p.page.bounds[2]||cursor[1]<p.page.bounds[1]||cursor[1]>=p.page.bounds[3]{continue}
-    b:=v.viewport
-    lines:=planLayoutGuideOverlay(&v.guides,v.guideSelection,[]layoutGuideVisiblePage{p},searchRect{float64(b.left),float64(b.top),float64(b.right),float64(b.bottom)})
-    hit:=make([]layoutGuideLine,0,len(lines))
-    for _,l:=range lines{hit=append(hit,l.line)}
-    id,found:=layoutGuideHit(hit,p.source,cursor,float64(max(2,a.scale(4))))
+    entry,found:=v.guideHitOnPage(p,cursor)
     if !found{continue}
-    i:=v.guides.find(id)
-    if i<0{continue}
-    route:=routeLayoutGuideInput(layoutGuideInput{event:guideDown,enabled:true,validReader:true,validPage:true,hit:true,locked:!v.guides.editable(v.guides.guides[i])})
+    id:=entry.line.ID
+    route:=routeLayoutGuideInput(layoutGuideInput{event:guideDown,enabled:true,validReader:true,validPage:true,hit:true,locked:entry.locked})
     if route==guideSelectLocked{
      a.layoutAids.guideClickRelease=true
      setFocus.Call(a.window)
@@ -133,8 +171,9 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    a.comparison.canvasFocused=false
    a.guideGesture=nativeGuideGesture{view:v,tab:v.rulerTab(),generation:v.generation,page:p.page,drag:drag}
    user32.NewProc("SetCapture").Call(a.window)
-   if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=a.window{a.cancelNativeGuide()}else if !drag.create{
-    a.previewGuideInspector(&a.guideGesture)
+   if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=a.window{a.cancelNativeGuide()}else{
+    applyLayoutGuideCursor(guideDirectionCursor((drag.axis==guidePDFX)!=(p.page.rotation%180!=0),false))
+    if !drag.create{a.previewGuideInspector(&a.guideGesture)}
    }
    return true
   }
@@ -156,14 +195,10 @@ func (a *app) guideContextReaderValid(v *documentView)bool{
 func (a *app) guideMouseContext(v *documentView,pos point)bool{
  if !a.guideContextReady(v)||!contains(v.viewport,pos.x,pos.y){return false}
  cursor:=textPoint{float64(pos.x),float64(pos.y)}
- b:=v.viewport
  for _,p:=range v.visibleGuidePages(){
-  if cursor[0]<p.page.bounds[0]||cursor[0]>=p.page.bounds[2]||cursor[1]<p.page.bounds[1]||cursor[1]>=p.page.bounds[3]{continue}
-  overlays:=planLayoutGuideOverlay(&v.guides,v.guideSelection,[]layoutGuideVisiblePage{p},searchRect{float64(b.left),float64(b.top),float64(b.right),float64(b.bottom)})
-  lines:=make([]layoutGuideLine,0,len(overlays))
-  for _,l:=range overlays{lines=append(lines,l.line)}
-  id,hit:=layoutGuideHit(lines,p.source,cursor,float64(max(2,a.scale(4))))
+  entry,hit:=v.guideHitOnPage(p,cursor)
   if routeLayoutGuideInput(layoutGuideInput{event:guideRight,enabled:true,validReader:true,validPage:true,hit:hit})!=guideContext{continue}
+  id:=entry.line.ID
   ctx,ok:=beginLayoutGuideContext(&v.guides,p.source,id)
   if !ok{continue}
   session:=guideContextStripSession{view:v,tab:v.rulerTab(),generation:v.generation,page:p,context:ctx,anchor:pos,color:guideContextColorStage{ctx.original.Color,ctx.original.Color}}

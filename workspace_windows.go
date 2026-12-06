@@ -1751,7 +1751,7 @@ func (a *app) handleInput(msg *winMessage) bool {
    if msg.wParam==0x1b{a.cancelNativeGuide();a.layoutAids.guideClickRelease=true}
    return true
   }
-  if msg.message==0x020a||msg.message==0x020e{return true}
+  if msg.message==0x020a||msg.message==0x020e||msg.message==0x0204||msg.message==0x0205||msg.message==0x0207||msg.message==0x0208{return true}
   // Owned release must reach wndProc, not the ruler corner popup.
   if msg.window==a.window&&msg.message==0x0202{return false}
  }

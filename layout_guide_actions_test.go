@@ -182,3 +182,19 @@ func TestLayoutGuidesInspectorRoleSelection(t *testing.T){
  s.setAllGuidesHidden(true)
  if got:=restoreGuideCanvasSelection(&s,old);got.source!=0||len(got.ids)!=0{t.Fatal(got)}
 }
+
+func TestLayoutGuidesNoOpDragSelects(t *testing.T){
+ var s layoutGuideState
+ id,_:=s.add(1,guidePDFX,50)
+ p,_:=newLayoutRulerPage(searchRect{0,0,100,100},searchRect{0,0,100,100},0)
+ start,end:=textPoint{50,30},textPoint{50,60}
+ d,ok:=beginLayoutGuideDrag(&s,id,1,start,7,false)
+ if !ok||!d.setGrabOffset(p){t.Fatal("start")}
+ d.updateThreshold(end)
+ before:=s.guides[0]
+ if got,ok:=d.finishSelection(&s,1,p,end);!ok||got!=id||len(s.guides)!=1||s.guides[0]!=before{t.Fatal("no-op changed guide",got,ok,s.guides)}
+ d.duplicate=true
+ if got,ok:=d.finishSelection(&s,1,p,end);!ok||got==id||len(s.guides)!=2{t.Fatal("Ctrl drag did not duplicate",got,ok)}
+ s.setAllGuidesLocked(true)
+ if _,ok:=d.finishSelection(&s,1,p,end);ok{t.Fatal("global lock bypass")}
+}

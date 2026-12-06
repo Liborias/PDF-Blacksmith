@@ -460,7 +460,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.cancelCanvasSelections()
 		}
 	case 0x0020: // WM_SETCURSOR
-		if wParam == hwnd && uint16(lParam) == 1 && a.setCanvasCursor() {
+		if wParam == hwnd && uint16(lParam) == 1 && (a.setGuideCursor() || a.setCanvasCursor()) {
 			return 1
 		}
 	case 0x002c: // WM_MEASUREITEM

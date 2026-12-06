@@ -72,6 +72,13 @@ func (d layoutGuideDrag) commit(state *layoutGuideState,source int,p layoutRuler
  state.guides[i]=g
  return g.ID,true
 }
+// A valid move with unchanged coordinate still selects the line (e.g.
+// motion along it or return to the starting position). Do not alter state
+// or create an undoable edit for a no-op; Ctrl-drag still duplicates.
+func (d layoutGuideDrag) finishSelection(state *layoutGuideState,source int,p layoutRulerPage,point textPoint)(layoutGuideID,bool){
+ if g,ok:=d.preview(state,source,p,point);ok&&!d.create&&!d.duplicate&&g.Coordinate==d.original.Coordinate{return g.ID,true}
+ return d.commit(state,source,p,point)
+}
 func (s *layoutGuideState) remove(id layoutGuideID)bool{
  i:=s.find(id)
  if i<0||!s.editable(s.guides[i]){return false}
