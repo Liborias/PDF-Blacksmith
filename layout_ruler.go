@@ -48,22 +48,17 @@ func (p layoutRulerPage) pdfToScreen(q textPoint)(textPoint,bool){
  return s,rulerFinite(s[0])&&rulerFinite(s[1])
 }
 
-type layoutRulerUnit uint8
+// Retain the existing ruler names as aliases of the shared physical model.
+// The current per-tab UI is unchanged until global controls are wired.
+type layoutRulerUnit = measurementUnit
 const (
- rulerMillimetre layoutRulerUnit=iota
- rulerCentimetre
- rulerInch
- rulerPoint
+ rulerMillimetre = measureMillimetre
+ rulerCentimetre = measureCentimetre
+ rulerInch = measureInch
+ rulerPoint = measurePoint
+ rulerPica = measurePica
+ rulerPixel = measurePixel
 )
-func (u layoutRulerUnit) pointsPerUnit()float64{
- switch u{
- case rulerMillimetre:return 72.0/25.4
- case rulerCentimetre:return 72.0/2.54
- case rulerInch:return 72
- case rulerPoint:return 1
- }
- return 0
-}
 
 type layoutRulerAxis uint8
 const (

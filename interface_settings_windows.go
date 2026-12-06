@@ -54,7 +54,7 @@ func (a *app) showInterfaceSettings() {
 	if a.interfaceDialog != nil || a.saveInlineBefore(a.showInterfaceSettings) {
 		return
 	}
-	previous := interfacePreferences{Locale: a.uiLocale, Theme: a.uiTheme}
+	previous := interfacePreferences{Locale: a.uiLocale, Theme: a.uiTheme, MeasurementUnit: a.measurementUnit}
 	a.interfaceDialog = &interfaceDialog{}
 	// Empty DLGTEMPLATE. Child controls are created in WM_INITDIALOG.
 	template := struct {
@@ -76,7 +76,7 @@ func (a *app) showInterfaceSettings() {
 
 func (a *app) toggleThemeMode() {
 	theme := a.uiTheme.oppositeMode()
-	if err := saveInterfacePreferences(interfacePreferences{Locale: a.uiLocale, Theme: theme}); err != nil {
+	if err := saveInterfacePreferences(interfacePreferences{Locale: a.uiLocale, Theme: theme, MeasurementUnit: a.measurementUnit}); err != nil {
 		notice(a.window, a.uiText(uiLanguageSaveFailed)+"\n\n"+err.Error(), 0x10)
 		return
 	}
@@ -128,7 +128,7 @@ func (a *app) interfaceSettingsCommand(dialog *interfaceDialog, id int) bool {
 	theme := a.uiTheme
 	switch id {
 	case settingsApply:
-		if err := saveInterfacePreferences(interfacePreferences{Locale: a.uiLocale, Theme: a.uiTheme}); err != nil {
+		if err := saveInterfacePreferences(interfacePreferences{Locale: a.uiLocale, Theme: a.uiTheme, MeasurementUnit: a.measurementUnit}); err != nil {
 			notice(dialog.window, a.uiText(uiLanguageSaveFailed)+"\n\n"+err.Error(), 0x10)
 			return true
 		}

@@ -60,7 +60,7 @@ func TestLayoutRulerDisplayLabels(t *testing.T){
  for _,tc:=range []struct{v float64;want string}{{0,"0"},{.125,"0.125"},{.1+.2,"0.3"},{12345,"12345"},{-1,""},{math.NaN(),""}}{
   if got:=rulerTickDisplayLabel(tc.v);got!=tc.want{t.Fatal(tc,got)}
  }
- for i,want:=range []string{"mm","cm","in","pt"}{if rulerUnitLabel(layoutRulerUnit(i))!=want{t.Fatal(i)}}
+ for i,want:=range []string{"mm","cm","in","pt","pc","px"}{if rulerUnitLabel(layoutRulerUnit(i))!=want{t.Fatal(i)}}
 }
 
 func TestLayoutRulerSlimPresentation(t *testing.T){

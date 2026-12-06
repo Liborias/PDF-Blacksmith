@@ -157,6 +157,7 @@ type app struct {
 	hoveredNavigation                                              uintptr
 	uiLocale                                                       uiLocale
 	uiTheme                                                        uiTheme
+	measurementUnit                                                measurementUnit
 	uiLabels, uiCues, uiHelpKeys                                   map[uintptr]uiMessage
 	uiMessages                                                     map[uintptr]localizedMessage
 	interfaceDialog                                                *interfaceDialog
@@ -248,7 +249,7 @@ func main() {
 		options: make(map[uintptr]bool), checkedOptions: make(map[uintptr]bool),
 		panelLabels: make(map[uintptr]bool), panelButtons: make(map[uintptr]bool),
 		primaryButtons: make(map[uintptr]bool), readOnlyFields: make(map[uintptr]bool),
-		export: loadExportOptions(), uiLocale: preferences.Locale, uiTheme: preferences.Theme,
+		export: loadExportOptions(), uiLocale: preferences.Locale, uiTheme: preferences.Theme, measurementUnit: preferences.MeasurementUnit,
 		choices: make(map[uintptr]*choiceControl), choiceCommands: make(map[int]*choiceControl),
 	}
 	if !window.create() {

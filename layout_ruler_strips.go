@@ -75,13 +75,7 @@ func rulerTickDisplayLabel(value float64) string {
 }
 
 func rulerUnitLabel(unit layoutRulerUnit) string {
- switch unit {
- case rulerMillimetre:return "mm"
- case rulerCentimetre:return "cm"
- case rulerInch:return "in"
- case rulerPoint:return "pt"
- }
- return ""
+ return unit.symbol()
 }
 
 // Logical dimensions follow the slim HTML ruler. The left strip is

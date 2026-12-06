@@ -37,3 +37,22 @@ func TestInterfacePreferencesFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestInterfacePreferencesMeasurementUnit(t *testing.T) {
+	for u := measureMillimetre; u <= measurePixel; u++ {
+		want := interfacePreferences{Locale: uiEnglish, Theme: uiPalettes.Default, MeasurementUnit: u}
+		data, err := json.Marshal(want)
+		if err != nil {t.Fatal(err)}
+		if got := decodeInterfacePreferences(data, uiCzech); got != want {t.Fatal(u,got,want)}
+	}
+	// Old preference files and malformed units keep their valid theme
+	// and language, falling back only for the missing/invalid field.
+	for _, raw := range []string{
+		`{"locale":"en-US","theme":{"palette":"olive","mode":"light"}}`,
+		`{"locale":"en-US","theme":{"palette":"olive","mode":"light"},"measurementUnit":"bad"}`,
+		`{"locale":"en-US","theme":{"palette":"olive","mode":"light"},"measurementUnit":42}`,
+	} {
+		base := decodeInterfacePreferences([]byte(raw), uiCzech)
+		if base.MeasurementUnit != measureMillimetre || base.Locale != uiEnglish || base.Theme != (uiTheme{Palette:"olive",Mode:"light"}) {t.Fatal(raw,base)}
+	}
+}

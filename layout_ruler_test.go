@@ -37,7 +37,7 @@ func TestLayoutRulerTicksUnitsPanAndClip(t *testing.T){
  // Exactly 10 inches by 5 inches, with the displayed origin panned.
  p,ok:=newLayoutRulerPage(searchRect{-100,70,620,430},searchRect{15,20,735,380},0)
  if !ok{t.Fatal("page")}
- for _,unit:=range []layoutRulerUnit{rulerMillimetre,rulerCentimetre,rulerInch,rulerPoint}{
+ for _,unit:=range []layoutRulerUnit{rulerMillimetre,rulerCentimetre,rulerInch,rulerPoint,rulerPica,rulerPixel}{
   for _,axis:=range []layoutRulerAxis{rulerHorizontal,rulerVertical}{
    origin,end:=-100.,620.
    if axis==rulerVertical{origin,end=70,430}
