@@ -325,6 +325,59 @@ def check_rotation(folder):
             raise AssertionError("Invalid rotation was written")
 
 
+def check_skew(folder):
+    source = folder / "skew-source.pdf"
+    fixture(source)
+    original = source.read_bytes()
+    base = dict(input=str(source))
+    _, red, _, _, field = dispatch({**base, "action": "object_probe"})["object_page"]["objects"]
+    text, = dispatch({**base, "action": "text_probe"})["text_page"]["objects"]
+    anchor = (36, 300)
+    for terms, rotation in (([.7, 0], 90), ([0, -.4], 270)):
+        output = folder / f"skew-{rotation}.pdf"
+        req = {**base, "view": dict(page=1, box="crop", rotation=rotation, drag_bounds=[0, 0, .8, .8], drag_zoom=1),
+               "object_edit": dict(operation="skew_selection", tokens=[red["token"]],
+                                   selection_shear=terms, anchor=list(anchor)),
+               "text_selection": [dict(token=text["block_token"], glyphs=[1])]}
+        preview = dispatch({**req, "action": "object_drag_preview"}, raster=True)
+        result = dispatch({**req, "action": "object_edit", "output": str(output), "page_local": True})
+        assert result["changed_pages"] == [1]
+        compare_drag_with_saved(preview, output, 600, 440, rotation)
+        assert bytes(screen(source, 2)["raster"]) == bytes(screen(output, 2)["raster"])
+        runs = dispatch(dict(action="text_probe", input=str(output)))["text_page"]["objects"]
+        assert [r["text"] for r in runs] == ["A", "B", "C"] and all(r["editable"] for r in runs)
+        for before, after in zip(text["glyphs"], runs, strict=True):
+            start = before["origin"]
+            expected = (start[0]+terms[0]*(start[1]-anchor[1]), start[1]+terms[1]*(start[0]-anchor[0]))
+            if before["text"] != "B":
+                expected = start
+            assert all(abs(a-b) < .002 for a, b in zip(after["glyphs"][0]["origin"], expected))
+        _, warped_red, *_ = dispatch(dict(action="object_probe", input=str(output)))["object_page"]["objects"]
+        minx, miny, maxx, maxy = red["bounds"]
+        values = [(x+terms[0]*(y-anchor[1]), y+terms[1]*(x-anchor[0]))
+                  for x in (minx, maxx) for y in (miny, maxy)]
+        xs, ys = zip(*values)
+        assert all(abs(a-b) < .002 for a, b in zip(warped_red["bounds"], (min(xs), min(ys), max(xs), max(ys))))
+        with Pdf.open(output) as pdf:
+            assert not pdf.check_pdf_syntax()
+            assert not pdf.pages[0].resources.get("/XObject")
+            assert tuple(pdf.pages[0].Annots[0].Rect) == field["bounds"]
+            assert str(pdf.pages[0].Annots[0].V) == "Keep this value"
+
+    edit = req["object_edit"]
+    invalid = folder / "invalid-shear.pdf"
+    invalid_edits = [{**edit, "selection_shear": terms} for terms in (None, [True, 0], [1, 1], [0, -2.01], [0])]
+    invalid_edits.append({**edit, "tokens": [red["token"], field["token"]]})
+    for invalid_edit in invalid_edits:
+        try:
+            dispatch({**req, "action": "object_edit", "output": str(invalid), "object_edit": invalid_edit})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError(f"Invalid shear {invalid_edit} was written.")
+    assert source.read_bytes() == original
+
+
 def check_retained_move(folder):
     source, output, again = (folder / f"retained-{name}.pdf" for name in ("source", "output", "again"))
     fixture(source)
@@ -416,6 +469,7 @@ if __name__ == "__main__":
         check_resize(folder)
         check_axis_resize(folder)
         check_rotation(folder)
+        check_skew(folder)
         check_retained_move(folder)
         check_moved_form_instance(folder)
         check_coincident_moved_object(folder)

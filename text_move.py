@@ -89,7 +89,7 @@ def selected_text_runs(page, selected):
 
 def selection_transform(edit):
     operation = edit.get("operation")
-    if operation not in {"scale_selection", "rotate_selection"}:
+    if operation not in {"scale_selection", "rotate_selection", "skew_selection"}:
         return (*IDENTITY[:4], *clip_point(edit.get("delta"), "posun")), 0
     anchor = clip_point(edit.get("anchor"), "kotva")
     if operation == "rotate_selection":
@@ -97,6 +97,13 @@ def selection_transform(edit):
         if type(angle) not in (int, float) or not -180 <= angle <= 180:
             raise ObjectError("Úhel otočení výběru je neplatný.")
         linear = orientation_matrix(angle)
+    elif operation == "skew_selection":
+        shear = edit.get("selection_shear")
+        if (not isinstance(shear, list) or len(shear) != 2 or
+                any(type(value) not in (int, float) or not -2 <= value <= 2 for value in shear) or
+                shear[0] and shear[1]):
+            raise ObjectError("Zkosení výběru musí mít jednu platnou osu.")
+        angle, linear = 0, (1, shear[1], shear[0], 1)
     else:
         factors = edit.get("selection_scales", [edit.get("selection_scale")]*2)
         if (not isinstance(factors, list) or len(factors) != 2 or
@@ -115,6 +122,8 @@ def transform_selection(document, page, operators, candidates, edit, selected):
     if not (items or widgets or selected):
         raise ObjectError("Vyberte platný obsah k přesunu.")
     retain = moving and edit.get("retain_selection") is True
+    if widgets and edit.get("operation") == "skew_selection":
+        raise ObjectError("Pro zkosení vyberte obsah bez formulářových polí.")
     if widgets and angle:
         raise ObjectError("Pro otočení vyberte obsah bez formulářových polí.")
     for token in widgets:

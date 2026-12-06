@@ -584,6 +584,11 @@ func (a *app) setCanvasCursor() bool {
 	if resize.active() {
         cursorID := uintptr(32642) // IDC_SIZENWSE
         switch {
+        case a.view.contentMove.skew || a.view.contentMove.pick.source == 0 && a.view.selectionSkewRequested(resize):
+            cursorID = 32644 // IDC_SIZEWE
+            if resize.skewAxis() == 1 {
+                cursorID = 32645 // IDC_SIZENS
+            }
         case resize.handle[0] == 0:
             cursorID = 32645 // IDC_SIZENS
         case resize.handle[1] == 0:

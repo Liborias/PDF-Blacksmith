@@ -110,6 +110,11 @@ func (v *documentView) selectionResizeAt(pos point) selectionResize {
 	return closest
 }
 
+func (v *documentView) selectionSkewRequested(resize selectionResize) bool {
+	return resize.active() && (resize.handle[0] == 0 || resize.handle[1] == 0) &&
+		keyDown(0x12) && !v.selectionHasWidgets()
+}
+
 func (v *documentView) selectionRotateHandle(page rect, bounds searchRect) (point, point) {
 	center := selectionCenter(bounds)
 	stem := screenTextPoint(page, textPoint{center[0], bounds[1]})

@@ -257,7 +257,7 @@ func propertyShortcuts(title uiMessage) []propertyShortcut {
 			{"Ctrl+F", uiFind}, {"Enter", uiPropertySearchEnter}, {"F3 / Shift+F3", uiPropertySearchResults},
 		}
 	case uiTextSelection:
-		return []propertyShortcut{{"Ctrl+Z", uiUndo}, {"Ctrl+Y / Ctrl+Shift+Z", uiRedo}}
+		return []propertyShortcut{{"", uiPropertySkewDrag}, {"Ctrl+Z", uiUndo}, {"Ctrl+Y / Ctrl+Shift+Z", uiRedo}}
 	case uiTextFormat:
 		return []propertyShortcut{
 			{"Ctrl+B", uiBold}, {"Ctrl+I", uiItalic}, {"Ctrl+U", uiUnderline},
@@ -268,7 +268,7 @@ func propertyShortcuts(title uiMessage) []propertyShortcut {
 	case uiObjectSelection:
 		return []propertyShortcut{
 			{"V", uiPropertyPointSelect}, {"M", uiPropertyRectSelect}, {"L → L", uiPropertyLasso},
-			{"Enter", uiPropertyFinishLasso}, {"", uiPropertySelectModifiers}, {"", uiPropertyAltDrag},
+			{"Enter", uiPropertyFinishLasso}, {"", uiPropertySelectModifiers}, {"", uiPropertyAltDrag}, {"", uiPropertySkewDrag},
 			{"Ctrl+Z", uiUndo}, {"Ctrl+Y / Ctrl+Shift+Z", uiRedo},
 		}
 	case uiObjectActions:

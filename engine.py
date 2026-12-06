@@ -966,7 +966,7 @@ def edit_object_document(src, request):
                 tracked = capture_working_targets(page, request)
                 operators = pikepdf_operators(page)
                 moved = None
-                if edit.get("operation") in {"move_selection", "scale_selection", "rotate_selection"}:
+                if edit.get("operation") in {"move_selection", "scale_selection", "rotate_selection", "skew_selection"}:
                     from text_move import transform_selection
                     moved = transform_selection(document, page, operators, list(draws(page, operators)),
                                                 edit, request.get("text_selection"))
@@ -996,6 +996,8 @@ def edit_object_document(src, request):
         return {**description, "message": "Velikost výběru byla změněna."}
     if edit.get("operation") == "rotate_selection":
         return {**description, "message": "Výběr byl otočen."}
+    if edit.get("operation") == "skew_selection":
+        return {**description, "message": "Výběr byl zkosen."}
     if edit.get("operation") in ("crop", "replace_crop"):
         return {**description, "message": "Obrázek byl oříznut v otevřené kartě."}
     if edit.get("operation") == "translate_crop":

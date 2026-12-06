@@ -28,7 +28,8 @@
 | Ctrl+V | Vložit | inline text |
 | Ctrl+A | Vybrat vše | inline text/canvas |
 | Ctrl+Enter | Použít úpravu textu | inline text |
-| Alt + tažení | Přesunout vybraný text nebo objekt | vybraný obsah na plátně |
+| Alt + tažení uvnitř výběru | Přesunout vybraný text nebo objekt | vybraný obsah na plátně |
+| Alt + tažení prostředního úchytu podél hrany | Zkosit výběr | Text nebo Objekty, výběr bez formulářových polí |
 | Ctrl+B | Tučné | inline text |
 | Ctrl+I | Kurzíva | inline text |
 | Ctrl+U | Podtržené | inline text |

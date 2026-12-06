@@ -161,6 +161,7 @@ const (
 	uiPropertyFinishLasso           uiMessage = "win32.properties.shortcut.FinishLasso"
 	uiPropertySelectModifiers       uiMessage = "win32.properties.shortcut.SelectModifiers"
 	uiPropertyAltDrag               uiMessage = "win32.properties.shortcut.AltDrag"
+	uiPropertySkewDrag              uiMessage = "win32.properties.shortcut.SkewDrag"
 	uiPropertyDuplicate             uiMessage = "win32.properties.shortcut.Duplicate"
 	uiPropertyCropWheel             uiMessage = "win32.properties.shortcut.CropWheel"
 	uiPropertySelectPages           uiMessage = "win32.properties.shortcut.SelectPages"
@@ -789,7 +790,8 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiPropertyLasso:                 {Czech: "Laso a druhým stiskem křížový výběr", English: "Lasso, then press again for Crossing Selection"},
 	uiPropertyFinishLasso:           {Czech: "Dokončit laso nebo křížový výběr", English: "Finish the lasso or Crossing Selection"},
 	uiPropertySelectModifiers:       {Czech: "Shift přidává, Ctrl přepíná označení a Shift+Ctrl odebírá.", English: "Shift adds to the selection, Ctrl toggles items and Shift+Ctrl removes items."},
-	uiPropertyAltDrag:               {Czech: "Alt + tažení  ·  Přesunout výběr", English: "Alt + drag  ·  Move selection"},
+	uiPropertyAltDrag:               {Czech: "Alt + tažení uvnitř výběru  ·  Přesunout výběr", English: "Alt + drag inside selection  ·  Move selection"},
+	uiPropertySkewDrag:              {Czech: "Alt + tažení prostředního úchytu podél hrany  ·  Zkosit výběr", English: "Alt + drag an edge midpoint along the edge  ·  Skew selection"},
 	uiPropertyDuplicate:             {Czech: "Duplikovat výběr objektů", English: "Duplicate selected objects"},
 	uiPropertyCropWheel:             {Czech: "Kolečko nad maskou  ·  Měnit měřítko v režimu Posun obsahu v masce", English: "Wheel over the mask  ·  Scale the image in Move image inside mask mode"},
 	uiPropertySelectPages:           {Czech: "Shift+klik na miniaturu vybere rozsah. Ctrl+klik přidá nebo odebere jednotlivou stránku.", English: "Shift+click a thumbnail for a range. Ctrl+click to add or remove one page."},

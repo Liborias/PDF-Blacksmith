@@ -11,8 +11,9 @@ type canvasContentMove struct {
 	rotation    int
 	unit        float64
 	resize      selectionResize
+	skew        bool
 	rotate      *searchRect
-	rotationArt searchRect
+	startBounds searchRect
 	requested   bool
 	requestAt   point
 	failed      bool
@@ -34,7 +35,7 @@ func (v *documentView) beginCanvasContentMove(pick textSelection, start point) b
 		((area || a.canvasTextCursor) && !keyDown(0x12) || a.mode == idTextTab && a.textTool.mode == textFrame) {
 		return false
 	}
-	move := canvasContentMove{pick: pick, start: start, end: start, resize: resize, rotate: rotate}
+	move := canvasContentMove{pick: pick, start: start, end: start, resize: resize, rotate: rotate, skew: rotate == nil && v.selectionSkewRequested(resize)}
 	v.resolveCanvasContentMove(&move)
 	r := searchRect{pick.point[0], pick.point[1], pick.point[0], pick.point[1]}
 	hit := (resize.active() || rotate != nil) && (len(move.text) != 0 || len(move.tokens) != 0)
@@ -92,12 +93,12 @@ func (v *documentView) resolveCanvasContentMove(move *canvasContentMove) {
 		move.unit = model.Unit
 	}
 	move.rotation %= 360
-	if move.rotate != nil {
+	if move.rotate != nil || move.skew {
 		for _, item := range items {
-			move.includeRotationBounds(item.Bounds)
+			move.includeTransformBounds(item.Bounds)
 		}
 		for _, g := range glyphs {
-			move.includeRotationBounds(model.Objects[g.run].Glyphs[g.index].Bounds)
+			move.includeTransformBounds(model.Objects[g.run].Glyphs[g.index].Bounds)
 		}
 	}
 }
@@ -132,8 +133,16 @@ func (m *canvasContentMove) editAt(target textPoint) (objectEditRequest, searchR
 	if m.rotate != nil {
 		pivot, angle := m.rotationAt(target)
 		base := m.paintBounds()
-		_, edges := rotatedSelection(unionPageRects(base, m.rotationArt), pivot, m.box, m.rotation, angle)
+		_, edges := rotatedSelection(unionPageRects(base, m.startBounds), pivot, m.box, m.rotation, angle)
 		return objectEditRequest{Operation: "rotate_selection", Tokens: m.tokens, SelectionAngle: angle, Anchor: &pivot},
+			unionPageRects(base, edges)
+	}
+	if m.skew {
+		shear := m.shearAt(target)
+		pivot, coefficients := shear.pdf(m.box, m.rotation)
+		base := unionPageRects(m.paintBounds(), m.startBounds)
+		_, edges := shear.outline(base)
+		return objectEditRequest{Operation: "skew_selection", Tokens: m.tokens, SelectionShear: &coefficients, Anchor: &pivot},
 			unionPageRects(base, edges)
 	}
 	if m.resize.active() {
@@ -167,10 +176,23 @@ func (m *canvasContentMove) rotationAt(target textPoint) (textPoint, float64) {
 	return pivot, selectionRotationAngle(pivot, start, end)
 }
 
-func (m *canvasContentMove) includeRotationBounds(bounds searchRect) {
+func (m *canvasContentMove) shearAt(target textPoint) selectionShear {
+	art := unionPageRects(m.resize.frame, m.startBounds)
+	return m.resize.shear(m.pick.point, target, art, m.box, m.rotation)
+}
+
+func (m *canvasContentMove) transformOutline(target textPoint) ([]textPoint, searchRect) {
+	if m.skew {
+		return m.shearAt(target).outline(m.resize.frame)
+	}
+	pivot, angle := m.rotationAt(target)
+	return rotatedSelection(*m.rotate, pivot, m.box, m.rotation, angle)
+}
+
+func (m *canvasContentMove) includeTransformBounds(bounds searchRect) {
 	first := pdfPointToText(textPoint{bounds[0], bounds[1]}, m.box, m.rotation)
 	last := pdfPointToText(textPoint{bounds[2], bounds[3]}, m.box, m.rotation)
-	m.rotationArt = unionPageRects(m.rotationArt, rectangleBetween(first, last))
+	m.startBounds = unionPageRects(m.startBounds, rectangleBetween(first, last))
 }
 func (v *documentView) canvasMoveTarget(pos point) textSelection {
 	m := &v.contentMove
@@ -241,6 +263,12 @@ func (v *documentView) commitCanvasContentMove(target textSelection) bool {
 	if m.rotate != nil {
 		status = uiRotatingSelection
 		if edit.SelectionAngle == 0 {
+			v.cancelCanvasContentMove()
+			return true
+		}
+	} else if m.skew {
+		status = uiSkewingSelection
+		if *edit.SelectionShear == (textPoint{}) {
 			v.cancelCanvasContentMove()
 			return true
 		}
@@ -381,11 +409,10 @@ func (v *documentView) redrawContentDrag(previous point) {
 		if m.preview != nil {
 			v.invalidateDragArea(dragScreenBounds(page, m.coverage, 0, 0))
 		}
-		if m.rotate != nil {
+		if m.rotate != nil || m.skew {
 			for _, cursor := range []point{previous, m.end} {
 				at := normalizedTextPoint(page, cursor.x, cursor.y)
-				pivot, angle := m.rotationAt(at)
-				_, edges := rotatedSelection(*m.rotate, pivot, m.box, m.rotation, angle)
+				_, edges := m.transformOutline(at)
 				v.invalidateDragArea(dragScreenBounds(page, edges, 0, 0))
 			}
 			return
@@ -435,11 +462,10 @@ func (v *documentView) paintCanvasContentMove(dc uintptr) {
 		area := dragScreenBounds(page, m.coverage, 0, 0)
 		drawBitmap(dc, m.preview, int(area.left), int(area.top), int(area.right-area.left), int(area.bottom-area.top))
 	}
-	if m.rotate != nil {
+	if m.rotate != nil || m.skew {
 		if !m.dropped {
 			at := normalizedTextPoint(page, m.end.x, m.end.y)
-			pivot, angle := m.rotationAt(at)
-			outline, _ := rotatedSelection(*m.rotate, pivot, m.box, m.rotation, angle)
+			outline, _ := m.transformOutline(at)
 			pen, _, _ := gdiPen.Call(0, uintptr(max(1, v.app.scale(1))), selectionColor.win())
 			old, _, _ := gdiSelect.Call(dc, pen)
 			drawTextOutline(dc, page, outline, true)

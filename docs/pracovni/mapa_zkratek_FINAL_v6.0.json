@@ -121,9 +121,15 @@
       "status": "A_statically_documented_needs_Windows_runtime_recheck"
     },
     {
-      "shortcut": "Alt + tažení",
+      "shortcut": "Alt + tažení uvnitř výběru",
       "action": "Přesunout vybraný text nebo objekt",
       "scope": "selected content on canvas",
+      "status": "A_statically_documented_needs_Windows_runtime_recheck"
+    },
+    {
+      "shortcut": "Alt + tažení prostředního úchytu podél hrany",
+      "action": "Zkosit výběr",
+      "scope": "Text nebo Objekty, výběr bez formulářových polí",
       "status": "A_statically_documented_needs_Windows_runtime_recheck"
     },
     {

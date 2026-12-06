@@ -73,3 +73,61 @@ func TestSelectionSideHandlesKeepOppositeEdgeAndOtherAxis(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectionSkewKeepsOppositeEdgeOnRotatedPages(t *testing.T) {
+	box := searchRect{15, 25, 615, 425}
+	frame := searchRect{.25, .25, .6, .5}
+	for _, handle := range []cropHandle{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+		r := selectionResize{handle: handle, frame: frame}
+		start := handle.point(frame)
+		axis := r.skewAxis()
+		end := start
+		end[axis] += .12
+		end[1-axis] -= .08 // Ignore motion perpendicular to the edge.
+		for _, rotation := range []int{0, 90, 180, 270} {
+			shear := r.shear(start, end, frame, box, rotation)
+			outline, bounds := shear.outline(frame)
+			pivot, terms := shear.pdf(box, rotation)
+			original := rectangleSelection(textPoint{frame[0], frame[1]}, textPoint{frame[2], frame[3]})
+			for i, p := range original {
+				originalPDF := textPointToPDF(p, box, rotation)
+				warpedPDF := textPoint{
+					originalPDF[0] + terms[0]*(originalPDF[1]-pivot[1]),
+					originalPDF[1] + terms[1]*(originalPDF[0]-pivot[0]),
+				}
+				want := p
+				if p[1-axis] != r.pivot()[1-axis] {
+					want[axis] += .12
+				}
+				for j, value := range pdfPointToText(warpedPDF, box, rotation) {
+					if math.Abs(value-want[j]) > 1e-10 || math.Abs(outline[i][j]-want[j]) > 1e-10 {
+						t.Fatalf("handle %v rotation %d: screen %v PDF %v, want %v", handle, rotation, outline[i], warpedPDF, want)
+					}
+				}
+			}
+			if math.Abs(bounds[axis+2]-frame[axis+2]-.12) > 1e-10 {
+				t.Fatalf("handle %v: unexpected damage %v", handle, bounds)
+			}
+		}
+	}
+}
+
+func TestSelectionSkewLimitsOriginalArtAndShear(t *testing.T) {
+	box := searchRect{0, 0, 1000, 400}
+	art := searchRect{.1, .2, .95, .6}
+	r := selectionResize{handle: cropHandle{0, -1}, frame: searchRect{.2, .3, .9, .6}}
+	start := r.handle.point(r.frame)
+	shear := r.shear(start, textPoint{1, .3}, art, box, 0)
+	_, bounds := shear.outline(art)
+	if math.Abs(bounds[2]-1) > 1e-10 {
+		t.Fatalf("expanded art must stop at the right edge of the page, got %v", bounds)
+	}
+
+	r.frame = searchRect{.4, .3, .6, .31}
+	start = r.handle.point(r.frame)
+	shear = r.shear(start, textPoint{.74, .3}, r.frame, box, 0)
+	_, terms := shear.pdf(box, 0)
+	if math.Abs(terms[0]-maxSelectionShear) > 1e-10 || terms[1] != 0 {
+		t.Fatalf("shear must be capped in PDF units, got %v", terms)
+	}
+}

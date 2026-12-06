@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 6. prosince 2026 · C2.6 Vodorovné a svislé zkosení výběru
+
+Alt + tažení prostředního úchytu podél hrany zkosí vybraný text, vektor, obrázek nebo smíšený výběr. Horní a dolní úchyt vedou vodorovné zkosení, levý a pravý úchyt svislé. Protější hrana stojí a pohyb kolmo na hranu se ignoruje. Výpočet respektuje zobrazené otočení strany a omezuje nové přesahy přes její hranice. Tažení bez Alt dále mění rozměr a Alt uvnitř výběru jej přesouvá. Výběry s formulářovými poli používají dosavadní přesun a změnu velikosti. Gesto je v nápovědě Text a Objekty i ve finální mapě zkratek.
+
+Prošly Go testy na Linuxu, kompilace testovacího programu Windows x64, Go testy pro Windows ve Wine a kontroly PDF pro text, vrstvy, objekty a záložky. Kontrola PDF porovnala náhled s uloženým výřezem po pixelech v obou osách a ověřila nezměněné okolní znaky i druhou stránku, vektorovou kresbu a hodnotu neupravovaného formulářového pole. V okně aplikace ve Wine prošel smíšený výběr, Zpět a Znovu, opětovná editace zkoseného textu se zachováním geometrie, svislé zkosení vektoru na otočené stránce i zkosení samostatně vybraného slova v textovém editoru. Přímá kontrola ve Windows zbývá.
+
+Čítač je **3 dokončené implementační kroky od společného sestavení**. Další navržený krok C2.7 je vodorovné a svislé zrcadlení vybraných grafických objektů se zachováním nativní vektorové kresby.
+
 ## 6. prosince 2026 · C2.5 Samostatná změna šířky a výšky
 
 Čtyři boční úchyty mění šířku nebo výšku výběru samostatně a drží protější hranu. Rohové úchyty nadále zachovávají poměr stran. Úprava funguje pro samotný text, grafiku a smíšený výběr včetně podporovaných formulářových polí. Náhled překresluje dotčený výřez. PDF zachová nativní znaky a vektorovou kresbu. Při další úpravě textového rámečku se zachová jeho účaří, natočení a zešikmení vzniklé změnou rozměru.
