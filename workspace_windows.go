@@ -698,6 +698,8 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 			if visible {slot++}
 		}
 		switch item.handle {
+		case e.flipHorizontal, e.flipVertical:
+			return item, e.flipVisible
 		case a.objects.cropApply, a.objects.cropCancel:
 			return item, a.objects.crop.active
 		case a.propertyIconHelpLabel(a.objects.cropApply):
@@ -1648,9 +1650,13 @@ func (a *app) finish(result response) {
         if result.Status != "ok" {
             a.view.canvasNudge = nil
             a.retiredDrafts = append(a.retiredDrafts, req.Output)
-        } else if nudge != nil && req.ObjectEdit != nil && req.ObjectEdit.RetainSelection {
-            a.view.resumeCanvasNudge(result.View.MovedSelection, nudge.queued)
-        }
+		} else if req.ObjectEdit != nil && req.ObjectEdit.RetainSelection {
+			var queued textPoint
+			if nudge != nil {
+				queued = nudge.queued
+			}
+			a.view.restoreEditedCanvasSelection(result.View.MovedSelection, queued)
+		}
     }
 	if result.Status == "ok" && req.Output != "" && !req.ReplaceSource && !draft {
 		a.lastOutput, a.lastPassword = req.Output, ""

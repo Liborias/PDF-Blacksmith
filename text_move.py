@@ -89,10 +89,15 @@ def selected_text_runs(page, selected):
 
 def selection_transform(edit):
     operation = edit.get("operation")
-    if operation not in {"scale_selection", "rotate_selection", "skew_selection"}:
+    if operation not in {"scale_selection", "rotate_selection", "skew_selection", "flip_selection"}:
         return (*IDENTITY[:4], *clip_point(edit.get("delta"), "posun")), 0
     anchor = clip_point(edit.get("anchor"), "kotva")
-    if operation == "rotate_selection":
+    if operation == "flip_selection":
+        axis = edit.get("selection_axis")
+        if axis not in ("x", "y"):
+            raise ObjectError("Osa zrcadlení výběru je neplatná.")
+        angle, linear = 0, (-1, 0, 0, 1) if axis == "x" else (1, 0, 0, -1)
+    elif operation == "rotate_selection":
         angle = edit.get("selection_angle", 0)
         if type(angle) not in (int, float) or not -180 <= angle <= 180:
             raise ObjectError("Úhel otočení výběru je neplatný.")
@@ -117,12 +122,16 @@ def selection_transform(edit):
 
 def transform_selection(document, page, operators, candidates, edit, selected):
     transform, angle = selection_transform(edit)
-    moving = edit.get("operation") == "move_selection"
+    operation = edit.get("operation")
+    moving = operation == "move_selection"
+    reflecting = operation == "flip_selection"
     items, widgets, indexed = selected_page_items(document, page, candidates, edit) if edit.get("tokens") else ([], [], {})
     if not (items or widgets or selected):
         raise ObjectError("Vyberte platný obsah k přesunu.")
-    retain = moving and edit.get("retain_selection") is True
-    if widgets and edit.get("operation") == "skew_selection":
+    retain = (moving or reflecting) and edit.get("retain_selection") is True
+    if reflecting and (widgets or selected):
+        raise ObjectError("Pro zrcadlení vyberte pouze grafické objekty.")
+    if widgets and operation == "skew_selection":
         raise ObjectError("Pro zkosení vyberte obsah bez formulářových polí.")
     if widgets and angle:
         raise ObjectError("Pro otočení vyberte obsah bez formulářových polí.")

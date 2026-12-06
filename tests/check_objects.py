@@ -87,6 +87,26 @@ def check_image_crop(work):
             return [str(op) for _, op in parse_content_stream(page)]
 
     assert "W" in clip_operators(cropped)
+    flipped_crop = work / "flipped-crop.pdf"
+    mask_before = probe(cropped)[0]["image_mask"]
+    cropped_token = probe(cropped)[0]["token"]
+    result = dispatch(dict(action="object_edit", input=str(cropped), output=str(flipped_crop), page_local=True,
+                           object_edit=dict(operation="flip_selection", tokens=[cropped_token], selection_axis="x",
+                                            anchor=[130, 163.5], retain_selection=True)))
+    transformed, sibling = probe(flipped_crop)
+    assert result["moved_selection"]["object_tokens"] == [transformed["token"]]
+    assert sibling["bounds"] == second["bounds"]
+    assert all_bounds(flipped_crop)[0] == (115, 150, 145, 177), transformed
+    mask_after = transformed["image_mask"]
+    for key in ("source_outline", "clip_outline"):
+        for (u, v), (x, y) in zip(mask_after[key], mask_before[key], strict=True):
+            assert abs(u-(260-x)) < .001 and abs(v-y) < .001
+    assert "W" in clip_operators(flipped_crop)
+    restored_flip = work / "restored-flip.pdf"
+    edit(flipped_crop, restored_flip, "reset_crop", transformed["token"])
+    assert "W" not in clip_operators(restored_flip)
+    assert all_bounds(restored_flip)[0] == tuple(round(value, 3) for value in mask_after["source_bounds"])
+
     original, final = render(source), render(cropped)
     inside, outside, shared = (132, 173), (155, 185), (268, 171)
     assert final.getpixel(inside) == original.getpixel(inside)
@@ -445,9 +465,70 @@ def check_objects(work):
         raise AssertionError("An invalid object token modified the PDF.")
 
 
+def check_flip_selection(work):
+    source = work / "flip-source.pdf"
+    fixture(source)
+    original = source.read_bytes()
+    objects = probe(source)
+    first, vector, _, group = objects
+    anchor = (192, 170)
+    chosen = (first, vector, group)
+
+    def reflection(bounds, axis):
+        x, y, right, top = bounds
+        u, v = anchor
+        if axis == "x":
+            return (2*u-right, y, 2*u-x, top)
+        return (x, 2*v-top, right, 2*v-y)
+
+    def assert_bounds(actual, expected):
+        assert all(abs(a-b) < .001 for a, b in zip(actual, expected)), (actual, expected)
+
+    for axis in ("x", "y"):
+        flipped, again = work / f"flip-{axis}.pdf", work / f"flip-again-{axis}.pdf"
+        req = dict(action="object_edit", input=str(source), output=str(flipped), page_local=True,
+                   object_edit=dict(operation="flip_selection", tokens=[item["token"] for item in chosen],
+                                    anchor=list(anchor), selection_axis=axis, retain_selection=True))
+        result = dispatch(req)
+        assert result["changed_pages"] == [1]
+        moved = result["moved_selection"]
+        assert moved["page_position"] == 0 and not moved["text_tokens"]
+        new = probe(flipped)
+        assert [item["kind"] for item in new] == ["path", "path", "image", "form"]
+        for before, after in zip(objects, new, strict=True):
+            expected = reflection(before["bounds"], axis) if before in chosen else before["bounds"]
+            assert_bounds(after["bounds"], expected)
+        assert moved["object_tokens"] == [new[i]["token"] for i in (0, 1, 3)]
+        with Pdf.open(source) as before, Pdf.open(flipped) as after:
+            assert not after.check_pdf_syntax()
+            assert after.pages[1].Contents.read_bytes() == before.pages[1].Contents.read_bytes()
+            assert after.pages[0].Resources.XObject.Group.read_bytes() == after.pages[1].Resources.XObject.Group.read_bytes()
+            assert after.pages[0].Resources.XObject.Group.read_bytes() == before.pages[0].Resources.XObject.Group.read_bytes()
+            assert after.pages[0].Resources.XObject.Picture.read_bytes() == before.pages[0].Resources.XObject.Picture.read_bytes()
+            assert any(str(op.operator) == "k" for op in parse_content_stream(after.pages[0]))
+            assert sum(str(op.operator) == "re" for op in parse_content_stream(after.pages[0])) == 2
+
+        dispatch({**req, "input": str(flipped), "output": str(again),
+                  "object_edit": {**req["object_edit"], "tokens": moved["object_tokens"]}})
+        for expected, actual in zip(objects, probe(again), strict=True):
+            assert_bounds(actual["bounds"], expected["bounds"])
+        with PdfDocument(again) as actual, PdfDocument(source) as expected:
+            assert actual[0].render().to_pil().tobytes() == expected[0].render().to_pil().tobytes()
+
+    invalid = work / "invalid-flip.pdf"
+    try:
+        dispatch({**req, "output": str(invalid), "object_edit": {**req["object_edit"], "selection_axis": "z"}})
+    except UserError:
+        assert not invalid.exists()
+    else:
+        raise AssertionError("Invalid reflection axis created a PDF draft.")
+    assert source.read_bytes() == original
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-objects-") as directory:
         check_objects(Path(directory))
         check_image_crop(Path(directory))
         check_crop_motion(Path(directory))
+        check_flip_selection(Path(directory))
     print("Object edits, image clipping, graphics state, rotated paste and bookmarks passed.")

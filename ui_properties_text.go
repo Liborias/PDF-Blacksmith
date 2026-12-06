@@ -242,6 +242,10 @@ const (
 	uiSelectPageObject              uiMessage = "win32.properties.SelectPageObject"
 	uiObjectActions                 uiMessage = "win32.properties.ObjectActions"
 	uiObjectActionsHelp             uiMessage = "win32.properties.ObjectActionsHelp"
+	uiFlipObjectHorizontal          uiMessage = "win32.properties.FlipObjectHorizontal"
+	uiFlipObjectVertical            uiMessage = "win32.properties.FlipObjectVertical"
+	uiFlipObjectHorizontalHelp      uiMessage = "win32.properties.FlipObjectHorizontalHelp"
+	uiFlipObjectVerticalHelp        uiMessage = "win32.properties.FlipObjectVerticalHelp"
 	uiCropImage                     uiMessage = "win32.properties.CropImage"
 	uiConfirmImageCrop              uiMessage = "win32.properties.ConfirmImageCrop"
 	uiCancelImageCrop               uiMessage = "win32.properties.CancelImageCrop"
@@ -884,6 +888,10 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiCropOval:                      {Czech: "Ovál", English: "Oval"},
 	uiCropCircle:                    {Czech: "Kruh", English: "Circle"},
 	uiObjectActionsHelp:             {Czech: "Akce pracují s aktuálním výběrem. Změny lze vrátit klávesami Ctrl + Z.", English: "Actions apply to the current selection. Press Ctrl + Z to undo changes."},
+	uiFlipObjectHorizontal:          {Czech: "Zrcadlit vodorovně", English: "Flip horizontally"},
+	uiFlipObjectVertical:            {Czech: "Zrcadlit svisle", English: "Flip vertically"},
+	uiFlipObjectHorizontalHelp:      {Czech: "Prohodí levou a pravou stranu vybraných objektů kolem společného středu.", English: "Swaps the left and right sides of the selected objects around their common center."},
+	uiFlipObjectVerticalHelp:        {Czech: "Prohodí horní a dolní stranu vybraných objektů kolem společného středu.", English: "Swaps the top and bottom sides of the selected objects around their common center."},
 	uiObjectCopyKey:                 {Czech: "Kopírovat · Ctrl+C", English: "Copy · Ctrl+C"},
 	uiObjectPasteKey:                {Czech: "Vložit · Ctrl+V", English: "Paste · Ctrl+V"},
 	uiObjectDuplicateKey:            {Czech: "Duplikovat · Ctrl+D", English: "Duplicate · Ctrl+D"},

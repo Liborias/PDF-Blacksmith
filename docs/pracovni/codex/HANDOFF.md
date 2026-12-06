@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 6. prosince 2026 · C2.7 Vodorovné a svislé zrcadlení objektů
+
+V panelu **Objekty → Akce s objekty** jsou textové volby **Zrcadlit vodorovně** a **Zrcadlit svisle**. Vodorovná volba zamění levou a pravou stranu v zobrazení, svislá horní a dolní. Více objektů se zrcadlí kolem společného středu výběru a po zápisu zůstávají vybrané podle přemapovaných tokenů. Výběr je grafický a příkazy jsou během rozpracovaného ořezu neaktivní.
+
+Zápis používá transformační matici původních příkazů PDF a zneplatní pouze dotčený výřez. Prošly Go testy na Linuxu, kompilace testovacího programu Windows x64, Go testy pro Windows ve Wine a kontroly PDF pro objekty, vrstvy a text. Testy PDF ověřily vektorové příkazy a barvy, sdílený Form XObject, neporušenou druhou stránku, ořezovou masku i následné obnovení ořezu. Původní JPEG, ICC a maska průhlednosti zůstaly zachované. Neplatný příkaz ani smíšený výběr s textem nebo formulářovým polem nevytvoří pracovní verzi. V okně aplikace ve Wine prošel společný střed dvou objektů, opakování příkazu se stejným výběrem, Zpět a Znovu a svislé zrcadlení na otočené stránce. Přímá kontrola ve Windows zbývá.
+
+Čítač je **4 dokončené implementační kroky od společného sestavení**. Další navržený krok C2.8 je posun vybraného grafického objektu o jednu pozici vpřed nebo vzad v pořadí vykreslení.
+
 ## 6. prosince 2026 · C2.6 Vodorovné a svislé zkosení výběru
 
 Alt + tažení prostředního úchytu podél hrany zkosí vybraný text, vektor, obrázek nebo smíšený výběr. Horní a dolní úchyt vedou vodorovné zkosení, levý a pravý úchyt svislé. Protější hrana stojí a pohyb kolmo na hranu se ignoruje. Výpočet respektuje zobrazené otočení strany a omezuje nové přesahy přes její hranice. Tažení bez Alt dále mění rozměr a Alt uvnitř výběru jej přesouvá. Výběry s formulářovými poli používají dosavadní přesun a změnu velikosti. Gesto je v nápovědě Text a Objekty i ve finální mapě zkratek.

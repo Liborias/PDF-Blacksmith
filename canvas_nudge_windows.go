@@ -88,7 +88,7 @@ func (v *documentView) startCanvasNudge(step textPoint) bool {
 	return false
 }
 
-func (v *documentView) resumeCanvasNudge(moved *movedCanvasSelection, queued textPoint) {
+func (v *documentView) restoreEditedCanvasSelection(moved *movedCanvasSelection, queued textPoint) {
 	if moved == nil || moved.PagePosition < 0 || moved.PagePosition >= len(v.order) ||
 		len(moved.TextTokens)+len(moved.ObjectTokens) == 0 {
 		return

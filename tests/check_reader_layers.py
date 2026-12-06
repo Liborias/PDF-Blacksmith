@@ -378,6 +378,25 @@ def check_skew(folder):
     assert source.read_bytes() == original
 
 
+def check_flip_rejects_mixed_selection(folder):
+    source, output = folder / "mixed-flip-source.pdf", folder / "mixed-flip-output.pdf"
+    fixture(source)
+    original = source.read_bytes()
+    base = dict(input=str(source))
+    _, red, _, _, field = dispatch({**base, "action": "object_probe"})["object_page"]["objects"]
+    text, = dispatch({**base, "action": "text_probe"})["text_page"]["objects"]
+    for widgets, glyphs in (([field["token"]], []), ([], [dict(token=text["block_token"], glyphs=[1])])):
+        try:
+            dispatch({**base, "action": "object_edit", "output": str(output), "text_selection": glyphs,
+                      "object_edit": dict(operation="flip_selection", tokens=[red["token"], *widgets],
+                                          selection_axis="x", anchor=[60, 300])})
+        except UserError:
+            assert not output.exists()
+        else:
+            raise AssertionError("A reflection of mixed text or widgets was written.")
+    assert source.read_bytes() == original
+
+
 def check_retained_move(folder):
     source, output, again = (folder / f"retained-{name}.pdf" for name in ("source", "output", "again"))
     fixture(source)
@@ -470,6 +489,7 @@ if __name__ == "__main__":
         check_axis_resize(folder)
         check_rotation(folder)
         check_skew(folder)
+        check_flip_rejects_mixed_selection(folder)
         check_retained_move(folder)
         check_moved_form_instance(folder)
         check_coincident_moved_object(folder)
