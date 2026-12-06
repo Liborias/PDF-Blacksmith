@@ -213,3 +213,29 @@ func nextGuideStripFocus(enabled [4]bool,index,step int)int{
  for n:=1;n<=4;n++{i:=(index+n*step+4)%4;if enabled[i]{return i}}
  return -1
 }
+
+
+// An explicit Layout Aids tool is persistent, but a collapsed properties
+// slot still needs a reversible reveal. Preview is safe only in an
+// already allocated slot of the same preferred width.
+func guideInspectorNeedsTemporary(explicit,baseVisible bool)bool{
+ return !explicit||!baseVisible
+}
+func guideInspectorCanPreview(primary,visible,sameWidth,temporary,full,busy bool)bool{
+ return primary&&visible&&sameWidth&&!temporary&&!full&&!busy
+}
+
+// Role exchange resets reader-local selection. Revalidate the exact
+// source and visible IDs against the activated document, never a row
+// index or screen coordinate from its former reader.
+func restoreGuideCanvasSelection(state *layoutGuideState,previous layoutGuideSelection)layoutGuideSelection{
+ var result layoutGuideSelection
+ if previous.source<1{return result}
+ for _,id:=range previous.ids{
+  i:=state.find(id)
+  if i<0||state.guides[i].Source!=previous.source||!state.visible(state.guides[i])||slices.Contains(result.ids,id){continue}
+  result.source=previous.source
+  result.ids=append(result.ids,id)
+ }
+ return result
+}

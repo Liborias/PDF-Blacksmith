@@ -150,3 +150,35 @@ func TestLayoutGuidesAuditIsolationAndFocus(t *testing.T){
   {[4]bool{},0,1,-1},
  }{if got:=nextGuideStripFocus(tc.enabled,tc.index,tc.step);got!=tc.want{t.Fatal(tc,got)}}
 }
+
+
+func TestLayoutGuidesInspectorActivation(t *testing.T){
+ for _,c:=range []struct{explicit,visible,want bool}{
+  {false,false,true},{false,true,true},{true,false,true},{true,true,false},
+ }{if got:=guideInspectorNeedsTemporary(c.explicit,c.visible);got!=c.want{t.Fatal(c,got)}}
+ for _,c:=range []struct{primary,visible,sameWidth,temporary,full,busy,want bool}{
+  {true,true,true,false,false,false,true},
+  {false,true,true,false,false,false,false}, // dual secondary: keep original role during capture
+  {true,false,true,false,false,false,false}, // collapsed: reveal after release
+  {true,true,false,false,false,false,false}, // compact file slot: cannot resize during capture
+  {true,true,true,true,false,false,false}, // already open
+  {true,true,true,false,true,false,false},
+  {true,true,true,false,false,true,false},
+ }{if got:=guideInspectorCanPreview(c.primary,c.visible,c.sameWidth,c.temporary,c.full,c.busy);got!=c.want{t.Fatal(c,got)}}
+}
+
+func TestLayoutGuidesInspectorRoleSelection(t *testing.T){
+ var s layoutGuideState
+ a,_:=s.add(1,guidePDFX,10)
+ b,_:=s.add(1,guidePDFY,20)
+ c,_:=s.add(2,guidePDFX,30)
+ d,_:=s.add(1,guidePDFX,40)
+ s.setGuideHidden(1,b,true)
+ s.setGuideLocked(1,d,true)
+ old:=layoutGuideSelection{source:1,ids:[]layoutGuideID{a,b,c,d,a,999}}
+ got:=restoreGuideCanvasSelection(&s,old)
+ if got.source!=1||len(got.ids)!=2||got.ids[0]!=a||got.ids[1]!=d{t.Fatal(got)}
+ if len(old.ids)!=6{t.Fatal("source selection changed")}
+ s.setAllGuidesHidden(true)
+ if got:=restoreGuideCanvasSelection(&s,old);got.source!=0||len(got.ids)!=0{t.Fatal(got)}
+}

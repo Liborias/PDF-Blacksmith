@@ -17,11 +17,13 @@ type nativeGuideGesture struct {
  drag layoutGuideDrag
  preview layoutGuide
  hasPreview bool
+ inspectorRevision uint64 // provisional panel opened in an unchanged dock slot
 }
 func (a *app) cancelNativeGuide() bool {
  g:=a.guideGesture
  if g.view==nil{return false}
  a.guideGesture=nativeGuideGesture{}
+ a.cancelGuideInspectorPreview(g.inspectorRevision)
  g.view.invalidateOverlay(g.view.viewport)
  if capture,_,_:=user32.NewProc("GetCapture").Call();capture==a.window{
   user32.NewProc("ReleaseCapture").Call()
@@ -58,6 +60,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    if inside{g.preview,g.hasPreview=g.drag.preview(&v.guides,g.drag.source,g.page,cursor)}
    if message==0x0200{
     a.guideGesture=g
+    if g.hasPreview{a.previewGuideInspector(&a.guideGesture)}
     v.invalidateOverlay(v.viewport)
     return true
    }
@@ -69,8 +72,9 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
      if _,ok:=guideCoordinateAt(g.page,g.drag.axis,cursor);ok{changed=v.guideSelection.click(&v.guides,g.drag.source,g.drag.original.ID,g.drag.duplicate)}
     }
    }
+   if changed&&len(v.guideSelection.ids)>0{a.guideGesture.inspectorRevision=0} // retain provisional panel after successful selection
    a.cancelNativeGuide()
-   if changed{a.guideSelectionChanged(v)}
+   if changed{a.guideCanvasSelectionChanged(v)}
    return true
   case 0x0201,0x0204,0x0207:
    return true
@@ -99,7 +103,6 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    var ok bool
    if strip{
     if routeLayoutGuideInput(layoutGuideInput{event:guideDown,enabled:true,validReader:true,validPage:true,strip:true,locked:v.guides.locked})!=guideStartCreation{continue}
-    if v.secondary{a.selectDocumentTab(v.rulerTab());a.layoutAids.guideClickRelease=true;return true}
     axis:=rulerHorizontal
     if vertical{axis=rulerVertical}
     drag,ok=beginLayoutGuideCreation(&v.guides,p.source,p.page,axis,cursor,float64(max(1,a.scale(7))))
@@ -113,14 +116,14 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
     if !found{continue}
     i:=v.guides.find(id)
     if i<0{continue}
-    if v.secondary{a.selectDocumentTab(v.rulerTab());a.layoutAids.guideClickRelease=true;return true}
     route:=routeLayoutGuideInput(layoutGuideInput{event:guideDown,enabled:true,validReader:true,validPage:true,hit:true,locked:!v.guides.editable(v.guides.guides[i])})
     if route==guideSelectLocked{
      a.layoutAids.guideClickRelease=true
      setFocus.Call(a.window)
      a.comparison.canvasFocused=false
      v.guideSelection.click(&v.guides,p.source,id,keyDown(0x11))
-     a.guideSelectionChanged(v)
+     a.guideCanvasSelectionChanged(v)
+     a.layoutAids.guideClickRelease=true
      return true
     }
     if route==guideStartExisting{drag,ok=beginLayoutGuideDrag(&v.guides,id,p.source,cursor,float64(max(1,a.scale(7))),keyDown(0x11))}
@@ -130,7 +133,9 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    a.comparison.canvasFocused=false
    a.guideGesture=nativeGuideGesture{view:v,tab:v.rulerTab(),generation:v.generation,page:p.page,drag:drag}
    user32.NewProc("SetCapture").Call(a.window)
-   if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=a.window{a.cancelNativeGuide()}
+   if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=a.window{a.cancelNativeGuide()}else if !drag.create{
+    a.previewGuideInspector(&a.guideGesture)
+   }
    return true
   }
  }

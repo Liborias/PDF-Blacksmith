@@ -112,9 +112,14 @@ func (a *app) layoutAidsOutsideClick(msg *winMessage) uint64 {
  canvasLeft:=false
  if msg.window==a.window&&a.view!=nil{
   x,y:=int32(int16(msg.lParam)),int32(int16(msg.lParam>>16))
-  strips:=a.view.rulerStrips
-  if strips.visible&&(contains(nativeRulerRect(strips.corner),x,y)||contains(nativeRulerRect(strips.horizontal),x,y)||contains(nativeRulerRect(strips.vertical),x,y)){return 0}
-  canvasLeft=msg.message==0x0202&&contains(a.view.viewport,x,y)
+  readers:=[]*documentView{a.view}
+  if a.comparisonVisible(){readers=append(readers,a.comparison.view)}
+  for _,v:=range readers{
+   if v==nil{continue}
+   strips:=v.rulerStrips
+   if strips.visible&&(contains(nativeRulerRect(strips.corner),x,y)||contains(nativeRulerRect(strips.horizontal),x,y)||contains(nativeRulerRect(strips.vertical),x,y)){return 0}
+   canvasLeft=canvasLeft||msg.message==0x0202&&contains(v.viewport,x,y)
+  }
  }
  if guideInspectorOutside(p.temporary,selected,canvasLeft,false)==guideInspectorKeep{return 0}
 	child, _, _ := user32.NewProc("IsChild").Call(a.sidebar, msg.window)
@@ -249,6 +254,57 @@ func (a *app) refreshGuideInspector()bool{
  if wasTemporary{p.temporary=false;a.hidePropertyHelp(false)}
  return wasTemporary
 }
+// The saved dock state, ignoring the temporary Layout Aids override.
+func (a *app) guideInspectorBaseVisible()bool{
+ if a.comparisonVisible(){return a.comparison.right.visibility(a.docksTemporarilyCollapsed,false).showsPrimary()}
+ return layoutAidsDockVisibility(a.rightDock,a.docksTemporarilyCollapsed,false).showsPrimary()
+}
+
+// A capture may switch the contents of an existing right properties slot
+// but must not resize the reader or trigger layout(), which cancels capture
+// and invalidates the pinned page transform. Otherwise reveal on release.
+func (a *app) previewGuideInspector(g *nativeGuideGesture){
+ p:=&a.layoutAids
+ if g==nil||g.view==nil{return}
+ if !guideInspectorCanPreview(g.view==a.view&&!g.view.secondary,a.guideInspectorBaseVisible()&&a.settingsWidth>0,a.preferredSettingsWidth()==a.scale(panelWidth),p.temporary,a.full,a.busy)||a.mode==idLayoutAids{return}
+ p.temporary=true
+ p.revision++
+ g.inspectorRevision=p.revision
+ a.hidePropertyHelp(false)
+ a.syncGuidePanel()
+ a.layoutPropertiesSidebar()
+ a.layoutPanel()
+ a.layoutFooterInfo()
+}
+func (a *app) cancelGuideInspectorPreview(revision uint64){
+ p:=&a.layoutAids
+ if revision==0||revision!=p.revision||!p.temporary{return}
+ p.temporary=false
+ p.revision++
+ a.hidePropertyHelp(false)
+ a.layoutPropertiesSidebar()
+ a.layoutPanel()
+ a.layoutFooterInfo()
+}
+
+// The secondary reader can finish a valid guide gesture in its original
+// geometry. Transfer only the resulting visible IDs after activating
+// that exact document, not the old cursor or generation.
+func (a *app) guideCanvasSelectionChanged(v *documentView){
+ if v==nil{return}
+ if v.secondary{
+  tab:=v.rulerTab()
+  if tab==nil||!a.comparisonVisible()||v!=a.comparison.view{return}
+  selection:=layoutGuideSelection{source:v.guideSelection.source,ids:slices.Clone(v.guideSelection.ids)}
+  a.selectDocumentTab(tab)
+  if a.activeTab!=tab||!a.view.ready(){return}
+  v=a.view
+  if !slices.Contains(v.order,selection.source){return}
+  v.guideSelection=restoreGuideCanvasSelection(&v.guides,selection)
+ }
+ a.guideSelectionChanged(v)
+}
+
 func (a *app) guideSelectionChanged(v *documentView){
  if v==nil{return}
  v.invalidateOverlay(v.viewport)
@@ -264,7 +320,7 @@ func (a *app) guideSelectionChanged(v *documentView){
  p.guideTab=a.activeTab
  p.guideScope=guideInspectorScope{v.guideSelection.source,v.page,v.generation}
  p.revision++
- if a.mode!=idLayoutAids&&!a.full&&!a.busy{
+ if guideInspectorNeedsTemporary(a.mode==idLayoutAids,a.guideInspectorBaseVisible())&&!a.full&&!a.busy{
   wasOpen:=p.temporary
   p.temporary=true;p.guideTemporary=true
   a.syncGuidePanel()
