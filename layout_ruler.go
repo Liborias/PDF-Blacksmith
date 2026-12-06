@@ -97,6 +97,46 @@ func rulerMajorInterval(unit layoutRulerUnit,required float64)(float64,int,bool)
  return 0,0,false
 }
 
+// Metric scales use a fixed millimetre lattice: short 1 mm marks,
+// medium 5 mm marks and long 10 mm marks. Labels start at centimetres
+// and thin out independently. Changing mm to cm changes only the label.
+func rulerMetricIntervals(unit layoutRulerUnit,required,unitPixels,minPixels float64)(float64,int,bool){
+ mmPerUnit:=unit.pointsPerUnit()/rulerMillimetre.pointsPerUnit()
+ mmPixels:=unitPixels/mmPerUnit
+ majorMm,_,ok:=rulerMajorInterval(rulerMillimetre,max(10,required*mmPerUnit))
+ if !ok||!rulerFinite(mmPixels)||mmPixels<=0{return 0,0,false}
+ for _,stepMm:=range []float64{1,5,10}{
+  if stepMm*mmPixels>=minPixels&&majorMm/stepMm<=1<<30{
+   return stepMm/mmPerUnit,int(math.Round(majorMm/stepMm)),true
+  }
+ }
+ return majorMm/mmPerUnit,1,true
+}
+
+type rulerMarkTier uint8
+const (
+ rulerMarkMinor rulerMarkTier=iota
+ rulerMarkHalf
+ rulerMarkMajor
+)
+
+// The major flag controls text, not the length of an unlabelled
+// centimetre mark. Non-metric units retain their existing major/minor style.
+func rulerTickTier(unit layoutRulerUnit,tick layoutRulerTick)rulerMarkTier{
+ if tick.major{return rulerMarkMajor}
+ if unit==rulerMillimetre||unit==rulerCentimetre{
+  mm:=tick.value*unit.pointsPerUnit()/rulerMillimetre.pointsPerUnit()
+  if rulerFinite(mm)&&mm>=0&&mm<1<<52{
+   n:=math.Round(mm)
+   if math.Abs(mm-n)<=1e-7{
+    if int64(n)%10==0{return rulerMarkMajor}
+    if int64(n)%5==0{return rulerMarkHalf}
+   }
+  }
+ }
+ return rulerMarkMinor
+}
+
 // A scale is tied to one page, clipped to the visible interval, with
 // zero at its displayed top/left edge. No ticks in inter-page gaps.
 // majorGap/minorGap are caller-supplied device-pixel spacing budgets
@@ -117,12 +157,21 @@ func (p layoutRulerPage) ticks(axis layoutRulerAxis,unit layoutRulerUnit,clipSta
  unitPixels:=scale*points
  if !rulerFinite(unitPixels)||unitPixels<=0{return nil}
  required:=max(majorGap,(stop-start)/float64(maxLayoutRulerTicks-2))/unitPixels
- major,sub,ok:=rulerMajorInterval(unit,required)
- if !ok{return nil}
- step:=major/float64(sub)
- // Preserve major ticks and omit crowded subdivisions rather than
- // independently rounding ticks and allowing their positions to drift.
- if step*unitPixels<minorGap||(stop-start)/(step*unitPixels)>float64(maxLayoutRulerTicks-2){step,sub=major,1}
+ minPixels:=max(minorGap,(stop-start)/float64(maxLayoutRulerTicks-2))
+ var step float64
+ var sub int
+ if unit==rulerMillimetre||unit==rulerCentimetre{
+  var ok bool
+  step,sub,ok=rulerMetricIntervals(unit,max(required,minPixels/unitPixels),unitPixels,minPixels)
+  if !ok{return nil}
+ }else{
+  major,n,ok:=rulerMajorInterval(unit,required)
+  if !ok{return nil}
+  step,sub=major/float64(n),n
+  // Preserve major ticks and omit crowded subdivisions instead of
+  // independently rounding ticks and allowing positions to drift.
+  if step*unitPixels<minPixels{step,sub=major,1}
+ }
  pixelStep:=step*unitPixels
  if !rulerFinite(pixelStep)||pixelStep<=0{return nil}
  first:=math.Max(0,math.Ceil((start-origin)/pixelStep-1e-10))

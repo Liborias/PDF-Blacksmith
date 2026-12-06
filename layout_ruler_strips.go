@@ -83,3 +83,47 @@ func rulerUnitLabel(unit layoutRulerUnit) string {
  }
  return ""
 }
+
+// Logical dimensions follow the slim HTML ruler. The left strip is
+// slightly wider to keep native horizontal three-digit labels readable.
+const (
+ rulerStripWidthDIP=30
+ rulerStripHeightDIP=20
+ rulerLabelFontDIP=10
+ rulerMinorGapDIP=3
+)
+
+func rulerMarkLength(tier rulerMarkTier)int{
+ switch tier{
+ case rulerMarkMajor:return 8
+ case rulerMarkHalf:return 5
+ default:return 3
+ }
+}
+
+type rulerPaintPalette struct{
+ background,edge,label paletteColor
+ marks [3]paletteColor
+}
+
+// Keep the strip close to the editor surround; no accent colour or
+// fixed light background. Small ticks recede, long marks are stronger,
+// and the numeric labels retain the approved muted-text role.
+func layoutRulerPalette(colors uiPalette)rulerPaintPalette{
+ blend:=func(a,b paletteColor,w float64)paletteColor{
+  mix:=func(x,y uint8)uint8{return uint8(float64(x)*(1-w)+float64(y)*w+0.5)}
+  return paletteColor{mix(a.red,b.red),mix(a.green,b.green),mix(a.blue,b.blue)}
+ }
+ bg:=blend(colors["editor"],colors["panel"],.30)
+ ink:=colors["text"]
+ return rulerPaintPalette{bg,blend(bg,ink,.18),colors["muted"],[3]paletteColor{
+  blend(bg,ink,.55),blend(bg,ink,.65),blend(bg,ink,.76),
+ }}
+}
+
+// Metric labels are integers, even when zoom is very high.
+func rulerExtentLabel(unit layoutRulerUnit,extentPoints float64)string{
+ value:=extentPoints/unit.pointsPerUnit()
+ if unit==rulerMillimetre||unit==rulerCentimetre{value=math.Ceil(value)}
+ return rulerTickDisplayLabel(value)
+}

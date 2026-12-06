@@ -132,3 +132,53 @@ func TestLayoutRulerReaderAdapterRejectsUnprovenGeometry(t *testing.T){
  }{if _,ok:=readerLayoutRulerPage(pages,tc.order,tc.rotation,tc.index,tc.box,b,tc.size);ok{t.Fatal(tc)}}
  if _,ok:=readerLayoutRulerPage(nil,[]int{1},[]int{0},0,"media",b,pageSize{400,200});ok{t.Fatal("missing metadata")}
 }
+
+// The same physical lattice is used for both metric units and both axes,
+// regardless of device DPI, zoom, pan or the label-density budget.
+func TestLayoutRulerMetricLattice(t *testing.T){
+ mm:=rulerMillimetre.pointsPerUnit()
+ for _,dpi:=range []float64{96,120,144,192}{
+  d:=dpi/96
+  for _,tc:=range []struct{zoom,step float64}{{1,1},{.4,5},{.12,10},{2,1}}{
+   pixelsPerMm:=tc.zoom*dpi/25.4
+   origin:=17.25
+   end:=origin+300*pixelsPerMm
+   p,ok:=newLayoutRulerPageWithUnit(searchRect{origin,origin,end,end},searchRect{10,20,10+150*mm,20+150*mm},90,2)
+   if !ok{t.Fatal("page")}
+   for _,axis:=range []layoutRulerAxis{rulerHorizontal,rulerVertical}{
+    ticks:=p.ticks(axis,rulerMillimetre,origin-1,end+1,45*d,3*d)
+    cm:=p.ticks(axis,rulerCentimetre,origin-1,end+1,45*d,3*d)
+    if len(ticks)<2||len(cm)!=len(ticks){t.Fatal(dpi,tc,axis,len(ticks),len(cm))}
+    labelPos:=-math.MaxFloat64
+    for i,tick:=range ticks{
+     value:=float64(i)*tc.step
+     if !rulerNear(tick.value,value)||!rulerNear(tick.pixel,origin+value*pixelsPerMm)||!rulerNear(tick.points,value*mm)||
+       !rulerNear(tick.pixel,cm[i].pixel)||!rulerNear(tick.value,cm[i].value*10)||tick.major!=cm[i].major{
+      t.Fatal(dpi,tc,axis,tick,cm[i])
+     }
+     tier:=rulerMarkMinor
+     if int(value)%10==0{tier=rulerMarkMajor}else if int(value)%5==0{tier=rulerMarkHalf}
+     if rulerTickTier(rulerMillimetre,tick)!=tier||rulerTickTier(rulerCentimetre,cm[i])!=tier{t.Fatal("tier",tick,cm[i],tier)}
+     if tick.major{
+      if tier!=rulerMarkMajor||tick.pixel-labelPos<45*d-1e-7{t.Fatal("label spacing",tick)}
+      labelPos=tick.pixel
+     }
+    }
+    clipped:=p.ticks(axis,rulerMillimetre,origin+13.3*pixelsPerMm,end-1,45*d,3*d)
+    for _,tick:=range clipped{
+     if tick.pixel<origin+13.3*pixelsPerMm||tick.pixel>end-1||!rulerNear(tick.value/tc.step,math.Round(tick.value/tc.step)){t.Fatal("clipped lattice",tick)}
+    }
+   }
+  }
+ }
+ // A wider label budget must not suppress the centimetre marks themselves.
+ p,_:=newLayoutRulerPage(searchRect{0,0,1134,1134},searchRect{0,0,300*mm,300*mm},0)
+ ticks:=p.ticks(rulerHorizontal,rulerMillimetre,0,1134,80,3)
+ for _,tick:=range ticks{
+  if rulerNear(tick.value,10){
+   if tick.major||rulerTickTier(rulerMillimetre,tick)!=rulerMarkMajor{t.Fatal("unlabelled centimetre",tick)}
+   return
+  }
+ }
+ t.Fatal("missing unlabelled centimetre")
+}

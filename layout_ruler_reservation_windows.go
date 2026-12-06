@@ -12,7 +12,7 @@ func (v *documentView) plannedRulerReservation() rulerStripLayout {
  a:=v.readerArea
  tab:=v.rulerTab()
  enabled:=nativeRulerPaintReady&&tab!=nil&&tab.rulerVisible&&v.ready()
- return planRulerStrips(searchRect{float64(a.left),float64(a.top),float64(a.right),float64(a.bottom)},enabled,v.overview,float64(v.app.scale(38)),float64(v.app.scale(24)),float64(v.app.scale(64)))
+ return planRulerStrips(searchRect{float64(a.left),float64(a.top),float64(a.right),float64(a.bottom)},enabled,v.overview,float64(v.app.scale(rulerStripWidthDIP)),float64(v.app.scale(rulerStripHeightDIP)),float64(v.app.scale(64)))
 }
 
 func nativeRulerRect(b searchRect) rect {

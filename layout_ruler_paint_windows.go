@@ -9,21 +9,25 @@ func (v *documentView) paintRulers(dc uintptr) {
  plan:=v.rulerStrips
  if !plan.visible{return}
  h,s,c:=nativeRulerRect(plan.horizontal),nativeRulerRect(plan.vertical),nativeRulerRect(plan.corner)
- for _,b:=range []rect{h,s,c}{fillColor(dc,b,panelColor)}
- fillColor(dc,rect{h.left,h.bottom-1,h.right,h.bottom},divider)
- fillColor(dc,rect{s.right-1,s.top,s.right,s.bottom},divider)
- fillColor(dc,rect{c.right-1,c.top,c.right,c.bottom},divider)
- fillColor(dc,rect{c.left,c.bottom-1,c.right,c.bottom},divider)
+ palette:=layoutRulerPalette(uiColors)
+ for _,b:=range []rect{h,s,c}{fillColor(dc,b,palette.background)}
+ fillColor(dc,rect{h.left,h.bottom-1,h.right,h.bottom},palette.edge)
+ fillColor(dc,rect{s.right-1,s.top,s.right,s.bottom},palette.edge)
+ fillColor(dc,rect{c.right-1,c.top,c.right,c.bottom},palette.edge)
+ fillColor(dc,rect{c.left,c.bottom-1,c.right,c.bottom},palette.edge)
  tab:=v.rulerTab()
  if tab==nil{return}
  unit:=tab.rulerUnit
  if unit.pointsPerUnit()<=0{unit=rulerMillimetre}
  a:=v.app
- drawText(dc,rulerUnitLabel(unit),c,a.normalFont,textColor,1)
+ font:=a.font(rulerLabelFontDIP,400)
+ if font==0{return}
+ defer gdiDelete.Call(font)
+ drawText(dc,rulerUnitLabel(unit),c,font,palette.label,1)
  if !v.ready()||v.overview||v.canvasDirty||!v.canvas.complete||!v.canvasReady(){return}
  _,height:=v.viewportSize()
  pages:=make([]rulerVisiblePage,0)
- maxLabel:=a.captionWidth("0",a.normalFont)
+ maxLabel:=a.captionWidth("0",font)
  for _,sheet:=range v.spread.visible(v.scrollY,height){
   if sheet.index<0||sheet.index>=len(v.order){continue}
   source:=v.order[sheet.index]
@@ -35,14 +39,15 @@ func (v *documentView) paintRulers(dc uintptr) {
   // Conservative budget based on the full physical extent, plus
   // decimal room for small subdivisions. Clip individual labels too.
   for _,extent:=range []float64{page.size.width,page.size.height}{
-   label:=rulerTickDisplayLabel(extent/unit.pointsPerUnit())
-   maxLabel=max(maxLabel,a.captionWidth(label,a.normalFont),a.captionWidth("0.000",a.normalFont))
+   label:=rulerExtentLabel(unit,extent)
+   maxLabel=max(maxLabel,a.captionWidth(label,font))
+   if unit!=rulerMillimetre&&unit!=rulerCentimetre{maxLabel=max(maxLabel,a.captionWidth("0.000",font))}
   }
  }
- pad:=a.scale(6)
+ pad:=a.scale(4)
  majorX:=rulerLabelGap(float64(maxLabel),float64(pad))
- majorY:=rulerLabelGap(float64(a.scale(16)),float64(pad))
- ticks:=planRulerStripTicks(plan,pages,v.page,v.continuous,unit,majorX,majorY,float64(a.scale(4)))
+ majorY:=rulerLabelGap(float64(a.scale(13)),float64(pad))
+ ticks:=planRulerStripTicks(plan,pages,v.page,v.continuous,unit,majorX,majorY,float64(a.scale(rulerMinorGapDIP)))
  for _,group:=range ticks{
   strip:=h
   if group.axis==rulerVertical{strip=s}
@@ -51,26 +56,26 @@ func (v *documentView) paintRulers(dc uintptr) {
   gdi32.NewProc("IntersectClipRect").Call(dc,uintptr(strip.left),uintptr(strip.top),uintptr(strip.right),uintptr(strip.bottom))
   for _,tick:=range group.ticks{
    pos:=int32(math.Round(tick.pixel))
-   length:=int32(a.scale(5))
-   ink:=mutedColor
-   if tick.major{length=int32(a.scale(9));ink=textColor}
+   tier:=rulerTickTier(unit,tick)
+   length:=int32(a.scale(rulerMarkLength(tier)))
+   ink:=palette.marks[tier]
    if group.axis==rulerHorizontal{
     if pos<strip.left||pos>=strip.right{continue}
     fillColor(dc,rect{pos,strip.bottom-length,pos+1,strip.bottom},ink)
     if tick.major{
      label:=rulerTickDisplayLabel(tick.value)
-     width:=int32(a.captionWidth(label,a.normalFont))
+     width:=int32(a.captionWidth(label,font))
      box:=rect{pos+2,strip.top,pos+width+4,strip.bottom-length}
-     if width>0&&box.right<=strip.right&&box.bottom>box.top{drawText(dc,label,box,a.normalFont,textColor,0)}
+     if width>0&&box.right<=strip.right&&box.bottom>box.top{drawText(dc,label,box,font,palette.label,0)}
     }
    }else{
     if pos<strip.top||pos>=strip.bottom{continue}
     fillColor(dc,rect{strip.right-length,pos,strip.right,pos+1},ink)
     if tick.major{
      label:=rulerTickDisplayLabel(tick.value)
-     width:=int32(a.captionWidth(label,a.normalFont))
-     box:=rect{strip.left+1,pos,strip.right-length-2,pos+int32(a.scale(16))}
-     if width>0&&width<=box.right-box.left&&box.bottom<=strip.bottom{drawText(dc,label,box,a.normalFont,textColor,1)}
+     width:=int32(a.captionWidth(label,font))
+     box:=rect{strip.left+1,pos,strip.right-length-2,pos+int32(a.scale(13))}
+     if width>0&&width<=box.right-box.left&&box.bottom<=strip.bottom{drawText(dc,label,box,font,palette.label,1)}
     }
    }
   }
