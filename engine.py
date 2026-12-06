@@ -922,6 +922,8 @@ def edit_object_document(src, request):
     edit = request.get("object_edit", {})
     password = request.get("pdf_password", "")
     action = request["action"]
+    operation = edit.get("operation")
+    ordering = operation in {"raise_object", "lower_object"}
     state = src.stat()
 
     def select(document):
@@ -946,6 +948,8 @@ def edit_object_document(src, request):
                         result = describe_objects(page, operators, candidates, widgets=not has_xfa(document))
                         if blocked := set(view.get("blocked_objects", ())):
                             result["objects"] = [obj for obj in result["objects"] if obj["token"] not in blocked]
+                        from object_order import describe_order_neighbors
+                        describe_order_neighbors(operators, candidates, result["objects"])
                         return {"object_page": result}
                     if action == "object_drag_preview":
                         from reader_drag import drag_preview
@@ -963,10 +967,18 @@ def edit_object_document(src, request):
                 from working_view import capture_working_targets, remap_working_targets
                 number, rotation, page = select(document)
                 cleared = prepare_edit(document, request)
-                tracked = capture_working_targets(page, request)
+                tracked = {} if ordering else capture_working_targets(page, request)
                 operators = pikepdf_operators(page)
                 moved = None
-                if edit.get("operation") in {"move_selection", "scale_selection", "rotate_selection", "skew_selection", "flip_selection"}:
+                working_remap = {}
+                if ordering:
+                    from object_order import reorder_object
+                    if request.get("text_selection"):
+                        raise ObjectError("Vyberte jeden grafický objekt.")
+                    moved, working_remap = reorder_object(
+                        document, page, operators, list(draws(page, operators)), edit,
+                        view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                elif operation in {"move_selection", "scale_selection", "rotate_selection", "skew_selection", "flip_selection"}:
                     from text_move import transform_selection
                     moved = transform_selection(document, page, operators, list(draws(page, operators)),
                                                 edit, request.get("text_selection"))
@@ -984,12 +996,18 @@ def edit_object_document(src, request):
                 description = describe_edit(document, request, [number], cleared, pending=pending)
                 if moved is not None:
                     description["moved_selection"] = moved
-                if tracked and "changed_pages" in description:
-                    description["working_remap"] = remap_working_targets(page, tracked)
+                if "changed_pages" in description:
+                    if ordering:
+                        description["working_remap"] = working_remap
+                    elif tracked:
+                        description["working_remap"] = remap_working_targets(page, tracked)
             if not same_file_state(state, src.stat()):
                 raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
     except ObjectError as exc:
         raise UserError(str(exc)) from exc
+    if ordering:
+        message = "Objekt byl posunut o krok vpřed." if operation == "raise_object" else "Objekt byl posunut o krok vzad."
+        return {**description, "message": message}
     if edit.get("operation") == "move_selection":
         return {**description, "message": "Výběr byl přesunut."}
     if edit.get("operation") == "scale_selection":

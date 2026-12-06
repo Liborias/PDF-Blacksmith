@@ -698,6 +698,8 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 			if visible {slot++}
 		}
 		switch item.handle {
+		case e.orderFront, e.orderBack:
+			return item, e.orderVisible
 		case e.flipHorizontal, e.flipVertical:
 			return item, e.flipVisible
 		case a.objects.cropApply, a.objects.cropCancel:

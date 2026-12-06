@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 6. prosince 2026 · C2.8 Jeden krok v pořadí vykreslení
+
+V panelu **Objekty → Akce s objekty** jsou volby **O krok vpřed** a **O krok vzad**. Jediný vybraný grafický objekt se prohodí s bezprostředním sousedem. Volba je aktivní pro dvojici, u které lze zachovat obsah a stav grafiky. Text, hranice značeného obsahu a skrytí nebo zamčení souseda oddělují pořadí. Příkazy jsou během rozpracovaného ořezu neaktivní.
+
+Zápis zachová původní příkazy a reprodukuje příslušný stav transformace, barev, průhlednosti a ořezu. Při místním zápisu se obnoví výřez obou grafik. Pozice původních operátorů udržují výběr i pracovní zámky a viditelnost po přečíslování včetně geometricky shodných objektů. Prošly Go testy na Linuxu, kompilace testovacího programu Windows x64, Go testy pro Windows ve Wine a kontroly PDF pro objekty, vrstvy a text. PDFium i Poppler po pixelech shodně vykreslily ručně přeuspořádanou referenci i původní stav po obráceném posunu. Test PDF zachoval volitelnou vrstvu, nativní CMYK, Form XObject se skupinou průhlednosti, ořezovou masku a druhou stránku. Win32 ověření ve Wine pokrylo dvě postupná překrytí, zachování výběru, hranici u textu, krok vzad a Zpět a Znovu. Přímá kontrola ve Windows zbývá.
+
+Čítač je **5 dokončených implementačních kroků od společného sestavení**. Další navržený krok C2.9 je samostatný příkaz pro seskupení sousedících grafických objektů se zachováním jejich polohy a pořadí vykreslení.
+
 ## 6. prosince 2026 · C2.7 Vodorovné a svislé zrcadlení objektů
 
 V panelu **Objekty → Akce s objekty** jsou textové volby **Zrcadlit vodorovně** a **Zrcadlit svisle**. Vodorovná volba zamění levou a pravou stranu v zobrazení, svislá horní a dolní. Více objektů se zrcadlí kolem společného středu výběru a po zápisu zůstávají vybrané podle přemapovaných tokenů. Výběr je grafický a příkazy jsou během rozpracovaného ořezu neaktivní.

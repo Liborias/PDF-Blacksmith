@@ -242,6 +242,10 @@ const (
 	uiSelectPageObject              uiMessage = "win32.properties.SelectPageObject"
 	uiObjectActions                 uiMessage = "win32.properties.ObjectActions"
 	uiObjectActionsHelp             uiMessage = "win32.properties.ObjectActionsHelp"
+	uiObjectOrderFront              uiMessage = "win32.properties.ObjectOrderFront"
+	uiObjectOrderBack               uiMessage = "win32.properties.ObjectOrderBack"
+	uiObjectOrderFrontHelp          uiMessage = "win32.properties.ObjectOrderFrontHelp"
+	uiObjectOrderBackHelp           uiMessage = "win32.properties.ObjectOrderBackHelp"
 	uiFlipObjectHorizontal          uiMessage = "win32.properties.FlipObjectHorizontal"
 	uiFlipObjectVertical            uiMessage = "win32.properties.FlipObjectVertical"
 	uiFlipObjectHorizontalHelp      uiMessage = "win32.properties.FlipObjectHorizontalHelp"
@@ -888,6 +892,10 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiCropOval:                      {Czech: "Ovál", English: "Oval"},
 	uiCropCircle:                    {Czech: "Kruh", English: "Circle"},
 	uiObjectActionsHelp:             {Czech: "Akce pracují s aktuálním výběrem. Změny lze vrátit klávesami Ctrl + Z.", English: "Actions apply to the current selection. Press Ctrl + Z to undo changes."},
+	uiObjectOrderFront:              {Czech: "O krok vpřed", English: "Bring forward"},
+	uiObjectOrderBack:               {Czech: "O krok vzad", English: "Send backward"},
+	uiObjectOrderFrontHelp:          {Czech: "Přehodí vybraný objekt se sousedem, který je těsně před ním.", English: "Swaps the selection with the next object in front."},
+	uiObjectOrderBackHelp:           {Czech: "Přehodí vybraný objekt se sousedem, který je těsně za ním.", English: "Swaps the selection with the next object behind."},
 	uiFlipObjectHorizontal:          {Czech: "Zrcadlit vodorovně", English: "Flip horizontally"},
 	uiFlipObjectVertical:            {Czech: "Zrcadlit svisle", English: "Flip vertically"},
 	uiFlipObjectHorizontalHelp:      {Czech: "Prohodí levou a pravou stranu vybraných objektů kolem společného středu.", English: "Swaps the left and right sides of the selected objects around their common center."},

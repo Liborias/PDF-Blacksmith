@@ -33,12 +33,15 @@ const (
 	idObjectCropZoomIn
 	idObjectFlipHorizontal
 	idObjectFlipVertical
+	idObjectOrderFront
+	idObjectOrderBack
 )
 
 type objectEditRequest struct {
 	Operation  string      `json:"operation,omitempty"`
 	Grouping   string      `json:"grouping,omitempty"`
 	Token      int         `json:"token,omitempty"`
+	OrderNeighbor int      `json:"order_neighbor,omitempty"`
 	Tokens     []int       `json:"tokens,omitempty"`
 	Delta      textPoint   `json:"delta,omitempty"`
 	SelectionScale float64  `json:"selection_scale,omitempty"`
@@ -64,6 +67,8 @@ type pdfObject struct {
 	Bounds    searchRect
 	Outline   *objectOutline
 	ImageMask *pdfImageMask `json:"image_mask"`
+	FrontNeighbor int     `json:"front_neighbor"`
+	BackNeighbor  int     `json:"back_neighbor"`
 }
 
 type pdfImageMask struct {
@@ -93,6 +98,8 @@ type objectEditor struct {
 	actionMask uint8
 	flipHorizontal, flipVertical uintptr
 	flipVisible bool
+	orderFront, orderBack uintptr
+	orderVisible bool
 	page                                       *objectPage
 	source                                     int
 	pick                                       textSelection
@@ -143,7 +150,9 @@ func (a *app) buildObjectPanel() {
 	e.undo = a.uiTextIconButton(uiObjectUndoKey, idObjectUndo, 176, 198, 34)
 	e.flipHorizontal = a.uiTextIconButton(uiFlipObjectHorizontal, idObjectFlipHorizontal, 16, 236, 145)
 	e.flipVertical = a.uiTextIconButton(uiFlipObjectVertical, idObjectFlipVertical, 169, 236, 145)
-	a.addPropertyIconHelpRow(276, uiObjectActionsHelp, []propertyIconHelpItem{
+	e.orderFront = a.uiTextIconButton(uiObjectOrderFront, idObjectOrderFront, 16, 276, 145)
+	e.orderBack = a.uiTextIconButton(uiObjectOrderBack, idObjectOrderBack, 169, 276, 145)
+	a.addPropertyIconHelpRow(316, uiObjectActionsHelp, []propertyIconHelpItem{
 		{e.copy, "i-copy", uiIconHelpObjectCopy},
 		{e.paste, "i-paste", uiIconHelpObjectPaste},
 		{e.duplicate, "i-duplicate", uiIconHelpObjectDuplicate},
@@ -151,20 +160,22 @@ func (a *app) buildObjectPanel() {
 		{e.undo, "i-undo", uiIconHelpObjectUndo},
 		{e.flipHorizontal, "", uiFlipObjectHorizontalHelp},
 		{e.flipVertical, "", uiFlipObjectVerticalHelp},
+		{e.orderFront, "", uiObjectOrderFrontHelp},
+		{e.orderBack, "", uiObjectOrderBackHelp},
 	})
 	for _,h:=range e.actionButtons() {watchNavigationHover(h)}
-	e.cropTool = a.uiTextIconButton(uiCropImage, idObjectCrop, 16, 328, 34)
-	a.addPropertyIconHelpRow(366, uiChooseImageCrop, []propertyIconHelpItem{
+	e.cropTool = a.uiTextIconButton(uiCropImage, idObjectCrop, 16, 368, 34)
+	a.addPropertyIconHelpRow(406, uiChooseImageCrop, []propertyIconHelpItem{
 		{e.cropTool, "i-image_crop", uiChooseImageCrop},
 	})
 	e.cropHint = a.propertyIconHelpLabel(e.cropTool)
 	a.buildCropOptions()
 	// No approved confirm/cancel/reset-crop symbols exist yet. Keep the
 	// unambiguous text controls and register their shared explanation.
-	e.cropApply = a.uiTextIconButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 592, 145)
-	e.cropCancel = a.uiTextIconButton(uiCancelImageCrop, idObjectCancelCrop, 169, 592, 145)
-	e.cropReset = a.uiTextIconButton(uiResetImageCrop, idObjectResetCrop, 16, 632, 298)
-	a.addPropertyIconHelpRow(670, uiIconHelpCropActions, []propertyIconHelpItem{
+	e.cropApply = a.uiTextIconButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 632, 145)
+	e.cropCancel = a.uiTextIconButton(uiCancelImageCrop, idObjectCancelCrop, 169, 632, 145)
+	e.cropReset = a.uiTextIconButton(uiResetImageCrop, idObjectResetCrop, 16, 672, 298)
+	a.addPropertyIconHelpRow(710, uiIconHelpCropActions, []propertyIconHelpItem{
 		{e.cropApply, "", uiIconHelpCropApply},
 		{e.cropCancel, "", uiIconHelpCropCancel},
 		{e.cropReset, "", uiIconHelpCropReset},
@@ -194,6 +205,9 @@ func (a *app) updateObjectActions() {
 	flipEnabled := artwork && !a.full && !e.crop.active
 	setEnabled(e.flipHorizontal, flipEnabled)
 	setEnabled(e.flipVertical, flipEnabled)
+	singleGraphic := artwork && len(e.items) == 1
+	setEnabled(e.orderFront, singleGraphic && flipEnabled && e.selected.FrontNeighbor != 0)
+	setEnabled(e.orderBack, singleGraphic && flipEnabled && e.selected.BackNeighbor != 0)
 	setEnabled(e.undo, ready && a.canDocumentCommand(a.view, docUndo, false))
 	canCrop := a.canCropImage()
 	setEnabled(e.cropTool, canCrop)
@@ -232,8 +246,8 @@ func (a *app) updateObjectActions() {
 		for i,h:=range e.actionButtons() {
 			if enabled,_,_:=user32.NewProc("IsWindowEnabled").Call(h);enabled!=0 {mask|=1<<i}
 		}
-		if mask != e.actionMask || artwork != e.flipVisible {
-			e.actionMask, e.flipVisible = mask, artwork
+		if mask != e.actionMask || artwork != e.flipVisible || singleGraphic != e.orderVisible {
+			e.actionMask, e.flipVisible, e.orderVisible = mask, artwork, singleGraphic
 			if a.detailsTab()==idObjectsTab {a.layoutPanel()}
 		}
 	}
@@ -498,6 +512,9 @@ func (a *app) runObjectEdit(source int, edit objectEditRequest) {
 	req := v.request("object_edit")
 	req.View.Page, req.View.Rotation = source, v.rotations[source-1]
 	req.ObjectEdit = &edit
+	if edit.OrderNeighbor != 0 {
+		req.View.BlockedObjects = v.workingTokens(source)
+	}
 	a.runDamagedDraft(req, "Upravuji objekt…", 0, a.objectEditDamage(source, edit))
 }
 
@@ -509,7 +526,7 @@ func (a *app) objectEditDamage(source int, edit objectEditRequest) *pageDamage {
 	var affected searchRect
 	for _, item := range e.items {
 		switch edit.Operation {
-		case "delete", "flip_selection":
+		case "delete", "flip_selection", "raise_object", "lower_object":
 			affected = unionPageRects(affected, item.Bounds)
 		case "duplicate":
 			affected = unionPageRects(affected, moveCropBounds(item.Bounds, edit.Delta))
@@ -525,6 +542,13 @@ func (a *app) objectEditDamage(source int, edit objectEditRequest) *pageDamage {
 		default:
 			return nil
 		}
+	}
+	if edit.OrderNeighbor != 0 {
+		index := slices.IndexFunc(e.page.Objects, func(object pdfObject) bool { return object.Token == edit.OrderNeighbor })
+		if index < 0 {
+			return nil
+		}
+		affected = unionPageRects(affected, e.page.Objects[index].Bounds)
 	}
 	// Leave room for the antialiasing footprint and minor rounding differences.
 	const pad = 3.
@@ -605,6 +629,12 @@ func (a *app) objectCommand(id, notification int) bool {
 			return true
 		case idObjectCropZoomIn:
 			a.zoomCropImage(1, nil)
+			return true
+		case idObjectOrderFront, idObjectOrderBack:
+			if !a.busy && a.view.ready() {
+				setFocus.Call(a.window)
+				a.reorderSelectedObject(id)
+			}
 			return true
 		case idObjectFlipHorizontal, idObjectFlipVertical:
 			if !a.busy && a.view.ready() {

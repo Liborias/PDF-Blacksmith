@@ -102,6 +102,17 @@ def check_image_crop(work):
         for (u, v), (x, y) in zip(mask_after[key], mask_before[key], strict=True):
             assert abs(u-(260-x)) < .001 and abs(v-y) < .001
     assert "W" in clip_operators(flipped_crop)
+    reordered_crop = work / "reordered-crop.pdf"
+    cropped_image, other_image = probe(flipped_crop)
+    result = dispatch(dict(action="object_edit", input=str(flipped_crop), output=str(reordered_crop), page_local=True,
+                           object_edit=dict(operation="raise_object", token=cropped_image["token"],
+                                            order_neighbor=other_image["token"])))
+    other, reordered = probe(reordered_crop)
+    assert result["moved_selection"]["object_tokens"] == [reordered["token"]]
+    assert other["bounds"] == other_image["bounds"]
+    assert reordered["image_mask"] == cropped_image["image_mask"]
+    assert render(flipped_crop).tobytes() == render(reordered_crop).tobytes()
+    assert "W" in clip_operators(reordered_crop)
     restored_flip = work / "restored-flip.pdf"
     edit(flipped_crop, restored_flip, "reset_crop", transformed["token"])
     assert "W" not in clip_operators(restored_flip)
@@ -525,10 +536,100 @@ def check_flip_selection(work):
     assert source.read_bytes() == original
 
 
+def check_object_order(work):
+    source, expected, raised, restored = (work / f"order-{name}.pdf"
+                                          for name in ("source", "expected", "raised", "restored"))
+    intro = b"q 0 0 420 340 re W n /OC /Optional BDC "
+    red = b"q 1 0 0 1 30 10 cm 0 1 1 0 k 35 92 100 80 re f Q "
+    setup = b"q 90 90 130 100 re W n /Blend gs "
+    form = b"/Panel Do "
+    tail = (b"0 1 0 rg 190 118 58 45 re f Q EMC Q "
+            b"BT /F 12 Tf 25 300 Td (Protected text) Tj ET "
+            b"0 g 235 220 15 15 re f 235 220 15 15 re f "
+            b"/OC /Optional BDC 1 1 0 rg 220 215 29 24 re f EMC")
+    content = intro + red + setup + form + tail
+    expected_content = intro + setup + form + b"Q " + red + setup + tail
+    for target, stream in ((source, content), (expected, expected_content)):
+        with Pdf.new() as pdf:
+            page = pdf.add_blank_page(page_size=(420, 340))
+            other = pdf.add_blank_page(page_size=(420, 340))
+            ocg = pdf.make_indirect(Dictionary(Type=Name.OCG, Name="Layer with transparency"))
+            pdf.Root.OCProperties = Dictionary(OCGs=Array([ocg]),
+                                              D=Dictionary(Order=Array([ocg]), BaseState=Name.ON))
+            layer = pdf.make_stream(b"0 0 1 rg 90 110 75 78 re f",
+                                    Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 420, 340]),
+                                    Group=Dictionary(S=Name.Transparency, I=True), Resources=Dictionary())
+            font = Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica)
+            page.Resources = Dictionary(XObject=Dictionary(Panel=layer), Properties=Dictionary(Optional=ocg),
+                                        ExtGState=Dictionary(Blend=Dictionary(ca=.63, BM=Name.Multiply)),
+                                        Font=Dictionary(F=font))
+            page.Contents = pdf.make_stream(stream)
+            other.Contents = pdf.make_stream(b"0 0 0 rg 20 40 95 14 re f")
+            pdf.save(target)
+
+    def bitmap(path):
+        with PdfDocument(path) as document:
+            return document[0].render().to_pil().tobytes()
+
+    original = source.read_bytes()
+    red_shape, blue_group, clipped_green, duplicate_a, duplicate_b, optional = probe(source)
+    assert red_shape["front_neighbor"] == blue_group["token"] and "back_neighbor" not in red_shape
+    assert blue_group["front_neighbor"] == clipped_green["token"]
+    assert "front_neighbor" not in clipped_green and "back_neighbor" not in duplicate_a
+    assert duplicate_a["front_neighbor"] == duplicate_b["token"]
+    assert "front_neighbor" not in duplicate_b and "back_neighbor" not in optional
+    blocked = dispatch(dict(input=str(source), action="object_probe",
+                            view=dict(blocked_objects=[blue_group["token"]])))["object_page"]["objects"]
+    assert "front_neighbor" not in blocked[0]
+    assert "back_neighbor" not in next(item for item in blocked if item["token"] == clipped_green["token"])
+
+    def text_run(path):
+        return dispatch(dict(input=str(path), action="text_probe"))["text_page"]["objects"][0]
+
+    text = text_run(source)
+    tracked = [text["block_token"], duplicate_a["token"], duplicate_b["token"], clipped_green["token"]]
+    edit = dict(operation="raise_object", token=red_shape["token"], order_neighbor=blue_group["token"])
+    req = dict(input=str(source), action="object_edit", output=str(raised), page_local=True, object_edit=edit,
+               view=dict(track_working_tokens=tracked))
+    result = dispatch(req)
+    group, moved, green, copy_a, copy_b, _ = probe(raised)
+    assert group["kind"] == "form" and moved["bounds"] == red_shape["bounds"]
+    assert moved["back_neighbor"] == group["token"] and moved["front_neighbor"] == green["token"]
+    assert result["moved_selection"]["object_tokens"] == [moved["token"]]
+    assert result["working_remap"] == dict(zip(tracked, [text_run(raised)["block_token"], copy_a["token"],
+                                                        copy_b["token"], green["token"]]))
+    assert result["changed_pages"] == [1]
+    assert text_run(raised)["glyphs"] == text["glyphs"]
+    assert bitmap(raised) == bitmap(expected) and bitmap(raised) != bitmap(source)
+    with Pdf.open(raised) as pdf:
+        assert not pdf.check_pdf_syntax()
+        assert pdf.pages[1].Contents.read_bytes() == b"0 0 0 rg 20 40 95 14 re f"
+        assert len(pdf.Root.OCProperties.OCGs) == 1
+        assert list(pdf.pages[0].Resources.XObject.keys()) == ["/Panel"]
+        assert pdf.pages[0].Resources.XObject.Panel.Group.S == Name.Transparency
+
+    dispatch({**req, "input": str(raised), "output": str(restored), "view": {},
+              "object_edit": dict(operation="lower_object", token=moved["token"], order_neighbor=group["token"])})
+    assert bitmap(restored) == bitmap(source)
+    invalid = work / "invalid-order.pdf"
+    for overrides in ({"view": {"blocked_objects": [blue_group["token"]]}},
+                      {"object_edit": {**edit, "order_neighbor": clipped_green["token"]}},
+                      {"object_edit": {**edit, "token": clipped_green["token"], "order_neighbor": duplicate_a["token"]}},
+                      {"object_edit": {**edit, "token": duplicate_b["token"], "order_neighbor": optional["token"]}}):
+        try:
+            dispatch({**req, "output": str(invalid), **overrides})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError(f"Unsafe reorder created a draft: {overrides}")
+    assert source.read_bytes() == original
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-objects-") as directory:
         check_objects(Path(directory))
         check_image_crop(Path(directory))
         check_crop_motion(Path(directory))
         check_flip_selection(Path(directory))
+        check_object_order(Path(directory))
     print("Object edits, image clipping, graphics state, rotated paste and bookmarks passed.")
