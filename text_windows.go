@@ -653,7 +653,7 @@ func (a *app) startTextEdit() {
 			}
 		}
 	}
-	a.preserveInlineRotation(frame, &block)
+	a.preserveInlineGeometry(frame, &block)
 	block.Selection = a.inlineGlyphSelection(frame)
 	req := v.request("text_edit")
 	req.View.Page = p.pick.source

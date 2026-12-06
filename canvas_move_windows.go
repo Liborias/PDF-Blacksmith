@@ -138,10 +138,19 @@ func (m *canvasContentMove) editAt(target textPoint) (objectEditRequest, searchR
 	}
 	if m.resize.active() {
 		pivot := textPointToPDF(m.resize.pivot(), m.box, m.rotation)
-		factor := m.resize.factor(m.pick.point, target, m.box, m.rotation)
+		factors := m.resize.factors(m.pick.point, target, m.box, m.rotation)
+		edit := objectEditRequest{Operation: "scale_selection", Tokens: m.tokens, Anchor: &pivot}
+		if factors[0] == factors[1] {
+			edit.SelectionScale = factors[0]
+		} else {
+			axes := factors
+			if m.rotation%180 != 0 {
+				axes[0], axes[1] = axes[1], axes[0]
+			}
+			edit.SelectionScales = &axes
+		}
 		base := m.paintBounds()
-		return objectEditRequest{Operation: "scale_selection", Tokens: m.tokens, SelectionScale: factor, Anchor: &pivot},
-			unionPageRects(base, m.resize.boundsAt(base, factor))
+		return edit, unionPageRects(base, m.resize.boundsAt(base, factors))
 	}
 	delta, area := m.destination(target)
 	operation := "move_selection"
@@ -165,7 +174,7 @@ func (m *canvasContentMove) includeRotationBounds(bounds searchRect) {
 }
 func (v *documentView) canvasMoveTarget(pos point) textSelection {
 	m := &v.contentMove
-	if m.rotate != nil && m.pick.generation == v.generation && m.pick.box == v.box() {
+	if (m.rotate != nil || m.resize.active()) && m.pick.generation == v.generation && m.pick.box == v.box() {
 		if page, source := v.textSheetAt(0, 0, m.pick.source); source != 0 {
 			target := m.pick
 			target.point = normalizedTextPoint(page, pos.x, pos.y)
@@ -237,7 +246,7 @@ func (v *documentView) commitCanvasContentMove(target textSelection) bool {
 		}
 	} else if m.resize.active() {
 		status = uiScalingSelection
-		if edit.SelectionScale == 1 {
+		if edit.SelectionScales == nil && edit.SelectionScale == 1 {
 			v.cancelCanvasContentMove()
 			return true
 		}
@@ -384,7 +393,7 @@ func (v *documentView) redrawContentDrag(previous point) {
 		if m.resize.active() {
 			for _, cursor := range []point{previous, m.end} {
 				at := normalizedTextPoint(page, cursor.x, cursor.y)
-				scale := m.resize.factor(m.pick.point, at, m.box, m.rotation)
+				scale := m.resize.factors(m.pick.point, at, m.box, m.rotation)
 				v.invalidateDragArea(dragScreenBounds(page, m.resize.boundsAt(m.resize.frame, scale), 0, 0))
 			}
 			return
@@ -442,7 +451,7 @@ func (v *documentView) paintCanvasContentMove(dc uintptr) {
 	if m.resize.active() {
 		if !m.dropped {
 			at := normalizedTextPoint(page, m.end.x, m.end.y)
-			scale := m.resize.factor(m.pick.point, at, m.box, m.rotation)
+			scale := m.resize.factors(m.pick.point, at, m.box, m.rotation)
 			v.paintSelectionResizeFrame(dc, page, m.resize.boundsAt(m.resize.frame, scale))
 		}
 		return

@@ -438,9 +438,9 @@ func (a *app) configureSourceTextFrame(frame *inlineTextFrame) {
 	e.leftLimit, e.rightLimit = inlineNeighbourEdges(e.sourceBounds, glyphs, included, p.dim[0])
 }
 
-// RichEdit displays a horizontal editing surface. Write the new text in the
-// original PDF axes so reopening and editing a rotated run keeps its baseline.
-func (a *app) preserveInlineRotation(frame *inlineTextFrame, block *textBlockEdit) {
+// Keep the original reading axes and glyph proportions when writing the edit
+// from RichEdit's horizontal editing surface.
+func (a *app) preserveInlineGeometry(frame *inlineTextFrame, block *textBlockEdit) {
 	p := &a.textTool
 	first := frame.flow.paragraphs[0][0].glyphs[0]
 	run := p.model.Objects[first.run]
@@ -448,13 +448,28 @@ func (a *app) preserveInlineRotation(frame *inlineTextFrame, block *textBlockEdi
 	if frame.stored != nil {
 		angle = frame.stored.Rotation
 	}
-	if math.Abs(math.Remainder(angle-float64(p.rotation), 360)) <= .01 {
-		return
-	}
-	sine, cosine := math.Sincos(angle * math.Pi / 180)
-	baseline := .9 * run.nominalSize()
-	at := run.lineOrigin(run.Glyphs[first.index].Origin)
-	block.Origin = textPoint{at[0] - sine*baseline, at[1] + cosine*baseline}
+    if geometry := run.Geometry; geometry != nil {
+        stretch := geometry[0]
+        if len(block.Runs) != 0 && run.Face != "" && block.Runs[0].Font == run.Face && run.FaceStretch > 0 {
+            stretch /= run.FaceStretch
+        }
+        if math.Abs(stretch-1) > .0001 {
+            block.GeometryStretch = stretch
+        }
+        block.GeometryShear = geometry[1]
+    }
+    if block.GeometryStretch == 0 && block.GeometryShear == 0 &&
+            math.Abs(math.Remainder(angle-float64(p.rotation), 360)) <= .01 {
+        return
+    }
+    sine, cosine := math.Sincos(angle * math.Pi / 180)
+    shear := block.GeometryShear
+    baseline := .9 * run.nominalSize()
+    at := run.lineOrigin(run.Glyphs[first.index].Origin)
+    block.Origin = textPoint{at[0] + (shear*cosine-sine)*baseline, at[1] + (shear*sine+cosine)*baseline}
+    if block.Wrap {
+        block.Width = a.inlineStyle().width
+    }
 	if saved := frame.stored; saved != nil {
 		block.Origin = saved.Origin
 		if saved.BaselineOffset > 0 {
@@ -467,7 +482,7 @@ func (a *app) preserveInlineRotation(frame *inlineTextFrame, block *textBlockEdi
 	block.Baseline = &baseline
 	block.Height = min(20000, math.Hypot(p.dim[0], p.dim[1]))
 	block.Lines = nil
-	if !block.Wrap && block.Align == "left" {
+	if !block.Wrap && block.Align == "left" && block.Leading == p.inline.initialStyle.leading {
 		for _, paragraph := range frame.flow.paragraphs {
 			for _, line := range paragraph {
 				glyph := line.glyphs[0]
@@ -475,6 +490,7 @@ func (a *app) preserveInlineRotation(frame *inlineTextFrame, block *textBlockEdi
 				origin := lineRun.lineOrigin(lineRun.Glyphs[glyph.index].Origin)
 				dx, dy := origin[0]-block.Origin[0], origin[1]-block.Origin[1]
 				left, down := dx*cosine+dy*sine, dx*sine-dy*cosine
+                left += shear*down
 				if saved := frame.stored; saved != nil {
 					index := lineRun.Block.Paragraph
 					if index >= 0 && index < len(saved.ParagraphSpacing) {

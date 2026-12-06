@@ -1129,6 +1129,64 @@ def check_positioned_move(folder):
         raise AssertionError("A partially invalid mixed move may not publish a draft")
     assert source.read_bytes() == original
 
+def check_sheared_frame_reopens(folder, fonts):
+    source, authored, scaled, edited = (folder / f"frame-edge-{name}.pdf"
+                                        for name in ("source", "author", "scaled", "edit"))
+    with pdf.Pdf.new() as document:
+        document.add_blank_page(page_size=(520, 620))
+        document.save(source)
+
+    def runs(path):
+        return dispatch(dict(action="text_probe", input=str(path)))["text_page"]["objects"]
+
+    content = "Wide WORD"
+    style = dict(start=0, end=len(content), font="Liberation Sans", size=18, tracking=1, color=0, underline=True)
+    frame = dict(text=content, align="left", width=142, height=180, leading=1.2, tracking=1,
+                 baseline_offset=16.2, origin=[90, 390], rotation=30, wrap=True,
+                 paragraph_spacing=[dict(left=8, before=5, after=7)], runs=[style])
+    request = dict(action="text_edit", text_fonts=str(fonts))
+    dispatch({**request, "input": str(source), "output": str(authored),
+              "text_edit": dict(insert=True, size=18, block=frame)})
+    before, = runs(authored)
+    base = dict(action="object_edit", input=str(authored), output=str(scaled),
+                text_selection=[dict(token=before["block_token"], glyphs=list(range(len(before["glyphs"]))))])
+    dispatch({**base, "object_edit": dict(operation="scale_selection", selection_scales=[1.6, 1], anchor=frame["origin"])})
+    after, = runs(scaled)
+    saved = after["block"]
+    assert after["editable"] and after["underline"] and after["text"] == content
+    a,b,c,d,_,_ = after["matrix"]
+    horizontal = (a*a+b*b)**.5
+    vertical = (a*d-b*c)/horizontal
+    assert abs(saved["width"] - frame["width"]*horizontal) < .01
+    assert abs(saved["baseline_offset"] - frame["baseline_offset"]*vertical) < .01
+    metrics = saved["paragraph_spacing"][0]
+    assert abs(metrics["left"]-8*horizontal) < .05 and abs(metrics["before"]-5*vertical) < .05
+    assert abs(saved["shear"]) > .1
+    for first, last in zip(before["glyphs"], after["glyphs"], strict=True):
+        x,y = first["origin"]
+        assert abs(last["origin"][0] - (90 + (x-90)*1.6)) < .02
+        assert abs(last["origin"][1] - y) < .02
+
+    assert after["face"]
+    aspect, shear = after["geometry"]
+    new_size = after["size"]*vertical
+    updated = {**frame, "text": "Wide WORX", "origin": list(saved["origin"]),
+               "width": saved["width"], "baseline_offset": saved["baseline_offset"], "rotation": saved["rotation"],
+               "paragraph_spacing": saved["paragraph_spacing"],
+               "geometry_stretch": aspect/after["face_stretch"], "geometry_shear": shear,
+               "runs": [{**style, "font": after["face"], "size": new_size, "tracking": after["tracking"]}],
+               "selection": [dict(token=after["block_token"], glyphs=list(range(len(after["glyphs"]))))]}
+    dispatch({**request, "input": str(scaled), "output": str(edited), "text_edit": dict(size=new_size, block=updated)})
+    reopened, = runs(edited)
+    assert reopened["text"] == updated["text"] and reopened["editable"] and reopened["underline"]
+    assert abs(reopened["block"]["shear"]-saved["shear"]) < 1e-6
+    for glyph, original in zip(reopened["glyphs"][:-1], after["glyphs"][:-1], strict=True):
+        for metric in ("bounds", "origin"):
+            assert all(abs(a-b) < .12 for a,b in zip(glyph[metric], original[metric])), (glyph, original, metric)
+    with pdf.Pdf.open(edited) as document:
+        assert not document.check_pdf_syntax()
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-check-text-") as tmp:
         fonts = Path(sys.argv[1]).resolve()
@@ -1147,6 +1205,7 @@ if __name__ == "__main__":
         check_justified_frame(Path(tmp), fonts)
         check_paragraph_spacing(Path(tmp), fonts)
         check_paragraph_indents(Path(tmp), fonts)
+        check_sheared_frame_reopens(Path(tmp), fonts)
         check_embedded_subset(Path(tmp), fonts)
         check_positioned_move(Path(tmp))
     print("Text blocks preserve nearby glyphs and graphics, and reflow with spacing, alignment and rotation.")

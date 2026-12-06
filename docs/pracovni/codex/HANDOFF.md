@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 6. prosince 2026 · C2.5 Samostatná změna šířky a výšky
+
+Čtyři boční úchyty mění šířku nebo výšku výběru samostatně a drží protější hranu. Rohové úchyty nadále zachovávají poměr stran. Úprava funguje pro samotný text, grafiku a smíšený výběr včetně podporovaných formulářových polí. Náhled překresluje dotčený výřez. PDF zachová nativní znaky a vektorovou kresbu. Při další úpravě textového rámečku se zachová jeho účaří, natočení a zešikmení vzniklé změnou rozměru.
+
+Prošly Go testy na Linuxu, kompilace testovacího programu Windows x64, Go testy pro Windows ve Wine a kontroly PDF pro text a vrstvy. V okně aplikace ve Wine prošel živý vodorovný tah smíšeného výběru, pevná protější hrana, Zpět a Znovu, přepsání roztaženého textu se zachováním geometrie a svislý tah vektorového tvaru na otočené stránce. Přímá kontrola ve Windows zbývá.
+
+Čítač je **2 dokončené implementační kroky od společného sestavení**. Další navržený krok C2.6 je zkosení výběru po vodorovné nebo svislé ose.
+
 ## 5. prosince 2026 · C2.4 Posun obsahu šipkami
 
 Běžné šipky při fokusu plátna v režimu šipky pohybují vybraným textem, grafikou nebo smíšeným výběrem o jeden fyzický bod PDF ve směru zobrazení stránky. Výpočet zahrnuje otočení stránky a `UserUnit`. Při psaní šipky pohybují kurzorem. Bez výběru vlevo a vpravo listují, nahoru a dolů posouvají zobrazení. Stisky čekající během úpravy se sečtou a zapíší po obnovení výběru jako další krok historie.

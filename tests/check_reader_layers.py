@@ -234,6 +234,52 @@ def check_resize(folder):
             raise AssertionError(f"Invalid scale {factor} was accepted")
 
 
+def check_axis_resize(folder):
+    source = folder / "side-source.pdf"
+    fixture(source)
+    original = source.read_bytes()
+    base = dict(input=str(source))
+    _, red, _, _, field = dispatch({**base, "action": "object_probe"})["object_page"]["objects"]
+    text, = dispatch({**base, "action": "text_probe"})["text_page"]["objects"]
+    pivot = (36, 300)
+    for factors, rotation in (([1.5, 1], 90), ([1, .6], 270)):
+        output = folder / f"side-{rotation}.pdf"
+        request = {**base, "view": dict(page=1, box="crop", rotation=rotation, drag_bounds=[0, 0, .8, .8], drag_zoom=1),
+                   "object_edit": dict(operation="scale_selection", tokens=[red["token"], field["token"]],
+                                       selection_scales=factors, anchor=list(pivot)),
+                   "text_selection": [dict(token=text["block_token"], glyphs=[1])]}
+        preview = dispatch({**request, "action": "object_drag_preview"}, raster=True)
+        dispatch({**request, "action": "object_edit", "output": str(output), "page_local": True})
+        compare_drag_with_saved(preview, output, 600, 440, rotation)
+        assert bytes(screen(source, 2)["raster"]) == bytes(screen(output, 2)["raster"])
+        runs = dispatch(dict(action="text_probe", input=str(output)))["text_page"]["objects"]
+        assert [r["text"] for r in runs] == ["A", "B", "C"] and all(r["editable"] for r in runs)
+
+        def expected(values):
+            return tuple(pivot[i%2] + (value-pivot[i%2])*factors[i%2] for i,value in enumerate(values))
+
+        for prior, after in zip(text["glyphs"], runs):
+            for key in ("bounds", "origin"):
+                want = expected(prior[key]) if prior["text"] == "B" else prior[key]
+                assert all(abs(a-b) < .02 for a,b in zip(after["glyphs"][0][key], want))
+        with Pdf.open(output) as pdf:
+            assert not pdf.check_pdf_syntax()
+            rect = tuple(map(float, pdf.pages[0].Annots[0].Rect))
+            assert all(abs(a-b) < .001 for a,b in zip(rect, expected(field["bounds"])))
+            assert str(pdf.pages[0].Annots[0].V) == "Keep this value"
+            assert not pdf.pages[0].resources.get("/XObject")
+    for factor in ([1, 0], [1, 1, 1], [True, 1]):
+        invalid = folder / "invalid-axis-factor.pdf"
+        try:
+            dispatch({**request, "action": "object_edit", "output": str(invalid),
+                      "object_edit": {**request["object_edit"], "selection_scales": factor}})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError(f"Invalid axis factors {factor} were accepted.")
+    assert source.read_bytes() == original
+
+
 def check_rotation(folder):
     source, output = folder / "rotate-source.pdf", folder / "rotate-output.pdf"
     fixture(source)
@@ -368,6 +414,7 @@ if __name__ == "__main__":
         check_layers(folder)
         check_drag_order(folder)
         check_resize(folder)
+        check_axis_resize(folder)
         check_rotation(folder)
         check_retained_move(folder)
         check_moved_form_instance(folder)

@@ -5,7 +5,7 @@ from collections import Counter
 from contextlib import closing
 from ctypes import byref, c_double, c_float, c_int, c_ubyte, c_uint, c_ulong, c_ushort, c_void_p, cast
 from io import BytesIO
-from math import cos, hypot, isfinite, radians, sin
+from math import atan2, cos, degrees, hypot, isfinite, radians, sin
 from pathlib import Path
 import re
 from struct import iter_unpack, pack
@@ -418,7 +418,7 @@ def stored_block(text, group):
         return None
     block = integer_marks(text, ("PBWidth", "PBFirstX", "PBFirstY", "PBAngle", "PBAlign",
                                  "PBLeading", "PBTracking", "PBRow", "PBParagraph", "PBWordWrap", "PBBold", "PBItalic",
-                                 "PBFixedWidth", "PBSpaceAfter", "PBAngleMicro"))
+                                 "PBFixedWidth", "PBSpaceAfter", "PBAngleMicro", "PBFrameShear"))
     required = ("PBWidth", "PBFirstX", "PBFirstY", "PBAngle", "PBAlign", "PBLeading", "PBTracking",
                 "PBRow", "PBParagraph", "PBWordWrap")
     if not all(name in block for name in required):
@@ -426,6 +426,7 @@ def stored_block(text, group):
     return dict(id=group, width=block["PBWidth"]/1000,
                 origin=(block["PBFirstX"]/1000, block["PBFirstY"]/1000),
                 rotation=block.get("PBAngleMicro", block["PBAngle"]*1_000_000)/1_000_000,
+                shear=block.get("PBFrameShear", 0)/100_000,
                 alignment=block["PBAlign"], leading=block["PBLeading"]/1000, tracking=block["PBTracking"]/1000,
                 row=block["PBRow"], paragraph=block["PBParagraph"], word_wrap=bool(block["PBWordWrap"]),
                 fixed_width=bool(block.get("PBFixedWidth")), space_after=bool(block.get("PBSpaceAfter")),
@@ -471,21 +472,35 @@ def transform_block_properties(properties, transform):
     if transform is None:
         del properties["/PBTextBlock"]
         return properties
-    matrix, scale, angle = transform
-    x, y = transform_point(matrix, (float(properties.PBFirstX)/1000, float(properties.PBFirstY)/1000))
+    x, y = transform_point(transform, (float(properties.PBFirstX)/1000, float(properties.PBFirstY)/1000))
     properties.PBFirstX, properties.PBFirstY = round(x*1000), round(y*1000)
-    if angle:
-        prior = int(properties.get("/PBAngleMicro", int(properties.PBAngle)*1_000_000))
-        properties.PBAngleMicro = (prior + round(angle*1_000_000)) % 360_000_000
-        properties.PBAngle = round(int(properties.PBAngleMicro)/1_000_000) % 360
-    if scale == 1:
+    if transform[:4] == IDENTITY[:4]:
         return properties
-    for key in ("/PBWidth", "/PBBaselineOffset"):
+
+    prior = int(properties.get("/PBAngleMicro", int(properties.PBAngle)*1_000_000))/1_000_000
+    shear = int(properties.get("/PBFrameShear", 0))/100_000
+    basis = compose((*orientation_matrix(prior), 0, 0), (1, 0, shear, 1, 0, 0))
+    a, b, c, d, _, _ = compose(transform, basis)
+    # Keep layout widths along the baseline and heights perpendicular to it.
+    scale_x = hypot(a, b)
+    scale_y = (a*d - b*c)/scale_x
+    new_shear = (a*c + b*d)/(scale_x*scale_y)
+    properties.PBAngleMicro = round(degrees(atan2(b, a))*1_000_000) % 360_000_000
+    properties.PBAngle = round(int(properties.PBAngleMicro)/1_000_000) % 360
+    shear_units = round(new_shear*100_000)
+    if abs(shear_units) > 400_000_000:
+        raise TextError("Tvar upraveného textu má neplatnou transformaci.")
+    if shear_units or "/PBFrameShear" in properties:
+        properties.PBFrameShear = shear_units
+    if abs(scale_x-1) < 1e-10 and abs(scale_y-1) < 1e-10:
+        return properties
+
+    for key, scale in (("/PBWidth", scale_x), ("/PBBaselineOffset", scale_y)):
         if key in properties:
             properties[key] = round(int(properties[key])*scale)
-    for key, layout, limits in (
-            ("/PBParagraphSpacing", ">HH", (2400, 2400)),
-            ("/PBParagraphIndents", ">HHh", (4535, 4535, 2268))):
+    for key, layout, limits, scale in (
+            ("/PBParagraphSpacing", ">HH", (2400, 2400), scale_y),
+            ("/PBParagraphIndents", ">HHh", (4535, 4535, 2268), scale_x)):
         value = properties.get(key)
         stride = len(limits)*2
         if not isinstance(value, pdf.String) or len(bytes(value)) % stride:
@@ -766,13 +781,18 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
             a, b, c, d, _, _ = matrix
             horizontal = hypot(a, b)
             stretch_y = abs(a*d-b*c)/horizontal if horizontal else 1
-            if "PBWordSpacing" in metadata:
-                word_spacing = metadata["PBWordSpacing"]*stretch_y/1000
             block = stored_block(text, metadata.get("PBTextBlock", 0))
+            scale_x = horizontal*100/horizontal_scale
+            if "PBWordSpacing" in metadata:
+                word_spacing = metadata["PBWordSpacing"]*scale_x/1000
+            aspect, shear = 1., 0.
+            if stretch_y > 1e-8 and horizontal > 1e-8 and a*d-b*c > 0:
+                aspect = scale_x/stretch_y
+                shear = block["shear"] if block else (a*c+b*d)/(horizontal*stretch_y)
             bold = font.get_weight() >= 600 or "bold" in generic or "bold" in base_name
             italic = any(word in base_name for word in ("italic", "oblique"))
             if block:
-                block["tracking"] *= stretch_y
+                block["tracking"] *= scale_x
                 bold = bold if block["bold"] is None else bool(block["bold"])
                 italic = italic if block["italic"] is None else bool(block["italic"])
                 if block["id"] not in seen_blocks:
@@ -787,6 +807,10 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 size=size, tracking=tracking, bold=bold, italic=italic,
                                 underline=bool(token and has_underline(operator_list, index)),
                                 strike=bool(token and strike_marks(operator_list, index))))
+            if abs(aspect-1) > .0001 or abs(shear) > .0001:
+                objects[-1]["geometry"] = aspect, shear
+                if face:
+                    objects[-1]["face_stretch"] = source_stretch(matrix, horizontal_scale)
             if horizontal_scale != 100:
                 objects[-1]["horizontal_scale"] = horizontal_scale
             if -5 <= word_spacing <= 40 and word_spacing:

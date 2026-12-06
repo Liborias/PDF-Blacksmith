@@ -68,6 +68,8 @@ type textRun struct {
 	ScriptRise               float64 `json:"script_rise"`
 	BaselineShift            float64 `json:"baseline_shift"`
 	HorizontalScale          float64 `json:"horizontal_scale"`
+    Geometry                 *textPoint
+    FaceStretch              float64 `json:"face_stretch"`
 	WordSpace                float64 `json:"word_spacing"`
 	BaseSize                 float64 `json:"base_size"`
 	SmallCaps                bool `json:"small_caps"`
@@ -84,7 +86,7 @@ func (run textRun) nominalSize() float64 {
 
 func (run textRun) sizeFactor() float64 {
 	m := run.Matrix
-	if horizontal := math.Hypot(m[0], m[1]); horizontal > 0 && (run.Block != nil || run.BaseSize > 0) {
+	if horizontal := math.Hypot(m[0], m[1]); horizontal > 0 && (run.Block != nil || run.BaseSize > 0 || run.Geometry != nil) {
 		// In our frames the italic shear does not change the point size.
 		return math.Abs(m[0]*m[3]-m[1]*m[2]) / horizontal
 	}
@@ -126,6 +128,8 @@ type textBlockEdit struct {
 	Baseline  *float64         `json:"baseline_offset,omitempty"`
 	Origin    textPoint        `json:"origin"`
 	Rotation  float64          `json:"rotation"`
+    GeometryStretch float64   `json:"geometry_stretch,omitempty"`
+    GeometryShear float64     `json:"geometry_shear,omitempty"`
 	Runs      []inlineTextRun  `json:"runs,omitempty"`
 	Lines     []textPoint      `json:"original_lines,omitempty"`
 	Wrap      bool             `json:"wrap,omitempty"`

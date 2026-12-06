@@ -90,25 +90,26 @@ def selected_text_runs(page, selected):
 def selection_transform(edit):
     operation = edit.get("operation")
     if operation not in {"scale_selection", "rotate_selection"}:
-        return (*IDENTITY[:4], *clip_point(edit.get("delta"), "posun")), 1, 0
+        return (*IDENTITY[:4], *clip_point(edit.get("delta"), "posun")), 0
     anchor = clip_point(edit.get("anchor"), "kotva")
     if operation == "rotate_selection":
         angle = edit.get("selection_angle", 0)
         if type(angle) not in (int, float) or not -180 <= angle <= 180:
             raise ObjectError("Úhel otočení výběru je neplatný.")
-        factor, linear = 1, orientation_matrix(angle)
+        linear = orientation_matrix(angle)
     else:
-        factor = edit.get("selection_scale")
-        if type(factor) not in (int, float) or not .05 <= factor <= 20:
+        factors = edit.get("selection_scales", [edit.get("selection_scale")]*2)
+        if (not isinstance(factors, list) or len(factors) != 2 or
+                any(type(value) not in (int, float) or not .05 <= value <= 20 for value in factors)):
             raise ObjectError("Měřítko výběru musí být v rozsahu 5 až 2 000 %.")
-        angle, linear = 0, (factor, 0, 0, factor)
+        angle, linear = 0, (factors[0], 0, 0, factors[1])
     unshifted = (*linear, 0, 0)
     x, y = transform_point(unshifted, anchor)
-    return (*linear, anchor[0]-x, anchor[1]-y), factor, angle
+    return (*linear, anchor[0]-x, anchor[1]-y), angle
 
 
 def transform_selection(document, page, operators, candidates, edit, selected):
-    transform, factor, angle = selection_transform(edit)
+    transform, angle = selection_transform(edit)
     moving = edit.get("operation") == "move_selection"
     items, widgets, indexed = selected_page_items(document, page, candidates, edit) if edit.get("tokens") else ([], [], {})
     if not (items or widgets or selected):
@@ -130,7 +131,7 @@ def transform_selection(document, page, operators, candidates, edit, selected):
             graphics[index] = []
         graphics[item.first+1] = transformed_draw(operators, item, transform)
 
-    if selected or not retain:
+    if selected:
         runs, chosen_runs, sources, context = selected_text_runs(page, selected)
     else:
         runs, chosen_runs, sources, context = (), {}, {}, {}
@@ -190,7 +191,7 @@ def transform_selection(document, page, operators, candidates, edit, selected):
         if root in graphics:
             continue
         if token in translations:
-            blocks.setdefault(key, (transform, factor, angle))
+            blocks.setdefault(key, transform)
     for run in runs:
         token, block = run["block_token"], run["block"]
         if block and token and (key := (context[token][2], block["id"])) in blocks:

@@ -9,7 +9,7 @@ from typing import NamedTuple
 import pikepdf as pdf
 
 from block_fonts import embed_face, embed_glyphs, encoded_fragment, fonts_for_block, small_cap_glyphs
-from text_edit import (SCRIPT_SCALE, STRIKE, UNDERLINE, TextError, code_size, instruction, orientation_matrix, show_items,
+from text_edit import (SCRIPT_SCALE, STRIKE, UNDERLINE, TextError, code_size, compose, instruction, orientation_matrix, show_items,
                        strike_fragment, strike_marks)
 
 SCRIPT_RISE = {1: .32, -1: -.20, 0: 0.}
@@ -155,6 +155,13 @@ def paragraph_layout(items, content):
 def rich_block_commands(document, page, block, content, folder, size, width, height,
                         leading, alignment, origin, angle, color, group, palette, embedded):
     paragraphs = paragraph_layout(block.get("paragraph_spacing"), content)
+    geometry_error = "Tvar upraveného textu má neplatnou transformaci."
+    stretch = numeric(block.get("geometry_stretch", 1), .00025, 4000, geometry_error)
+    shear = numeric(block.get("geometry_shear", 0), -4000, 4000, geometry_error)
+    layout_paragraphs = [
+        item._replace(left=item.left/stretch, right=item.right/stretch, first=item.first/stretch)
+        for item in paragraphs
+    ]
     ranges = block.get("runs")
     if not isinstance(ranges, list) or not 1 <= len(ranges) <= len(content):
         raise TextError("Textový blok obsahuje neplatné formátování.")
@@ -179,9 +186,9 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         shift = numeric(run.get("baseline_shift", 0), -20, 20, "Posun účaří musí být mezi −20 a +20 body.")
         scale = numeric(run.get("horizontal_scale", 100), 50, 200, "Šířka znaků musí být mezi 50 a 200 %.")
         word_spacing = numeric(run.get("word_spacing", 0), -5, 40, "Mezery mezi slovy musí být mezi −5 a 40 body.")
-        layout_style = RichStyle(key, span_size, tracking, bool(run.get("underline")),
+        layout_style = RichStyle(key, span_size, tracking/stretch, bool(run.get("underline")),
                                  bool(run.get("strike")), ink, script, small_caps, round(shift, 3), scale,
-                                 round(word_spacing, 3))
+                                 round(word_spacing, 3)/stretch)
         value = content[start:end].replace("\t", "    ")
         style_keys.setdefault(key, set()).update((" " if char.isspace() else char, small_caps)
                                                  for char in value if char != "\n")
@@ -224,7 +231,7 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
             glyph = glyphs[letter, style.small_caps]
             advance = glyph.width*glyph.scale*painted_size*factor/1000+style.tracking
             rows[-1].append((letter, style, advance + (style.word_spacing if letter == " " else 0)))
-    lines = list(rich_lines(rows, width, block.get("wrap", False), paragraphs))
+    lines = list(rich_lines(rows, width/stretch, block.get("wrap", False), layout_paragraphs))
     if len(lines) > 256:
         raise TextError("Zmenšete počet řádků v bloku.")
     ascent = numeric(block.get("baseline_offset", size*.9), 0, 1200, "Vyberte platné umístění textového bloku.")
@@ -237,12 +244,14 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         numeric(offset[0], -20000, 20000, "Textový blok obsahuje neplatné umístění řádku.")
         numeric(offset[1], 0, 20000, "Textový blok obsahuje neplatné umístění řádku.")
 
-    matrix = orientation_matrix(angle)
+    matrix = compose((*orientation_matrix(angle), 0, 0), (stretch, 0, shear, 1, 0, 0))[:4]
     marked = pdf.Dictionary(PBTextBlock=group, PBWidth=round(width*1000), PBFirstX=round(origin[0]*1000),
                             PBFirstY=round(origin[1]*1000), PBAngle=round(angle)%360,
                             PBAngleMicro=round(angle*1_000_000)%360_000_000,
                             PBAlign=("left", "center", "right", "justify").index(alignment),
                             PBLeading=round(leading*1000), PBFixedWidth=int(bool(block.get("wrap"))))
+    if shear:
+        marked.PBFrameShear = round(shear*100_000)
     if paragraphs:
         marked.PBParagraphSpacing = pdf.String(b"".join(pack(">HH", p.before, p.after) for p in paragraphs))
         if any(p.left or p.right or p.first for p in paragraphs):
@@ -258,6 +267,7 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         indent = 0.
         if original:
             indent, natural_baseline = original[row]
+            indent /= stretch
         layout = paragraphs[paragraph] if paragraphs else ParagraphLayout()
         if row == 0 or lines[row-1][1] != paragraph:
             paragraph_spacing += layout.before/20

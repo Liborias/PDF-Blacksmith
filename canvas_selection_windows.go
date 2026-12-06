@@ -582,10 +582,15 @@ func (a *app) setCanvasCursor() bool {
 		resize = a.view.selectionResizeAt(p)
 	}
 	if resize.active() {
-		cursorID := uintptr(32642) // IDC_SIZENWSE
-		if resize.corner[0] != resize.corner[1] {
-			cursorID = 32643 // IDC_SIZENESW
-		}
+        cursorID := uintptr(32642) // IDC_SIZENWSE
+        switch {
+        case resize.handle[0] == 0:
+            cursorID = 32645 // IDC_SIZENS
+        case resize.handle[1] == 0:
+            cursorID = 32644 // IDC_SIZEWE
+        case resize.handle[0] != resize.handle[1]:
+            cursorID = 32643 // IDC_SIZENESW
+        }
 		cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, cursorID)
 		user32.NewProc("SetCursor").Call(cursor)
 		return true
