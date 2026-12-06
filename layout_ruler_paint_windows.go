@@ -17,8 +17,7 @@ func (v *documentView) paintRulers(dc uintptr) {
  fillColor(dc,rect{c.left,c.bottom-1,c.right,c.bottom},palette.edge)
  tab:=v.rulerTab()
  if tab==nil{return}
- unit:=tab.rulerUnit
- if unit.pointsPerUnit()<=0{unit=rulerMillimetre}
+ unit:=v.rulerMeasurementUnit()
  a:=v.app
  font:=a.font(rulerLabelFontDIP,400)
  if font==0{return}

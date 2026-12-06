@@ -79,3 +79,14 @@ func TestMeasurementUnitsInvalid(t *testing.T) {
 		if err:=json.Unmarshal([]byte(raw),&u);err!=nil||u!=measureMillimetre{t.Fatal(raw,u,err)}
 	}
 }
+
+
+func TestMeasurementUnitsChoiceOrder(t *testing.T){
+ choices:=measurementUnitChoices()
+ for i, symbol:=range []string{"mm","cm","in","pt","pc","px"}{
+  got,ok:=measurementUnitAt(i)
+  if !ok||got!=choices[i]||got.symbol()!=symbol||measurementUnitCaptionKey(got)==""{t.Fatal(i,got,ok)}
+ }
+ for _,i:=range []int{-1,len(choices),99}{if _,ok:=measurementUnitAt(i);ok{t.Fatal(i)}}
+ if measurementUnit(255).normalized()!=measureMillimetre{t.Fatal("invalid preference did not fall back")}
+}

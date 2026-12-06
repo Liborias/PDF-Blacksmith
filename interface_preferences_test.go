@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+ "errors"
 	"testing"
 )
 
@@ -55,4 +56,22 @@ func TestInterfacePreferencesMeasurementUnit(t *testing.T) {
 		base := decodeInterfacePreferences([]byte(raw), uiCzech)
 		if base.MeasurementUnit != measureMillimetre || base.Locale != uiEnglish || base.Theme != (uiTheme{Palette:"olive",Mode:"light"}) {t.Fatal(raw,base)}
 	}
+}
+
+func TestInterfacePreferencesPersistMeasurement(t *testing.T) {
+ current:=interfacePreferences{Locale:uiEnglish,Theme:uiPalettes.Default,MeasurementUnit:measureCentimetre}
+ calls:=0
+ fail:=errors.New("disk unavailable")
+ next,err:=persistMeasurementPreference(current,measurePixel,func(p interfacePreferences)error{
+  calls++
+  if p.Locale!=current.Locale||p.Theme!=current.Theme||p.MeasurementUnit!=measurePixel{t.Fatal(p)}
+  return fail
+ })
+ if !errors.Is(err,fail)||next!=current||calls!=1{t.Fatal(next,err,calls)}
+ next,err=persistMeasurementPreference(current,measurePica,func(p interfacePreferences)error{calls++;return nil})
+ if err!=nil||next.MeasurementUnit!=measurePica||next.Locale!=current.Locale||next.Theme!=current.Theme||calls!=2{t.Fatal(next,err,calls)}
+ next,err=persistMeasurementPreference(current,current.MeasurementUnit,func(p interfacePreferences)error{t.Fatal("unnecessary write");return nil})
+ if err!=nil||next!=current{t.Fatal(next,err)}
+ next,err=persistMeasurementPreference(current,measurementUnit(255),func(p interfacePreferences)error{t.Fatal("invalid unit persisted");return nil})
+ if err==nil||next!=current{t.Fatal(next,err)}
 }

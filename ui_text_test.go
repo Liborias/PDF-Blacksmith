@@ -10,14 +10,22 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1249 {
-		t.Fatalf("got %d canonical entries, want 1249", len(uiTranslations))
+	if len(uiTranslations) != 1257 {
+		t.Fatalf("got %d canonical entries, want 1257", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
 		czech, english string
 	}{
 		{uiFile, "Soubor", "File"},
+		{"win32.Measurement.Units", "Jednotky", "Units"},
+		{"win32.Measurement.Description", "Jednotka je společná pro všechny dokumenty. Použít uloží volbu, Zrušit ji vrátí. Pixely odpovídají 96 DPI.", "Units are shared by all documents. Apply saves the choice; Cancel restores it. Pixels use 96 DPI."},
+		{"win32.Measurement.Millimetres", "mm – milimetry", "mm – millimetres"},
+		{"win32.Measurement.Centimetres", "cm – centimetry", "cm – centimetres"},
+		{"win32.Measurement.Inches", "in – palce", "in – inches"},
+		{"win32.Measurement.Points", "pt – body", "pt – points"},
+		{"win32.Measurement.Picas", "pc – pica", "pc – picas"},
+		{"win32.Measurement.Pixels", "px – pixely (96 DPI)", "px – pixels (96 DPI)"},
 		{"win32.GuideGlobal.VisibilityHelp", "Zobrazí nebo skryje vodítka na všech stránkách tohoto dokumentu. Nastavení jednotlivých vodítek a skupin zůstane zachováno.", "Shows or hides guides on every page of this document. Individual guide and group settings are preserved."},
 		{"win32.GuideGlobal.LockHelp", "Uzamkne vodítka v celém dokumentu proti vytvoření, posunu, kopírování a odstranění. Individuální zámky se zachovají.", "Locks guides throughout this document against creation, movement, duplication and deletion. Individual locks are preserved."},
 		{"win32.GuideGroup.Name", "Název skupiny vodítek", "Guide group name"},

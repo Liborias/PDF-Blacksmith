@@ -63,8 +63,41 @@ func (a *app) toggleLayoutRulers(){
  }
 }
 
+// Both reader roles and all tabs consume one application preference.
+func (v *documentView) rulerMeasurementUnit()layoutRulerUnit{
+ return v.app.measurementUnit.normalized()
+}
+
+// Changing units never resizes a reader or invalidates its cached PDF
+// raster. Only the three existing ruler surfaces need repainting.
+func (a *app) setMeasurementUnit(unit measurementUnit){
+ if unit.symbol()==""||a.measurementUnit==unit{return}
+ a.measurementUnit=unit
+ for _,v:=range []*documentView{a.view,a.comparison.view}{
+  if v==nil||!v.rulerStrips.visible{continue}
+  for _,b:=range []searchRect{v.rulerStrips.horizontal,v.rulerStrips.vertical,v.rulerStrips.corner}{
+   v.invalidateOverlay(nativeRulerRect(b))
+  }
+ }
+}
+
+// A ruler-menu choice commits the same preference file as Settings.
+// Persist before publishing; a failed save leaves the UI unchanged.
+func (a *app) commitMeasurementUnit(unit measurementUnit)bool{
+ if unit.symbol()==""{return false}
+ if unit==a.measurementUnit{return true}
+ current:=interfacePreferences{Locale:a.uiLocale,Theme:a.uiTheme,MeasurementUnit:a.measurementUnit}
+ next,err:=persistMeasurementPreference(current,unit,saveInterfacePreferences)
+ if err!=nil{
+  notice(a.window,a.uiText(uiLanguageSaveFailed)+"\n\n"+err.Error(),0x10)
+  return false
+ }
+ a.setMeasurementUnit(next.MeasurementUnit)
+ return true
+}
+
 func (a *app) rulerInput(msg *winMessage) bool {
- if msg.window!=a.window||msg.message!=0x0202||a.busy{return false}
+ if msg.window!=a.window||(msg.message!=0x0202&&msg.message!=0x0205)||a.busy{return false}
  p:=point{int32(int16(msg.lParam)),int32(int16(msg.lParam>>16))}
  readers:=[]*documentView{a.view}
  if a.comparisonVisible(){readers=append(readers,a.comparison.view)}
@@ -72,19 +105,18 @@ func (a *app) rulerInput(msg *winMessage) bool {
   if v==nil||!v.rulerStrips.visible||!contains(nativeRulerRect(v.rulerStrips.corner),p.x,p.y){continue}
   tab:=v.rulerTab()
   if tab==nil||!v.ready(){return true}
-  items:=make([]popupItem,0,5)
-  for _,u:=range []layoutRulerUnit{rulerMillimetre,rulerCentimetre,rulerInch,rulerPoint}{
-   items=append(items,popupItem{label:rulerUnitLabel(u),checked:tab.rulerUnit==u})
+  choices:=measurementUnitChoices()
+  items:=make([]popupItem,0,len(choices)+1)
+  for _,u:=range choices{
+   items=append(items,popupItem{label:a.uiText(measurementUnitCaptionKey(u)),checked:a.measurementUnit.normalized()==u})
   }
   items=append(items,popupItem{label:a.uiText(uiHideRulers)})
   user32.NewProc("ClientToScreen").Call(a.window,uintptr(unsafe.Pointer(&p)))
-  index:=a.trackPopupAt(p,140,items)
+  index:=a.trackPopupAt(p,235,items)
   if a.busy||v.rulerTab()!=tab||!v.ready(){return true}
-  if index>=0&&index<4 {
-   tab.rulerUnit=layoutRulerUnit(index)
-   b:=v.readerArea
-   v.invalidateOverlay(b)
-  }else if index==4{v.setReaderRulers(false)}
+  if u,ok:=measurementUnitAt(index);ok {
+   a.commitMeasurementUnit(u)
+  }else if index==len(choices){v.setReaderRulers(false)}
   return true
  }
  return false

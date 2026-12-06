@@ -28,6 +28,34 @@ const (
 	measurementReferenceDPI = 96.0
 )
 
+// Fixed UI order, shared by the settings dialog and both ruler menus.
+func measurementUnitChoices() [6]measurementUnit {
+ return [6]measurementUnit{measureMillimetre,measureCentimetre,measureInch,measurePoint,measurePica,measurePixel}
+}
+
+func measurementUnitAt(index int)(measurementUnit,bool){
+ choices:=measurementUnitChoices()
+ if index<0||index>=len(choices){return measureMillimetre,false}
+ return choices[index],true
+}
+
+func (u measurementUnit) normalized()measurementUnit{
+ if u.symbol()==""{return measureMillimetre}
+ return u
+}
+
+func measurementUnitCaptionKey(u measurementUnit)uiMessage{
+ switch u{
+ case measureMillimetre:return "win32.Measurement.Millimetres"
+ case measureCentimetre:return "win32.Measurement.Centimetres"
+ case measureInch:return "win32.Measurement.Inches"
+ case measurePoint:return "win32.Measurement.Points"
+ case measurePica:return "win32.Measurement.Picas"
+ case measurePixel:return "win32.Measurement.Pixels"
+ }
+ return ""
+}
+
 func (u measurementUnit) symbol() string {
 	switch u {
 	case measureMillimetre:

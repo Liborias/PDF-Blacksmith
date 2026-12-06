@@ -66,3 +66,27 @@ func TestHeaderToolbarRulerAction(t *testing.T) {
 		t.Fatal("empty active tab must have inactive ruler state")
 	}
 }
+
+func TestLayoutRulerGlobalMeasurementUnit(t *testing.T) {
+ primary,secondary:=&documentTab{rulerVisible:true},&documentTab{}
+ a:=&app{activeTab:primary,measurementUnit:measureMillimetre}
+ a.comparison.tab=secondary
+ a.view=&documentView{app:a,viewport:rect{1,2,300,400}}
+ a.comparison.view=&documentView{app:a,secondary:true,viewport:rect{301,2,600,400}}
+ originalPrimary,originalSecondary:=a.view.viewport,a.comparison.view.viewport
+ previous:=a.measurementUnit
+ for _,unit:=range measurementUnitChoices(){
+  a.setMeasurementUnit(unit)
+  if a.view.rulerMeasurementUnit()!=unit||a.comparison.view.rulerMeasurementUnit()!=unit{t.Fatal("reader mismatch",unit)}
+  if a.view.viewport!=originalPrimary||a.comparison.view.viewport!=originalSecondary||a.view.canvasDirty||a.comparison.view.canvasDirty{t.Fatal("unit change affected page geometry or raster")}
+  if !a.view.rulersRequested()||a.comparison.view.rulersRequested(){t.Fatal("visibility changed with units")}
+ }
+ // Cancellation uses the previous global setting, not either tab.
+ a.setMeasurementUnit(previous)
+ if a.view.rulerMeasurementUnit()!=previous||a.comparison.view.rulerMeasurementUnit()!=previous{t.Fatal("cancel did not restore")}
+ a.activeTab,a.comparison.tab=secondary,primary
+ a.setMeasurementUnit(measurePica)
+ if a.view.rulerMeasurementUnit()!=measurePica||a.comparison.view.rulerMeasurementUnit()!=measurePica||a.view.rulersRequested()||!a.comparison.view.rulersRequested(){t.Fatal("role swap")}
+ a.setMeasurementUnit(measurementUnit(255))
+ if a.measurementUnit!=measurePica{t.Fatal("invalid unit published")}
+}
