@@ -716,6 +716,52 @@ def check_group_objects(work):
     moved_tree = dispatch(dict(action="page_inventory", input=str(moved)))["inventory"]["items"]
     assert next(item["group_number"] for item in moved_tree if item["kind"] == "object_group") == 1
 
+    shared, named, reset = (work / f"group-{name}.pdf" for name in ("shared", "named", "reset"))
+    with Pdf.open(grouped) as pdf:
+        page, other = pdf.pages
+        resource = next(name for name, value in page.Resources.XObject.items() if value.get("/PBObjectGroup"))
+        other.Resources = page.Resources
+        other.Contents = pdf.make_stream(f"{resource} Do".encode("ascii"))
+        page.Contents = pdf.make_stream(page.Contents.read_bytes() + f"\nq 1 0 0 1 30 55 cm {resource} Do Q".encode("ascii"))
+        pdf.save(shared)
+    group, same_form = [item for item in probe(shared) if item.get("object_group")]
+    req_rename = dict(action="object_edit", input=str(shared), output=str(named), page_local=True,
+                      object_edit=dict(operation="rename_object_group", token=group["token"],
+                                       group_name="  Přední   kresba  "),
+                      view=dict(track_working_tokens=[same_form["token"]]))
+    rename_result = dispatch(req_rename)
+    assert rename_result["changed_pages"] == [1]
+    assert rename_result["moved_selection"]["object_tokens"] == [group["token"]]
+    assert rename_result["working_remap"] == {same_form["token"]: same_form["token"]}
+    assert bitmap(named) == bitmap(shared)
+    by_token = {item["token"]: item for item in probe(named)}
+    assert by_token[group["token"]]["group_name"] == "Přední kresba"
+    assert "group_name" not in by_token[same_form["token"]]
+    for number, expected in ((1, ["Přední kresba", None]), (2, [None])):
+        tree = dispatch(dict(action="page_inventory", input=str(named), view=dict(page=number)))["inventory"]["items"]
+        assert [item.get("name") for item in tree if item["kind"] == "object_group"] == expected
+    with Pdf.open(named) as pdf:
+        assert not pdf.check_pdf_syntax()
+        renamed = next(value for value in pdf.pages[0].Resources.XObject.values() if "/PBGroupName" in value)
+        original_form = next(value for value in pdf.pages[1].Resources.XObject.values() if value.get("/PBObjectGroup"))
+        assert renamed.PBGroupNumber == original_form.PBGroupNumber
+        assert renamed.read_bytes() == original_form.read_bytes()
+
+    rename = req_rename["object_edit"]
+    dispatch({**req_rename, "input": str(named), "output": str(reset), "object_edit": {**rename, "group_name": ""}})
+    assert not any("group_name" in item for item in probe(reset))
+    assert bitmap(reset) == bitmap(shared)
+    for overrides in ({"view": {"blocked_objects": [group["token"]]}},
+                      {"object_edit": {**rename, "token": backdrop["token"]}},
+                      {"object_edit": {**rename, "group_name": "A"*161}}):
+        rejected = work / "invalid-group-name.pdf"
+        try:
+            dispatch({**req_rename, "output": str(rejected), **overrides})
+        except UserError:
+            assert not rejected.exists()
+        else:
+            raise AssertionError("Invalid group rename changed the PDF")
+
     invalid = work / "invalid-group.pdf"
     edit = req["object_edit"]
     for overrides in ({"view": {"blocked_objects": [blue["token"]]}},

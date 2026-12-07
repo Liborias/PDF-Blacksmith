@@ -251,6 +251,8 @@ const (
 	uiObjectToBack                  uiMessage = "win32.properties.ObjectToBack"
 	uiObjectToFront                 uiMessage = "win32.properties.ObjectToFront"
 	uiUngroupObjectsHelp            uiMessage = "win32.properties.UngroupObjectsHelp"
+	uiRenameObjectGroup             uiMessage = "win32.properties.RenameObjectGroup"
+	uiRenameObjectGroupHint         uiMessage = "win32.properties.RenameObjectGroupHint"
 	uiUngroupObjects                uiMessage = "win32.properties.UngroupObjects"
 	uiObjectOrderFront              uiMessage = "win32.properties.ObjectOrderFront"
 	uiObjectOrderBack               uiMessage = "win32.properties.ObjectOrderBack"
@@ -923,6 +925,8 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiObjectToBack:                  {Czech: "Přesunout do pozadí", English: "Send to back"},
 	uiObjectToFront:                 {Czech: "Přesunout do popředí", English: "Bring to front"},
 	uiUngroupObjectsHelp:            {Czech: "Rozdělí skupinu na samostatně upravitelné členy se stejnou polohou a pořadím kresby.", English: "Separates the group into editable members in their original positions and stacking order."},
+	uiRenameObjectGroup:             {Czech: "Přejmenovat skupinu", English: "Rename group"},
+	uiRenameObjectGroupHint:         {Czech: "Prázdné pole obnoví výchozí název.", English: "Leave blank to restore the default name."},
 	uiUngroupObjects:                {Czech: "Rozdělit skupinu", English: "Ungroup objects"},
 	uiObjectOrderFront:              {Czech: "O úroveň výš", English: "Bring up one level"},
 	uiObjectOrderBack:               {Czech: "O úroveň níž", English: "Send down one level"},

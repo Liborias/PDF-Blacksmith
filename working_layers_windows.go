@@ -106,6 +106,10 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 			items = append(items, popupItem{label: a.uiText(option.label), disabled: blocked || option.disabled})
 			commands = append(commands, func() { a.layerObjectCommand(row, option.id) })
 		}
+		if node.Kind == "object_group" {
+			items = append(items, popupItem{label: a.uiText(uiRenameObjectGroup), disabled: blocked})
+			commands = append(commands, func() { a.layerObjectCommand(row, idObjectRenameGroup) })
+		}
 	}
 	if len(items) > 0 {
 		user32.NewProc("ClientToScreen").Call(a.layers.list, uintptr(unsafe.Pointer(&at)))

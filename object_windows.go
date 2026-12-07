@@ -39,11 +39,13 @@ const (
 	idObjectUngroup
 	idObjectToFront
 	idObjectToBack
+	idObjectRenameGroup
 )
 
 type objectEditRequest struct {
 	Operation  string      `json:"operation,omitempty"`
 	Grouping   string      `json:"grouping,omitempty"`
+	GroupName  *string     `json:"group_name,omitempty"`
 	Token      int         `json:"token,omitempty"`
 	OrderNeighbor int      `json:"order_neighbor,omitempty"`
 	Tokens     []int       `json:"tokens,omitempty"`
@@ -75,6 +77,7 @@ type pdfObject struct {
 	BackNeighbor  int     `json:"back_neighbor"`
 	GroupNeighbor int     `json:"group_neighbor"`
 	ObjectGroup bool `json:"object_group"`
+	GroupName string `json:"group_name"`
 }
 
 type pdfImageMask struct {
@@ -530,7 +533,8 @@ func (a *app) runObjectEdit(source int, edit objectEditRequest) {
 	req := v.request("object_edit")
 	req.View.Page, req.View.Rotation = source, v.rotations[source-1]
 	req.ObjectEdit = &edit
-	if edit.OrderNeighbor != 0 || (edit.Operation == "group_objects" || edit.Operation == "ungroup_objects") {
+	switch edit.Operation {
+	case "raise_object", "lower_object", "raise_to_front", "lower_to_back", "group_objects", "ungroup_objects", "rename_object_group":
 		req.View.BlockedObjects = v.workingTokens(source)
 	}
 	a.runDamagedDraft(req, "Upravuji objekt…", 0, a.objectEditDamage(source, edit))

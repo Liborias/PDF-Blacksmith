@@ -4,7 +4,7 @@ from itertools import chain, pairwise
 
 import pikepdf as pdf
 
-from object_edit import ObjectError, PAINT, draws, object_form, selected_bounds, selected_draws
+from object_edit import GROUP_NAME_LIMIT, ObjectError, PAINT, draws, object_form, selected_bounds, selected_draws
 from object_order import apply_state, close_local_scopes, common_graphics_start, remaining_state, remap_content_tokens, minimum_graphics_depth
 from text_edit import IDENTITY, TextError, compose, instruction, invert, pikepdf_operators, transform_point
 
@@ -67,6 +67,40 @@ def group_objects(document, page, operators, candidates, edit, blocked, tracked)
     content = [*operators[:start], instruction("Do", name), *remaining_state(layers), *operators[end:]]
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
     return {"object_tokens": [start+1], "text_tokens": []}, remap_content_tokens(operators, content, tracked)
+
+
+def rename_object_group(document, page, operators, candidates, edit, blocked, tracked):
+    items = selected_draws(candidates, edit)
+    if len(items) != 1 or items[0].kind != "form" or items[0].token in blocked:
+        raise ObjectError("Vyberte jednu odemčenou skupinu objektů.")
+    group = items[0]
+    resource = operators[group.first].operands[0]
+    form = page.resources.get("/XObject", {}).get(str(resource))
+    if not isinstance(form, pdf.Stream) or form.get("/PBObjectGroup") is not True:
+        raise ObjectError("Přejmenovat lze skupinu vytvořenou v PDF Blacksmithu.")
+    value = edit.get("group_name")
+    if not isinstance(value, str) or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ObjectError("Zadejte název skupiny na jeden řádek.")
+    name = " ".join(value.split())
+    if len(name) > GROUP_NAME_LIMIT:
+        raise ObjectError(f"Název skupiny může mít nejvýše {GROUP_NAME_LIMIT} znaků.")
+
+    # A Form can be invoked repeatedly or shared by multiple pages.
+    # Keep the original stream bytes and replace only this paint occurrence.
+    renamed = document.make_stream(form.read_raw_bytes())
+    for key, entry in form.items():
+        if key not in ("/Length", "/PBGroupName"):
+            renamed[key] = entry
+    if name:
+        renamed.PBGroupName = pdf.String(name)
+
+    resources = pdf.Dictionary(page.resources)
+    resources.XObject = pdf.Dictionary(resources.XObject)
+    page.obj.Resources = resources
+    resource = page.add_resource(renamed, pdf.Name.XObject, prefix="PBGroup", replace_existing=False)
+    content = [*operators[:group.first], instruction("Do", resource), *operators[group.first+1:]]
+    page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+    return {"object_tokens": [group.token], "text_tokens": []}, {token: token for token in tracked}
 
 
 def ungroup_objects(document, page, operators, candidates, edit, blocked, tracked):

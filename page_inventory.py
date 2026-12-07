@@ -4,7 +4,7 @@ from itertools import islice
 
 import pikepdf as pdf
 
-from object_edit import PAINT, draws, has_xfa, movable_widgets
+from object_edit import PAINT, draws, has_xfa, movable_widgets, object_group_name
 from text_edit import STRIKE, pikepdf_operators, strike_end
 
 
@@ -187,6 +187,8 @@ def inspect_page(document, page):
                 token = crops[index].token if index in crops else index if index in candidates else 0
                 item = node(target, parent, index, kind, membership=groups, object_token=token)
                 if kind == "object_group":
+                    if group_name := object_group_name(xobject):
+                        item["name"] = group_name
                     number = xobject.get("/PBGroupNumber")
                     if type(number) is int and number > 0:
                         item["group_number"] = number

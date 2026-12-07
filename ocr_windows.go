@@ -127,8 +127,9 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		next := base
 		next.draft, next.draftInfo = req.Output, info
 		next.workingPages = v.remapWorkingPages(data.ChangedPages, data.WorkingRemap)
-		next.history = []pageEdit{{draftBase: &base, draftAction: req.Action, changedPages: data.ChangedPages, damage: a.draftDamage}}
-		a.swapLocalVersion(next, data.ChangedPages, a.draftDamage, req.Action == "ocr")
+		visuallyUnchanged := req.Action == "ocr" || (req.ObjectEdit != nil && req.ObjectEdit.Operation == "rename_object_group")
+		next.history = []pageEdit{{draftBase: &base, draftAction: req.Action, changedPages: data.ChangedPages, damage: a.draftDamage, visuallyUnchanged: visuallyUnchanged}}
+		a.swapLocalVersion(next, data.ChangedPages, a.draftDamage, visuallyUnchanged)
 		return true
 	}
 	if len(data.Sizes) != count {
@@ -172,7 +173,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 func (a *app) undoDocumentDraft(edit pageEdit) {
 	action := edit.draftAction
 	if len(edit.changedPages) > 0 {
-		a.swapLocalVersion(*edit.draftBase, edit.changedPages, edit.damage, action == "ocr")
+		a.swapLocalVersion(*edit.draftBase, edit.changedPages, edit.damage, edit.visuallyUnchanged)
 	} else {
 		a.restoreDocumentVersion(*edit.draftBase)
 	}

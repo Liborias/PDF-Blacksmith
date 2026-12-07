@@ -19,6 +19,16 @@ class ObjectError(ValueError):
     pass
 
 
+GROUP_NAME_LIMIT = 160
+
+
+def object_group_name(form):
+    value = form.get("/PBGroupName")
+    if isinstance(value, pdf.String):
+        return " ".join(str(value).split())[:GROUP_NAME_LIMIT]
+    return ""
+
+
 PATH = {"m", "l", "c", "v", "y", "h", "re"}
 PAINT = {"S", "s", "f", "F", "f*", "B", "B*", "b", "b*"}
 STATE = {"q", "Q", "cm", "w", "J", "j", "M", "d", "ri", "i", "gs",
@@ -351,6 +361,8 @@ def describe_objects(page, operators, candidates, *, outlines=True, widgets=True
                     form = page.resources.get("/XObject", {}).get(str(name))
                     if isinstance(form, pdf.Stream) and form.get("/PBObjectGroup") is True:
                         obj["object_group"] = True
+                        if group_name := object_group_name(form):
+                            obj["group_name"] = group_name
                 if mask and outlines:
                     obj["image_mask"] = {"source_bounds": polygon_bounds(mask.source_outline()),
                                          "outline": mask.outline, "shape": mask.shape,

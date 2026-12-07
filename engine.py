@@ -925,7 +925,7 @@ def edit_object_document(src, request):
     action = request["action"]
     operation = edit.get("operation")
     ordering = operation in {"raise_object", "lower_object", "raise_to_front", "lower_to_back"}
-    grouping = operation in {"group_objects", "ungroup_objects"}
+    grouping = operation in {"group_objects", "ungroup_objects", "rename_object_group"}
     state = src.stat()
 
     def select(document):
@@ -981,10 +981,11 @@ def edit_object_document(src, request):
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                 elif grouping:
-                    from object_group import group_objects, ungroup_objects
+                    from object_group import group_objects, rename_object_group, ungroup_objects
                     if request.get("text_selection"):
                         raise ObjectError("Vyberte grafické objekty nebo jejich skupinu.")
-                    group_edit = group_objects if operation == "group_objects" else ungroup_objects
+                    group_edit = {"group_objects": group_objects, "ungroup_objects": ungroup_objects,
+                                  "rename_object_group": rename_object_group}[operation]
                     moved, working_remap = group_edit(
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
@@ -1001,7 +1002,8 @@ def edit_object_document(src, request):
                     if number not in order:
                         raise ObjectError("Přesouvaný výběr je na straně mimo uložený rozsah.")
                     moved["page_position"] = order.index(number)
-                clear_pdfx_claim(document)
+                if operation != "rename_object_group":
+                    clear_pdfx_claim(document)
                 write_page_edits(document, src, password, pending, view)
                 description = describe_edit(document, request, [number], cleared, pending=pending)
                 if moved is not None:
@@ -1016,7 +1018,9 @@ def edit_object_document(src, request):
     except ObjectError as exc:
         raise UserError(str(exc)) from exc
     if grouping:
-        return {**description, "message": "Objekty byly seskupeny."}
+        message = {"group_objects": "Objekty byly seskupeny.", "ungroup_objects": "Skupina byla rozdělena.",
+                   "rename_object_group": "Název skupiny byl změněn."}[operation]
+        return {**description, "message": message}
     if ordering:
         message = "Objekt byl posunut o krok vpřed." if operation == "raise_object" else "Objekt byl posunut o krok vzad."
         return {**description, "message": message}

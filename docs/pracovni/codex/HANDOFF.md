@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · C2.11 Pojmenování skupin objektů
+
+Ve stromu **Vrstvy a objekty** nabízí pravé tlačítko na skupině vytvořené v Blacksmithu volbu **Přejmenovat skupinu**. Vlastní název se uloží do PDF a po jeho otevření se znovu zobrazí ve stromu. Prázdné pole vrátí výchozí číslovaný název. Zámek a skrytí chrání skupinu i při přejmenování. Úprava se ukládá běžnou cestou aplikace a má vlastní krok historie. Kresba a její pořadí zůstávají shodné, takže náhled stránky může použít stávající obraz.
+
+Sdílený Form XObject se při zápisu názvu osamostatní pouze pro zvolený výskyt. Další výskyty na stejné či jiné straně si ponechají své názvy, zdroje, obsah a pořadí. Regrese ověřuje český název, návrat k výchozímu názvu, ochranu zámkem, nedotčené sdílené výskyty, strukturu PDF a pixelově shodné vykreslení.
+
+Prošly Go testy na Linuxu, kompilace a Go testy Windows x64 ve Wine a kontroly objektů, inventáře vrstev, vykreslení, záložek a výstupních transakcí. V aplikaci se zabaleným Windows runtime prošla kontextová nabídka, zrušení dialogu, přejmenování, návrat k výchozímu názvu, Ctrl+Z a Ctrl+Y, potvrzené uložení a nové otevření. Ověřen je také dialog přechodu na stranu, který používá stejné ovládací prvky.
+
+Čítač společného sestavení je **2/8**.
+
 ## 7. prosince 2026 · Přesun za hranici vloženého PDF z InDesignu
 
 Na dodané stránce obdélníkový ořez v bloku `/PlacedPDF` skryl vektor přesunutý za hranici vložené ilustrace. Při přesunu teď ořez z původního umístění přechází s vybranou kresbou. Ostatní kresba používá původní ořez a původní pořadí vykreslení. Samostatný přechod ve vnořeném ořezu a kompatibilní sekci `BX`/`EX` se přesouvá spolu se svým obrysem. Náhled a zápis používají stejný postup.

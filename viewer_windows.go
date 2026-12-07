@@ -258,6 +258,7 @@ type pageEdit struct {
 	bookmarkSelection int
 	draftBase *documentContent
 	draftAction string
+	visuallyUnchanged bool
 	changedPages []int
 	damage       *pageDamage
 }

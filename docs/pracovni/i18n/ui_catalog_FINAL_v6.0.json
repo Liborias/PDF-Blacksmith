@@ -5072,6 +5072,8 @@
     "win32.properties.ObjectToBack": {"cs": "Přesunout do pozadí", "en": "Send to back", "context": "objects.actions", "status": "implemented-win32"},
     "win32.properties.ObjectToFront": {"cs": "Přesunout do popředí", "en": "Bring to front", "context": "objects.actions", "status": "implemented-win32"},
     "win32.properties.UngroupObjectsHelp": {"cs": "Rozdělí skupinu na samostatně upravitelné členy se stejnou polohou a pořadím kresby.", "en": "Separates the group into editable members in their original positions and stacking order.", "context": "objects.actions", "status": "implemented-win32"},
+    "win32.properties.RenameObjectGroup": {"cs": "Přejmenovat skupinu", "en": "Rename group", "context": "objects.actions", "status": "implemented-win32"},
+    "win32.properties.RenameObjectGroupHint": {"cs": "Prázdné pole obnoví výchozí název.", "en": "Leave blank to restore the default name.", "context": "objects.actions", "status": "implemented-win32"},
     "win32.properties.UngroupObjects": {"cs": "Rozdělit skupinu", "en": "Ungroup objects", "context": "objects.actions", "status": "implemented-win32"},
     "win32.properties.ObjectOrderBackHelp": {"cs": "Posune výběr za sousední objekt v pořadí vykreslení. Poloha na stránce se nemění.", "en": "Moves the selection behind the adjacent object in the stacking order. Its position on the page stays the same.", "context": "objects.actions", "status": "implemented-win32"},
     "win32.properties.ObjectOrderFrontHelp": {"cs": "Posune výběr před sousední objekt v pořadí vykreslení. Poloha na stránce se nemění.", "en": "Moves the selection ahead of the adjacent object in the stacking order. Its position on the page stays the same.", "context": "objects.actions", "status": "implemented-win32"},

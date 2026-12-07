@@ -94,7 +94,7 @@ func (v *documentView) matchObjectSelection(page *objectPage, pick textSelection
 	layerAction := pick.layerObjectAction
 	pick.layerObjectAction = 0
 	v.applyObjectSelection(page, pick, combineSelection(previous, hits, pick.change, objectKey))
-	if layerAction == idObjectUngroup {
+	if layerAction == idObjectUngroup || layerAction == idObjectRenameGroup {
 		a.editObjectGroup(layerAction)
 	} else if layerAction != 0 {
 		a.reorderSelectedObject(layerAction)

@@ -257,7 +257,9 @@ func (a *app) appendLayerRows() {
 					number = item.GroupNumber
 				}
 				row.label = a.uiText(kindLabel) + " " + strconv.FormatUint(number, 10)
-				if item.Name != "" {
+				if item.Kind == "object_group" && item.Name != "" {
+					row.label = item.Name
+				} else if item.Name != "" {
 					row.label += " · " + item.Name
 				}
 				for _, id := range item.Layers {
