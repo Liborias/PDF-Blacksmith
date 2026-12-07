@@ -1,6 +1,9 @@
 package main
 
 func (a *app) uiText(key uiMessage) string {
+	if caption, ok := layoutGridMeasurementHelp(a.uiLocale, a.measurementUnit, key); ok {
+		return caption
+	}
 	return a.uiLocale.text(key)
 }
 

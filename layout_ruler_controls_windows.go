@@ -81,6 +81,7 @@ func (a *app) setMeasurementUnit(unit measurementUnit){
   }
  }
  a.syncGuidePanel()
+ a.refreshLayoutGridMeasurementHelp()
 }
 
 // A ruler-menu choice commits the same preference file as Settings.

@@ -3,6 +3,39 @@ package main
 import "math"
 
 const layoutGridMajorPoints = 5 * 72.0 / 25.4
+const layoutGridMinorPoints = layoutGridMajorPoints / 5
+
+// Unit changes affect help text only, never the fixed physical lattice.
+func layoutGridSpacingLabels(unit measurementUnit, locale uiLocale) (major, minor string) {
+ unit = unit.normalized()
+ label := func(points float64) string {
+  value, _ := formatMeasurementPoints(points, unit, locale == uiCzech)
+  prefix := ""
+  if unit != measureMillimetre && unit != measureCentimetre { prefix = "≈ " }
+  return prefix + value + " " + unit.symbol()
+ }
+ return label(layoutGridMajorPoints), label(layoutGridMinorPoints)
+}
+
+// Resolve the grid's existing semantic help keys using unit-aware
+// catalog patterns. Other controls continue to resolve their own keys.
+func layoutGridMeasurementHelp(locale uiLocale, unit measurementUnit, key uiMessage) (string, bool) {
+ var pattern uiMessage
+ switch key {
+ case uiLayoutGridHelp, uiIconHelpGridDefault, uiIconHelpGridToggle:
+  pattern = "win32.LayoutHelp.GridSpacing"
+ case uiIconHelpGridShown:
+  pattern = "win32.LayoutHelp.GridSpacingShown"
+ case "win32.LayoutHelp.ShowGrid":
+  pattern = "win32.LayoutHelp.ShowGridUnits"
+ case "win32.LayoutHelp.HideGrid":
+  pattern = "win32.LayoutHelp.HideGridUnits"
+ default:
+  return "", false
+ }
+ major, minor := layoutGridSpacingLabels(unit, locale)
+ return locale.formatMessage(localizedMessage{key: pattern, args: []any{major, minor}}), true
+}
 
 // Visit only the visible interior lines. At low zoom skip dense divisions
 // while keeping the grid anchored to the page, even when the page is panned.

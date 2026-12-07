@@ -1314,3 +1314,8 @@ K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer 
 "win32.Measurement.Points","pt – body","pt – points","measurement settings","native-ui"
 "win32.Measurement.Picas","pc – pica","pc – picas","measurement settings","native-ui"
 "win32.Measurement.Pixels","px – pixely (96 DPI)","px – pixels (96 DPI)","measurement settings","native-ui"
+"win32.LayoutHelp.GridSpacing","Hlavní čáry: %s · jemné: %s.","Major lines: %s · minor: %s.","layout aid help","native-ui"
+"win32.LayoutHelp.GridSpacingShown","Hlavní: %s · jemné: %s. Kliknutím skrýt.","Major: %s · minor: %s. Click to hide.","layout aid help","native-ui"
+"win32.LayoutHelp.ShowGridUnits","Zobrazí pracovní mřížku. Hlavní čáry: %s, jemné: %s při dostatečném přiblížení. Netiskne se ani neexportuje.","Shows the working grid. Major lines: %s, minor: %s at sufficient zoom. Not printed or exported.","layout aid help","native-ui"
+"win32.LayoutHelp.HideGridUnits","Skryje pracovní mřížku (hlavní: %s, jemné: %s) bez změny PDF.","Hides the working grid (major: %s, minor: %s) without changing the PDF.","layout aid help","native-ui"
+"win32.LayoutHelp.GridVisualOnly","Mřížka slouží k vizuální orientaci; přichytávání textu a objektů k mřížce zatím není aktivní.","The grid is a visual aid; snapping text and objects to the grid is not yet active.","layout aid help","native-ui"
