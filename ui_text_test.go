@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1252 {
-		t.Fatalf("got %d canonical entries, want 1252", len(uiTranslations))
+	if len(uiTranslations) != 1254 {
+		t.Fatalf("got %d canonical entries, want 1254", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -27,6 +27,8 @@ func TestUICatalogMessages(t *testing.T) {
 		{uiGroupObjects, "Seskupit objekty", "Group objects"},
 		{uiSplitNames, "Názvy výstupů (volitelné)", "Output names (optional)"},
 		{uiSplitImport, "Načíst seznam…", "Import list…"},
+		{uiSplitFolderTitle, "Vyberte složku pro rozdělené PDF", "Choose a folder for the split PDFs"},
+		{uiSplitFolderUnavailable, "Výběr složky se nepodařilo otevřít.", "The folder picker could not be opened."},
 		{uiTextStrike, "Přeškrtnutí", "Strikethrough"},
 		{uiTextSuperscript, "Horní index", "Superscript"},
 		{uiTextSubscript, "Dolní index", "Subscript"},

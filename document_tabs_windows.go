@@ -136,7 +136,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 	a.syncSearchAuxiliary()
 	a.updateActions()
 	a.layout()
-	if scope, _ := a.scopeControls(); comboIndex(scope) == exportAllPages {
+	if scope, _ := a.scopeControls(); a.mode != idSplitTab && comboIndex(scope) == exportAllPages {
 		a.applyThumbnailScope()
 	}
 	v.rebuild(false)

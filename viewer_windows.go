@@ -1182,6 +1182,9 @@ func (v *documentView) schedule() {
 		v.app.startOverwrite()
 		return
 	}
+	if v.app.busy && v.app.pending.Action == "split" {
+		return
+	}
 	if v.running || v.path == "" || v.invalidSource || (v.secondary && !v.app.comparisonVisible()) {
 		return
 	}

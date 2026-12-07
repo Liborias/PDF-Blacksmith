@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · Výchozí rozsah, cílová složka a návrat k nástrojům po rozdělení PDF
+
+**Všechny strany** jsou výchozí rozsah nástroje Rozdělit PDF. Výběr miniatur z jiného nástroje výchozí rozsah nepřepisuje. Ruční výběr v otevřeném nástroji se dál promítá do rozsahu. Cílovou složku vybírá nativní dialog `IFileOpenDialog` v režimu výběru složky s výchozím umístěním u zdrojového PDF. Zrušení dialogu ukončí přípravu výstupu.
+
+Rozdělení čeká na aktivní čtení stránek a po dobu zápisu nechává již vykreslený dokument na plátně. Po dokončení se obnoví plánování náhledů a nástroje zdrojové karty jsou k dispozici. Kontrola identity zdroje probíhá také těsně před spuštěním rozdělení.
+
+Prošly Go testy na Linuxu, kompilace a Go testy pro Windows x64 ve Wine a 37 testů PDF transakcí. Ve Wine prošel výchozí rozsah s dříve vybranou miniaturou, nativní výběr složky včetně cesty s diakritikou, zrušení bez zápisu, vznik všech tří pojmenovaných a syntakticky validních PDF, neporušený zdroj, dostupnost nástrojů, otočení stránky a vrácení úpravy tlačítkem po dokončení. Vzhled systémového dialogu přímo ve Windows zbývá ověřit.
+
+Jde o opravu stejného funkčního kroku po posledním [společném sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784958821). Čítač nových implementačních kroků je 0/8. Další krok je C2.10 **Rozdělit skupinu**.
+
 ## 7. prosince 2026 · Import názvů výstupů
 
 Volba **Rozdělit PDF → Načíst seznam…** načte TXT jako upravitelný text a zachová zadaný oddělovač. CSV načte první sloupec se zohledněním uvozovek a oddělovače. XLSX načte uložené hodnoty prvního sloupce prvního listu v pořadí sešitu. CSV a XLSX vloží každý název na vlastní řádek a vyprázdní pole oddělovače. Import vytvoří pouze upravitelný seznam. Rozdělení se provádí samostatným příkazem a použije dosavadní kontrolu počtu názvů, kolizí a ochranu původních souborů.

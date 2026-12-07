@@ -5058,6 +5058,8 @@
     "win32.properties.SplitImportHelp": {"cs": "TXT načte jako text. Z CSV se použije první sloupec, z XLSX první sloupec prvního listu.", "en": "TXT is loaded as text. CSV uses the first column and XLSX uses the first column of the first sheet.", "context": "split.names", "status": "implemented-win32"},
     "win32.properties.SplitImportFiles": {"cs": "Seznamy názvů (*.txt, *.csv, *.xlsx)", "en": "Name lists (*.txt, *.csv, *.xlsx)", "context": "split.names", "status": "implemented-win32"},
     "win32.properties.SplitImportDone": {"cs": "Seznam názvů byl načten. Před rozdělením jej můžeš upravit.", "en": "The name list was imported. You can edit it before splitting.", "context": "split.names", "status": "implemented-win32"},
+    "win32.properties.SplitFolderTitle": {"cs": "Vyberte složku pro rozdělené PDF", "en": "Choose a folder for the split PDFs", "context": "split.folder", "status": "implemented-win32"},
+    "win32.properties.SplitFolderUnavailable": {"cs": "Výběr složky se nepodařilo otevřít.", "en": "The folder picker could not be opened.", "context": "split.folder", "status": "implemented-win32"},
     "win32.properties.SplitNamesCount": {"cs": "Počet názvů (%d) musí odpovídat počtu vybraných stran (%d).", "en": "The number of names (%d) must match the selected pages (%d).", "context": "split.names", "status": "implemented-win32"},
     "win32.properties.SplitNamesEmptyEntry": {"cs": "Mezi oddělovači chybí název souboru.", "en": "A filename is missing between separators.", "context": "split.names", "status": "implemented-win32"},
     "win32.layers.object_group": {"cs": "Skupina", "en": "Group", "context": "layers.tree", "status": "implemented-win32"},

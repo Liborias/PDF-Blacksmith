@@ -298,6 +298,8 @@ const (
 	uiSplitNamesCount               uiMessage = "win32.properties.SplitNamesCount"
 	uiSplitNamesEmptyEntry          uiMessage = "win32.properties.SplitNamesEmptyEntry"
 	uiSplitToFolder                 uiMessage = "win32.properties.SplitToFolder"
+	uiSplitFolderTitle              uiMessage = "win32.properties.SplitFolderTitle"
+	uiSplitFolderUnavailable        uiMessage = "win32.properties.SplitFolderUnavailable"
 	uiTextSelection                 uiMessage = "win32.properties.TextSelection"
 	uiTextCursorSelection           uiMessage = "win32.properties.TextCursorSelection"
 	uiTextRectangleSelection        uiMessage = "win32.properties.TextRectangleSelection"
@@ -939,6 +941,8 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiSplitNamesCount:               {Czech: "Počet názvů (%d) musí odpovídat počtu vybraných stran (%d).", English: "The number of names (%d) must match the selected pages (%d)."},
 	uiSplitNamesEmptyEntry:          {Czech: "Mezi oddělovači chybí název souboru.", English: "A filename is missing between separators."},
 	uiSplitToFolder:                 {Czech: "Vybrat složku a rozdělit PDF…", English: "Choose folder and split PDF…"},
+	uiSplitFolderTitle:             {Czech: "Vyberte složku pro rozdělené PDF", English: "Choose a folder for the split PDFs"},
+	uiSplitFolderUnavailable:       {Czech: "Výběr složky se nepodařilo otevřít.", English: "The folder picker could not be opened."},
 	uiTextSelection:                 {Czech: "Výběr textu", English: "Text selection"},
 	uiTextSelectionHelp:             {Czech: "V režimu šipky posunou klávesy se šipkami vybraný text o 1 bod. Při psaní pohybují kurzorem.", English: "In pointer mode, the arrow keys move selected text by 1 point. While editing, they move the text cursor."},
 	uiMixedTypography:               {Czech: "Smíšené", English: "Mixed"},

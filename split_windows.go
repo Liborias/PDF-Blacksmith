@@ -1,11 +1,6 @@
 package main
 
-import (
-	"path/filepath"
-	"runtime"
-	"syscall"
-	"unsafe"
-)
+import "path/filepath"
 
 func (a *app) buildSplitPanel() {
 	a.beginPropertySection(uiSplitPages, 61, uiSplitPagesHelp)
@@ -87,7 +82,7 @@ func (a *app) splitDocument() {
 		return
 	}
 	req.SplitNames = names
-	req.OutputDir = a.selectFolder(filepath.Dir(a.view.path))
+	req.OutputDir = a.selectSplitFolder(filepath.Dir(a.view.path))
 	if req.OutputDir == "" {
 		return
 	}
@@ -96,46 +91,17 @@ func (a *app) splitDocument() {
 	a.run(req)
 }
 
-type browseInfo struct {
-	owner, root, display, title uintptr
-	flags                       uint32
-	callback, initial           uintptr
-	image                       int32
-}
-
-var folderCallback = syscall.NewCallback(func(hwnd, message, _ uintptr, initial uintptr) uintptr {
-	if message == 1 { // BFFM_INITIALIZED
-		sendMessage.Call(hwnd, 0x0467, 1, initial) // BFFM_SETSELECTIONW
+// Let outstanding readers finish before the split worker opens the source.
+// A transient sharing failure during a render must not invalidate the open tab.
+func (a *app) startSplit() {
+	if !a.waitingSplit || a.view.hasRenderJobs() || a.comparison.view.hasRenderJobs() {
+		return
 	}
-	return 0
-})
-
-func (a *app) selectFolder(initial string) string {
-	com := syscall.NewLazyDLL("ole32.dll")
-	result, _, _ := com.NewProc("CoInitializeEx").Call(0, 2) // COINIT_APARTMENTTHREADED
-	if int32(result) < 0 {
-		a.report("Výběr složky se nepodařilo otevřít.")
-		return ""
+	a.waitingSplit = false
+	if !a.view.ready() || !a.view.sourceUnchanged() {
+		a.finish(operationError("Vstupní PDF se změnilo. Otevřete je znovu."))
+		return
 	}
-	defer com.NewProc("CoUninitialize").Call()
-	shell := syscall.NewLazyDLL("shell32.dll")
-	var display [260]uint16
-	title, path := wideString("Vyberte složku pro rozdělené PDF."), wideString(initial)
-	info := browseInfo{owner: a.window, display: uintptr(unsafe.Pointer(&display[0])), title: uintptr(unsafe.Pointer(title)),
-		flags: 0x41, callback: folderCallback, initial: uintptr(unsafe.Pointer(path))} // BIF_NEWDIALOGSTYLE | BIF_RETURNONLYFSDIRS
-	id, _, _ := shell.NewProc("SHBrowseForFolderW").Call(uintptr(unsafe.Pointer(&info)))
-	runtime.KeepAlive(display)
-	runtime.KeepAlive(title)
-	runtime.KeepAlive(path)
-	if id == 0 {
-		return ""
-	}
-	defer com.NewProc("CoTaskMemFree").Call(id)
-	var buffer [32768]uint16
-	ok, _, _ := shell.NewProc("SHGetPathFromIDListEx").Call(id, uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), 0)
-	if ok == 0 {
-		a.reportUI(uiSelectExistingFolder)
-		return ""
-	}
-	return syscall.UTF16ToString(buffer[:])
+	req := a.pending
+	a.launchJob(func() response { return runOperation(req) })
 }

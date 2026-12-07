@@ -213,6 +213,7 @@ type app struct {
 	thumbnailScopes                                                map[uintptr]bool
 	busy                                                           bool
 	waitingOverwrite                                               bool
+	waitingSplit                                                   bool
 	cancelTextJob                                                  context.CancelFunc
 	closeAfterTextJob                                              bool
 	pending                                                        request
@@ -542,6 +543,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			v = a.comparison.view
 		}
 		v.finished(<-v.jobs)
+		a.startSplit()
 		a.pruneDrafts()
 		return 0
 	case wmSearchUpdate:
@@ -675,10 +677,11 @@ func (a *app) fileDialog(filter, suggestion, ext string, save bool) string {
 	return paths[0]
 }
 
-func (a *app) fileDialogPaths(filter, suggestion, ext string, save, multiple bool) []string {
-	if a.fileDialogActive { return nil }
-	a.fileDialogActive=true
-	defer func(){ a.fileDialogActive=false }()
+func (a *app) beginFileDialog() bool {
+	if a.fileDialogActive {
+		return false
+	}
+	a.fileDialogActive = true
 	// Commands may have changed the active tool and laid out new controls.
 	// Finish the owner's pending themed paint before the modal dialog pumps
 	// messages and disables the owner. Never reopen hover menus during it.
@@ -686,7 +689,15 @@ func (a *app) fileDialogPaths(filter, suggestion, ext string, save, multiple boo
 	a.hideViewHover()
 	a.clearLayerRowTooltip()
 	a.setNavigationHover(0)
-	user32.NewProc("RedrawWindow").Call(a.window,0,0,menuRedrawFlags)
+	user32.NewProc("RedrawWindow").Call(a.window, 0, 0, menuRedrawFlags)
+	return true
+}
+
+func (a *app) fileDialogPaths(filter, suggestion, ext string, save, multiple bool) []string {
+	if !a.beginFileDialog() {
+		return nil
+	}
+	defer func() { a.fileDialogActive = false }()
 	buffer := make([]uint16, 32768)
 	copy(buffer, utf16.Encode([]rune(suggestion)))
 	filterWords := utf16.Encode([]rune(filter + "\x00\x00"))
