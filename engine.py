@@ -1748,6 +1748,12 @@ def guarded_export(src, request):
 
 
 def dispatch(request, *, raster=False, reader=None):
+    if request.get("action") == "split_name_import":
+        from split_name_import import SplitNameImportError, import_names
+        try:
+            return import_names(Path(request.get("input") or ""))
+        except SplitNameImportError as exc:
+            raise UserError(str(exc)) from exc
     if request.get("action") == "export_target_probe":
         from export_target_probe import probe_export_transaction
         from export_target_guard import TargetChanged

@@ -19,6 +19,7 @@ func (a *app) buildSplitPanel() {
 	a.splitNames = a.add("EDIT", "", 0, 16, 150, 298, 100, multilineInput, 0, a.normalFont)
 	margin := a.scale(6)
 	sendMessage.Call(a.splitNames, 0x00d3, 3, uintptr(margin)|uintptr(margin)<<16)
+	sendMessage.Call(a.splitNames, 0x00c5, 1_100_000, 0) // EM_SETLIMITTEXT
 	a.propertyEdits[a.splitNames] = true
 	comctl32.NewProc("SetWindowSubclass").Call(a.splitNames, propertyEditSubclass, 1, 0)
 	a.addScrollPane(a.splitNames, a.textLineHeight(a.splitNames), false)
@@ -27,12 +28,38 @@ func (a *app) buildSplitPanel() {
 	a.splitSeparator = a.edit(169, 262, 145, false)
 	a.bindUICue(a.splitSeparator, uiSplitSeparatorExample)
 	a.bindUIHelp(a.splitSeparator, uiSplitNamesHelp)
-	a.splitButton = a.uiTextIconButton(uiSplitToFolder, idSplitRun, 16, 306, 298)
+	a.splitImport = a.uiTextIconButton(uiSplitImport, idSplitImport, 16, 304, 298)
+	a.bindUIHelp(a.splitImport, uiSplitImportHelp)
+	a.splitButton = a.uiTextIconButton(uiSplitToFolder, idSplitRun, 16, 347, 298)
 	a.primaryButtons[a.splitButton] = true
-	a.addPropertyIconHelpRow(344, uiSplitNamesHelp, []propertyIconHelpItem{
+	a.addPropertyIconHelpRow(385, uiSplitNamesHelp, []propertyIconHelpItem{
 		{a.splitButton, "i-nav_split_pdf", uiIconHelpSplitRun},
 	})
-	a.splitReport = a.readout(16, 398, 298, 170)
+	a.splitReport = a.readout(16, 439, 298, 170)
+}
+
+func (a *app) importSplitNames() {
+	if a.busy || !a.view.ready() {
+		return
+	}
+	filter := a.uiText(uiSplitImportFiles) + "\x00*.txt;*.csv;*.xlsx"
+	if path := a.fileDialog(filter, "", "", false); path != "" {
+		a.run(request{Action: "split_name_import", Input: path})
+	}
+}
+
+func (a *app) finishSplitNamesImport(result response) {
+	if result.Status != "ok" || result.View == nil || result.View.SplitNamesText == "" {
+		a.report(result.Message)
+		return
+	}
+	if result.View.SplitNamesLiteral {
+		setText(a.splitSeparator, "")
+	}
+	setText(a.splitNames, multiline(result.View.SplitNamesText))
+	a.reportUI(uiSplitImportDone)
+	a.revealPropertyControl(a.splitNames)
+	setFocus.Call(a.splitNames)
 }
 
 func (a *app) splitDocument() {

@@ -1,5 +1,11 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · Import názvů výstupů
+
+Volba **Rozdělit PDF → Načíst seznam…** načte TXT jako upravitelný text a zachová zadaný oddělovač. CSV načte první sloupec se zohledněním uvozovek a oddělovače. XLSX načte uložené hodnoty prvního sloupce prvního listu v pořadí sešitu. CSV a XLSX vloží každý název na vlastní řádek a vyprázdní pole oddělovače. Import vytvoří pouze upravitelný seznam. Rozdělení se provádí samostatným příkazem a použije dosavadní kontrolu počtu názvů, kolizí a ochranu původních souborů.
+
+Prošly Go testy a 37 testů transakcí včetně importu UTF-8, UTF-16 a CP1250, českých znaků, CSV s uvozovkami, XLSX se sdílenými řetězci a odmítnutí poškozených vstupů a externího listu. Import je **osmý dokončený implementační krok od společného sestavení**. Autor ho doplnil do schváleného integrovaného EXE.
+
 ## 7. prosince 2026 · Názvy výstupů při rozdělení PDF
 
 V nástroji **Rozdělit PDF** lze vložit jeden název na řádek nebo zadat vlastní oddělovač, například znak svislé čáry. Názvy se přiřadí vybraným stránkám v jejich aktuálním pořadí v dokumentu. Aplikace před výběrem složky zkontroluje počet a prázdné položky mezi oddělovači. Přípona PDF se doplní, pokud chybí. Prázdný seznam zachová číslované názvy. Seznam a oddělovač se při přepnutí dokumentu resetují společně s rozsahem.

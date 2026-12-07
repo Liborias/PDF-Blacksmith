@@ -65,6 +65,7 @@ const (
 	idRecentMore
 	idExportIncludeNotes
 	idExportRemovePrintNotes
+	idSplitImport
 )
 
 const (
@@ -1216,6 +1217,8 @@ func (a *app) command(id, notification int) {
 		postMessage.Call(a.window, wmClose, 0, 0)
 	case idSplitRun:
 		a.splitDocument()
+	case idSplitImport:
+		a.importSplitNames()
 	case idOCRRun:
 		a.startOCR()
 	case idOCRUndo:
@@ -1461,7 +1464,7 @@ func (a *app) updateActions() {
 	a.updateObjectActions()
 	a.updateHistoryButtons()
 	if a.detailsTab()==idExportTab {a.refreshExportContext()}
-	for _, button := range []uintptr{a.runButton, a.signButton, a.verifyButton, a.scanButton, a.splitButton, a.proofApply, a.ocr.start} {
+	for _, button := range []uintptr{a.runButton, a.signButton, a.verifyButton, a.scanButton, a.splitButton, a.splitImport, a.proofApply, a.ocr.start} {
 		setEnabled(button, ready)
 	}
 	a.updateMergeActions()
@@ -1579,6 +1582,12 @@ func (a *app) finish(result response) {
 	}
 	a.busy = false
 	a.pending = request{}
+	if req.Action == "split_name_import" {
+		a.finishSplitNamesImport(result)
+		a.updateActions()
+		a.view.schedule()
+		return
+	}
 	if req.Action == "merge_probe" {
 		a.finishMergeProbe(result)
 		a.updateActions()

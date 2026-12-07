@@ -429,3 +429,78 @@ class SplitTransactionTests(unittest.TestCase):
         self.assertEqual(list(self.output.iterdir()), [other])
         self.assertEqual(other.read_bytes(), b"other writer")
         self.assertEqual(self.src.read_bytes(), self.original)
+
+
+class SplitNameImportTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def importing(self, source):
+        return engine.dispatch(dict(action="split_name_import", input=str(source)))
+
+    def test_txt_preserves_user_delimiters_and_encoding(self):
+        source = self.root / "České názvy.txt"
+        text = "Přehled | Žádost\r\nPříloha"
+        for encoding in ("utf-8-sig", "utf-16", "cp1250"):
+            with self.subTest(encoding=encoding):
+                source.write_bytes(text.encode(encoding))
+                self.assertEqual(self.importing(source), dict(split_names_text=text.replace("\r\n", "\n"),
+                                                             split_names_literal=False))
+
+    def test_csv_quotes_and_first_column(self):
+        source = self.root / "čísla.csv"
+        for delimiter in (",", ";", "\t"):
+            with self.subTest(delimiter=delimiter):
+                source.write_text(f'"A, Příloha"{delimiter}ignorovat\n{delimiter}nepoužít\n"Výkaz; září"{delimiter}99\n',
+                                  encoding="utf-8-sig")
+                self.assertEqual(self.importing(source), dict(split_names_text="A, Příloha\nVýkaz; září",
+                                                             split_names_literal=True))
+        source.write_text('"Jméno, pouze jeden sloupec"\nDalší soubor\n', encoding="utf-8")
+        self.assertEqual(self.importing(source)["split_names_text"], "Jméno, pouze jeden sloupec\nDalší soubor")
+
+    def book(self, target="/xl/worksheets/start.xml", mode="Internal"):
+        from zipfile import ZipFile
+
+        source = self.root / "list.xlsx"
+        ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        ids = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        relationships = "http://schemas.openxmlformats.org/package/2006/relationships"
+        with ZipFile(source, "w") as archive:
+            archive.writestr("xl/workbook.xml", f'<workbook xmlns="{ns}" xmlns:r="{ids}"><sheets>'
+                             '<sheet name="Start" sheetId="50" r:id="main"/><sheet name="Jiný" sheetId="52" r:id="other"/>'
+                             '</sheets></workbook>')
+            archive.writestr("xl/_rels/workbook.xml.rels", f'<Relationships xmlns="{relationships}">'
+                             f'<Relationship Id="main" Type="{ids}/worksheet" Target="{target}" TargetMode="{mode}"/>'
+                             f'<Relationship Id="other" Type="{ids}/worksheet" Target="worksheets/other.xml"/>'
+                             '</Relationships>')
+            archive.writestr("xl/worksheets/start.xml", f'<worksheet xmlns="{ns}"><sheetData>'
+                             '<row><c r="A1" t="s"><v>0</v></c><c r="B1"><v>33</v></c></row>'
+                             '<row><c r="B2" t="inlineStr"><is><t>Jiný sloupec</t></is></c></row>'
+                             '<row><c r="A3" t="inlineStr"><is><t>Výpis, září</t></is></c></row>'
+                             '<row><c r="A4"><v>2026</v></c></row>'
+                             '</sheetData></worksheet>')
+            archive.writestr("xl/worksheets/other.xml", f'<worksheet xmlns="{ns}"><sheetData>'
+                             '<row><c r="A1"><v>999</v></c></row></sheetData></worksheet>')
+            archive.writestr("xl/sharedStrings.xml", f'<sst xmlns="{ns}"><si><r><t>Příloha</t></r>'
+                             '<r><t xml:space="preserve"> 1</t></r></si></sst>')
+        return source
+
+    def test_xlsx_uses_first_sheet_and_column(self):
+        for target in ("/xl/worksheets/start.xml", "worksheets/start.xml"):
+            source = self.book(target=target)
+            before = source.read_bytes()
+            self.assertEqual(self.importing(source), dict(split_names_text="Příloha 1\nVýpis, září\n2026",
+                                                         split_names_literal=True))
+            self.assertEqual(source.read_bytes(), before)
+
+    def test_import_rejects_bad_lists_before_exposing_names(self):
+        external = self.book(target="https://example.invalid/book.xml", mode="External")
+        with self.assertRaises(engine.UserError):
+            self.importing(external)
+        bad = self.root / "bad.csv"
+        for value in ('"unterminated', '"one\ntwo"\n', "\n  \n"):
+            bad.write_text(value, encoding="utf-8")
+            with self.assertRaises(engine.UserError):
+                self.importing(bad)

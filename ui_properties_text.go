@@ -291,6 +291,10 @@ const (
 	uiSplitNamesHelp                uiMessage = "win32.properties.SplitNamesHelp"
 	uiSplitSeparator                uiMessage = "win32.properties.SplitSeparator"
 	uiSplitSeparatorExample         uiMessage = "win32.properties.SplitSeparatorExample"
+	uiSplitImport                   uiMessage = "win32.properties.SplitImport"
+	uiSplitImportHelp               uiMessage = "win32.properties.SplitImportHelp"
+	uiSplitImportFiles              uiMessage = "win32.properties.SplitImportFiles"
+	uiSplitImportDone               uiMessage = "win32.properties.SplitImportDone"
 	uiSplitNamesCount               uiMessage = "win32.properties.SplitNamesCount"
 	uiSplitNamesEmptyEntry          uiMessage = "win32.properties.SplitNamesEmptyEntry"
 	uiSplitToFolder                 uiMessage = "win32.properties.SplitToFolder"
@@ -928,6 +932,10 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiSplitNamesHelp:                {Czech: "Jeden název na řádek, případně zadejte oddělovač. Prázdný seznam ponechá číslování.", English: "Enter one name per line or specify a separator. Leave the list blank to keep numbered names."},
 	uiSplitSeparator:                {Czech: "Oddělovač (volitelný)", English: "Separator (optional)"},
 	uiSplitSeparatorExample:         {Czech: "Např. ; nebo |", English: "e.g. ; or |"},
+	uiSplitImport:                   {Czech: "Načíst seznam…", English: "Import list…"},
+	uiSplitImportHelp:               {Czech: "TXT načte jako text. Z CSV se použije první sloupec, z XLSX první sloupec prvního listu.", English: "TXT is loaded as text. CSV uses the first column and XLSX uses the first column of the first sheet."},
+	uiSplitImportFiles:              {Czech: "Seznamy názvů (*.txt, *.csv, *.xlsx)", English: "Name lists (*.txt, *.csv, *.xlsx)"},
+	uiSplitImportDone:               {Czech: "Seznam názvů byl načten. Před rozdělením jej můžeš upravit.", English: "The name list was imported. You can edit it before splitting."},
 	uiSplitNamesCount:               {Czech: "Počet názvů (%d) musí odpovídat počtu vybraných stran (%d).", English: "The number of names (%d) must match the selected pages (%d)."},
 	uiSplitNamesEmptyEntry:          {Czech: "Mezi oddělovači chybí název souboru.", English: "A filename is missing between separators."},
 	uiSplitToFolder:                 {Czech: "Vybrat složku a rozdělit PDF…", English: "Choose folder and split PDF…"},
