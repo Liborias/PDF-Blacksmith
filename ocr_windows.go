@@ -119,9 +119,14 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	data := result.View
 	edit := pageEdit{draftBase: &base, draftAction: req.Action}
 	if req.ObjectEdit != nil && req.ObjectEdit.OrderGroup != 0 && data.OrderMemberToken != 0 {
+		path := req.ObjectEdit.OrderGroupPath
+		destination := path
+		if req.ObjectEdit.Operation == "extract_group_member" {
+			destination = parentLayerRowID(path)
+		}
 		edit.memberOrder = &layerMemberEdit{
-			page: v.page, group: req.ObjectEdit.OrderGroupPath,
-			before: req.ObjectEdit.Token, after: data.OrderMemberToken,
+			page: v.page, before: layerMemberLocation{path, req.ObjectEdit.Token},
+			after: layerMemberLocation{destination, data.OrderMemberToken},
 		}
 	}
 	if req.PageLocal && data.Pages == count && len(data.ChangedPages) != 0 {
@@ -134,7 +139,8 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		next := base
 		next.draft, next.draftInfo = req.Output, info
 		next.workingPages = v.remapWorkingPages(data.ChangedPages, data.WorkingRemap)
-		visuallyUnchanged := req.Action == "ocr" || (req.ObjectEdit != nil && req.ObjectEdit.Operation == "rename_object_group")
+		visuallyUnchanged := req.Action == "ocr" || (req.ObjectEdit != nil &&
+			(req.ObjectEdit.Operation == "rename_object_group" || req.ObjectEdit.Operation == "extract_group_member"))
 		edit.changedPages, edit.damage, edit.visuallyUnchanged = data.ChangedPages, a.draftDamage, visuallyUnchanged
 		next.history = []pageEdit{edit}
 		a.swapLocalVersion(next, data.ChangedPages, a.draftDamage, visuallyUnchanged)

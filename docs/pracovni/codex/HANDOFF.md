@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · C2.15 Vyjmutí člena ze skupiny
+
+V panelu **Vrstvy a objekty** je v kontextové nabídce grafického člena volba **Vyjmout ze skupiny**. Člen se přemístí o jednu úroveň výš při zachování polohy a pořadí vykreslení. Jestliže leží uprostřed, vznikne skupina před ním a skupina za ním. První zachová původní název a druhá dostane výchozí číslo.
+
+Vyjmutý člen je samostatný objekt PDF typu Form XObject se zdroji, transformací a ořezem původní kresby. Ořez se nese spolu s ním i při dalším přesunu. Vnořené seskupení vytvořené v Blacksmithu si uchová skupinové vlastnosti. Zamčený či skrytý vnější objekt chrání i vnořené členy. Příkaz je dostupný tam, kde lze bezpečně přehrát stav grafiky.
+
+PDFium a Poppler vykreslily obě strany shodně po vyjmutí prvního, prostředního, posledního i vnořeného člena. Prošla kontrola sdílených výskytů a zámků i přesun vyjmutého člena za původní hranici skupiny. Prošly Go testy pro Linux, kompilace a Go testy Windows x64, regrese objektů, čtečky a inventáře vrstev i 37 výstupních transakcí. Ve Wine prošla kontextová nabídka, ochrana zámkem a skrytím, výběr po vyjmutí, Ctrl+Z a Ctrl+Y, potvrzené uložení a opětovné otevření PDF. Samostatná kontrola ve Wine ověřila také vyjmutí ze třetí úrovně vnoření a návrat výběru v obou směrech historie.
+
+Čítač společného sestavení je **6/8**. Další krok k odsouhlasení je vložení existujícího grafického objektu do skupiny při zachování umístění a pořadí vykreslení.
+
 ## 7. prosince 2026 · C2.14 Pořadí členů ve vnořených skupinách
 
 Ve stromu **Vrstvy a objekty** fungují všechny čtyři příkazy pro změnu pořadí také uvnitř vnořených skupin vytvořených v Blacksmithu. Příkaz se drží pořadí ve vybrané skupině. Pracovní zámek nebo skrytí vnější skupiny chrání i její vnořené členy. Vložené cizí skupiny zůstávají pro řazení uvnitř uzavřené.

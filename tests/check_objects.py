@@ -1119,6 +1119,101 @@ def check_nested_group_member_order(work):
             raise AssertionError("Invalid nested target affected the output")
     assert source.read_bytes() == snapshot
 
+
+def check_extract_group_member(work):
+    fixture = work / "extract-fixtures"
+    fixture.mkdir()
+    check_group_member_order(fixture)
+    source = fixture / "member-order-shared.pdf"
+    original = source.read_bytes()
+
+    def tree(path, page=1):
+        return dispatch(dict(action="page_inventory", input=str(path), view=dict(page=page)))["inventory"]["items"]
+
+    inventory = tree(source)
+    group, shared = [item for item in inventory if item["kind"] == "object_group"]
+    position = inventory.index(group)
+    members = group["children"]
+    assert all(item["member_order"]["extractable"] for item in members)
+    for index in range(len(members)):
+        target = work/f"extracted-{index}.pdf"
+        req = dict(action="object_edit", input=str(source), output=str(target), page_local=True,
+                   object_edit=dict(operation="extract_group_member", order_group=group["object"],
+                                    order_group_path=group["id"], token=members[index]["member_order"]["token"]),
+                   view=dict(blocked_objects=[shared["object"]], track_working_tokens=[shared["object"]]))
+        result = dispatch(req)
+        selected = result["order_member_token"]
+        assert result["changed_pages"] == [1]
+        assert result["moved_selection"]["object_tokens"] == [selected]
+        output = tree(target)
+        isolated = output[position+(index > 0)]
+        assert isolated["object"] == selected and len(isolated["children"]) == 1
+        assert isolated["children"][0]["kind"] == members[index]["kind"]
+        assert isolated["kind"] == ("object_group" if index == 2 else "form")
+        shared_output = output[-1]
+        assert shared_output["kind"] == "object_group" and shared_output["name"] == shared["name"]
+        assert result["working_remap"] == {shared["object"]: shared_output["object"]}
+        num_parts = 3 if index == 1 else 2
+        residual = [item for item in output[position:position+num_parts] if item["object"] != selected]
+        assert residual[0]["name"] == group["name"]
+        assert [row["kind"] for part in residual for row in part["children"]] == [
+            member["kind"] for i, member in enumerate(members) if i != index]
+        if len(residual) == 2:
+            assert residual[0]["group_number"] != residual[1]["group_number"]
+            assert "name" not in residual[1]
+        assert tree(target, 2) == tree(source, 2)
+        with Pdf.open(target) as pdf:
+            assert not pdf.check_pdf_syntax()
+        with PdfDocument(source) as before, PdfDocument(target) as after:
+            assert all(before[i].render(scale=2).to_pil().tobytes() == after[i].render(scale=2).to_pil().tobytes()
+                       for i in range(len(before)))
+        if index == 1:
+            moved_pdf = work / "extracted-member-moved.pdf"
+            bounds = next(item["bounds"] for item in probe(target) if item["token"] == selected)
+            dispatch(dict(action="object_edit", input=str(target), output=str(moved_pdf), page_local=True,
+                          object_edit=dict(operation="move", token=selected, delta=[140, 50])))
+            moved = probe(moved_pdf)[position+1]
+            assert all(abs(new - old - delta) < .001 for new, old, delta in zip(moved["bounds"], bounds, (140, 50, 140, 50)))
+            remaining_pdf = work/"one-member-ungrouped.pdf"
+            dispatch(dict(action="object_edit", input=str(target), output=str(remaining_pdf),
+                          object_edit=dict(operation="ungroup_objects", token=residual[0]["object"])))
+            assert tree(remaining_pdf)[position]["kind"] == members[0]["kind"]
+
+    rejected = work/"extraction-not-written.pdf"
+    for overrides in ({"view": {"blocked_objects": [group["object"]]}},
+                      {"object_edit": {**req["object_edit"], "token": 100000}}):
+        try:
+            dispatch({**req, "output": str(rejected), **overrides})
+        except UserError:
+            assert not rejected.exists()
+        else:
+            raise AssertionError("An invalid or locked extraction wrote a PDF")
+    assert source.read_bytes() == original
+
+    source = work / "nested-extract-source.pdf"
+    target = work / "nested-extracted.pdf"
+    nested_group_order_fixture(source)
+    root, shared, imported = tree(source)
+    middle = root["children"][0]
+    inner = middle["children"][0]
+    first = inner["children"][0]["member_order"]["token"]
+    result = dispatch(dict(action="object_edit", input=str(source), output=str(target), page_local=True,
+                           object_edit=dict(operation="extract_group_member", order_group=root["object"],
+                                            order_group_path=inner["id"], token=first),
+                           view=dict(track_working_tokens=[shared["object"]])))
+    assert "moved_selection" not in result
+    assert result["working_remap"] == {shared["object"]: shared["object"]}
+    revised, unchanged, foreign = tree(target)
+    assert unchanged == shared and foreign == imported
+    assert revised["children"][1] == root["children"][1]
+    direct_children = revised["children"][0]["children"]
+    assert direct_children[0]["member_order"]["token"] == result["order_member_token"]
+    assert direct_children[0]["kind"] == "form" and direct_children[0]["children"][0]["kind"] == "path"
+    assert direct_children[1]["name"] == inner["name"] and len(direct_children[1]["children"]) == 1
+    with PdfDocument(source) as before, PdfDocument(target) as after:
+        assert all(before[i].render(scale=2).to_pil().tobytes() == after[i].render(scale=2).to_pil().tobytes()
+                   for i in range(len(before)))
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-objects-") as directory:
         check_objects(Path(directory))
@@ -1129,5 +1224,6 @@ if __name__ == "__main__":
         check_group_objects(Path(directory))
         check_group_member_order(Path(directory))
         check_nested_group_member_order(Path(directory))
+        check_extract_group_member(Path(directory))
         check_shading_and_group_order(Path(directory))
     print("Object edits, image clipping, graphics state, rotated paste and bookmarks passed.")

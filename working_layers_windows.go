@@ -94,8 +94,11 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 		} {
 			_, neighbor := objectOrderRequest(option.id, member.FrontNeighbor, member.BackNeighbor)
 			items = append(items, popupItem{label: a.uiText(option.label), disabled: blocked || neighbor == 0})
-			commands = append(commands, func() { a.reorderLayerMember(row, option.id) })
+			commands = append(commands, func() { a.editLayerMember(row, option.id) })
 		}
+		items = append(items, popupItem{separator: true},
+			popupItem{label: a.uiText(uiExtractGroupMember), disabled: blocked || !member.Extractable})
+		commands = append(commands, nil, func() { a.editLayerMember(row, idObjectExtractGroupMember) })
 	}
 	if node := row.item; node != nil && node.Object != 0 && node.Kind != "widget" {
 		if len(items) > 0 {

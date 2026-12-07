@@ -4,13 +4,14 @@ import "strings"
 
 type layerMemberOrder struct {
 	Token         int
-	FrontNeighbor int `json:"front_neighbor"`
-	BackNeighbor  int `json:"back_neighbor"`
+	Extractable   bool `json:"extractable"`
+	FrontNeighbor int  `json:"front_neighbor"`
+	BackNeighbor  int  `json:"back_neighbor"`
 }
 
 type layerMemberEdit struct {
-	page, before, after int
-	group               string
+	page          int
+	before, after layerMemberLocation
 }
 
 type layerMemberLocation struct {
@@ -39,7 +40,7 @@ func (a *app) canOrderLayerMember(row layerTreeRow) bool {
 		v.workingPages[key.source][inventoryTarget{object: row.rootObject}] == 0
 }
 
-func (a *app) reorderLayerMember(row layerTreeRow, id int) {
+func (a *app) editLayerMember(row layerTreeRow, id int) {
 	member := row.orderMember()
 	key, selected := a.layers.key, a.layers.selected()
 	if member == nil || selected.id != row.id || !a.canOrderLayerMember(row) {
@@ -47,19 +48,23 @@ func (a *app) reorderLayerMember(row layerTreeRow, id int) {
 	}
 	if a.saveInlineBefore(func() {
 		if a.layers.key == key {
-			a.reorderLayerMember(row, id)
+			a.editLayerMember(row, id)
 		}
 	}) {
 		return
 	}
+	path := parentLayerRowID(row.id)
 	operation, neighbor := objectOrderRequest(id, member.FrontNeighbor, member.BackNeighbor)
-	if neighbor == 0 {
+	extract := id == idObjectExtractGroupMember && member.Extractable
+	if extract {
+		operation = "extract_group_member"
+	} else if neighbor == 0 {
 		return
 	}
 	setFocus.Call(a.window)
 	a.runObjectEdit(key.source, objectEditRequest{
 		Operation: operation, Token: member.Token, OrderNeighbor: neighbor,
-		OrderGroup: row.rootObject, OrderGroupPath: parentLayerRowID(row.id),
+		OrderGroup: row.rootObject, OrderGroupPath: path, RetainSelection: extract && parentLayerRowID(path) == "",
 	})
 }
 
@@ -69,17 +74,17 @@ func (a *app) restoreOrderedLayerMember(edit *layerMemberEdit, forward bool) {
 		p.key.tab != a.activeTab || p.key.generation != v.generation {
 		return
 	}
-	token := edit.before
+	location := edit.before
 	if forward {
-		token = edit.after
+		location = edit.after
 	}
 	if p.folded == nil {
 		p.folded = make(map[string]bool)
 	}
-	for id := edit.group; id != ""; id = parentLayerRowID(id) {
+	for id := location.group; id != ""; id = parentLayerRowID(id) {
 		p.folded[id] = false
 	}
-	p.orderFocus = layerMemberLocation{edit.group, token}
+	p.orderFocus = location
 	if p.model != nil {
 		a.rebuildLayerRows(false)
 		a.focusOrderedLayerMember()
@@ -94,11 +99,22 @@ func (a *app) focusOrderedLayerMember() {
 		return
 	}
 	for i, row := range p.rows {
-		if member := row.orderMember(); parentLayerRowID(row.id) == location.group &&
-			member != nil && member.Token == location.token {
-			sendMessage.Call(p.list, 0x0186, uintptr(i), 0) // LB_SETCURSEL
-			a.scrollPanes[p.list].reflow()
-			return
+		if !row.matchesMemberLocation(location) {
+			continue
 		}
+		sendMessage.Call(p.list, 0x0186, uintptr(i), 0) // LB_SETCURSEL
+		a.scrollPanes[p.list].reflow()
+		return
 	}
+}
+
+func (row layerTreeRow) matchesMemberLocation(location layerMemberLocation) bool {
+	if row.item == nil || parentLayerRowID(row.id) != location.group {
+		return false
+	}
+	if location.group == "" {
+		return row.item.Object == location.token
+	}
+	member := row.orderMember()
+	return member != nil && member.Token == location.token
 }

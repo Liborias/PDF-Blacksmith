@@ -41,6 +41,7 @@ const (
 	idObjectToBack
 	idObjectRenameGroup
 	idObjectDeleteGroup
+	idObjectExtractGroupMember
 )
 
 type objectEditRequest struct {
@@ -537,7 +538,7 @@ func (a *app) runObjectEdit(source int, edit objectEditRequest) {
 	req.View.Page, req.View.Rotation = source, v.rotations[source-1]
 	req.ObjectEdit = &edit
 	switch edit.Operation {
-	case "raise_object", "lower_object", "raise_to_front", "lower_to_back", "group_objects", "ungroup_objects", "rename_object_group", "delete":
+	case "raise_object", "lower_object", "raise_to_front", "lower_to_back", "group_objects", "ungroup_objects", "rename_object_group", "extract_group_member", "delete":
 		req.View.BlockedObjects = v.workingTokens(source)
 	}
 	a.runDamagedDraft(req, "Upravuji objekt…", 0, a.objectEditDamage(source, edit))

@@ -926,7 +926,8 @@ def edit_object_document(src, request):
     operation = edit.get("operation")
     ordering = operation in {"raise_object", "lower_object", "raise_to_front", "lower_to_back"}
     grouping = operation in {"group_objects", "ungroup_objects", "rename_object_group"}
-    exact_remap = ordering or grouping or operation == "delete"
+    extracting = operation == "extract_group_member"
+    exact_remap = ordering or grouping or extracting or operation == "delete"
     state = src.stat()
 
     def select(document):
@@ -988,6 +989,15 @@ def edit_object_document(src, request):
                         moved, working_remap = reorder_object(
                             document, page, operators, list(draws(page, operators)), edit,
                             view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                elif extracting:
+                    from object_group import extract_group_member
+                    if request.get("text_selection"):
+                        raise ObjectError("Vyberte jednoho člena skupiny.")
+                    member_token, working_remap, at_page = extract_group_member(
+                        document, page, operators, list(draws(page, operators)), edit,
+                        view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                    if at_page:
+                        moved = {"object_tokens": [member_token], "text_tokens": []}
                 elif grouping:
                     from object_group import group_objects, rename_object_group, ungroup_objects
                     if request.get("text_selection"):
@@ -1029,6 +1039,8 @@ def edit_object_document(src, request):
                 raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
     except ObjectError as exc:
         raise UserError(str(exc)) from exc
+    if extracting:
+        return {**description, "message": "Člen byl vyjmut ze skupiny."}
     if grouping:
         message = {"group_objects": "Objekty byly seskupeny.", "ungroup_objects": "Skupina byla rozdělena.",
                    "rename_object_group": "Název skupiny byl změněn."}[operation]

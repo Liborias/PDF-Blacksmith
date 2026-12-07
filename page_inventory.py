@@ -5,7 +5,7 @@ from itertools import islice
 import pikepdf as pdf
 
 from object_edit import PAINT, draws, has_xfa, movable_widgets, object_group_name
-from object_group import MAX_FORM_DEPTH, can_order_members
+from object_group import MAX_FORM_DEPTH, can_order_members, extraction_state
 from object_order import describe_order_neighbors
 from text_edit import STRIKE, pikepdf_operators, strike_end
 
@@ -223,10 +223,11 @@ def inspect_page(document, page):
             # give their local tokens the meaning of root canvas tokens.
             by_operator = {int(item["id"].rsplit("/", 1)[1]): item for item in target}
             members = []
+            can_extract = extraction_state(operators, candidates.values(), next(iter(candidates.values()))) is not None
             for token, draw in candidates.items():
                 index = draw.end-2 if draw.mask else token
                 if (item := by_operator.get(index)) is not None:
-                    order = {"token": token}
+                    order = {"token": token, "extractable": can_extract}
                     item["member_order"] = order
                     members.append(order)
             describe_order_neighbors(operators, list(candidates.values()), members)

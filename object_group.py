@@ -111,15 +111,24 @@ def replace_group_occurrence(document, page, operators, index, replacement):
 def replace_group_reference(resources, operators, index, replacement):
     # A caller's Form or resources can also be shared, so copy the resource
     # table and change just one Do instruction at this level.
-    resources = pdf.Dictionary(resources)
-    xobjects = pdf.Dictionary(resources.XObject)
+    resources = with_group_xobjects(resources)
+    paint = add_group_reference(resources.XObject, replacement)
+    content = [*operators[:index], paint, *operators[index+1:]]
+    return resources, content
+
+
+def with_group_xobjects(resources):
+    copied = pdf.Dictionary(resources)
+    copied.XObject = pdf.Dictionary(resources.XObject)
+    return copied
+
+
+def add_group_reference(xobjects, form):
     name = pdf.Name.random(prefix="PBGroup")
     while name in xobjects:
         name = pdf.Name.random(prefix="PBGroup")
-    xobjects[name] = replacement
-    resources.XObject = xobjects
-    content = [*operators[:index], instruction("Do", name), *operators[index+1:]]
-    return resources, content
+    xobjects[name] = form
+    return instruction("Do", name)
 
 
 def copy_group_contents(document, form, content, resources):
@@ -137,7 +146,7 @@ def can_order_members(form):
             and not any(key in form for key in ("/Group", "/OC", "/StructParent", "/StructParents", "/Ref")))
 
 
-def reorder_group_member(document, page, operators, candidates, edit, blocked, tracked):
+def read_group_branch(page, operators, candidates, edit, blocked):
     root = edit["order_group"]
     if type(root) is not int or root in blocked:
         raise ObjectError("Vyberte člena odemčené a viditelné skupiny.")
@@ -169,13 +178,23 @@ def reorder_group_member(document, page, operators, candidates, edit, blocked, t
         operators = pikepdf_operators(form)
         candidates = list(draws(page, operators, resources=resources))
 
+    return frames, operators, candidates
+
+
+def reorder_group_member(document, page, operators, candidates, edit, blocked, tracked):
+    frames, operators, members = read_group_branch(page, operators, candidates, edit, blocked)
+    form = frames[-1][0]
     if sum((str(op.operator) == "q") - (str(op.operator) == "Q") for op in operators) != 0 or minimum_graphics_depth((operators,)) < 0:
         raise ObjectError("Stav grafiky ve skupině nelze bezpečně zachovat.")
-    content = reordered_paints(operators, candidates, edit, (), separate_members=True)
+    content = reordered_paints(operators, members, edit, (), separate_members=True)
     member = edit["token"]
     new_token = remap_content_tokens(operators, content, (member,))[member]
+    replacement = copy_group_contents(document, form, content, form.Resources)
+    write_group_branch(document, page, frames, replacement)
+    return new_token, {token: token for token in tracked}
 
-    replacement = copy_group_contents(document, form, content, resources)
+
+def write_group_branch(document, page, frames, replacement):
     for index in range(len(frames)-1, 0, -1):
         parent = frames[index-1][0]
         _, parent_ops, slot, parent_resources = frames[index]
@@ -184,7 +203,73 @@ def reorder_group_member(document, page, operators, candidates, edit, blocked, t
 
     _, page_ops, slot, _ = frames[0]
     replace_group_occurrence(document, page, page_ops, slot, replacement)
-    return new_token, {token: token for token in tracked}
+
+
+def extraction_state(operators, members, selected):
+    layers, state = [[]], None
+    cursor = 0
+    for member in members:
+        if not apply_state(operators[cursor:member.first], layers):
+            return None
+        if member == selected:
+            state = [layer[:] for layer in layers]
+        cursor = member.end
+    if not apply_state(operators[cursor:], layers) or len(layers) != 1:
+        return None
+    return state
+
+
+def extract_group_member(document, page, operators, candidates, edit, blocked, tracked):
+    frames, local_ops, members = read_group_branch(page, operators, candidates, edit, blocked)
+    selected, = selected_draws(members, {"token": edit.get("token")})
+    layers = extraction_state(local_ops, members, selected)
+    if layers is None:
+        raise ObjectError("Člena nelze vyjmout se zachováním grafického stavu skupiny.")
+    form, parent_ops, slot, parent_resources = frames[-1]
+    resources = with_group_xobjects(parent_resources)
+    parts = []
+    position = members.index(selected)
+    if position > 0:
+        before = [*local_ops[:selected.first], *(instruction("Q") for _ in layers[1:])]
+        first = copy_group_contents(document, form, before, form.Resources)
+        parts.append(add_group_reference(resources.XObject, first))
+
+    # Keep the original Form coordinate system and clipping box attached to
+    # the isolated paint, so they also travel with it in later transforms.
+    member = [*chain.from_iterable(layers), *local_ops[selected.first:selected.end]]
+    standalone = copy_group_contents(document, form, member, form.Resources)
+    for key in ("/PBObjectGroup", "/PBGroupName", "/PBGroupNumber"):
+        if key in standalone:
+            del standalone[key]
+    if selected.kind == "form":
+        name = local_ops[selected.first].operands[0]
+        child = form.Resources.XObject[str(name)]
+        if can_order_members(child):
+            standalone.PBObjectGroup = True
+            standalone.PBGroupNumber = next_group_number(resources)
+            if child.get("/PBGroupName") is not None:
+                standalone.PBGroupName = child.PBGroupName
+
+    token = slot+len(parts)+1
+    parts.append(add_group_reference(resources.XObject, standalone))
+    if position < len(members)-1:
+        after = [*remaining_state(layers), *local_ops[selected.end:]]
+        last = copy_group_contents(document, form, after, form.Resources)
+        if position > 0:
+            last.PBGroupNumber = next_group_number(resources)
+            if "/PBGroupName" in last:
+                del last["/PBGroupName"]
+        parts.append(add_group_reference(resources.XObject, last))
+
+    content = [*parent_ops[:slot], *parts, *parent_ops[slot+1:]]
+    if len(frames) == 1:
+        page.obj.Resources = resources
+        page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+        return token, remap_content_tokens(parent_ops, content, tracked), True
+
+    parent = copy_group_contents(document, frames[-2][0], content, resources)
+    write_group_branch(document, page, frames[:-1], parent)
+    return token, {token: token for token in tracked}, False
 
 
 def ungroup_objects(document, page, operators, candidates, edit, blocked, tracked):
@@ -212,7 +297,7 @@ def ungroup_objects(document, page, operators, candidates, edit, blocked, tracke
     children = pikepdf_operators(form)
     paints = list(draws(page, children, resources=resources))
     names = [str(op.operator) for op in children]
-    if (len(paints) < 2 or len(paints) != sum(name in PAINT | {"Do", "sh", "INLINE IMAGE"} for name in names)
+    if (not paints or len(paints) != sum(name in PAINT | {"Do", "sh", "INLINE IMAGE"} for name in names)
             or names.count("q") != names.count("Q") or minimum_graphics_depth((children,)) < 0):
         raise ObjectError("Samostatné členy skupiny nelze bezpečně určit.")
     prefix = [instruction("q")]
