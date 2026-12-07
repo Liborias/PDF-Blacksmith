@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · C2.14 Pořadí členů ve vnořených skupinách
+
+Ve stromu **Vrstvy a objekty** fungují všechny čtyři příkazy pro změnu pořadí také uvnitř vnořených skupin vytvořených v Blacksmithu. Příkaz se drží pořadí ve vybrané skupině. Pracovní zámek nebo skrytí vnější skupiny chrání i její vnořené členy. Vložené cizí skupiny zůstávají pro řazení uvnitř uzavřené.
+
+Zápis sleduje jednotlivé výskyty skupin od stránky k upravovanému členu. Zkopíruje pouze příkazy a tabulky zdrojů v dotčené větvi. Regrese používá stejnou referenci a stejné jméno zdroje u více výskytů na třech úrovních a na dvou stránkách. PDFium i Poppler po vykreslení obou stran odpovídají referenci. Prošel zpětný přesun, zámek, odmítnutí neplatné cesty i pokusu o zásah do cizí skupiny.
+
+Ve Wine prošla kontextová nabídka uvnitř vnořené skupiny, ochrana zámkem a skrytím vnější skupiny, zachování rozbalené větve a zvýraznění člena, Ctrl+Z a Ctrl+Y, potvrzené uložení a nové otevření. Prošly Go testy pro Linux, kompilace a Go testy Windows x64 i regrese inventáře vrstev, čtečky a 37 výstupních transakcí.
+
+Čítač společného sestavení je **5/8**. Další krok k odsouhlasení je vyjmout jednotlivého člena ze skupiny se zachováním jeho umístění a pořadí kresby.
+
 ## 7. prosince 2026 · C2.13 Pořadí přímých členů skupiny
 
 V panelu **Vrstvy a objekty** nabízí kontextová nabídka přímého člena skupiny vytvořené v Blacksmithu volby **O úroveň výš**, **O úroveň níž**, **Přesunout do popředí** a **Přesunout do pozadí**. Příkazy se řídí dosažitelným pořadím kresby uvnitř skupiny. Pracovní zámek nebo skrytí nadřazené skupiny příkazy znepřístupní. Vnořená skupina se v této etapě posouvá jako jeden člen.

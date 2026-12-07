@@ -5,14 +5,14 @@ from itertools import islice
 import pikepdf as pdf
 
 from object_edit import PAINT, draws, has_xfa, movable_widgets, object_group_name
-from object_group import can_order_members
+from object_group import MAX_FORM_DEPTH, can_order_members
 from object_order import describe_order_neighbors
 from text_edit import STRIKE, pikepdf_operators, strike_end
 
 
 MAX_ITEMS = 4000
 MAX_OPERATORS = 180_000
-MAX_DEPTH = 8
+MAX_DEPTH = MAX_FORM_DEPTH
 MAX_LAYERS = 256
 MAX_MEMBERSHIPS = 16
 
@@ -212,7 +212,7 @@ def inspect_page(document, page):
                                 cached_forms[identity] = child_ops
                         visit(child_ops, child_resources,
                               children, item["id"], (*ancestors, identity), groups, render_mode,
-                              orderable=root and token != 0 and can_order_members(xobject))
+                              orderable=(root or orderable) and index in candidates and can_order_members(xobject))
                     except (pdf.PdfError, TypeError, ValueError):
                         limited = True
                     if children:

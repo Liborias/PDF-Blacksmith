@@ -10,6 +10,9 @@ from object_order import (apply_state, close_local_scopes, common_graphics_start
 from text_edit import IDENTITY, TextError, compose, instruction, invert, pikepdf_operators, transform_point
 
 
+MAX_FORM_DEPTH = 8
+
+
 def next_group_number(resources):
     highest = 0
     for entry in resources.get("/XObject", {}).values():
@@ -100,12 +103,32 @@ def rename_object_group(document, page, operators, candidates, edit, blocked, tr
 
 
 def replace_group_occurrence(document, page, operators, index, replacement):
-    resources = pdf.Dictionary(page.resources)
-    resources.XObject = pdf.Dictionary(resources.XObject)
+    resources, content = replace_group_reference(page.resources, operators, index, replacement)
     page.obj.Resources = resources
-    resource = page.add_resource(replacement, pdf.Name.XObject, prefix="PBGroup", replace_existing=False)
-    content = [*operators[:index], instruction("Do", resource), *operators[index+1:]]
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+
+
+def replace_group_reference(resources, operators, index, replacement):
+    # A caller's Form or resources can also be shared, so copy the resource
+    # table and change just one Do instruction at this level.
+    resources = pdf.Dictionary(resources)
+    xobjects = pdf.Dictionary(resources.XObject)
+    name = pdf.Name.random(prefix="PBGroup")
+    while name in xobjects:
+        name = pdf.Name.random(prefix="PBGroup")
+    xobjects[name] = replacement
+    resources.XObject = xobjects
+    content = [*operators[:index], instruction("Do", name), *operators[index+1:]]
+    return resources, content
+
+
+def copy_group_contents(document, form, content, resources):
+    replacement = document.make_stream(pdf.unparse_content_stream(content))
+    for key, value in form.items():
+        if key not in ("/Length", "/Filter", "/DecodeParms", "/DL", "/Resources"):
+            replacement[key] = value
+    replacement.Resources = resources
+    return replacement
 
 
 def can_order_members(form):
@@ -115,27 +138,52 @@ def can_order_members(form):
 
 
 def reorder_group_member(document, page, operators, candidates, edit, blocked, tracked):
-    token = edit["order_group"]
-    group = next((item for item in candidates if item.token == token and item.kind == "form"), None)
-    if type(token) is not int or group is None or token in blocked:
+    root = edit["order_group"]
+    if type(root) is not int or root in blocked:
         raise ObjectError("Vyberte člena odemčené a viditelné skupiny.")
-    resource = operators[group.first].operands[0]
-    form = page.resources.get("/XObject", {}).get(str(resource))
-    if not can_order_members(form):
-        raise ObjectError("Změna pořadí vyžaduje upravitelnou skupinu vytvořenou v PDF Blacksmithu.")
-    children = pikepdf_operators(form)
-    if sum((str(op.operator) == "q") - (str(op.operator) == "Q") for op in children) != 0 or minimum_graphics_depth((children,)) < 0:
-        raise ObjectError("Stav grafiky ve skupině nelze bezpečně zachovat.")
-    members = list(draws(page, children, resources=form.Resources))
-    content = reordered_paints(children, members, edit, (), separate_members=True)
-    member = edit["token"]
-    new_token = remap_content_tokens(children, content, (member,))[member]
+    path = edit.get("order_group_path", str(root))
+    if not isinstance(path, str):
+        raise ObjectError("Cesta ke skupině je neplatná.")
+    parts = path.split("/", MAX_FORM_DEPTH)
+    try:
+        tokens = [int(part) for part in parts]
+    except ValueError as exc:
+        raise ObjectError("Cesta ke skupině je neplatná.") from exc
+    if len(tokens) > MAX_FORM_DEPTH or tokens[0] != root or any(token < 1 for token in tokens):
+        raise ObjectError("Cesta ke skupině je neplatná.")
 
-    replacement = document.make_stream(pdf.unparse_content_stream(content))
-    for key, value in form.items():
-        if key not in ("/Length", "/Filter", "/DecodeParms", "/DL"):
-            replacement[key] = value
-    replace_group_occurrence(document, page, operators, group.first, replacement)
+    frames = []
+    visited = set()
+    resources = page.resources
+    for token in tokens:
+        group = next((item for item in candidates if item.token == token and item.kind == "form"), None)
+        if group is None:
+            raise ObjectError("Vybraná skupina se mezitím změnila.")
+        name = operators[group.first].operands[0]
+        form = resources.get("/XObject", {}).get(str(name))
+        if not can_order_members(form) or form.objgen in visited:
+            raise ObjectError("Změna pořadí vyžaduje upravitelnou skupinu vytvořenou v PDF Blacksmithu.")
+        visited.add(form.objgen)
+        frames.append((form, operators, group.first, resources))
+        resources = form.Resources
+        operators = pikepdf_operators(form)
+        candidates = list(draws(page, operators, resources=resources))
+
+    if sum((str(op.operator) == "q") - (str(op.operator) == "Q") for op in operators) != 0 or minimum_graphics_depth((operators,)) < 0:
+        raise ObjectError("Stav grafiky ve skupině nelze bezpečně zachovat.")
+    content = reordered_paints(operators, candidates, edit, (), separate_members=True)
+    member = edit["token"]
+    new_token = remap_content_tokens(operators, content, (member,))[member]
+
+    replacement = copy_group_contents(document, form, content, resources)
+    for index in range(len(frames)-1, 0, -1):
+        parent = frames[index-1][0]
+        _, parent_ops, slot, parent_resources = frames[index]
+        new_resources, new_ops = replace_group_reference(parent_resources, parent_ops, slot, replacement)
+        replacement = copy_group_contents(document, parent, new_ops, new_resources)
+
+    _, page_ops, slot, _ = frames[0]
+    replace_group_occurrence(document, page, page_ops, slot, replacement)
     return new_token, {token: token for token in tracked}
 
 

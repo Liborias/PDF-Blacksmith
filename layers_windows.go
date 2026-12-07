@@ -36,7 +36,7 @@ type inventoryTarget struct{ object, text int }
 type layerTreeRow struct {
 	id, label string
 	depth     int
-	parentObject int
+	rootObject int
 	branch    bool
 	item      *inventoryItem
 	shortLabel, state string // PDF layer state; presentation only.
@@ -249,11 +249,11 @@ func (a *app) appendLayerRows() {
 	}
 	counts := make(map[string]int)
 	var appendItems func([]inventoryItem, int, int, bool)
-	appendItems = func(items []inventoryItem, depth, parentObject int, visible bool) {
+	appendItems = func(items []inventoryItem, depth, rootObject int, visible bool) {
 		for index := len(items)-1; index >= 0; index-- {
 			item := &items[index]
 			counts[item.Kind]++
-			row := layerTreeRow{id: item.ID, depth: depth, parentObject: parentObject, branch: len(item.Children) > 0, item: item}
+			row := layerTreeRow{id: item.ID, depth: depth, rootObject: rootObject, branch: len(item.Children) > 0, item: item}
 			if visible {
 				kindLabel:=layerItemNames[item.Kind]
 				if kindLabel=="" { kindLabel=uiObjects }
@@ -285,7 +285,11 @@ func (a *app) appendLayerRows() {
 				}
 				p.rows = append(p.rows, row)
 			}
-			appendItems(item.Children, depth+1, item.Object, visible && !p.isFolded(row))
+			childRoot := rootObject
+			if depth == 1 {
+				childRoot = item.Object
+			}
+			appendItems(item.Children, depth+1, childRoot, visible && !p.isFolded(row))
 		}
 	}
 	appendItems(model.Items, 1, 0, true)

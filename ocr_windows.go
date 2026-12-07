@@ -120,7 +120,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	edit := pageEdit{draftBase: &base, draftAction: req.Action}
 	if req.ObjectEdit != nil && req.ObjectEdit.OrderGroup != 0 && data.OrderMemberToken != 0 {
 		edit.memberOrder = &layerMemberEdit{
-			page: v.page, group: req.ObjectEdit.OrderGroup,
+			page: v.page, group: req.ObjectEdit.OrderGroupPath,
 			before: req.ObjectEdit.Token, after: data.OrderMemberToken,
 		}
 	}

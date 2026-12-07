@@ -1,6 +1,6 @@
 package main
 
-import "strconv"
+import "strings"
 
 type layerMemberOrder struct {
 	Token         int
@@ -9,15 +9,24 @@ type layerMemberOrder struct {
 }
 
 type layerMemberEdit struct {
-	page, group, before, after int
+	page, before, after int
+	group               string
 }
 
 type layerMemberLocation struct {
-	group, token int
+	group string
+	token int
+}
+
+func parentLayerRowID(id string) string {
+	if end := strings.LastIndexByte(id, '/'); end >= 0 {
+		return id[:end]
+	}
+	return ""
 }
 
 func (row layerTreeRow) orderMember() *layerMemberOrder {
-	if row.item == nil || row.parentObject == 0 {
+	if row.item == nil || row.rootObject == 0 {
 		return nil
 	}
 	return row.item.MemberOrder
@@ -27,7 +36,7 @@ func (a *app) canOrderLayerMember(row layerTreeRow) bool {
 	v, key := a.view, a.layers.key
 	return !a.busy && !a.full && !a.objects.crop.active && v.ready() && !v.overview &&
 		key.tab == a.activeTab && key.generation == v.generation && key.source == v.order[v.page] &&
-		v.workingPages[key.source][inventoryTarget{object: row.parentObject}] == 0
+		v.workingPages[key.source][inventoryTarget{object: row.rootObject}] == 0
 }
 
 func (a *app) reorderLayerMember(row layerTreeRow, id int) {
@@ -49,7 +58,8 @@ func (a *app) reorderLayerMember(row layerTreeRow, id int) {
 	}
 	setFocus.Call(a.window)
 	a.runObjectEdit(key.source, objectEditRequest{
-		Operation: operation, Token: member.Token, OrderNeighbor: neighbor, OrderGroup: row.parentObject,
+		Operation: operation, Token: member.Token, OrderNeighbor: neighbor,
+		OrderGroup: row.rootObject, OrderGroupPath: parentLayerRowID(row.id),
 	})
 }
 
@@ -66,7 +76,9 @@ func (a *app) restoreOrderedLayerMember(edit *layerMemberEdit, forward bool) {
 	if p.folded == nil {
 		p.folded = make(map[string]bool)
 	}
-	p.folded[strconv.Itoa(edit.group)] = false
+	for id := edit.group; id != ""; id = parentLayerRowID(id) {
+		p.folded[id] = false
+	}
 	p.orderFocus = layerMemberLocation{edit.group, token}
 	if p.model != nil {
 		a.rebuildLayerRows(false)
@@ -82,7 +94,7 @@ func (a *app) focusOrderedLayerMember() {
 		return
 	}
 	for i, row := range p.rows {
-		if member := row.orderMember(); row.parentObject == location.group &&
+		if member := row.orderMember(); parentLayerRowID(row.id) == location.group &&
 			member != nil && member.Token == location.token {
 			sendMessage.Call(p.list, 0x0186, uintptr(i), 0) // LB_SETCURSEL
 			a.scrollPanes[p.list].reflow()

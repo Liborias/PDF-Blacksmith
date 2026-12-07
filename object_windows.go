@@ -50,6 +50,7 @@ type objectEditRequest struct {
 	Token      int         `json:"token,omitempty"`
 	OrderNeighbor int      `json:"order_neighbor,omitempty"`
 	OrderGroup int         `json:"order_group,omitempty"`
+	OrderGroupPath string  `json:"order_group_path,omitempty"`
 	Tokens     []int       `json:"tokens,omitempty"`
 	Delta      textPoint   `json:"delta,omitempty"`
 	SelectionScale float64  `json:"selection_scale,omitempty"`
