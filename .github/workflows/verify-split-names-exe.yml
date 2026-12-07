@@ -36,6 +36,7 @@ jobs:
           cd ..
           python - <<'PY'
           from pathlib import Path
+          from subprocess import check_output
           from struct import unpack_from
           from zipfile import ZipFile
           from io import BytesIO
@@ -46,8 +47,8 @@ jobs:
           start = pos - size - offset
           with ZipFile(BytesIO(data[start:pos + 22 + comment])) as runtime:
               assert runtime.testzip() is None
-              assert runtime.read("split_name_import.py") == Path("split_name_import.py").read_bytes()
-              assert runtime.read("engine.py") == Path("engine.py").read_bytes()
+              for name in ("split_name_import.py", "engine.py"):
+                  assert runtime.read(name) == check_output(["git", "show", "HEAD:" + name]), name
               runtime.extractall("verified-runtime")
           PY
       - name: Run PDF regressions using the embedded Windows runtime
@@ -86,4 +87,134 @@ jobs:
           assert data["view"] == {"split_names_text": "P\u0159\u00edloha\nZ\u00e1v\u011br",
                                   "split_names_literal": False}, data
           print("The bundled Windows worker returns the original Czech names in order.")
+          PY
+      - name: Load all three list formats into the native split panel
+        run: |
+          ./verified-runtime/python.exe -c 'exec(__import__("sys").stdin.read())' <<'PY'
+          import ctypes as c
+          from ctypes import wintypes as w
+          from pathlib import Path
+          import subprocess
+          import sys
+          import time
+          from pikepdf import Pdf
+
+          sys.path.insert(0, str(Path("tests").resolve()))
+          from check_export_transaction import SplitNameImportTests
+
+          user = c.WinDLL("user32", use_last_error=True)
+          callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+          user.EnumWindows.argtypes = [callback, w.LPARAM]
+          user.EnumChildWindows.argtypes = [w.HWND, callback, w.LPARAM]
+          user.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
+          user.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
+          user.GetDlgCtrlID.argtypes = [w.HWND]
+          user.GetDlgItem.argtypes = [w.HWND, c.c_int]
+          user.GetDlgItem.restype = w.HWND
+          user.IsWindowVisible.argtypes = [w.HWND]
+          user.IsWindowEnabled.argtypes = [w.HWND]
+          user.SendMessageTimeoutW.argtypes = [
+              w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)]
+          user.SendMessageTimeoutW.restype = w.LPARAM
+          user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+
+          def class_name(window):
+              buf = c.create_unicode_buffer(128)
+              user.GetClassNameW(window, buf, len(buf))
+              return buf.value
+
+          def enumerate_windows(parent=0):
+              windows = []
+
+              @callback
+              def visit(window, _):
+                  if user.IsWindowVisible(window):
+                      windows.append(window)
+                  return True
+
+              if parent:
+                  user.EnumChildWindows(parent, visit, 0)
+              else:
+                  user.EnumWindows(visit, 0)
+              return windows
+
+          def owned(classname, pid):
+              for window in enumerate_windows():
+                  process = w.DWORD()
+                  user.GetWindowThreadProcessId(window, c.byref(process))
+                  if process.value == pid and class_name(window) == classname:
+                      return window
+
+          def wait_for(probe, caption, timeout=35):
+              until = time.monotonic() + timeout
+              while time.monotonic() < until:
+                  value = probe()
+                  if value:
+                      return value
+                  time.sleep(0.15)
+              raise AssertionError(caption)
+
+          def send(window, message, value=0, param=0):
+              received = c.c_size_t()
+              ok = user.SendMessageTimeoutW(window, message, value, param, 2, 1500, c.byref(received))
+              if not ok:
+                  raise OSError(c.get_last_error(), f"Win32 message {message}")
+              return received.value
+
+          def text(window):
+              buf = c.create_unicode_buffer(1024)
+              send(window, 0x000D, len(buf), c.addressof(buf))
+              return buf.value
+
+          def visible_control(window, ident):
+              return next((control for control in enumerate_windows(window)
+                           if user.GetDlgCtrlID(control) == ident and user.IsWindowEnabled(control)), None)
+
+          def command(window, ident):
+              control = wait_for(lambda: visible_control(window, ident), f"control {ident}")
+              assert user.PostMessageW(window, 0x0111, ident, control)
+
+          source = Path("native-split-source.pdf").resolve()
+          with Pdf.new() as pdf:
+              for edge in (300, 360, 420):
+                  pdf.add_blank_page(page_size=(edge, 500))
+              pdf.save(source)
+          before = source.read_bytes()
+          txt = Path("native-split-list.txt").resolve()
+          txt.write_text("P\u0159\u00edloha\nZ\u00e1v\u011br", encoding="utf-16")
+          csv = Path("native-split-list.csv").resolve()
+          csv.write_text('"\u010c\u00e1st, jedna";druhy\n\u010c\u00e1st dva;polozka', encoding="utf-8-sig")
+          fixture = SplitNameImportTests("test_xlsx_uses_first_sheet_and_column")
+          fixture.setUp()
+          workbook = fixture.book()
+          application = Path("review-output/PDFBlacksmith-review-8fff662f8a7e.exe").resolve()
+          proc = subprocess.Popen([str(application), str(source)])
+          try:
+              window = wait_for(lambda: owned("PDFBlaksmithWindow", proc.pid), "application window")
+              command(window, 135)
+              wait_for(lambda: visible_control(window, 137), "split panel")
+
+              for path, expected in (
+                  (txt, ["P\u0159\u00edloha", "Z\u00e1v\u011br"]),
+                  (csv, ["\u010c\u00e1st, jedna", "\u010c\u00e1st dva"]),
+                  (workbook, ["P\u0159\u00edloha 1", "V\u00fdpis, z\u00e1\u0159\u00ed", "2026"]),
+              ):
+                  command(window, 152)
+                  dialog = wait_for(lambda: owned("#32770", proc.pid), "Open list dialog")
+                  edits = [child for child in enumerate_windows(dialog) if class_name(child) == "Edit"]
+                  assert len(edits) == 1, edits
+                  name = c.create_unicode_buffer(str(path))
+                  assert send(edits[0], 0x000C, 0, c.addressof(name))
+                  assert text(edits[0]) == str(path)
+                  assert user.PostMessageW(dialog, 0x0111, 1, user.GetDlgItem(dialog, 1))
+                  wait_for(lambda: not owned("#32770", proc.pid), f"close list dialog for {path.suffix}")
+                  wait_for(lambda: any(text(child).splitlines() == expected
+                                       for child in enumerate_windows(window) if class_name(child) == "Edit"),
+                           f"editable list contains expected {path.suffix} names")
+                  print(f"{path.suffix} imported through the native picker", flush=True)
+              assert source.read_bytes() == before
+          finally:
+              proc.terminate()
+              proc.wait(timeout=15)
+              fixture.doCleanups()
           PY
