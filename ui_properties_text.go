@@ -245,6 +245,13 @@ const (
 	uiObjectActionsHelp             uiMessage = "win32.properties.ObjectActionsHelp"
 	uiGroupObjects                  uiMessage = "win32.properties.GroupObjects"
 	uiGroupObjectsHelp              uiMessage = "win32.properties.GroupObjectsHelp"
+	uiObjectOrderBoundary           uiMessage = "win32.properties.ObjectOrderBoundary"
+	uiObjectToBackHelp              uiMessage = "win32.properties.ObjectToBackHelp"
+	uiObjectToFrontHelp             uiMessage = "win32.properties.ObjectToFrontHelp"
+	uiObjectToBack                  uiMessage = "win32.properties.ObjectToBack"
+	uiObjectToFront                 uiMessage = "win32.properties.ObjectToFront"
+	uiUngroupObjectsHelp            uiMessage = "win32.properties.UngroupObjectsHelp"
+	uiUngroupObjects                uiMessage = "win32.properties.UngroupObjects"
 	uiObjectOrderFront              uiMessage = "win32.properties.ObjectOrderFront"
 	uiObjectOrderBack               uiMessage = "win32.properties.ObjectOrderBack"
 	uiObjectOrderFrontHelp          uiMessage = "win32.properties.ObjectOrderFrontHelp"
@@ -815,7 +822,7 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiPropertyFinishLasso:           {Czech: "Dokončit laso nebo křížový výběr", English: "Finish the lasso or Crossing Selection"},
 	uiPropertySelectModifiers:       {Czech: "Shift přidává, Ctrl přepíná označení a Shift+Ctrl odebírá.", English: "Shift adds to the selection, Ctrl toggles items and Shift+Ctrl removes items."},
 	uiPropertyAltDrag:               {Czech: "Alt + tažení uvnitř výběru  ·  Přesunout výběr", English: "Alt + drag inside selection  ·  Move selection"},
-	uiPropertySkewDrag:              {Czech: "Alt + tažení prostředního úchytu podél hrany  ·  Zkosit výběr", English: "Alt + drag an edge midpoint along the edge  ·  Skew selection"},
+	uiPropertySkewDrag:              {Czech: "Tažení vedle prostředního úchytu podél hrany nebo Alt + tažení úchytu  ·  Zkosit výběr", English: "Drag beside an edge midpoint along the edge, or Alt + drag the handle  ·  Skew selection"},
 	uiPropertyDuplicate:             {Czech: "Duplikovat výběr objektů", English: "Duplicate selected objects"},
 	uiPropertyCropWheel:             {Czech: "Kolečko nad maskou  ·  Měnit měřítko v režimu Posun obsahu v masce", English: "Wheel over the mask  ·  Scale the image in Move image inside mask mode"},
 	uiPropertySelectPages:           {Czech: "Shift+klik na miniaturu vybere rozsah. Ctrl+klik přidá nebo odebere jednotlivou stránku.", English: "Shift+click a thumbnail for a range. Ctrl+click to add or remove one page."},
@@ -910,10 +917,17 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiObjectActionsHelp:             {Czech: "Akce pracují s aktuálním výběrem. Změny lze vrátit klávesami Ctrl + Z.", English: "Actions apply to the current selection. Press Ctrl + Z to undo changes."},
 	uiGroupObjects:                  {Czech: "Seskupit objekty", English: "Group objects"},
 	uiGroupObjectsHelp:              {Czech: "Spojí sousedící objekty do skupiny na původním místě.", English: "Groups neighboring objects in place."},
-	uiObjectOrderFront:              {Czech: "O krok vpřed", English: "Bring forward"},
-	uiObjectOrderBack:               {Czech: "O krok vzad", English: "Send backward"},
-	uiObjectOrderFrontHelp:          {Czech: "Přehodí vybraný objekt se sousedem, který je těsně před ním.", English: "Swaps the selection with the next object in front."},
-	uiObjectOrderBackHelp:           {Czech: "Přehodí vybraný objekt se sousedem, který je těsně za ním.", English: "Swaps the selection with the next object behind."},
+	uiObjectOrderBoundary:           {Czech: "V tomto směru už objekt nelze posunout v pořadí vykreslení.", English: "The object cannot move any further in that direction in the stacking order."},
+	uiObjectToBackHelp:              {Czech: "Posune výběr za ostatní objekty v dosažitelné části pořadí vykreslení. Respektuje hranice vrstev a zámky.", English: "Moves the selection behind the other objects in its reachable stacking range. Respects layer boundaries and locks."},
+	uiObjectToFrontHelp:             {Czech: "Posune výběr před ostatní objekty v dosažitelné části pořadí vykreslení. Respektuje hranice vrstev a zámky.", English: "Moves the selection ahead of the other objects in its reachable stacking range. Respects layer boundaries and locks."},
+	uiObjectToBack:                  {Czech: "Přesunout do pozadí", English: "Send to back"},
+	uiObjectToFront:                 {Czech: "Přesunout do popředí", English: "Bring to front"},
+	uiUngroupObjectsHelp:            {Czech: "Rozdělí skupinu na samostatně upravitelné členy se stejnou polohou a pořadím kresby.", English: "Separates the group into editable members in their original positions and stacking order."},
+	uiUngroupObjects:                {Czech: "Rozdělit skupinu", English: "Ungroup objects"},
+	uiObjectOrderFront:              {Czech: "O úroveň výš", English: "Bring up one level"},
+	uiObjectOrderBack:               {Czech: "O úroveň níž", English: "Send down one level"},
+	uiObjectOrderFrontHelp:          {Czech: "Posune výběr před sousední objekt v pořadí vykreslení. Poloha na stránce se nemění.", English: "Moves the selection ahead of the adjacent object in the stacking order. Its position on the page stays the same."},
+	uiObjectOrderBackHelp:           {Czech: "Posune výběr za sousední objekt v pořadí vykreslení. Poloha na stránce se nemění.", English: "Moves the selection behind the adjacent object in the stacking order. Its position on the page stays the same."},
 	uiFlipObjectHorizontal:          {Czech: "Zrcadlit vodorovně", English: "Flip horizontally"},
 	uiFlipObjectVertical:            {Czech: "Zrcadlit svisle", English: "Flip vertically"},
 	uiFlipObjectHorizontalHelp:      {Czech: "Prohodí levou a pravou stranu vybraných objektů kolem společného středu.", English: "Swaps the left and right sides of the selected objects around their common center."},

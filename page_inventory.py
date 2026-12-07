@@ -166,9 +166,11 @@ def inspect_page(document, page):
                 node(target, parent, index, "path", membership=membership,
                      object_token=index if index in candidates else 0)
             elif operator == "sh":
-                node(target, parent, index, "shading", membership=membership)
+                node(target, parent, index, "shading", membership=membership,
+                     object_token=index if index in candidates else 0)
             elif operator == "INLINE IMAGE":
-                node(target, parent, index, "image", membership=membership)
+                node(target, parent, index, "image", membership=membership,
+                     object_token=index if index in candidates else 0)
             elif operator == "Do" and len(args) == 1:
                 xobject = xobjects.get(str(args[0]))
                 if not isinstance(xobject, pdf.Stream):

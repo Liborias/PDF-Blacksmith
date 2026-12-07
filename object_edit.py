@@ -56,10 +56,11 @@ class ObjectDraw:
         return self.end
 
 
-def draws(page, operators):
+def draws(page, operators, *, resources=None):
     matrix, stack = IDENTITY, []
     in_text, first, simple_path = False, None, False
-    xobjects = page.resources.get("/XObject", {})
+    resources = page.resources if resources is None else resources
+    xobjects = resources.get("/XObject", {})
     skip = 0
     for index, op in enumerate(operators):
         if index < skip:
@@ -99,7 +100,11 @@ def draws(page, operators):
             # Paths defining a clip or interleaved with graphics state cannot
             # be moved as one independent paint instruction.
             simple_path = False
-        elif name == "Do":
+        elif name == "sh" and len(args) == 1:
+            yield ObjectDraw(index, index+1, "shading", matrix)
+        elif name == "INLINE IMAGE":
+            yield ObjectDraw(index, index+1, "inline_image", matrix)
+        elif name == "Do" and len(args) == 1:
             xobject = xobjects.get(str(args[0]))
             if isinstance(xobject, pdf.Stream):
                 kind = {pdf.Name.Image: "image", pdf.Name.Form: "form"}.get(xobject.get("/Subtype"))
@@ -341,6 +346,11 @@ def describe_objects(page, operators, candidates, *, outlines=True, widgets=True
                 if x0 == x1 or y0 == y1:
                     bounds = (x0-.25, y0-.25, x1+.25, y1+.25)
                 obj = {"token": token, "kind": draw.kind, "bounds": bounds}
+                if draw.kind == "form":
+                    name = operators[draw.first].operands[0]
+                    form = page.resources.get("/XObject", {}).get(str(name))
+                    if isinstance(form, pdf.Stream) and form.get("/PBObjectGroup") is True:
+                        obj["object_group"] = True
                 if mask and outlines:
                     obj["image_mask"] = {"source_bounds": polygon_bounds(mask.source_outline()),
                                          "outline": mask.outline, "shape": mask.shape,

@@ -63,7 +63,7 @@ func (a *app) workingRowState(row layerTreeRow) workingItemState {
 }
 
 func (a *app) layerWorkMenu(row layerTreeRow, at point) {
-	var commands []workingItemState
+	var commands []func()
 	var items []popupItem
 	state := a.workingRowState(row)
 	for _, option := range []struct {
@@ -79,15 +79,62 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 		if state&option.action != 0 {
 			label = option.off
 		}
-		commands = append(commands, option.action)
+		commands = append(commands, func() { a.toggleWorkingLayer(row, option.action) })
 		items = append(items, popupItem{label: a.uiText(label), disabled: option.disabled || a.busy})
+	}
+	if node := row.item; node != nil && node.Object != 0 && node.Kind != "widget" {
+		if len(items) > 0 {
+			items = append(items, popupItem{separator: true})
+			commands = append(commands, nil)
+		}
+		e := &a.objects
+		selectedHere := a.mode == idObjectsTab && e.source == a.layers.key.source && e.pick.generation == a.view.generation
+		inSelection := selectedHere && slices.ContainsFunc(e.items, func(item pdfObject) bool { return item.Token == node.Object })
+		blocked := state != 0 || a.busy || a.full || a.view.overview || e.crop.active
+		for _, option := range []struct {
+			id int
+			label uiMessage
+			disabled bool
+		}{
+			{idObjectOrderFront, uiObjectOrderFront, inSelection && len(e.items) == 1 && e.selected.FrontNeighbor == 0},
+			{idObjectOrderBack, uiObjectOrderBack, inSelection && len(e.items) == 1 && e.selected.BackNeighbor == 0},
+			{idObjectToFront, uiObjectToFront, inSelection && len(e.items) == 1 && e.selected.FrontNeighbor == 0},
+			{idObjectToBack, uiObjectToBack, inSelection && len(e.items) == 1 && e.selected.BackNeighbor == 0},
+			{idObjectGroup, uiGroupObjects, !inSelection || !e.canGroup()},
+			{idObjectUngroup, uiUngroupObjects, node.Kind != "object_group"},
+		} {
+			items = append(items, popupItem{label: a.uiText(option.label), disabled: blocked || option.disabled})
+			commands = append(commands, func() { a.layerObjectCommand(row, option.id) })
+		}
 	}
 	if len(items) > 0 {
 		user32.NewProc("ClientToScreen").Call(a.layers.list, uintptr(unsafe.Pointer(&at)))
-		if index := a.trackPopupAt(at, 205, items); index >= 0 {
-			a.toggleWorkingLayer(row, commands[index])
+		width := 205
+		for _, item := range items {
+			width = max(width, (96*a.captionWidth(item.label, a.normalFont)+a.dpi-1)/a.dpi+36)
+		}
+		if index := a.trackPopupAt(at, width, items); index >= 0 && commands[index] != nil {
+			commands[index]()
 		}
 	}
+}
+
+func (a *app) layerObjectCommand(row layerTreeRow, action int) {
+	v := a.view
+	key := a.layers.key
+	if a.busy || a.full || v.overview || !v.ready() || a.objects.crop.active ||
+		key.tab != a.activeTab || key.generation != v.generation || key.source != v.order[v.page] ||
+		row.item == nil || row.item.Object == 0 || a.workingRowState(row) != 0 {
+		return
+	}
+	if action == idObjectGroup {
+		a.editObjectGroup(action)
+		return
+	}
+	pick := v.canvasPick()
+	pick.source, pick.mode, pick.inventory = key.source, textObject, inventoryTarget{object: row.item.Object}
+	pick.automatic, pick.change, pick.layerObjectAction = true, replaceSelection, action
+	v.dispatchCanvasSelection(pick)
 }
 
 func (a *app) toggleWorkingLayer(row layerTreeRow, action workingItemState) {

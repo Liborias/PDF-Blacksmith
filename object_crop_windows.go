@@ -90,9 +90,9 @@ func (a *app) cropRatioValue() float64 {
 func (a *app) buildCropOptions() {
 	e := &a.objects
 	for i, label := range [...]uiMessage{uiCropRectangle, uiCropSquare, uiCropOval, uiCropCircle} {
-		e.cropShapes[i] = a.uiTextIconButton(label, idObjectCropRectangle+i, 16+i%2*153, 460+i/2*37, 145)
+		e.cropShapes[i] = a.uiTextIconButton(label, idObjectCropRectangle+i, 16+i%2*153, 540+i/2*37, 145)
 	}
-	a.addPropertyIconHelpRow(535, uiIconHelpCropShapes, []propertyIconHelpItem{
+	a.addPropertyIconHelpRow(615, uiIconHelpCropShapes, []propertyIconHelpItem{
 		{e.cropShapes[0], "", uiIconHelpCropRectangle},
 		{e.cropShapes[1], "", uiIconHelpCropSquare},
 		{e.cropShapes[2], "", uiIconHelpCropOval},
@@ -104,15 +104,15 @@ func (a *app) buildCropOptions() {
 	for i, ratio := range imageCropRatios[2:] {
 		names[i+2] = fmt.Sprintf("%d : %d", ratio.width, ratio.height)
 	}
-	e.cropRatioLabel = a.uiLabel(uiCropAspectRatio, 16, 594, 145, false)
-	e.cropRatio = a.comboWithMessages(idObjectCropRatio, 169, 590, 145, names, messages)
+	e.cropRatioLabel = a.uiLabel(uiCropAspectRatio, 16, 674, 145, false)
+	e.cropRatio = a.comboWithMessages(idObjectCropRatio, 169, 670, 145, names, messages)
 	a.bindUIHelp(e.cropRatio, uiCropAspectRatio)
-	e.cropMoveMode = a.uiCombo(idObjectCropMoveMode, 16, 764, 298, []uiMessage{uiCropMovePair, uiCropMoveMask, uiCropMoveImage})
+	e.cropMoveMode = a.uiCombo(idObjectCropMoveMode, 16, 844, 298, []uiMessage{uiCropMovePair, uiCropMoveMask, uiCropMoveImage})
 	a.bindUIHelp(e.cropMoveMode, uiCropMoveHelp)
-	e.cropScaleLabel = a.label("", 16, 813, 210, false)
-	e.cropZoomOut = a.uiTextIconButton(uiCropZoomOut, idObjectCropZoomOut, 234, 808, 34)
-	e.cropZoomIn = a.uiTextIconButton(uiCropZoomIn, idObjectCropZoomIn, 278, 808, 34)
-	a.addPropertyIconHelpRow(846, uiIconHelpCropZoom, []propertyIconHelpItem{
+	e.cropScaleLabel = a.label("", 16, 893, 210, false)
+	e.cropZoomOut = a.uiTextIconButton(uiCropZoomOut, idObjectCropZoomOut, 234, 888, 34)
+	e.cropZoomIn = a.uiTextIconButton(uiCropZoomIn, idObjectCropZoomIn, 278, 888, 34)
+	a.addPropertyIconHelpRow(926, uiIconHelpCropZoom, []propertyIconHelpItem{
 		{e.cropZoomOut, "i-zoom_out", uiCropZoomOut},
 		{e.cropZoomIn, "i-zoom_in", uiCropZoomIn},
 	})

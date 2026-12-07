@@ -17,13 +17,23 @@ func (e *objectEditor) canGroup() bool {
 	return links == len(e.items)-1
 }
 
-func (a *app) groupSelectedObjects() {
+func (e *objectEditor) canUngroup() bool {
+	return len(e.items) == 1 && e.selected.ObjectGroup
+}
+
+func (a *app) editObjectGroup(id int) {
 	e, v := &a.objects, a.view
-	if a.full || e.crop.active || e.page == nil || !e.canGroup() ||
+	if a.full || e.crop.active || e.page == nil ||
 		e.source < 1 || e.source > len(v.rotations) || e.pick.generation != v.generation || e.pick.box != v.box() {
 		return
 	}
-	a.runObjectEdit(e.source, objectEditRequest{
-		Operation: "group_objects", Tokens: e.tokens(), RetainSelection: true,
-	})
+	if id == idObjectUngroup && e.canUngroup() {
+		a.runObjectEdit(e.source, objectEditRequest{
+			Operation: "ungroup_objects", Token: e.selected.Token, RetainSelection: true,
+		})
+	} else if id == idObjectGroup && e.canGroup() {
+		a.runObjectEdit(e.source, objectEditRequest{
+			Operation: "group_objects", Tokens: e.tokens(), RetainSelection: true,
+		})
+	}
 }

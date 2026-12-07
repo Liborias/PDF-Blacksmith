@@ -36,6 +36,9 @@ const (
 	idObjectOrderFront
 	idObjectOrderBack
 	idObjectGroup
+	idObjectUngroup
+	idObjectToFront
+	idObjectToBack
 )
 
 type objectEditRequest struct {
@@ -71,6 +74,7 @@ type pdfObject struct {
 	FrontNeighbor int     `json:"front_neighbor"`
 	BackNeighbor  int     `json:"back_neighbor"`
 	GroupNeighbor int     `json:"group_neighbor"`
+	ObjectGroup bool `json:"object_group"`
 }
 
 type pdfImageMask struct {
@@ -95,12 +99,12 @@ type objectPage struct {
 }
 
 type objectEditor struct {
-	info, copy, paste, duplicate, remove, undo, group uintptr
+	info, copy, paste, duplicate, remove, undo, group, ungroup uintptr
 	actionHeader, actionHelp uintptr
 	actionMask uint8
 	flipHorizontal, flipVertical uintptr
 	flipVisible bool
-	orderFront, orderBack uintptr
+	orderFront, orderBack, toFront, toBack uintptr
 	orderVisible bool
 	page                                       *objectPage
 	source                                     int
@@ -150,36 +154,42 @@ func (a *app) buildObjectPanel() {
 	e.duplicate = a.uiTextIconButton(uiObjectDuplicateKey, idObjectDuplicate, 96, 198, 34)
 	e.remove = a.uiTextIconButton(uiObjectRemoveKey, idObjectDelete, 136, 198, 34)
 	e.undo = a.uiTextIconButton(uiObjectUndoKey, idObjectUndo, 176, 198, 34)
-	e.group = a.uiTextIconButton(uiGroupObjects, idObjectGroup, 216, 198, 34)
-	e.flipHorizontal = a.uiTextIconButton(uiFlipObjectHorizontal, idObjectFlipHorizontal, 16, 236, 145)
-	e.flipVertical = a.uiTextIconButton(uiFlipObjectVertical, idObjectFlipVertical, 169, 236, 145)
-	e.orderFront = a.uiTextIconButton(uiObjectOrderFront, idObjectOrderFront, 16, 276, 145)
-	e.orderBack = a.uiTextIconButton(uiObjectOrderBack, idObjectOrderBack, 169, 276, 145)
-	a.addPropertyIconHelpRow(316, uiObjectActionsHelp, []propertyIconHelpItem{
+	e.group = a.uiTextIconButton(uiGroupObjects, idObjectGroup, 16, 236, 145)
+	e.ungroup = a.uiTextIconButton(uiUngroupObjects, idObjectUngroup, 169, 236, 145)
+	e.flipHorizontal = a.uiTextIconButton(uiFlipObjectHorizontal, idObjectFlipHorizontal, 16, 276, 145)
+	e.flipVertical = a.uiTextIconButton(uiFlipObjectVertical, idObjectFlipVertical, 169, 276, 145)
+	e.orderFront = a.uiTextIconButton(uiObjectOrderFront, idObjectOrderFront, 16, 316, 145)
+	e.orderBack = a.uiTextIconButton(uiObjectOrderBack, idObjectOrderBack, 169, 316, 145)
+	e.toFront = a.uiTextIconButton(uiObjectToFront, idObjectToFront, 16, 356, 145)
+	e.toBack = a.uiTextIconButton(uiObjectToBack, idObjectToBack, 169, 356, 145)
+	a.addPropertyIconHelpRow(396, uiObjectActionsHelp, []propertyIconHelpItem{
 		{e.copy, "i-copy", uiIconHelpObjectCopy},
 		{e.paste, "i-paste", uiIconHelpObjectPaste},
 		{e.duplicate, "i-duplicate", uiIconHelpObjectDuplicate},
 		{e.remove, "i-delete", uiIconHelpObjectRemove},
 		{e.undo, "i-undo", uiIconHelpObjectUndo},
-		{e.group, "i-group_objects", uiGroupObjectsHelp},
+		{e.group, "", uiGroupObjectsHelp},
+		{e.ungroup, "", uiUngroupObjectsHelp},
 		{e.flipHorizontal, "", uiFlipObjectHorizontalHelp},
 		{e.flipVertical, "", uiFlipObjectVerticalHelp},
 		{e.orderFront, "", uiObjectOrderFrontHelp},
 		{e.orderBack, "", uiObjectOrderBackHelp},
+		{e.toFront, "", uiObjectToFrontHelp},
+		{e.toBack, "", uiObjectToBackHelp},
 	})
 	for _,h:=range e.actionButtons() {watchNavigationHover(h)}
-	e.cropTool = a.uiTextIconButton(uiCropImage, idObjectCrop, 16, 368, 34)
-	a.addPropertyIconHelpRow(406, uiChooseImageCrop, []propertyIconHelpItem{
+	e.cropTool = a.uiTextIconButton(uiCropImage, idObjectCrop, 16, 448, 34)
+	a.addPropertyIconHelpRow(486, uiChooseImageCrop, []propertyIconHelpItem{
 		{e.cropTool, "i-image_crop", uiChooseImageCrop},
 	})
 	e.cropHint = a.propertyIconHelpLabel(e.cropTool)
 	a.buildCropOptions()
 	// No approved confirm/cancel/reset-crop symbols exist yet. Keep the
 	// unambiguous text controls and register their shared explanation.
-	e.cropApply = a.uiTextIconButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 632, 145)
-	e.cropCancel = a.uiTextIconButton(uiCancelImageCrop, idObjectCancelCrop, 169, 632, 145)
-	e.cropReset = a.uiTextIconButton(uiResetImageCrop, idObjectResetCrop, 16, 672, 298)
-	a.addPropertyIconHelpRow(710, uiIconHelpCropActions, []propertyIconHelpItem{
+	e.cropApply = a.uiTextIconButton(uiConfirmImageCrop, idObjectApplyCrop, 16, 712, 145)
+	e.cropCancel = a.uiTextIconButton(uiCancelImageCrop, idObjectCancelCrop, 169, 712, 145)
+	e.cropReset = a.uiTextIconButton(uiResetImageCrop, idObjectResetCrop, 16, 752, 298)
+	a.addPropertyIconHelpRow(790, uiIconHelpCropActions, []propertyIconHelpItem{
 		{e.cropApply, "", uiIconHelpCropApply},
 		{e.cropCancel, "", uiIconHelpCropCancel},
 		{e.cropReset, "", uiIconHelpCropReset},
@@ -210,9 +220,12 @@ func (a *app) updateObjectActions() {
 	setEnabled(e.flipHorizontal, flipEnabled)
 	setEnabled(e.flipVertical, flipEnabled)
 	setEnabled(e.group, flipEnabled && e.canGroup())
+	setEnabled(e.ungroup, flipEnabled && e.canUngroup())
 	singleGraphic := artwork && len(e.items) == 1
 	setEnabled(e.orderFront, singleGraphic && flipEnabled && e.selected.FrontNeighbor != 0)
 	setEnabled(e.orderBack, singleGraphic && flipEnabled && e.selected.BackNeighbor != 0)
+	setEnabled(e.toFront, singleGraphic && flipEnabled && e.selected.FrontNeighbor != 0)
+	setEnabled(e.toBack, singleGraphic && flipEnabled && e.selected.BackNeighbor != 0)
 	setEnabled(e.undo, ready && a.canDocumentCommand(a.view, docUndo, false))
 	canCrop := a.canCropImage()
 	setEnabled(e.cropTool, canCrop)
@@ -259,8 +272,8 @@ func (a *app) updateObjectActions() {
 	a.refreshPropertyIconHelp()
 }
 
-func (e *objectEditor) actionButtons() [6]uintptr {
-	return [6]uintptr{e.copy, e.paste, e.duplicate, e.remove, e.undo, e.group}
+func (e *objectEditor) actionButtons() [5]uintptr {
+	return [5]uintptr{e.copy, e.paste, e.duplicate, e.remove, e.undo}
 }
 
 func (a *app) clearObjectSelection() {
@@ -517,7 +530,7 @@ func (a *app) runObjectEdit(source int, edit objectEditRequest) {
 	req := v.request("object_edit")
 	req.View.Page, req.View.Rotation = source, v.rotations[source-1]
 	req.ObjectEdit = &edit
-	if edit.OrderNeighbor != 0 || edit.Operation == "group_objects" {
+	if edit.OrderNeighbor != 0 || (edit.Operation == "group_objects" || edit.Operation == "ungroup_objects") {
 		req.View.BlockedObjects = v.workingTokens(source)
 	}
 	a.runDamagedDraft(req, "Upravuji objekt…", 0, a.objectEditDamage(source, edit))
@@ -531,7 +544,7 @@ func (a *app) objectEditDamage(source int, edit objectEditRequest) *pageDamage {
 	var affected searchRect
 	for _, item := range e.items {
 		switch edit.Operation {
-		case "delete", "flip_selection", "raise_object", "lower_object", "group_objects":
+		case "delete", "flip_selection", "raise_object", "lower_object", "raise_to_front", "lower_to_back", "group_objects", "ungroup_objects":
 			affected = unionPageRects(affected, item.Bounds)
 		case "duplicate":
 			affected = unionPageRects(affected, moveCropBounds(item.Bounds, edit.Delta))
@@ -635,13 +648,13 @@ func (a *app) objectCommand(id, notification int) bool {
 		case idObjectCropZoomIn:
 			a.zoomCropImage(1, nil)
 			return true
-		case idObjectGroup:
+		case idObjectGroup, idObjectUngroup:
 			if !a.busy && a.view.ready() {
 				setFocus.Call(a.window)
-				a.groupSelectedObjects()
+				a.editObjectGroup(id)
 			}
 			return true
-		case idObjectOrderFront, idObjectOrderBack:
+		case idObjectOrderFront, idObjectOrderBack, idObjectToFront, idObjectToBack:
 			if !a.busy && a.view.ready() {
 				setFocus.Call(a.window)
 				a.reorderSelectedObject(id)

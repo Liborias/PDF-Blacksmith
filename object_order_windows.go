@@ -7,12 +7,19 @@ func (a *app) reorderSelectedObject(id int) {
 		return
 	}
 	operation, neighbor := "raise_object", e.selected.FrontNeighbor
-	if id == idObjectOrderBack {
+	switch id {
+	case idObjectOrderBack:
 		operation, neighbor = "lower_object", e.selected.BackNeighbor
+	case idObjectToFront:
+		operation = "raise_to_front"
+	case idObjectToBack:
+		operation, neighbor = "lower_to_back", e.selected.BackNeighbor
 	}
-	if neighbor != 0 {
-		a.runObjectEdit(e.source, objectEditRequest{
-			Operation: operation, Token: e.selected.Token, OrderNeighbor: neighbor, RetainSelection: true,
-		})
+	if neighbor == 0 {
+		a.reportUI(uiObjectOrderBoundary)
+		return
 	}
+	a.runObjectEdit(e.source, objectEditRequest{
+		Operation: operation, Token: e.selected.Token, OrderNeighbor: neighbor, RetainSelection: true,
+	})
 }

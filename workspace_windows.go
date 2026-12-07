@@ -689,7 +689,7 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 	if tab == idObjectsTab {
 		e:=&a.objects
 		if item.handle==e.actionHeader || item.handle==e.actionHelp || item.handle==a.propertyIconHelpLabel(e.copy) {
-			return item,e.actionMask!=0
+			return item,true
 		}
 		slot:=0
 		for i,h:=range e.actionButtons() {
@@ -701,7 +701,7 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 			if visible {slot++}
 		}
 		switch item.handle {
-		case e.orderFront, e.orderBack:
+		case e.orderFront, e.orderBack, e.toFront, e.toBack:
 			return item, e.orderVisible
 		case e.flipHorizontal, e.flipVertical:
 			return item, e.flipVisible

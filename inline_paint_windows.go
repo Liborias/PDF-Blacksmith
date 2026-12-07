@@ -36,7 +36,7 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 			x, y := int32(int16(lParam))+e.rect.left, int32(int16(lParam>>16))+e.rect.top
 			if message == 0x0201 || message == 0x0203 {
 				pos := point{x, y}
-				if (view.selectionResizeAt(pos).active() || view.selectionRotationAt(pos) != nil) && view.canvasPointer(message, x, y) {
+				if handle, _ := view.selectionResizeAt(pos); (handle.active() || view.selectionRotationAt(pos) != nil) && view.canvasPointer(message, x, y) {
 					return 0
 				}
 			}

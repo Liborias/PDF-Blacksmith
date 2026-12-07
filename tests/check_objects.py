@@ -731,6 +731,83 @@ def check_group_objects(work):
     assert source.read_bytes() == original
 
 
+def check_shading_and_group_order(work):
+    def bitmap(path):
+        with PdfDocument(path) as pdf:
+            return pdf[0].render(scale=2).to_pil().tobytes()
+
+    def edit(path, output, operation, *, blocked=(), **selection):
+        output = work / (output + ".pdf")
+        result = dispatch(dict(action="object_edit", input=str(path), output=str(output), page_local=True,
+                               view=dict(blocked_objects=list(blocked)), object_edit=dict(operation=operation, **selection)))
+        with Pdf.open(output) as pdf:
+            assert not pdf.check_pdf_syntax()
+        return output, result
+
+    source = work / "shading-and-groups.pdf"
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(360, 320))
+        gradient = Dictionary(ShadingType=2, ColorSpace=Name.DeviceRGB, Coords=Array([40, 40, 120, 40]),
+                              Extend=Array([True, True]), Function=Dictionary(
+                                  FunctionType=2, Domain=Array([0, 1]), C0=Array([1, 0, 0]), C1=Array([0, 0, 1]), N=1))
+        page.Resources = Dictionary(Shading=Dictionary(Gradient=gradient),
+                                    Font=Dictionary(F=Dictionary(Subtype=Name.Type1, BaseFont=Name.Helvetica)))
+        page.Contents = pdf.make_stream(b".8 g 15 15 220 205 re f q 40 40 80 65 re W n /Gradient sh Q "
+                                        b"1 0 0 rg 70 70 55 55 re f 0 0 1 rg 90 90 55 55 re f 0 1 0 rg 108 108 55 55 re f "
+                                        b"BT /F 10 Tf 35 260 Td (Text border) Tj ET 0 g 150 100 48 48 re f ")
+        pdf.save(source)
+    before = probe(source)
+    assert [item["kind"] for item in before] == ["path", "shading", "path", "path", "path", "path"]
+    shading = before[1]
+    tree = dispatch(dict(action="page_inventory", input=str(source)))["inventory"]["items"]
+    assert next(item for item in tree if item["kind"] == "shading")["object"] == shading["token"]
+    assert tuple(shading["bounds"]) == (40, 40, 120, 105)
+    shifted, _ = edit(source, "shift-gradient", "move", token=shading["token"], delta=[25, 15])
+    assert tuple(probe(shifted)[1]["bounds"]) == (65, 55, 145, 120)
+
+    grouped, _ = edit(source, "group", "group_objects", tokens=[before[2]["token"], before[3]["token"]])
+    assert bitmap(grouped) == bitmap(source)
+    items = probe(grouped)
+    group = items[2]
+    assert group["object_group"]
+    up, _ = edit(grouped, "step-up", "raise_object", token=group["token"], order_neighbor=group["front_neighbor"])
+    group_up = probe(up)[3]
+    assert group_up["object_group"] and group_up["bounds"] == group["bounds"] and bitmap(up) != bitmap(grouped)
+    down, _ = edit(up, "step-down", "lower_object", token=group_up["token"], order_neighbor=group_up["back_neighbor"])
+    assert bitmap(down) == bitmap(grouped)
+    top, _ = edit(grouped, "to-front", "raise_to_front", token=group["token"], order_neighbor=group["front_neighbor"])
+    assert bitmap(top) == bitmap(up)  # Text remains a boundary even for this command.
+    bottom, _ = edit(grouped, "to-back", "lower_to_back", token=group["token"], order_neighbor=group["back_neighbor"])
+    assert probe(bottom)[0]["object_group"] and bitmap(bottom) != bitmap(grouped)
+    guarded, _ = edit(grouped, "locked-bottom", "lower_to_back", token=group["token"],
+                      order_neighbor=group["back_neighbor"], blocked=[items[0]["token"]])
+    assert probe(guarded)[1]["object_group"]
+
+    moved, _ = edit(up, "translated", "move", token=group_up["token"], delta=[45, 15])
+    moved_group = next(item for item in probe(moved) if item.get("object_group"))
+    ungrouped, result = edit(moved, "ungroup", "ungroup_objects", token=moved_group["token"])
+    assert bitmap(ungrouped) == bitmap(moved)
+    retained = result["moved_selection"]["object_tokens"]
+    members = [item for item in probe(ungrouped) if item["token"] in retained]
+    assert len(retained) == 2 and [item["kind"] for item in members] == ["path", "path"]
+    independently_moved, _ = edit(ungrouped, "move-member", "move", token=members[0]["token"], delta=[105, 0])
+    assert any(item["bounds"][0] > members[0]["bounds"][0] + 104 and item["bounds"][2] > 220
+               for item in probe(independently_moved))
+    assert bitmap(independently_moved) != bitmap(ungrouped)
+
+    inline = work / "inline-image.pdf"
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        page.Contents = pdf.make_stream(b"q 40 0 0 40 50 50 cm BI /W 1 /H 1 /CS /RGB /BPC 8 ID \xff\x00\x00 EI Q")
+        pdf.save(inline)
+    image, = probe(inline)
+    assert image["kind"] == "inline_image" and tuple(image["bounds"]) == (50, 50, 90, 90)
+    tree = dispatch(dict(action="page_inventory", input=str(inline)))["inventory"]["items"]
+    assert tree[0]["object"] == image["token"]
+    moved, _ = edit(inline, "moved-inline-image", "move", token=image["token"], delta=[25, 15])
+    assert tuple(probe(moved)[0]["bounds"]) == (75, 65, 115, 105)
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-objects-") as directory:
         check_objects(Path(directory))
@@ -739,4 +816,5 @@ if __name__ == "__main__":
         check_flip_selection(Path(directory))
         check_object_order(Path(directory))
         check_group_objects(Path(directory))
+        check_shading_and_group_order(Path(directory))
     print("Object edits, image clipping, graphics state, rotated paste and bookmarks passed.")

@@ -93,26 +93,18 @@ func (v *documentView) paintSelectionTransformFrame(dc uintptr) {
 	}
 }
 
-func (v *documentView) selectionResizeAt(pos point) selectionResize {
+func (v *documentView) selectionResizeAt(pos point) (selectionResize, bool) {
 	page, box, ok := v.selectionTransformFrame()
 	if !ok || !contains(v.viewport, pos.x, pos.y) {
-		return selectionResize{}
+		return selectionResize{}, false
 	}
-	limit := int32(v.app.scale(6))
-	var closest selectionResize
-	for _, handle := range cropHandles {
-		at := screenTextPoint(page, handle.point(box))
-		distance := max(absTextDrag(pos.x-at.x), absTextDrag(pos.y-at.y))
-		if distance <= limit {
-			closest, limit = selectionResize{handle, box}, distance
-		}
+	var handlePoints [len(cropHandles)]point
+	for index, handle := range cropHandles {
+		handlePoints[index] = screenTextPoint(page, handle.point(box))
 	}
-	return closest
-}
-
-func (v *documentView) selectionSkewRequested(resize selectionResize) bool {
-	return resize.active() && (resize.handle[0] == 0 || resize.handle[1] == 0) &&
-		keyDown(0x12) && !v.selectionHasWidgets()
+	handle, skew := selectionHandleAt(pos, handlePoints, v.app.scale(4), v.app.scale(6), v.app.scale(12), !v.selectionHasWidgets())
+	return selectionResize{handle, box}, skew || (handle != cropHandle{} &&
+		(handle[0] == 0 || handle[1] == 0) && keyDown(0x12) && !v.selectionHasWidgets())
 }
 
 func (v *documentView) selectionRotateHandle(page rect, bounds searchRect) (point, point) {
@@ -121,10 +113,10 @@ func (v *documentView) selectionRotateHandle(page rect, bounds searchRect) (poin
 	gap := int32(v.app.scale(19))
 	handle := point{stem.x, stem.y - gap}
 	clip := intersectInlineRect(v.viewport, page)
-	if handle.y < clip.top+int32(v.app.scale(7)) {
+	if handle.y < clip.top+int32(v.app.scale(9)) {
 		stem = screenTextPoint(page, textPoint{center[0], bounds[3]})
 		handle = point{stem.x, stem.y + gap}
-		if handle.y >= clip.bottom-int32(v.app.scale(7)) {
+		if handle.y >= clip.bottom-int32(v.app.scale(9)) {
 			stem.y = max(clip.top, screenTextPoint(page, textPoint{center[0], bounds[1]}).y)
 			handle.y = stem.y + gap
 		}
@@ -138,7 +130,7 @@ func (v *documentView) selectionRotationAt(pos point) *searchRect {
 		return nil
 	}
 	handle, _ := v.selectionRotateHandle(page, bounds)
-	r := int32(v.app.scale(7))
+	r := int32(v.app.scale(9))
 	if max(absTextDrag(pos.x-handle.x), absTextDrag(pos.y-handle.y)) > r {
 		return nil
 	}
@@ -157,10 +149,10 @@ func (v *documentView) paintSelectionRotateHandle(dc uintptr, page rect, bounds 
 	saved, _, _ := gdi32.NewProc("SaveDC").Call(dc)
 	defer gdi32.NewProc("RestoreDC").Call(dc, saved)
 	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(clip.left), uintptr(clip.top), uintptr(clip.right), uintptr(clip.bottom))
-	radius := int32(max(3, v.app.scale(5)))
+	radius := int32(max(5, v.app.scale(8)))
 	pen, _, _ := gdiPen.Call(0, 1, selectionColor.win())
 	old, _, _ := gdiSelect.Call(dc, pen)
-	brush, _, _ := gdi32.NewProc("GetStockObject").Call(5) // NULL_BRUSH
+	brush := makeBrush(panelColor)
 	oldBrush, _, _ := gdiSelect.Call(dc, brush)
 	direction := int32(1)
 	if handle.y > stem.y {
@@ -171,7 +163,10 @@ func (v *documentView) paintSelectionRotateHandle(dc uintptr, page rect, bounds 
 		uintptr(handle.x+radius+1), uintptr(handle.y+radius+1))
 	gdiSelect.Call(dc, oldBrush)
 	gdiSelect.Call(dc, old)
+	gdiDelete.Call(brush)
 	gdiDelete.Call(pen)
+	size := max(6, v.app.scale(11))
+	drawUIIcon(dc, "i-rotate_right", int(handle.x)-size/2, int(handle.y)-size/2, size, textColor, panelColor)
 }
 
 func (v *documentView) selectionHasWidgets() bool {

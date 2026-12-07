@@ -4,9 +4,9 @@ from itertools import chain, pairwise
 
 import pikepdf as pdf
 
-from object_edit import ObjectError, object_form, selected_bounds, selected_draws
-from object_order import apply_state, close_local_scopes, common_graphics_start, remaining_state, remap_content_tokens
-from text_edit import IDENTITY, TextError, compose, instruction, invert, transform_point
+from object_edit import ObjectError, PAINT, draws, object_form, selected_bounds, selected_draws
+from object_order import apply_state, close_local_scopes, common_graphics_start, remaining_state, remap_content_tokens, minimum_graphics_depth
+from text_edit import IDENTITY, TextError, compose, instruction, invert, pikepdf_operators, transform_point
 
 
 def next_group_number(resources):
@@ -67,3 +67,45 @@ def group_objects(document, page, operators, candidates, edit, blocked, tracked)
     content = [*operators[:start], instruction("Do", name), *remaining_state(layers), *operators[end:]]
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
     return {"object_tokens": [start+1], "text_tokens": []}, remap_content_tokens(operators, content, tracked)
+
+
+def ungroup_objects(document, page, operators, candidates, edit, blocked, tracked):
+    items = selected_draws(candidates, edit)
+    if len(items) != 1 or items[0].kind != "form" or items[0].token in blocked:
+        raise ObjectError("Vyberte jednu odemčenou skupinu objektů.")
+    item = items[0]
+    name = operators[item.first].operands[0]
+    form = page.resources.get("/XObject", {}).get(str(name))
+    if (not isinstance(form, pdf.Stream) or form.get("/PBObjectGroup") is not True or
+            any(key in form for key in ("/Group", "/OC", "/StructParent", "/StructParents", "/Ref"))):
+        raise ObjectError("Tento formát skupiny nelze bezpečně rozdělit.")
+
+    resources = pdf.Dictionary(page.resources)
+    for category, entries in form.Resources.items():
+        if category == "/ProcSet":  # Obsolete PDF feature with no effect on painting.
+            continue
+        shared = pdf.Dictionary(resources.get(category, {}))
+        for key, value in entries.items():
+            if key in shared and shared[key] != value:
+                raise ObjectError("Zdroje skupiny mají konflikt s jiným objektem na stránce.")
+            shared[key] = value
+        resources[category] = shared
+
+    children = pikepdf_operators(form)
+    paints = list(draws(page, children, resources=resources))
+    names = [str(op.operator) for op in children]
+    if (len(paints) < 2 or len(paints) != sum(name in PAINT | {"Do", "sh", "INLINE IMAGE"} for name in names)
+            or names.count("q") != names.count("Q") or minimum_graphics_depth((children,)) < 0):
+        raise ObjectError("Samostatné členy skupiny nelze bezpečně určit.")
+    prefix = [instruction("q")]
+    if "/Matrix" in form:
+        prefix.append(instruction("cm", *form.Matrix))
+    # Blacksmith groups use a padded union of their painted bounds, not a crop.
+    # The original clips are in children; adding a fixed outer clip would hide
+    # members as soon as the user moved them outside their former group.
+    content = [*operators[:item.first], *prefix, *children, instruction("Q"), *operators[item.end:]]
+    remap = remap_content_tokens(operators, content, tracked)
+    page.obj.Resources = resources
+    page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+    retained = [item.first+len(prefix)+child.token for child in paints]
+    return {"object_tokens": retained, "text_tokens": []}, remap

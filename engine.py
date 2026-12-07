@@ -924,8 +924,8 @@ def edit_object_document(src, request):
     password = request.get("pdf_password", "")
     action = request["action"]
     operation = edit.get("operation")
-    ordering = operation in {"raise_object", "lower_object"}
-    grouping = operation == "group_objects"
+    ordering = operation in {"raise_object", "lower_object", "raise_to_front", "lower_to_back"}
+    grouping = operation in {"group_objects", "ungroup_objects"}
     state = src.stat()
 
     def select(document):
@@ -981,10 +981,11 @@ def edit_object_document(src, request):
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                 elif grouping:
-                    from object_group import group_objects
+                    from object_group import group_objects, ungroup_objects
                     if request.get("text_selection"):
-                        raise ObjectError("Vyberte sousedící grafické objekty.")
-                    moved, working_remap = group_objects(
+                        raise ObjectError("Vyberte grafické objekty nebo jejich skupinu.")
+                    group_edit = group_objects if operation == "group_objects" else ungroup_objects
+                    moved, working_remap = group_edit(
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                 elif operation in {"move_selection", "scale_selection", "rotate_selection", "skew_selection", "flip_selection"}:

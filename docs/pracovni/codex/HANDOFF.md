@@ -1,5 +1,17 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · C2.10 Rozdělení skupiny a pořadí vykreslení ve stromu
+
+Panel Objekty má viditelné volby **Seskupit objekty** a **Rozdělit skupinu**. Stejné akce jsou v nabídce pravého tlačítka ve stromu **Vrstvy a objekty**, kde je kresba v popředí zobrazena nahoře. Seskupení nadále vyžaduje souvislý výběr grafických objektů. Rozdělení skupiny vytvořené v Blacksmithu obnoví samostatné původní příkazy členů, včetně jejich vnořených zdrojů, umístění a výběru. Členy lze po rozdělení posouvat i mimo původní oblast skupiny.
+
+**O úroveň výš** a **O úroveň níž** mění pořadí vykreslení o jednoho souseda. **Přesunout do popředí** a **Přesunout do pozadí** posunou jeden objekt nebo celou skupinu na dostupný konec stejného úseku kresby. Ve stromu lze akci vyvolat přímo na řádku, včetně dříve nevybrané položky. Hranice textu a značeného obsahu a skrytí nebo zamčení oddělují úseky. PDF souřadnice se při změně pořadí nemění.
+
+Přechodové malby PDF (`sh`) a inline obrázky používají stejné tokeny ve stromu i ve výběru. Úchyt otáčení dostal otočnou šipku a kurzor z existujícího symbolu. Střed hrany mění rozměr a sousední oblast podél hrany přímo spouští zkosení. Zachována je i zkratka Alt s tažením prostředního úchytu.
+
+Prošly Go testy pro Linux, kompilace a Go testy Windows x64 ve Wine a PDF kontroly objektů, inventáře vrstev, vykreslení a textu. Nové regresní případy ověřují ořez přechodu, inline obrázek, všechny směry pořadí skupiny, zámek a hranici u textu, shodu pixelů po seskupení a rozdělení a samostatný pohyb člena po rozdělení. V aplikaci ve Wine prošel výběr více řádků, seskupení, posun celé skupiny do pozadí a rozdělení z kontextové nabídky, zkosení tahem vedle úchytu bez Altu a otočení smíšeného výběru s náhledem a historií. Konkrétní neviditelný boční tvar v uživatelově dokumentu nebylo možné ověřit bez jeho PDF.
+
+Čítač společného sestavení je **1/8**.
+
 ## 7. prosince 2026 · Výchozí rozsah, cílová složka a návrat k nástrojům po rozdělení PDF
 
 **Všechny strany** jsou výchozí rozsah nástroje Rozdělit PDF. Výběr miniatur z jiného nástroje výchozí rozsah nepřepisuje. Ruční výběr v otevřeném nástroji se dál promítá do rozsahu. Cílovou složku vybírá nativní dialog `IFileOpenDialog` v režimu výběru složky s výchozím umístěním u zdrojového PDF. Zrušení dialogu ukončí přípravu výstupu.

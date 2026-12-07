@@ -245,7 +245,7 @@ func (a *app) appendLayerRows() {
 	counts := make(map[string]int)
 	var appendItems func([]inventoryItem, int, bool)
 	appendItems = func(items []inventoryItem, depth int, visible bool) {
-		for index := range items {
+		for index := len(items)-1; index >= 0; index-- {
 			item := &items[index]
 			counts[item.Kind]++
 			row := layerTreeRow{id: item.ID, depth: depth, branch: len(item.Children) > 0, item: item}
