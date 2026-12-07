@@ -346,3 +346,86 @@ class ExportTransactionTests(unittest.TestCase):
             with self.assertRaises(engine.UserError):
                 engine.dispatch({**self.request(), "include_notes":False,"view":view})
         self.assertFalse(self.dst.exists())
+
+
+class SplitTransactionTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.src = self.root / "source.pdf"
+        self.output = self.root / "output"
+        self.output.mkdir()
+        with pikepdf.Pdf.new() as pdf:
+            for width in (320, 400, 480):
+                pdf.add_blank_page(page_size=(width, 510))
+            pdf.save(self.src)
+        self.original = self.src.read_bytes()
+
+    def request(self, **fields):
+        return dict(action="split", input=str(self.src), output_dir=str(self.output), **fields)
+
+    def test_names_follow_current_page_order(self):
+        engine.dispatch(self.request(view=dict(pages=[3, 1, 3], order=[3, 1, 2], rotations=[0, 0, 90]),
+                                     split_names=["  Přehled září  ", "Příloha.PDF"]))
+        self.assertEqual({name.name for name in self.output.iterdir()}, {"Přehled září.pdf", "Příloha.PDF"})
+        for name, width, rotation in (("Přehled září.pdf", 480, 90), ("Příloha.PDF", 400, 0)):
+            with pikepdf.Pdf.open(self.output / name) as pdf:
+                self.assertEqual(len(pdf.pages), 1)
+                self.assertEqual(list(pdf.pages[0].MediaBox), [0, 0, width, 510])
+                self.assertEqual(int(pdf.pages[0].obj.get("/Rotate", 0)), rotation)
+                self.assertFalse(pdf.check_pdf_syntax())
+        self.assertEqual(self.src.read_bytes(), self.original)
+
+    def test_missing_list_keeps_numbered_names(self):
+        engine.dispatch(self.request(view=dict(pages=[2])))
+        self.assertEqual({name.name for name in self.output.iterdir()}, {"source-strana-002.pdf"})
+
+    def test_named_split_preserves_encryption(self):
+        encrypted = self.root / "encrypted.pdf"
+        with pikepdf.Pdf.open(self.src) as pdf:
+            pdf.save(encrypted, encryption=pikepdf.Encryption(owner="owner-secret", user="read-secret", R=6))
+        req = self.request(view=dict(pages=[2]), split_names=["Chráněná strana"])
+        engine.dispatch({**req, "input": str(encrypted), "pdf_password": "read-secret"})
+        target = self.output / "Chráněná strana.pdf"
+        with self.assertRaises(pikepdf.PasswordError):
+            pikepdf.Pdf.open(target)
+        with pikepdf.Pdf.open(target, password="read-secret") as pdf:
+            self.assertTrue(pdf.is_encrypted)
+            self.assertEqual(list(pdf.pages[0].MediaBox), [0, 0, 400, 510])
+
+    def test_invalid_names_create_no_files(self):
+        for names in (["only one"], ["A", "B", "C"], ["A", 4], ["", "B"], ["A", ".pdf"],
+                      ["A", "../outside"], ["A", r"C:\outside"], ["A", "AUX.txt"], ["A", "LPT¹"],
+                      ["A", "trailing."], ["A", "unprintable\x00"], ["A", "x"*252],
+                      ["PŘÍLOHA", "příloha.PDF"], ["Café", "Cafe\u0301.pdf"]):
+            with self.subTest(names=names):
+                with self.assertRaises(engine.UserError):
+                    engine.dispatch(self.request(view=dict(pages=[1, 2]), split_names=names))
+                self.assertFalse(list(self.output.iterdir()))
+                self.assertEqual(self.src.read_bytes(), self.original)
+        self.assertFalse((self.root / "outside.pdf").exists())
+
+    def test_existing_name_blocks_the_entire_batch(self):
+        other = self.output / "PŘÍLOHA.PDF"
+        other.write_bytes(b"other document")
+        with self.assertRaisesRegex(engine.UserError, "už existuje"):
+            engine.dispatch(self.request(view=dict(pages=[1, 2]), split_names=["První", "příloha"]))
+        self.assertEqual(list(self.output.iterdir()), [other])
+        self.assertEqual(other.read_bytes(), b"other document")
+
+    def test_publication_race_rolls_back_earlier_outputs(self):
+        other = self.output / "second.pdf"
+        publish = engine.publish_new_file
+
+        def race(pending, target):
+            if target == other:
+                other.write_bytes(b"other writer")
+            return publish(pending, target)
+
+        with patch.object(engine, "publish_new_file", side_effect=race):
+            with self.assertRaisesRegex(engine.UserError, "už existuje"):
+                engine.dispatch(self.request(view=dict(pages=[1, 2]), split_names=["first", "second"]))
+        self.assertEqual(list(self.output.iterdir()), [other])
+        self.assertEqual(other.read_bytes(), b"other writer")
+        self.assertEqual(self.src.read_bytes(), self.original)

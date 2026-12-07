@@ -287,6 +287,12 @@ const (
 	uiRecentPDFList                 uiMessage = "win32.properties.RecentPDFList"
 	uiSplitPages                    uiMessage = "win32.properties.SplitPages"
 	uiSplitPagesHelp                uiMessage = "win32.properties.SplitPagesHelp"
+	uiSplitNames                    uiMessage = "win32.properties.SplitNames"
+	uiSplitNamesHelp                uiMessage = "win32.properties.SplitNamesHelp"
+	uiSplitSeparator                uiMessage = "win32.properties.SplitSeparator"
+	uiSplitSeparatorExample         uiMessage = "win32.properties.SplitSeparatorExample"
+	uiSplitNamesCount               uiMessage = "win32.properties.SplitNamesCount"
+	uiSplitNamesEmptyEntry          uiMessage = "win32.properties.SplitNamesEmptyEntry"
 	uiSplitToFolder                 uiMessage = "win32.properties.SplitToFolder"
 	uiTextSelection                 uiMessage = "win32.properties.TextSelection"
 	uiTextCursorSelection           uiMessage = "win32.properties.TextCursorSelection"
@@ -918,6 +924,12 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiRecentPDFList:                 {Czech: "Nedávno otevřené soubory PDF", English: "Recently opened PDFs"},
 	uiSplitPages:                    {Czech: "Strany k rozdělení", English: "Pages to split"},
 	uiSplitPagesHelp:                {Czech: "Každá vybraná strana se uloží do samostatného PDF ve zvolené složce.", English: "Each selected page is saved as its own PDF in the chosen folder."},
+	uiSplitNames:                    {Czech: "Názvy výstupů (volitelné)", English: "Output names (optional)"},
+	uiSplitNamesHelp:                {Czech: "Jeden název na řádek, případně zadejte oddělovač. Prázdný seznam ponechá číslování.", English: "Enter one name per line or specify a separator. Leave the list blank to keep numbered names."},
+	uiSplitSeparator:                {Czech: "Oddělovač (volitelný)", English: "Separator (optional)"},
+	uiSplitSeparatorExample:         {Czech: "Např. ; nebo |", English: "e.g. ; or |"},
+	uiSplitNamesCount:               {Czech: "Počet názvů (%d) musí odpovídat počtu vybraných stran (%d).", English: "The number of names (%d) must match the selected pages (%d)."},
+	uiSplitNamesEmptyEntry:          {Czech: "Mezi oddělovači chybí název souboru.", English: "A filename is missing between separators."},
 	uiSplitToFolder:                 {Czech: "Vybrat složku a rozdělit PDF…", English: "Choose folder and split PDF…"},
 	uiTextSelection:                 {Czech: "Výběr textu", English: "Text selection"},
 	uiTextSelectionHelp:             {Czech: "V režimu šipky posunou klávesy se šipkami vybraný text o 1 bod. Při psaní pohybují kurzorem.", English: "In pointer mode, the arrow keys move selected text by 1 point. While editing, they move the text cursor."},

@@ -362,6 +362,11 @@ func init() {
 }
 
 func propertyEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintptr) uintptr {
+	if window != nil && (hwnd == window.splitNames || hwnd == window.splitSeparator) &&
+		message == 0x0102 && wParam == 1 { // WM_CHAR for Ctrl+A.
+		sendMessage.Call(hwnd, 0x00b1, 0, ^uintptr(0)) // EM_SETSEL
+		return 0
+	}
 	result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
 	switch message {
 	case 0x0082: // WM_NCDESTROY

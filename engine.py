@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 import pikepdf
 from bookmarks import BookmarkError, apply_bookmarks, describe_bookmarks
@@ -1169,6 +1170,38 @@ def publish_split_pages(staged):
         raise
 
 
+def split_name_key(name):
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def split_output_names(raw, count):
+    if not isinstance(raw, list) or len(raw) != count:
+        raise UserError(f"Seznam musí obsahovat právě {count} názvů pro vybrané strany.")
+    devices = {"con", "prn", "aux", "nul", "conin$", "conout$"}
+    devices.update(prefix + digit for prefix in ("com", "lpt") for digit in "123456789¹²³")
+    names, seen = [], set()
+    for position, entry in enumerate(raw, 1):
+        name = entry.strip() if isinstance(entry, str) else ""
+        if (not name or name.endswith(".") or name.casefold() == ".pdf"
+                or any(ord(char) < 32 or char in '<>:"/\\|?*' for char in name)
+                or name.partition(".")[0].rstrip().casefold() in devices):
+            raise UserError(f"Název výstupu {position} není platný název souboru ve Windows.")
+        if not name.casefold().endswith(".pdf"):
+            name += ".pdf"
+        try:
+            valid_length = len(name.encode("utf-16-le")) <= 510
+        except UnicodeEncodeError:
+            valid_length = False
+        if not valid_length:
+            raise UserError(f"Název výstupu {position} je příliš dlouhý nebo obsahuje neplatný znak.")
+        key = split_name_key(name)
+        if key in seen:
+            raise UserError(f"Název souboru se v seznamu opakuje: {name}")
+        seen.add(key)
+        names.append(name)
+    return names
+
+
 def split_document(src, request):
     destination = Path(request.get("output_dir") or "")
     if not request.get("output_dir") or not destination.is_dir():
@@ -1184,8 +1217,16 @@ def split_document(src, request):
         rotations = page_rotations(view.get("rotations", [0] * count), count)
         pages = selected_pages(view, len(order)) or range(1, len(order) + 1)
         width = max(3, len(str(len(order))))
-        outputs = [(order[number - 1] - 1, destination / f"{src.stem}-strana-{number:0{width}d}.pdf")
-                   for number in pages]
+        if "split_names" in request:
+            names = split_output_names(request["split_names"], len(pages))
+            planned = {split_name_key(name): name for name in names}
+            with os.scandir(destination) as entries:
+                for entry in entries:
+                    if collision := planned.get(split_name_key(entry.name)):
+                        raise UserError(f"Soubor {collision} už existuje. Vyberte jinou složku.")
+        else:
+            names = (f"{src.stem}-strana-{number:0{width}d}.pdf" for number in pages)
+        outputs = [(order[number-1]-1, destination / name) for number, name in zip(pages, names, strict=True)]
         for _, target in outputs:
             if os.path.lexists(target):
                 raise UserError(f"Soubor {target.name} už existuje. Vyberte jinou složku.")

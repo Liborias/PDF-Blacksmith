@@ -5050,6 +5050,12 @@
       "context": "layers.tree",
       "status": "implemented-win32"
     },
+    "win32.properties.SplitNames": {"cs": "Názvy výstupů (volitelné)", "en": "Output names (optional)", "context": "split.names", "status": "implemented-win32"},
+    "win32.properties.SplitNamesHelp": {"cs": "Jeden název na řádek, případně zadejte oddělovač. Prázdný seznam ponechá číslování.", "en": "Enter one name per line or specify a separator. Leave the list blank to keep numbered names.", "context": "split.names", "status": "implemented-win32"},
+    "win32.properties.SplitSeparator": {"cs": "Oddělovač (volitelný)", "en": "Separator (optional)", "context": "split.names", "status": "implemented-win32"},
+    "win32.properties.SplitSeparatorExample": {"cs": "Např. ; nebo |", "en": "e.g. ; or |", "context": "split.names", "status": "implemented-win32"},
+    "win32.properties.SplitNamesCount": {"cs": "Počet názvů (%d) musí odpovídat počtu vybraných stran (%d).", "en": "The number of names (%d) must match the selected pages (%d).", "context": "split.names", "status": "implemented-win32"},
+    "win32.properties.SplitNamesEmptyEntry": {"cs": "Mezi oddělovači chybí název souboru.", "en": "A filename is missing between separators.", "context": "split.names", "status": "implemented-win32"},
     "win32.layers.object_group": {"cs": "Skupina", "en": "Group", "context": "layers.tree", "status": "implemented-win32"},
     "win32.properties.GroupObjects": {"cs": "Seskupit objekty", "en": "Group objects", "context": "objects.actions", "status": "implemented-win32"},
     "win32.properties.GroupObjectsHelp": {"cs": "Spojí sousedící objekty do skupiny na původním místě.", "en": "Groups neighboring objects in place.", "context": "objects.actions", "status": "implemented-win32"},

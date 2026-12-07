@@ -1026,6 +1026,8 @@ func (a *app) clearDocumentControls() {
 	a.setChecked(a.exportRemovePrintNotes, false)
 	chooseCombo(a.splitScope, exportAllPages)
 	setText(a.splitRange, "")
+	setText(a.splitNames, "")
+	setText(a.splitSeparator, "")
 	setText(a.splitReport, "")
 	chooseCombo(a.ocr.scope, exportAllPages)
 	setText(a.ocr.pageRange, "")

@@ -190,6 +190,7 @@ type app struct {
 	recent                                                         recentPanel
 	exportScope, exportRange, exportIncludeNotes, exportRemovePrintNotes                                       uintptr
 	splitScope, splitRange, splitButton, splitReport               uintptr
+	splitNames, splitSeparator                                    uintptr
 	exportFormat, exportWarning, exportColorLabel, exportColorHelp uintptr
 	profiles, pressProfiles, customICC, customBrowse               uintptr
 	grayProfileCombo, grayCustomICC, grayBrowse, kOutputProfile    uintptr

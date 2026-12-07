@@ -34,6 +34,7 @@ type request struct {
 	Input           string         `json:"input"`
 	Output          string         `json:"output,omitempty"`
 	OutputDir       string         `json:"output_dir,omitempty"`
+	SplitNames      []string       `json:"split_names,omitempty"`
 	PDFPassword     string         `json:"pdf_password,omitempty"`
 	Preset          string         `json:"preset,omitempty"`
 	Profile         string         `json:"profile,omitempty"`

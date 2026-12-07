@@ -14,12 +14,25 @@ func (a *app) buildSplitPanel() {
 	a.bindUICue(a.splitRange, uiRangeExample)
 	a.bindUIHelp(a.splitScope, uiSplitPagesHelp)
 	a.bindUIHelp(a.splitRange, uiRangeExample)
-	a.splitButton = a.uiTextIconButton(uiSplitToFolder, idSplitRun, 16, 134, 298)
+	a.uiLabel(uiSplitNames, 16, 126, 298, false)
+	const multilineInput = wsTabstop | 0x0004 | 0x0040 | 0x1000 // Multiline, auto vertical scrolling, accept Enter.
+	a.splitNames = a.add("EDIT", "", 0, 16, 150, 298, 100, multilineInput, 0, a.normalFont)
+	margin := a.scale(6)
+	sendMessage.Call(a.splitNames, 0x00d3, 3, uintptr(margin)|uintptr(margin)<<16)
+	a.propertyEdits[a.splitNames] = true
+	comctl32.NewProc("SetWindowSubclass").Call(a.splitNames, propertyEditSubclass, 1, 0)
+	a.addScrollPane(a.splitNames, a.textLineHeight(a.splitNames), false)
+	a.bindUIHelp(a.splitNames, uiSplitNamesHelp)
+	a.uiLabel(uiSplitSeparator, 16, 264, 145, false)
+	a.splitSeparator = a.edit(169, 262, 145, false)
+	a.bindUICue(a.splitSeparator, uiSplitSeparatorExample)
+	a.bindUIHelp(a.splitSeparator, uiSplitNamesHelp)
+	a.splitButton = a.uiTextIconButton(uiSplitToFolder, idSplitRun, 16, 306, 298)
 	a.primaryButtons[a.splitButton] = true
-	a.addPropertyIconHelpRow(172, uiSplitPagesHelp, []propertyIconHelpItem{
+	a.addPropertyIconHelpRow(344, uiSplitNamesHelp, []propertyIconHelpItem{
 		{a.splitButton, "i-nav_split_pdf", uiIconHelpSplitRun},
 	})
-	a.splitReport = a.readout(16, 226, 298, 170)
+	a.splitReport = a.readout(16, 398, 298, 170)
 }
 
 func (a *app) splitDocument() {
@@ -30,6 +43,23 @@ func (a *app) splitDocument() {
 	if !a.selectPages(&req, a.splitScope, a.splitRange) {
 		return
 	}
+	names, parsed := parseSplitNames(getText(a.splitNames), getText(a.splitSeparator))
+	count := len(req.View.Pages)
+	if count == 0 {
+		count = len(a.view.order)
+	}
+	if !parsed || len(names) != 0 && len(names) != count {
+		key := uiSplitNamesCount
+		args := []any{len(names), count}
+		if !parsed {
+			key, args = uiSplitNamesEmptyEntry, nil
+		}
+		a.reportUI(key, args...)
+		a.revealPropertyControl(a.splitNames)
+		setFocus.Call(a.splitNames)
+		return
+	}
+	req.SplitNames = names
 	req.OutputDir = a.selectFolder(filepath.Dir(a.view.path))
 	if req.OutputDir == "" {
 		return

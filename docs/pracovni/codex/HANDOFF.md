@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · Názvy výstupů při rozdělení PDF
+
+V nástroji **Rozdělit PDF** lze vložit jeden název na řádek nebo zadat vlastní oddělovač, například znak svislé čáry. Názvy se přiřadí vybraným stránkám v jejich aktuálním pořadí v dokumentu. Aplikace před výběrem složky zkontroluje počet a prázdné položky mezi oddělovači. Přípona PDF se doplní, pokud chybí. Prázdný seznam zachová číslované názvy. Seznam a oddělovač se při přepnutí dokumentu resetují společně s rozsahem.
+
+Před vytvořením výstupů backend ověří názvy pro Windows, duplicity a kolize ve složce. Dále používá existující zápis přes dočasné soubory a ochranu před přepsáním. Prošlo 33 testů transakcí včetně mapování přeuspořádaných stran, zachování šifrování, přípony, režimu s číslováním, ochrany existujících souborů a vrácení dávky při kolizi během zápisu. Prošly Go testy na Linuxu, kompilace testovacího programu Windows x64 a nativní kontrola ve Wine včetně Ctrl+A, Ctrl+V s diakritikou, kontroly počtu před dialogem, vložení po řádcích i vlastního víceznakového oddělovače. Přímá kontrola ve Windows zbývá.
+
+Čítač Codexu je **7 dokončených implementačních kroků od společného sestavení**. Autor si po této samostatné změně výslovně vyžádal pracovní EXE. Návrh ke schválení je nová větev `integration/exe-split-names` s tímto commitem Codexu (včetně opravy výběru samotného textu a dokončených kroků C2.4–C2.9) a `chatgpt/ui-review` na `71c8e32fd3077203615b59dcbe60070781513ba1` (ověřené kroky 290.1–290.4 a 291.1–291.3). Společný předek je `5bfa563a42ec6340253be85bccd13ce04aa69464`. Zkušební výpočet sloučení ukazuje konflikty v tomto předání a v `ui_text_test.go`, kde je nutné zachovat kontroly obou větví a ověřit společný počet katalogových položek. Starší lokálně rozpracovaný strom u předka není zdrojem sestavení. Po schválení vytvořit obnovitelný bod, ověřit společné regrese a vydat ověřený artefakt Windows x64 přes GitHub Actions. [Poslední ověřená CI větev ChatGPT](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47777402190)
+
+Po společném sestavení se podle požadavku autora vrátit k C2.10 **Rozdělit skupinu**.
+
 ## 7. prosince 2026 · C2.9 Seskupení grafických objektů na místě
 
 V panelu **Objekty → Akce s objekty** je schválená ikona **Seskupit objekty**. Příkaz vytvoří z nejméně dvou sousedících grafických objektů v pořadí kresby jednu skupinu a ponechá ji vybranou. Zapisuje původní příkazy do běžného Form XObjectu ve stejném místě kresby. Zachová souřadnice, pořadí, stav grafiky, původní zdroje, ořez a průhlednost. Text mezi objekty, hranice strukturovaného obsahu a skrytý či zamčený objekt ukončují souvislý výběr.
