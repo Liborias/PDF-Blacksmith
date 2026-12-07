@@ -431,14 +431,17 @@ def modify_page(document, page, operators, candidates, edit):
         original = omit_draws(operators, items) if action == "move" else operators
         append_forms(document, page, original, [(form, (1, 0, 0, 1, *delta))])
         return
+    from object_placement import placed_clips, translated_placed_draw
+
+    spans = [isolated_move_span(operators, item) for item in items]
+    clips = placed_clips(operators, spans) if action == "move" else {}
     combined, cursor = [], 0
-    for item in items:
-        item = isolated_move_span(operators, item)
+    for item in spans:
         combined.extend(operators[cursor:item.first])
         cursor = item.end
         if action == "duplicate":
             combined.extend(operators[item.first:item.end])
-        combined.extend(translated_draw(operators, item, delta))
+        combined.extend(translated_placed_draw(operators, item, (*IDENTITY[:4], *delta), clips.get(item.first)))
     combined.extend(operators[cursor:])
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(combined))
 
@@ -650,32 +653,40 @@ def crop_motion_preview(document, page, number, operators, items, edit, view):
 
 
 def isolated_move_span(operators, item):
-    # Producers often isolate a single image or path with q / clipping / paint / Q.
-    # Move that clip with its only paint. A clip shared with other paints stays put.
-    if item.end >= len(operators) or str(operators[item.end].operator) != "Q":
-        return item
-    clipped = False
-    prefix = []
-    for index in range(item.first-1, -1, -1):
-        op = operators[index]
-        name = str(op.operator)
-        if name == "q":
-            if not clipped:
-                return item
+    # Move a clip that encloses only the selected paint. A compatibility
+    # section and nested graphics save may enclose a single PDF shading.
+    shading = item.kind == "shading"
+    first, end, result = item.first, item.end, item
+    if (shading and first > 0 and end < len(operators) and
+            str(operators[first-1].operator) == "BX" and str(operators[end].operator) == "EX"):
+        first, end = first-1, end+1
+    clipped, transforms = False, []
+    while end < len(operators) and str(operators[end].operator) == "Q":
+        for index in range(first-1, -1, -1):
+            op = operators[index]
+            name = str(op.operator)
+            if name == "q":
+                first, end = index, end+1
+                break
+            if name not in STATE | PATH | {"W", "W*", "n"} or name == "Q":
+                return result
+            clipped |= name in {"W", "W*"}
+            if name == "cm":
+                transforms.append(tuple(map(float, op.operands)))
+        else:
+            return result
+        if clipped:
             local = IDENTITY
-            for matrix in reversed(prefix):
+            for matrix in reversed(transforms):
                 local = compose(local, matrix)
             try:
                 outer = compose(item.matrix, invert(local))
             except TextError:
-                return item
-            return replace(item, first=index, end=item.end+1, matrix=outer)
-        if name not in STATE | PATH | {"W", "W*", "n"} or name == "Q":
+                return result
+            result = replace(item, first=first, end=end, matrix=outer)
+        if not shading:
             break
-        clipped |= name in {"W", "W*"}
-        if name == "cm":
-            prefix.append(tuple(map(float, op.operands)))
-    return item
+    return result
 
 
 def draw_transform(matrix, transform):
@@ -689,10 +700,6 @@ def transformed_draw(operators, item, transform):
         raise ObjectError(str(exc)) from exc
     return [instruction("q"), instruction("cm", *local),
             *operators[item.first:item.end], instruction("Q")]
-
-
-def translated_draw(operators, item, delta):
-    return transformed_draw(operators, item, (*IDENTITY[:4], *delta))
 
 
 def omit_draws(operators, items):

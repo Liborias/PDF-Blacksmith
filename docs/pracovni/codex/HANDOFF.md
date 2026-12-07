@@ -1,5 +1,11 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · Přesun za hranici vloženého PDF z InDesignu
+
+Na dodané stránce obdélníkový ořez v bloku `/PlacedPDF` skryl vektor přesunutý za hranici vložené ilustrace. Při přesunu teď ořez z původního umístění přechází s vybranou kresbou. Ostatní kresba používá původní ořez a původní pořadí vykreslení. Samostatný přechod ve vnořeném ořezu a kompatibilní sekci `BX`/`EX` se přesouvá spolu se svým obrysem. Náhled a zápis používají stejný postup.
+
+Na dodaném PDF se podařilo zopakovat zmizení části obrysu po posunu o 80 bodů doprava a ověřit, že je po opravě v cíli viditelná a stále vybraná. Živý náhled a uložená kopie se v dotčené oblasti pixelově shodují. Ověřen je také přesun přechodu o 65 bodů. Prošly Go testy, regresní testy čtečky, objektů, inventáře vrstev a 37 testů výstupních transakcí. Test čtečky a obě reprodukce na dodané stránce prošly i se zabaleným Windows runtime ve Wine. Změna řeší opravu stejného bloku C2.10. Čítač je **1/8**.
+
 ## 7. prosince 2026 · C2.10 Rozdělení skupiny a pořadí vykreslení ve stromu
 
 Panel Objekty má viditelné volby **Seskupit objekty** a **Rozdělit skupinu**. Stejné akce jsou v nabídce pravého tlačítka ve stromu **Vrstvy a objekty**, kde je kresba v popředí zobrazena nahoře. Seskupení nadále vyžaduje souvislý výběr grafických objektů. Rozdělení skupiny vytvořené v Blacksmithu obnoví samostatné původní příkazy členů, včetně jejich vnořených zdrojů, umístění a výběru. Členy lze po rozdělení posouvat i mimo původní oblast skupiny.

@@ -765,6 +765,19 @@ def check_shading_and_group_order(work):
     shifted, _ = edit(source, "shift-gradient", "move", token=shading["token"], delta=[25, 15])
     assert tuple(probe(shifted)[1]["bounds"]) == (65, 55, 145, 120)
 
+    # Some placed files nest the shading and a compatibility section inside
+    # the clip's save, so the clip is not immediately next to the paint.
+    nested = work / "nested-shading-clip.pdf"
+    with Pdf.open(source) as pdf:
+        page = pdf.pages[0]
+        content = page.Contents.read_bytes().replace(b"/Gradient sh Q ", b"q BX /Gradient sh EX Q Q ", 1)
+        page.Contents = pdf.make_stream(content)
+        pdf.save(nested)
+    nested_shading = probe(nested)[1]
+    shifted_nested, _ = edit(nested, "shift-nested-gradient", "move", token=nested_shading["token"], delta=[25, 15])
+    assert tuple(probe(shifted_nested)[1]["bounds"]) == (65, 55, 145, 120)
+    assert bitmap(shifted_nested) == bitmap(shifted)
+
     grouped, _ = edit(source, "group", "group_objects", tokens=[before[2]["token"], before[3]["token"]])
     assert bitmap(grouped) == bitmap(source)
     items = probe(grouped)

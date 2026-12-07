@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 source = Path(__file__).resolve().parent
 runtime = Path(sys.argv[1]).resolve()
 for name in ("engine.py", "bookmarks.py", "color_conversion.py", "export_settings.py", "export_presets.json", "export_target_guard.py", "export_target_protocol.py", "export_target_probe.py", "export_copy_stage.py", "export_inventory.py", "export_preflight.py", "export_note_filter.py", "export_print_stage.py", "export_rgb_stage.py", "pdfx.py", "proof.py", "reader_render.py", "reader_drag.py", "reader_search.py", "ocr.py", "text_edit.py", "text_move.py", "embedded_fonts.py", "text_block.py", "block_fonts.py", "system_fonts.py",
-             "print_profiles.py", "page_transfer.py", "object_edit.py", "object_order.py", "object_group.py", "split_name_import.py", "page_inventory.py", "working_view.py", "profiles.json", "OSS.txt"):
+             "print_profiles.py", "page_transfer.py", "object_edit.py", "object_order.py", "object_group.py", "object_placement.py", "split_name_import.py", "page_inventory.py", "working_view.py", "profiles.json", "OSS.txt"):
     shutil.copyfile(source / name, runtime / name)
 (runtime / "python314._pth").write_text("python314.zip\n.\npackages\n", encoding="ascii")
 with ZipFile(source / "runtime.zip", "w", ZIP_DEFLATED, compresslevel=6) as archive:
