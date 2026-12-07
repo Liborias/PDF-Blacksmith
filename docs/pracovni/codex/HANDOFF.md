@@ -1,5 +1,17 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · Ověřené společné EXE s názvy rozdělených PDF
+
+Pracovní větev `integration/exe-split-names` spojuje zdroj Codexu `0b04f947cf0858d987f0354d15e27969a78f8c13` a zdroj ChatGPT `6dff5cb1f0ba88e26609f6af5451c19fc9f3da4d`. Integrační commit je `d8d03933f79f6814f7445390fefa46cca390c7f9` a sestavovací commit `8fff662f8a7e19d8fb0012a60348dc6eded01d65`. Body obnovení mají značky `restore/exe-split-names-codex`, `restore/exe-split-names-chatgpt` a `restore/exe-split-names-chatgpt-291.4`. [CI větve ChatGPT](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784297319)
+
+Součástí jsou změny objektů do C2.9, přiřazení ručně vložených názvů při rozdělení PDF a import TXT, CSV a XLSX. Z větve ChatGPT jsou zahrnuty dokončené kroky 290.1 až 290.4 a 291.1 až 291.4 včetně změn pravítek, vodítek a jednotek. F1 je nadále pozastaveno. Rozsah sestavení tvoří uvedené commity na GitHubu.
+
+Archiv obsahuje `PDFBlacksmith-review-8fff662f8a7e.exe` pro Windows x64, údaje o sestavení, kontrolní součet a licenci ikon Lucide. SHA-256 archivu je `3050834e0e6f4932e55937aa4157142372317744e2894e04d12e688004af8a1f`. SHA-256 EXE je `d6857d3d94995b455f919edf9dba1dc03c01aa5564e413ca5b3c57f87c0b4123`. Archiv je dostupný do 6. ledna 2027 v 09:57 SEČ. [Sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784958821) · [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784958821/artifacts/16044761315)
+
+Prošly Go testy včetně Windows testovací binárky ve Wine a kontroly objektů, vrstev a textu v PDF. Ruční pojmenování jednotlivých PDF prošlo ve Wine včetně vlastního oddělovače, kontroly počtu názvů a ověření pořadí a syntaxe výstupů. GitHub Windows runner stáhl a ověřil totožné EXE, zkontroloval zabalený runtime a provedl 121 PDF testů bez přeskočení. Ve spuštěném pracovním EXE ověřil také načtení TXT, CSV a XLSX přes nativní dialog do upravitelného seznamu včetně českých znaků. [Výsledky ověření na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47786434936)
+
+Po tomto společném sestavení začíná čítač kroků Codexu opět od nuly. Dalším úkolem je C2.10 **Rozdělit skupinu**.
+
 ## 7. prosince 2026 · Import názvů výstupů
 
 Volba **Rozdělit PDF → Načíst seznam…** načte TXT jako upravitelný text a zachová zadaný oddělovač. CSV načte první sloupec se zohledněním uvozovek a oddělovače. XLSX načte uložené hodnoty prvního sloupce prvního listu v pořadí sešitu. CSV a XLSX vloží každý název na vlastní řádek a vyprázdní pole oddělovače. Import vytvoří pouze upravitelný seznam. Rozdělení se provádí samostatným příkazem a použije dosavadní kontrolu počtu názvů, kolizí a ochranu původních souborů.
