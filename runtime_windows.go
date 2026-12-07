@@ -134,6 +134,8 @@ type viewResponse struct {
 	Plates       []plateInfo             `json:"plates"`
 	UsedPlates   []plateInfo             `json:"used_plates"`
 	MergeInfo    []mergeSourceInfo       `json:"merge_info"`
+	SplitNamesText string                `json:"split_names_text,omitempty"`
+	SplitNamesLiteral bool               `json:"split_names_literal,omitempty"`
 	InsertColor  *insertionColors        `json:"insert_color,omitempty"`
 	Bookmarks    []pdfBookmark           `json:"bookmarks"`
 }
