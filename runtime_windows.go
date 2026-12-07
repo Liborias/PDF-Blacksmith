@@ -121,6 +121,7 @@ type viewResponse struct {
 	Sizes        []map[string][2]float64 `json:"sizes"`
 	Pages        int                     `json:"pages"`
 	ChangedPages []int                  `json:"changed_pages,omitempty"`
+	OrderMemberToken int                `json:"order_member_token,omitempty"`
 	DPI          int                     `json:"dpi"`
 	OutputIntent string                  `json:"output_intent"`
 	Simulation   string                  `json:"simulation"`

@@ -83,6 +83,20 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 		commands = append(commands, func() { a.toggleWorkingLayer(row, option.action) })
 		items = append(items, popupItem{label: a.uiText(label), disabled: option.disabled || a.busy})
 	}
+	if member := row.orderMember(); member != nil {
+		blocked := !a.canOrderLayerMember(row)
+		for _, option := range []struct {
+			id int
+			label uiMessage
+		}{
+			{idObjectOrderFront, uiObjectOrderFront}, {idObjectOrderBack, uiObjectOrderBack},
+			{idObjectToFront, uiObjectToFront}, {idObjectToBack, uiObjectToBack},
+		} {
+			_, neighbor := objectOrderRequest(option.id, member.FrontNeighbor, member.BackNeighbor)
+			items = append(items, popupItem{label: a.uiText(option.label), disabled: blocked || neighbor == 0})
+			commands = append(commands, func() { a.reorderLayerMember(row, option.id) })
+		}
+	}
 	if node := row.item; node != nil && node.Object != 0 && node.Kind != "widget" {
 		if len(items) > 0 {
 			items = append(items, popupItem{separator: true})

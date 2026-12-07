@@ -973,14 +973,21 @@ def edit_object_document(src, request):
                 tracked = {} if exact_remap else capture_working_targets(page, request)
                 operators = pikepdf_operators(page)
                 moved = None
+                member_token = None
                 working_remap = {}
                 if ordering:
                     from object_order import reorder_object
                     if request.get("text_selection"):
                         raise ObjectError("Vyberte jeden grafický objekt.")
-                    moved, working_remap = reorder_object(
-                        document, page, operators, list(draws(page, operators)), edit,
-                        view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                    if "order_group" in edit:
+                        from object_group import reorder_group_member
+                        member_token, working_remap = reorder_group_member(
+                            document, page, operators, list(draws(page, operators)), edit,
+                            view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                    else:
+                        moved, working_remap = reorder_object(
+                            document, page, operators, list(draws(page, operators)), edit,
+                            view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                 elif grouping:
                     from object_group import group_objects, rename_object_group, ungroup_objects
                     if request.get("text_selection"):
@@ -1011,6 +1018,8 @@ def edit_object_document(src, request):
                 description = describe_edit(document, request, [number], cleared, pending=pending)
                 if moved is not None:
                     description["moved_selection"] = moved
+                if member_token is not None:
+                    description["order_member_token"] = member_token
                 if "changed_pages" in description:
                     if exact_remap:
                         description["working_remap"] = working_remap
@@ -1025,6 +1034,8 @@ def edit_object_document(src, request):
                    "rename_object_group": "Název skupiny byl změněn."}[operation]
         return {**description, "message": message}
     if ordering:
+        if member_token is not None:
+            return {**description, "message": "Pořadí člena ve skupině bylo změněno."}
         message = "Objekt byl posunut o krok vpřed." if operation == "raise_object" else "Objekt byl posunut o krok vzad."
         return {**description, "message": message}
     if edit.get("operation") == "move_selection":

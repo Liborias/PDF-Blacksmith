@@ -73,8 +73,9 @@ func (a *app) redoDocument() {
 	tab.redo[index] = documentContent{}
 	tab.redo = tab.redo[:index]
 	var applied bool
+	var edit pageEdit
 	if len(version.history) > 0 {
-		edit := version.history[len(version.history)-1]
+		edit = version.history[len(version.history)-1]
 		if len(edit.changedPages) > 0 && edit.draftBase != nil && a.view.isVersion(*edit.draftBase) {
 			a.swapLocalVersion(version, edit.changedPages, edit.damage, edit.visuallyUnchanged)
 			applied = true
@@ -83,6 +84,7 @@ func (a *app) redoDocument() {
 	if !applied {
 		a.restoreDocumentVersion(version)
 	}
+	a.restoreOrderedLayerMember(edit.memberOrder, true)
 	a.reportStatus("Změna byla znovu použita.")
 }
 

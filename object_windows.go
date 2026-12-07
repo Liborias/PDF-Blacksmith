@@ -49,6 +49,7 @@ type objectEditRequest struct {
 	GroupName  *string     `json:"group_name,omitempty"`
 	Token      int         `json:"token,omitempty"`
 	OrderNeighbor int      `json:"order_neighbor,omitempty"`
+	OrderGroup int         `json:"order_group,omitempty"`
 	Tokens     []int       `json:"tokens,omitempty"`
 	Delta      textPoint   `json:"delta,omitempty"`
 	SelectionScale float64  `json:"selection_scale,omitempty"`
@@ -543,7 +544,7 @@ func (a *app) runObjectEdit(source int, edit objectEditRequest) {
 
 func (a *app) objectEditDamage(source int, edit objectEditRequest) *pageDamage {
 	e, v := &a.objects, a.view
-	if e.page == nil || e.source != source || len(e.items) == 0 {
+	if edit.OrderGroup != 0 || e.page == nil || e.source != source || len(e.items) == 0 {
 		return nil
 	}
 	var affected searchRect

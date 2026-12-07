@@ -5,6 +5,8 @@ from itertools import islice
 import pikepdf as pdf
 
 from object_edit import PAINT, draws, has_xfa, movable_widgets, object_group_name
+from object_group import can_order_members
+from object_order import describe_order_neighbors
 from text_edit import STRIKE, pikepdf_operators, strike_end
 
 
@@ -110,7 +112,7 @@ def inspect_page(document, page):
         target.append(item)
         return item
 
-    def visit(operators, resources, target, parent, ancestors, inherited, render_mode=0):
+    def visit(operators, resources, target, parent, ancestors, inherited, render_mode=0, orderable=False):
         nonlocal limited, remaining_ops
         xobjects = dictionary(resources.get("/XObject"))
         properties = dictionary(resources.get("/Properties"))
@@ -119,9 +121,9 @@ def inspect_page(document, page):
         root = not ancestors
         candidates = {}
         crops = {}
-        if root and len(operators) <= remaining_ops:
+        if (root or orderable) and len(operators) <= remaining_ops:
             try:
-                for draw in draws(page, operators):
+                for draw in draws(page, operators, resources=resources):
                     candidates[draw.token] = draw
                     if draw.mask:
                         crops[draw.end-2] = draw
@@ -164,13 +166,13 @@ def inspect_page(document, page):
                      text_token=index if root and not hidden else 0)
             elif operator in PAINT:
                 node(target, parent, index, "path", membership=membership,
-                     object_token=index if index in candidates else 0)
+                     object_token=index if root and index in candidates else 0)
             elif operator == "sh":
                 node(target, parent, index, "shading", membership=membership,
-                     object_token=index if index in candidates else 0)
+                     object_token=index if root and index in candidates else 0)
             elif operator == "INLINE IMAGE":
                 node(target, parent, index, "image", membership=membership,
-                     object_token=index if index in candidates else 0)
+                     object_token=index if root and index in candidates else 0)
             elif operator == "Do" and len(args) == 1:
                 xobject = xobjects.get(str(args[0]))
                 if not isinstance(xobject, pdf.Stream):
@@ -184,7 +186,7 @@ def inspect_page(document, page):
                     kind = "object_group"
                 elif kind == "form" and "/Group" in xobject:
                     kind = "group"
-                token = crops[index].token if index in crops else index if index in candidates else 0
+                token = (crops[index].token if index in crops else index if index in candidates else 0) if root else 0
                 item = node(target, parent, index, kind, membership=groups, object_token=token)
                 if kind == "object_group":
                     if group_name := object_group_name(xobject):
@@ -209,11 +211,27 @@ def inspect_page(document, page):
                             if identity and len(cached_forms) < 32 and len(child_ops) < 2000:
                                 cached_forms[identity] = child_ops
                         visit(child_ops, child_resources,
-                              children, item["id"], (*ancestors, identity), groups, render_mode)
+                              children, item["id"], (*ancestors, identity), groups, render_mode,
+                              orderable=root and token != 0 and can_order_members(xobject))
                     except (pdf.PdfError, TypeError, ValueError):
                         limited = True
                     if children:
                         item["children"] = children
+
+        if orderable and candidates:
+            # Represent only actual member rows. Ordering those rows does not
+            # give their local tokens the meaning of root canvas tokens.
+            by_operator = {int(item["id"].rsplit("/", 1)[1]): item for item in target}
+            members = []
+            for token, draw in candidates.items():
+                index = draw.end-2 if draw.mask else token
+                if (item := by_operator.get(index)) is not None:
+                    order = {"token": token}
+                    item["member_order"] = order
+                    members.append(order)
+            describe_order_neighbors(operators, list(candidates.values()), members)
+            for order in members:
+                order.pop("group_neighbor", None)
 
     items = []
     visit(pikepdf_operators(page), page.resources, items, "", (), ())

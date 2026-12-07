@@ -117,6 +117,13 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	v := a.view
 	base := v.documentContent
 	data := result.View
+	edit := pageEdit{draftBase: &base, draftAction: req.Action}
+	if req.ObjectEdit != nil && req.ObjectEdit.OrderGroup != 0 && data.OrderMemberToken != 0 {
+		edit.memberOrder = &layerMemberEdit{
+			page: v.page, group: req.ObjectEdit.OrderGroup,
+			before: req.ObjectEdit.Token, after: data.OrderMemberToken,
+		}
+	}
 	if req.PageLocal && data.Pages == count && len(data.ChangedPages) != 0 {
 		for _, page := range data.ChangedPages {
 			if page < 1 || page > len(v.sizes) {
@@ -128,8 +135,10 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		next.draft, next.draftInfo = req.Output, info
 		next.workingPages = v.remapWorkingPages(data.ChangedPages, data.WorkingRemap)
 		visuallyUnchanged := req.Action == "ocr" || (req.ObjectEdit != nil && req.ObjectEdit.Operation == "rename_object_group")
-		next.history = []pageEdit{{draftBase: &base, draftAction: req.Action, changedPages: data.ChangedPages, damage: a.draftDamage, visuallyUnchanged: visuallyUnchanged}}
+		edit.changedPages, edit.damage, edit.visuallyUnchanged = data.ChangedPages, a.draftDamage, visuallyUnchanged
+		next.history = []pageEdit{edit}
 		a.swapLocalVersion(next, data.ChangedPages, a.draftDamage, visuallyUnchanged)
+		a.restoreOrderedLayerMember(edit.memberOrder, true)
 		return true
 	}
 	if len(data.Sizes) != count {
@@ -154,7 +163,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		}
 		found = false
 	}
-	v.history = []pageEdit{{draftBase: &base, draftAction: req.Action}}
+	v.history = []pageEdit{edit}
 	v.resumeReader()
 	v.syncReadingControls()
 	v.applyDescription(result.View)
@@ -167,6 +176,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	v.setSearchInputs(query)
 	v.updateDocumentInfo()
 	v.changedViewport()
+	a.restoreOrderedLayerMember(edit.memberOrder, true)
 	return true
 }
 
@@ -177,6 +187,7 @@ func (a *app) undoDocumentDraft(edit pageEdit) {
 	} else {
 		a.restoreDocumentVersion(*edit.draftBase)
 	}
+	a.restoreOrderedLayerMember(edit.memberOrder, false)
 	messages := map[string]string{"ocr": "Poslední rozpoznávání OCR bylo vráceno.",
 		"insert_pages": "Vložení stránek bylo vráceno.", "object_edit": "Úprava objektu byla vrácena.",
 		"text_edit": "Poslední úprava textu byla vrácena."}

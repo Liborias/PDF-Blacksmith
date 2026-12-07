@@ -260,6 +260,7 @@ type pageEdit struct {
 	draftAction string
 	visuallyUnchanged bool
 	changedPages []int
+	memberOrder *layerMemberEdit
 	damage       *pageDamage
 }
 

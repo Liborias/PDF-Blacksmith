@@ -20,6 +20,7 @@ type pageInventory struct {
 type inventoryItem struct {
 	ID, Kind, Name string
 	GroupNumber uint64 `json:"group_number"`
+	MemberOrder *layerMemberOrder `json:"member_order"`
 	Object, Text   int // Existing object and text probe tokens in this page revision.
 	Layers         []string
 	Children       []inventoryItem
@@ -35,6 +36,7 @@ type inventoryTarget struct{ object, text int }
 type layerTreeRow struct {
 	id, label string
 	depth     int
+	parentObject int
 	branch    bool
 	item      *inventoryItem
 	shortLabel, state string // PDF layer state; presentation only.
@@ -54,6 +56,7 @@ type layersPanel struct {
 	requested, failed                      bool
 	rows                                   []layerTreeRow
 	hoverLabel                             string
+	orderFocus                            layerMemberLocation
 	folded                                 map[string]bool
 	objects, text                          map[int]bool
 }
@@ -126,6 +129,7 @@ func (a *app) syncLayersPage() {
 	visible := a.visibleRightAuxiliary() == auxiliaryLayers
 	needsReset := visible || p.requested || len(p.rows) > 0
 	p.key, p.model = next, nil
+	p.orderFocus = layerMemberLocation{}
 	p.requested, p.failed, p.folded = false, false, nil
 	p.objects, p.text = nil, nil
 	if needsReset {
@@ -157,6 +161,7 @@ func (a *app) finishLayers(job readerJob) {
 		p.model = job.result.View.Inventory
 	}
 	a.rebuildLayerRows(false)
+	a.focusOrderedLayerMember()
 	a.syncLayerSelection()
 }
 
@@ -243,12 +248,12 @@ func (a *app) appendLayerRows() {
 		return
 	}
 	counts := make(map[string]int)
-	var appendItems func([]inventoryItem, int, bool)
-	appendItems = func(items []inventoryItem, depth int, visible bool) {
+	var appendItems func([]inventoryItem, int, int, bool)
+	appendItems = func(items []inventoryItem, depth, parentObject int, visible bool) {
 		for index := len(items)-1; index >= 0; index-- {
 			item := &items[index]
 			counts[item.Kind]++
-			row := layerTreeRow{id: item.ID, depth: depth, branch: len(item.Children) > 0, item: item}
+			row := layerTreeRow{id: item.ID, depth: depth, parentObject: parentObject, branch: len(item.Children) > 0, item: item}
 			if visible {
 				kindLabel:=layerItemNames[item.Kind]
 				if kindLabel=="" { kindLabel=uiObjects }
@@ -275,15 +280,15 @@ func (a *app) appendLayerRows() {
                     row.label += " · " + a.uiText(uiWorkingLocked)
                 }
 				// Full text remains in the native list for accessibility.
-				if layerItemUnavailable(row.branch,item.Object,item.Text) {
+				if item.MemberOrder == nil && layerItemUnavailable(row.branch,item.Object,item.Text) {
 					row.label += " · " + a.uiText(uiLayerItemUnavailable)
 				}
 				p.rows = append(p.rows, row)
 			}
-			appendItems(item.Children, depth+1, visible && !p.isFolded(row))
+			appendItems(item.Children, depth+1, item.Object, visible && !p.isFolded(row))
 		}
 	}
-	appendItems(model.Items, 1, true)
+	appendItems(model.Items, 1, 0, true)
 }
 
 var layerItemNames = map[string]uiMessage{
@@ -312,7 +317,7 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	if item.itemID>=uint32(len(p.rows)) { return true }
 	row:=p.rows[item.itemID]
 	selected:=row.item!=nil && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
-	unavailable:=row.item!=nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
+	unavailable:=row.item!=nil && row.item.MemberOrder==nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
 	// Native list focus is not equivalent to actual canvas selection.
 	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected,item.state&1!=0)
 	fillColor(item.dc,bounds,style.fill)

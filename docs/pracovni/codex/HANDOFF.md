@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · C2.13 Pořadí přímých členů skupiny
+
+V panelu **Vrstvy a objekty** nabízí kontextová nabídka přímého člena skupiny vytvořené v Blacksmithu volby **O úroveň výš**, **O úroveň níž**, **Přesunout do popředí** a **Přesunout do pozadí**. Příkazy se řídí dosažitelným pořadím kresby uvnitř skupiny. Pracovní zámek nebo skrytí nadřazené skupiny příkazy znepřístupní. Vnořená skupina se v této etapě posouvá jako jeden člen.
+
+Testy PDF prošly pro všechny čtyři příkazy i obrácený přesun, shodu pixelů s referencí, ořez, průhlednost, sdílený obsah a zámek. Prošla zkušební kompilace Windows x64. Cloudový počítač se odpojil během běhu kontroly rozhraní ve Wine. Změny jsou připravené k dokončení stejného kroku. Zbývá ověřit kontextovou nabídku, výběr řádku, historii, uložení a nové otevření v aplikaci.
+
+Čítač společného sestavení zůstává **3/8** do dokončení kontroly.
+
 ## 7. prosince 2026 · C2.12 Smazání celé skupiny ze stromu
 
 Kontextová nabídka skupiny vytvořené v Blacksmithu má volbu **Smazat skupinu** se stávající ikonou koše. Odebere zvolený výskyt skupiny i jeho členy. Stejná nabídka obsahuje **Rozdělit skupinu**, které členy ponechá jako samostatné objekty. Smazání se zapíše do pracovní karty a lze je vrátit pomocí Ctrl+Z a obnovit pomocí Ctrl+Y.

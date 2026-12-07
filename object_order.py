@@ -113,6 +113,15 @@ def describe_order_neighbors(operators, candidates, objects):
 
 
 def reorder_object(document, page, operators, candidates, edit, blocked, tracked):
+    content = reordered_paints(operators, candidates, edit, blocked)
+    token = edit["token"]
+    positions = remap_content_tokens(operators, content, (*tracked, token))
+    retained = {"object_tokens": [positions[token]], "text_tokens": []}
+    page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+    return retained, {key: positions[key] for key in tracked if key in positions}
+
+
+def reordered_paints(operators, candidates, edit, blocked, *, separate_members=False):
     token, expected = edit.get("token"), edit.get("order_neighbor")
     if type(token) is not int or type(expected) is not int:
         raise ObjectError("Vyberte jeden grafický objekt.")
@@ -140,6 +149,11 @@ def reorder_object(document, page, operators, candidates, edit, blocked, tracked
         raise ObjectError("Mezi těmito objekty nelze bezpečně změnit pořadí kresby.")
 
     start, end, first_state, last_state, layers = plan
+    if separate_members:
+        members = separately_scoped(operators, items, start)
+        if members:
+            ordered = (*members[1:], members[0]) if forward else (members[-1], *members[:-1])
+            return [*operators[:start], *chain.from_iterable(ordered), *remaining_state(layers), *operators[end:]]
     moved = candidates[index]
     moved_state = first_state if forward else last_state
     isolated = [instruction("q"), *moved_state, *operators[moved.first:moved.end], instruction("Q")]
@@ -148,11 +162,24 @@ def reorder_object(document, page, operators, candidates, edit, blocked, tracked
     remaining = [instruction("q"), *operators[start:moved.first], *operators[moved.end:end],
                  *(instruction("Q") for _ in layers)]
     ordered = (remaining, isolated) if forward else (isolated, remaining)
-    content = [*operators[:start], *chain.from_iterable(ordered), *remaining_state(layers), *operators[end:]]
-    positions = remap_content_tokens(operators, content, (*tracked, token))
-    retained = {"object_tokens": [positions[token]], "text_tokens": []}
-    page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
-    return retained, {key: positions[key] for key in tracked if key in positions}
+    return [*operators[:start], *chain.from_iterable(ordered), *remaining_state(layers), *operators[end:]]
+
+
+def separately_scoped(operators, items, start):
+    # Direct group members stay independently reorderable after this edit.
+    # Bound duplicated graphics state and let the compact plan handle long ranges.
+    layers, members = [[]], []
+    cursor, budget = start, max(180_000, 4*len(operators))
+    for item in items:
+        if not apply_state(operators[cursor:item.first], layers):
+            return []
+        budget -= sum(map(len, layers)) + item.end - item.first + 2
+        if budget < 0:
+            return []
+        members.append([instruction("q"), *chain.from_iterable(layers),
+                        *operators[item.first:item.end], instruction("Q")])
+        cursor = item.end
+    return members
 
 
 def remap_content_tokens(operators, content, tokens):

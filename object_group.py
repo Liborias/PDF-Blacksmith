@@ -5,7 +5,8 @@ from itertools import chain, pairwise
 import pikepdf as pdf
 
 from object_edit import GROUP_NAME_LIMIT, ObjectError, PAINT, draws, object_form, selected_bounds, selected_draws
-from object_order import apply_state, close_local_scopes, common_graphics_start, remaining_state, remap_content_tokens, minimum_graphics_depth
+from object_order import (apply_state, close_local_scopes, common_graphics_start, minimum_graphics_depth,
+                          remaining_state, remap_content_tokens, reordered_paints)
 from text_edit import IDENTITY, TextError, compose, instruction, invert, pikepdf_operators, transform_point
 
 
@@ -94,13 +95,48 @@ def rename_object_group(document, page, operators, candidates, edit, blocked, tr
     if name:
         renamed.PBGroupName = pdf.String(name)
 
+    replace_group_occurrence(document, page, operators, group.first, renamed)
+    return {"object_tokens": [group.token], "text_tokens": []}, {token: token for token in tracked}
+
+
+def replace_group_occurrence(document, page, operators, index, replacement):
     resources = pdf.Dictionary(page.resources)
     resources.XObject = pdf.Dictionary(resources.XObject)
     page.obj.Resources = resources
-    resource = page.add_resource(renamed, pdf.Name.XObject, prefix="PBGroup", replace_existing=False)
-    content = [*operators[:group.first], instruction("Do", resource), *operators[group.first+1:]]
+    resource = page.add_resource(replacement, pdf.Name.XObject, prefix="PBGroup", replace_existing=False)
+    content = [*operators[:index], instruction("Do", resource), *operators[index+1:]]
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
-    return {"object_tokens": [group.token], "text_tokens": []}, {token: token for token in tracked}
+
+
+def can_order_members(form):
+    return (isinstance(form, pdf.Stream) and form.get("/Subtype") == pdf.Name.Form
+            and form.get("/PBObjectGroup") is True and isinstance(form.get("/Resources"), pdf.Dictionary)
+            and not any(key in form for key in ("/Group", "/OC", "/StructParent", "/StructParents", "/Ref")))
+
+
+def reorder_group_member(document, page, operators, candidates, edit, blocked, tracked):
+    token = edit["order_group"]
+    group = next((item for item in candidates if item.token == token and item.kind == "form"), None)
+    if type(token) is not int or group is None or token in blocked:
+        raise ObjectError("Vyberte člena odemčené a viditelné skupiny.")
+    resource = operators[group.first].operands[0]
+    form = page.resources.get("/XObject", {}).get(str(resource))
+    if not can_order_members(form):
+        raise ObjectError("Změna pořadí vyžaduje upravitelnou skupinu vytvořenou v PDF Blacksmithu.")
+    children = pikepdf_operators(form)
+    if sum((str(op.operator) == "q") - (str(op.operator) == "Q") for op in children) != 0 or minimum_graphics_depth((children,)) < 0:
+        raise ObjectError("Stav grafiky ve skupině nelze bezpečně zachovat.")
+    members = list(draws(page, children, resources=form.Resources))
+    content = reordered_paints(children, members, edit, (), separate_members=True)
+    member = edit["token"]
+    new_token = remap_content_tokens(children, content, (member,))[member]
+
+    replacement = document.make_stream(pdf.unparse_content_stream(content))
+    for key, value in form.items():
+        if key not in ("/Length", "/Filter", "/DecodeParms", "/DL"):
+            replacement[key] = value
+    replace_group_occurrence(document, page, operators, group.first, replacement)
+    return new_token, {token: token for token in tracked}
 
 
 def ungroup_objects(document, page, operators, candidates, edit, blocked, tracked):

@@ -903,6 +903,119 @@ def check_shading_and_group_order(work):
     assert tuple(probe(moved)[0]["bounds"]) == (75, 65, 115, 105)
 
 
+
+def check_group_member_order(work):
+    source, grouped, shared = (work / f"member-order-{name}.pdf" for name in ("source", "grouped", "shared"))
+    base = b".87 .9 .94 rg 0 0 510 350 re f "
+    transform = b"q .95 .10 -.08 .90 16 24 cm "
+    paints = [
+        b"q 32 30 110 110 re W n /Multiply gs 1 .15 0 rg 20 25 155 140 re f Q ",
+        b"q 1 0 0 1 18 2 cm /Glaze Do Q ",
+        b"q .84 0 0 .76 44 12 cm /Inner Do Q ",
+    ]
+    tail = b"Q 0 g 365 184 12 14 re f "
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(510, 350))
+        pdf.add_blank_page(page_size=(510, 350))
+        glaze = pdf.make_stream(b"0 .1 .85 rg 64 71 117 101 re f",
+                                Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 197, 194]),
+                                Group=Dictionary(S=Name.Transparency, I=True), Resources=Dictionary())
+        inner = pdf.make_stream(b"0 .69 0 rg 81 49 108 90 re f 1 .9 .2 rg 102 64 12 17 re f",
+                                Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 197, 194]),
+                                Resources=Dictionary(), PBObjectGroup=True, PBGroupNumber=1, PBGroupName="Vnořená")
+        page.Resources = Dictionary(XObject=Dictionary(Glaze=glaze, Inner=inner),
+                                    ExtGState=Dictionary(Multiply=Dictionary(BM=Name.Multiply, ca=.75)))
+        page.Contents = pdf.make_stream(base + transform + b"".join(paints) + tail)
+        pdf.save(source)
+
+    tokens = [item["token"] for item in probe(source)[1:4]]
+    dispatch(dict(action="object_edit", input=str(source), output=str(grouped), page_local=True,
+                  object_edit=dict(operation="group_objects", tokens=tokens)))
+    with Pdf.open(grouped) as pdf:
+        page, other = pdf.pages
+        resource, group_form = next((name, value) for name, value in page.Resources.XObject.items()
+                                    if value.get("/PBGroupNumber") == 2)
+        group_form.PBGroupName = "Tisková kresba"
+        suffix = f"q 1 0 0 1 254 18 cm {resource} Do Q".encode("ascii")
+        page.Contents = pdf.make_stream(page.Contents.read_bytes() + b" " + suffix)
+        other.Resources = page.Resources
+        other.Contents = pdf.make_stream(suffix)
+        pdf.save(shared)
+
+    def members(path):
+        tree = dispatch(dict(action="page_inventory", input=str(path)))["inventory"]["items"]
+        groups = [node for node in tree if node["kind"] == "object_group"]
+        return groups[0], groups[1]
+
+    group, same_form = members(shared)
+    labels = ["path", "group", "object_group"]
+    assert group["name"] == "Tisková kresba"
+    assert [node["kind"] for node in group["children"]] == labels
+    assert all("object" not in node for node in group["children"])
+    assert all("member_order" not in node for node in group["children"][-1]["children"])
+    first, middle, last = [node["member_order"] for node in group["children"]]
+    tracked = [same_form["object"]]
+    original = shared.read_bytes()
+    for operation, selected, adjacent, expected_order in (
+        ("raise_object", first, middle, [1, 0, 2]),
+        ("raise_to_front", first, middle, [1, 2, 0]),
+        ("lower_object", last, middle, [0, 2, 1]),
+        ("lower_to_back", last, middle, [2, 0, 1]),
+    ):
+        result_path = work / f"member-order-{operation}.pdf"
+        req = dict(action="object_edit", input=str(shared), output=str(result_path), page_local=True,
+                   object_edit=dict(operation=operation, order_group=group["object"], token=selected["token"],
+                                    order_neighbor=adjacent["token"]),
+                   view=dict(blocked_objects=tracked, track_working_tokens=tracked))
+        result = dispatch(req)
+        assert result["changed_pages"] == [1]
+        assert result["working_remap"] == {token: token for token in tracked}
+        revised, untouched = members(result_path)
+        assert revised["name"] == group["name"] and revised["object"] == group["object"]
+        assert untouched == same_form
+        assert [node["kind"] for node in revised["children"]] == [labels[i] for i in expected_order]
+        followed = next(node for node in revised["children"] if node["member_order"]["token"] == result["order_member_token"])
+        assert followed["kind"] == ("path" if selected == first else "object_group")
+        reference = work / f"member-order-reference-{operation}.pdf"
+        with Pdf.open(shared) as pdf:
+            page = pdf.pages[0]
+            original_form = page.Resources.XObject[resource]
+            expected_form = pdf.make_stream(b"".join(paints[i] for i in expected_order),
+                                            Type=Name.XObject, Subtype=Name.Form,
+                                            BBox=original_form.BBox, Resources=original_form.Resources)
+            page.Resources.XObject.Expected = expected_form
+            page.Contents = pdf.make_stream(base + transform + b"/Expected Do " + tail + suffix)
+            pdf.save(reference)
+        with Pdf.open(result_path) as pdf:
+            assert not pdf.check_pdf_syntax()
+        with PdfDocument(reference) as expected, PdfDocument(result_path) as actual, PdfDocument(shared) as before:
+            assert expected[0].render(scale=2).to_pil().tobytes() == actual[0].render(scale=2).to_pil().tobytes()
+            assert before[0].render(scale=2).to_pil().tobytes() != actual[0].render(scale=2).to_pil().tobytes()
+            assert before[1].render(scale=2).to_pil().tobytes() == actual[1].render(scale=2).to_pil().tobytes()
+        opposite = {
+            "raise_object": ("lower_object", "back_neighbor"), "raise_to_front": ("lower_to_back", "back_neighbor"),
+            "lower_object": ("raise_object", "front_neighbor"), "lower_to_back": ("raise_to_front", "front_neighbor"),
+        }
+        restore_op, neighbor_key = opposite[operation]
+        order = followed["member_order"]
+        restored_path = work / f"member-order-restored-{operation}.pdf"
+        dispatch({**req, "input": str(result_path), "output": str(restored_path),
+                  "object_edit": {**req["object_edit"], "operation": restore_op,
+                                  "token": order["token"], "order_neighbor": order[neighbor_key]}})
+        with PdfDocument(shared) as expected, PdfDocument(restored_path) as actual:
+            assert expected[0].render(scale=2).to_pil().tobytes() == actual[0].render(scale=2).to_pil().tobytes()
+
+    rejected = work / "member-order-rejected.pdf"
+    for overrides in ({"view": {"blocked_objects": [group["object"]]}},
+                      {"object_edit": {**req["object_edit"], "order_neighbor": first["token"]}}):
+        try:
+            dispatch({**req, "output": str(rejected), **overrides})
+        except UserError:
+            assert not rejected.exists()
+        else:
+            raise AssertionError("Group member reorder accepted a blocked or stale target")
+    assert shared.read_bytes() == original
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-objects-") as directory:
         check_objects(Path(directory))
@@ -911,5 +1024,6 @@ if __name__ == "__main__":
         check_flip_selection(Path(directory))
         check_object_order(Path(directory))
         check_group_objects(Path(directory))
+        check_group_member_order(Path(directory))
         check_shading_and_group_order(Path(directory))
     print("Object edits, image clipping, graphics state, rotated paste and bookmarks passed.")
