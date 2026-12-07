@@ -1,0 +1,89 @@
+name: Verify split-names review EXE
+on:
+  push:
+    branches: [integration/exe-split-names]
+    paths: [.github/workflows/verify-split-names-exe.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8fff662f8a7e19d8fb0012a60348dc6eded01d65
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47784958821
+          name: PDFBlacksmith-review-47784958821
+          path: review-output
+          github-token: ${{ github.token }}
+      - name: Verify the exact review EXE and extract its runtime
+        run: |
+          cd review-output
+          sha256sum --strict -c SHA256SUMS.txt
+          echo 'd6857d3d94995b455f919edf9dba1dc03c01aa5564e413ca5b3c57f87c0b4123  PDFBlacksmith-review-8fff662f8a7e.exe' | sha256sum --strict -c -
+          cd ..
+          python - <<'PY'
+          from pathlib import Path
+          from struct import unpack_from
+          from zipfile import ZipFile
+          from io import BytesIO
+
+          data = Path("review-output/PDFBlacksmith-review-8fff662f8a7e.exe").read_bytes()
+          pos = data.rfind(b"PK\x05\x06")
+          size, offset, comment = unpack_from("<IIH", data, pos + 12)
+          start = pos - size - offset
+          with ZipFile(BytesIO(data[start:pos + 22 + comment])) as runtime:
+              assert runtime.testzip() is None
+              assert runtime.read("split_name_import.py") == Path("split_name_import.py").read_bytes()
+              assert runtime.read("engine.py") == Path("engine.py").read_bytes()
+              runtime.extractall("verified-runtime")
+          PY
+      - name: Run PDF regressions using the embedded Windows runtime
+        run: |
+          ./verified-runtime/python.exe -c '
+          import os, sys, unittest, pikepdf
+          from pathlib import Path
+          root = Path.cwd()
+          sys.path[:0] = [str(root/"tests")]
+          os.environ["BLACKSMITH_TEST_GS"] = str(root/"verified-runtime/ghostscript/bin/gswin64c.exe")
+          assert pikepdf.__version__ == "10.18.2"
+          suite = unittest.defaultTestLoader.loadTestsFromNames(
+              ["check_export_inventory", "check_export_note_filter", "check_export_preflight",
+               "check_export_copy_stage", "check_export_target_guard", "check_export_target_protocol",
+               "check_export_target_probe", "check_export_probe_engine", "check_export_transaction",
+               "check_export_print_stage", "check_export_rgb_stage", "check_page_geometry"])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          sys.exit(0 if result.testsRun == 121 and result.wasSuccessful() and not result.skipped else 1)
+          '
+      - name: Verify the worker response for a list with Czech characters
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+
+          runtime = Path("verified-runtime").resolve()
+          names = Path("native-import.txt").resolve()
+          names.write_text("P\u0159\u00edloha\nZ\u00e1v\u011br", encoding="utf-16")
+          response = subprocess.run(
+              [str(runtime/"python.exe"), str(runtime/"engine.py")],
+              input=json.dumps({"action": "split_name_import", "input": str(names)}),
+              text=True, capture_output=True, check=True, timeout=30)
+          data = json.loads(response.stdout)
+          assert data["status"] == "ok", data
+          assert data["view"] == {"split_names_text": "P\u0159\u00edloha\nZ\u00e1v\u011br",
+                                  "split_names_literal": False}, data
+          print("The bundled Windows worker returns the original Czech names in order.")
+          PY
