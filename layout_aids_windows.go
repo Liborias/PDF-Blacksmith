@@ -22,7 +22,7 @@ type layoutAidsPanel struct {
 
 func (a *app) buildLayoutAidsPanel() {
 	section:=a.beginPropertySection(uiLayoutGrid, 15, uiLayoutGridHelp)
-	section.detail=func()string{return a.uiText(uiMessage("win32.LayoutHelp.GridDetail"))+"\n\n"+a.uiText(uiMessage("win32.LayoutHelp.Planned"))}
+	section.detail=func()string{return a.uiText(uiMessage("win32.LayoutHelp.GridDetail"))+"\n\n"+a.uiText(uiMessage("win32.LayoutHelp.GridVisualOnly"))}
 	a.layoutAids.grid = a.uiButton(uiShowLayoutGrid, idToggleLayoutGrid, 16, 43, 34, bsAutoCheck)
 	a.bindUIHelp(a.layoutAids.grid, layoutGridHelpKey(false))
 	a.addPropertyIconHelpRow(81, uiIconHelpGridDefault, []propertyIconHelpItem{
@@ -62,6 +62,24 @@ func (a *app) syncLayoutGridIcon() {
 		invalidate(header)
 	}
 	a.refreshPropertyIconHelp()
+}
+
+// Unit changes must refresh cached tooltips and the visible explanatory
+// row, even when the grid is hidden. Do not change grid state or layout.
+func (a *app) refreshLayoutGridMeasurementHelp() {
+ a.syncLayoutGridIcon()
+ if a.propertyHelp.anchor == 0 {return}
+ for i := range a.propertySections {
+  section := &a.propertySections[i]
+  if section.title != uiLayoutGrid || section.help != a.propertyHelp.anchor {continue}
+  body := a.propertyHelpText(section)
+  if body != a.propertyHelp.body {
+   a.propertyHelp.body = body
+   setText(a.propertyHelp.text, multiline(body))
+   a.updatePropertyHelp()
+  }
+  break
+ }
 }
 
 // Grid visibility belongs to a tab, not a reader role or a native control.
