@@ -29,6 +29,7 @@ type documentTab struct {
 	parkedSearch *parkedSearch
 	restartSearch bool
  gridVisible bool
+ rulerVisible bool // local presentation preference; UI activation follows paint
 }
 
 type documentClose struct {
@@ -88,6 +89,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 		a.detachComparisonSurfaces(a.activeTab,tab)
 		defer a.restoreComparisonSurfaces()
 	}
+	a.clearGuideInspectorSelection()
 	a.storeActiveTab()
 	a.layoutAids.temporary = false
 	if a.comparison.tabs[0]==nil {a.rightAux.syncSearch(false, &a.rightDock)}
@@ -98,6 +100,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 	}
 	a.activeTab = tab
  a.syncActiveGridState()
+ a.syncActiveRulers()
 	v := a.view
 	v.resetDocumentForSwitch()
 	a.clearDocumentControls()

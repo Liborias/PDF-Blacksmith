@@ -27,6 +27,8 @@ on:
       - 'tests/check_export_target_protocol.py'
       - 'export_target_probe.py'
       - 'tests/check_export_target_probe.py'
+      - 'proof.py'
+      - 'tests/check_page_geometry.py'
       - 'engine.py'
       - 'runtime_windows.go'
       - 'export_target_worker.go'
@@ -37,6 +39,39 @@ on:
       - 'workspace_windows.go'
       - 'command_bar_windows.go'
       - 'layout_aids_windows.go'
+      - 'reader_page_geometry.go'
+      - 'reader_page_geometry_test.go'
+      - 'viewer_windows.go'
+      - 'ocr_windows.go'
+      - 'reader_damage_windows.go'
+      - 'layout_ruler_controls_windows.go'
+      - 'layout_ruler_paint_windows.go'
+      - 'viewport_surface_windows.go'
+      - 'layout_ruler_strips.go'
+      - 'layout_ruler_strips_test.go'
+      - 'layout_ruler_reservation_windows.go'
+      - 'document_tabs_windows.go'
+      - 'page_overview_windows.go'
+      - 'layout_guide_geometry.go'
+      - 'layout_guide_geometry_test.go'
+      - 'layout_guide_actions.go'
+      - 'layout_guide_actions_test.go'
+      - 'layout_guide_overlay.go'
+      - 'layout_guide_overlay_windows.go'
+      - 'layout_guide_overlay_test.go'
+      - 'layout_guide_route.go'
+      - 'layout_guide_route_test.go'
+      - 'layout_guide_input_windows.go'
+      - 'layout_guide_properties.go'
+      - 'layout_guide_properties_test.go'
+      - 'layout_guide_panel_windows.go'
+      - 'layout_guides.go'
+      - 'layout_guides_test.go'
+      - 'measurement_units.go'
+      - 'measurement_units_test.go'
+      - 'interface_settings_windows.go'
+      - 'interface_preferences.go'
+      - 'interface_preferences_test.go'
       - 'layout_ruler.go'
       - 'layout_ruler_test.go'
       - 'tools/generate_ui_icons.py'
@@ -45,6 +80,7 @@ on:
       - 'assets/ui_snap_magnet.png'
       - 'header_toolbar_layout.go'
       - 'header_toolbar_layout_test.go'
+      - 'header_toolbar_windows_test.go'
       - 'printer_capabilities.go'
       - 'printer_capabilities_test.go'
       - 'print_copy_controls.go'
@@ -140,7 +176,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
+          go test -run 'Test(MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|LayoutGuides|ReaderPageGeometry|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail
@@ -176,8 +212,8 @@ jobs:
           if pikepdf.__version__ != pinned:
               raise SystemExit('PDF dependency version mismatch')
           sys.path.insert(0, 'tests')
-          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage', 'check_export_rgb_stage'])
+          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage', 'check_export_rgb_stage', 'check_page_geometry'])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun < 107 or result.skipped or not result.wasSuccessful():
+          if result.testsRun < 110 or result.skipped or not result.wasSuccessful():
               raise SystemExit(1)
           PY

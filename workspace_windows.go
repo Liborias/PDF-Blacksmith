@@ -564,6 +564,7 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 			a.view.reportMixedSelection()
 		}
 	}
+	a.clearGuideInspectorSelection()
 	a.layoutAids.temporary = false
 	if id == idSearchTab || id == idExportTab || id == idFileSign || id == idLayoutAids {
 		a.endTemporaryDocks()
@@ -604,6 +605,9 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 }
 
 func (a *app) layout() {
+ a.cancelNativeGuide()
+ a.hideGuideContextStrip(false)
+ a.refreshGuideInspector()
 	// Initial comparison attachment also needs final reader geometry
 	// before scheduling. Nested switches are released only at the end.
 	if a.comparisonVisible() {
@@ -848,7 +852,9 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		var bounds rect
 		getClientRect.Call(hwnd, uintptr(unsafe.Pointer(&bounds)))
 		dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&paint)))
-		if hwnd == a.propertyHelp.handle {
+		if hwnd == a.guideContextStrip.handle {
+			rounded(dc,bounds,a.scale(5),uiColors["popoverBg"],divider)
+		} else if hwnd == a.propertyHelp.handle {
 			rounded(dc, bounds, a.scale(7), panelColor, divider)
 		} else if hwnd == a.viewHover.handle {
 			a.paintViewHover(dc, bounds)
@@ -1045,6 +1051,8 @@ func (a *app) loadDocument(path, password string, info os.FileInfo) {
 }
 
 func (a *app) command(id, notification int) {
+ if a.guideContextStripCommand(id,notification){return}
+ if a.guidePanelCommand(id,notification){return}
 	if a.inlineFileCommand(id,notification) || a.inlineViewCommand(id,notification) { return }
 	if index := id - idFileMenuFirst; index >= 0 && index < len(fileOptions) && notification == 0 {
 		preview := a.fileMenu.hoverOnly
@@ -1167,6 +1175,8 @@ func (a *app) command(id, notification int) {
 		a.selectTool(id,toolExplicit)
 	case idToggleLayoutGrid:
 		a.toggleLayoutGrid()
+ case idToggleLayoutRulers:
+  a.toggleLayoutRulers()
 	case idFitOverviewPage:
 		a.view.fitOverviewSelection()
 	case idOpen, idRecentFiles, idShowOutput, idSaveDocument, idSaveDocumentAs, idExportTab, idFileSign, idPrintDocument:
@@ -1423,6 +1433,9 @@ func (a *app) startAction(id int) {
 }
 
 func (a *app) updateActions() {
+ a.syncActiveRulers()
+ if a.refreshGuideInspector(){a.layout()}
+ a.syncGuidePanel()
 	documentReady := a.view.ready()
 	if a.documentTools != documentReady {
 		a.documentTools = documentReady
@@ -1748,18 +1761,35 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
+ if a.layoutAids.guideClickRelease{
+  if msg.message==0x0202{a.layoutAids.guideClickRelease=false;return true}
+  if msg.message==0x0201||msg.message==0x0204||msg.message==0x0207||msg.message==0x001f||msg.message==0x0100&&msg.wParam==0x1b{a.layoutAids.guideClickRelease=false}
+ }
+ if a.guideContextStripInput(msg){return true}
+ if a.guideGesture.view!=nil {
+  // While a guide owns the pointer, no PDF edit or shortcut may run.
+  // Modifier key changes are harmless; the drag mode is pinned at down.
+  if msg.message==0x0100||msg.message==0x0104{
+   if msg.wParam==0x1b{a.cancelNativeGuide();a.layoutAids.guideClickRelease=true}
+   return true
+  }
+  if msg.message==0x020a||msg.message==0x020e||msg.message==0x0204||msg.message==0x0205||msg.message==0x0207||msg.message==0x0208{return true}
+  // Owned release must reach wndProc, not the ruler corner popup.
+  if msg.window==a.window&&msg.message==0x0202{return false}
+ }
  if msg.message==0x0100 && msg.wParam==0x1b && a.exportProbe!=nil {
   a.exportProbe.cancel()
   a.reportStatus("Kontrola cílového souboru zrušena.")
   return true
  }
+ if a.guidePanelInput(msg){return true}
 	if a.view!=nil && a.view.proofPlateInput(msg) {return true}
 	// Some keyboard/wheel messages are consumed before the child subclass.
 	if msg.message==0x0100 || msg.message==0x0104 || msg.message==0x020a || msg.message==0x020e ||
 		msg.message==0x0201 || msg.message==0x0204 || msg.message==0x0207 {
 		a.clearLayerRowTooltip()
 	}
-	if a.headerHoverInput(msg) || a.propertyHelpInput(msg) || a.fileMenuInput(msg) || a.recentContextInput(msg) || a.thumbnailContextInput(msg) || a.documentMouseContext(msg) {
+	if a.rulerInput(msg) || a.headerHoverInput(msg) || a.propertyHelpInput(msg) || a.fileMenuInput(msg) || a.recentContextInput(msg) || a.thumbnailContextInput(msg) || a.documentMouseContext(msg) {
 		return true
 	}
 	if msg.message == 0x020a { // WM_MOUSEWHEEL
@@ -1800,6 +1830,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if msg.message != 0x0100 {
 		return false
 	}
+	if a.guideInspectorEscape(msg){return true}
 	if a.footerPageInput(msg) { return true }
 	if msg.wParam==0x0d && a.comparisonSearchChanged(msg.window) {return true}
 	if a.layerKey(msg) {
@@ -1811,7 +1842,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 	// Escape cancels an active gesture first (above). Otherwise dismiss
 	// the temporary properties before clearing a committed selection.
 	if msg.wParam==0x1b && !a.full && a.layoutAids.temporary &&
-		(msg.window==a.window || msg.window==a.sidebar || msg.window==a.sidebarTitle || msg.window==a.layoutAids.grid) {
+		(msg.window==a.window || msg.window==a.sidebar || msg.window==a.sidebarTitle || msg.window==a.layoutAids.grid || msg.window==a.layoutAids.rulers || a.layoutAids.guideTemporary) {
 		if a.dismissLayoutAids() { setFocus.Call(a.window); return true }
 	}
 	if msg.wParam == 0x1b && msg.window == a.window && !a.full {
@@ -1833,6 +1864,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 			return true
 		}
 	}
+	if a.guideCanvasDelete(msg){return true}
 	if a.objectKey(msg) || a.textKey(msg) || a.documentKey(msg) {
 		return true
 	}

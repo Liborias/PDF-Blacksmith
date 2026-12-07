@@ -194,7 +194,6 @@ func (a *app) comparisonLeftGroupOnRail(rail rect) bool {
 func (a *app) layoutSidebars() {
 	d := a.scale
 	toolsVisible := !a.full && a.toolsWidth > 0
-	detailsVisible := !a.full && a.settingsWidth > 0
 	plan, ids := a.toolNavigationLayout()
 	for _, tab := range workspaceTabs {
 		button := a.toolButtons[tab.id]
@@ -230,6 +229,31 @@ func (a *app) layoutSidebars() {
 		a.layoutRail(rightRail, a.rightPanelsToggle, a.effectiveRightDock(), ready, uiCollapseRight, uiExpandRight, a.resultsToggle, a.bookmarksToggle, a.layers.toggle, a.historyPanel.toggle)
 	}
 
+	a.layoutPropertiesSidebar()
+	thumb := a.thumbnailArea
+	show := thumb.right > thumb.left && !a.full
+	if show {
+		width, height := int(thumb.right-thumb.left), int(thumb.bottom-thumb.top)
+		place(a.thumbnailSidebar, int(thumb.left), int(thumb.top), width, height)
+		a.view.layoutThumbnails(width, height)
+	}
+	showControl(a.thumbnailSidebar, show)
+	if show {
+		user32.NewProc("RedrawWindow").Call(a.thumbnailSidebar, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
+	}
+	a.view.layoutBookmarkPanel()
+	a.view.layoutSearchResults()
+	a.layoutLayers()
+	a.layoutHistoryPanel()
+	a.syncLayerSelection()
+	a.layoutPanel()
+}
+
+// Reflow only the already allocated properties slot. Guide capture may
+// change its contents without changing document bounds or raster geometry.
+func (a *app) layoutPropertiesSidebar() {
+	d := a.scale
+	detailsVisible := !a.full && a.settingsWidth > 0
 	x, top := a.width-a.settingsWidth, int(a.viewport.top)
 	gridWidth := max(1, d(145)+(a.settingsWidth-d(panelWidth))/2)
 	tab := a.detailsTab()
@@ -265,23 +289,6 @@ func (a *app) layoutSidebars() {
 	}
 	showControl(a.sidebarTitle, detailsVisible && tab != idFileDetails)
 	showControl(a.sidebar, detailsVisible)
-	thumb := a.thumbnailArea
-	show := thumb.right > thumb.left && !a.full
-	if show {
-		width, height := int(thumb.right-thumb.left), int(thumb.bottom-thumb.top)
-		place(a.thumbnailSidebar, int(thumb.left), int(thumb.top), width, height)
-		a.view.layoutThumbnails(width, height)
-	}
-	showControl(a.thumbnailSidebar, show)
-	if show {
-		user32.NewProc("RedrawWindow").Call(a.thumbnailSidebar, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
-	}
-	a.view.layoutBookmarkPanel()
-	a.view.layoutSearchResults()
-	a.layoutLayers()
-	a.layoutHistoryPanel()
-	a.syncLayerSelection()
-	a.layoutPanel()
 }
 
 func (a *app) layoutRail(rail rect, group uintptr, dock dockVisibility, auxiliaryAvailable bool, collapse, expand uiMessage, auxiliary ...uintptr) {

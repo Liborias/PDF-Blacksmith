@@ -4,7 +4,7 @@ on:
     types: [opened]
     branches: [codex/ui-palette-v6]
   push:
-    branches: [chatgpt/ui-review, codex/ui-palette-v6]
+    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1]
     paths:
       - docs/pracovni/chatgpt/BUILD_REQUEST.txt
       - docs/pracovni/codex/BUILD_REQUEST.txt

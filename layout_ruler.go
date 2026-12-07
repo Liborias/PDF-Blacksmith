@@ -17,9 +17,16 @@ func rulerRectValid(b searchRect)bool{
  return b[2]>b[0]&&b[3]>b[1]&&rulerFinite(b[2]-b[0])&&rulerFinite(b[3]-b[1])
 }
 func newLayoutRulerPage(bounds,box searchRect,rotation int)(layoutRulerPage,bool){
- if !rulerRectValid(bounds)||!rulerRectValid(box)||rotation%90!=0{return layoutRulerPage{},false}
+ return newLayoutRulerPageWithUnit(bounds,box,rotation,1)
+}
+
+// The raw box remains in PDF user coordinates; only the physical size
+// is multiplied by UserUnit. Existing text coordinate transforms stay raw.
+func newLayoutRulerPageWithUnit(bounds,box searchRect,rotation int,userUnit float64)(layoutRulerPage,bool){
+ if !rulerRectValid(bounds)||!rulerRectValid(box)||rotation%90!=0||!rulerFinite(userUnit)||userUnit<=0{return layoutRulerPage{},false}
  rotation=(rotation%360+360)%360
- w,h:=box[2]-box[0],box[3]-box[1]
+ w,h:=(box[2]-box[0])*userUnit,(box[3]-box[1])*userUnit
+ if !rulerFinite(w)||!rulerFinite(h)||w<=0||h<=0{return layoutRulerPage{},false}
  if rotation%180!=0{w,h=h,w}
  return layoutRulerPage{bounds,box,rotation,pageSize{w,h}},true
 }
@@ -41,22 +48,17 @@ func (p layoutRulerPage) pdfToScreen(q textPoint)(textPoint,bool){
  return s,rulerFinite(s[0])&&rulerFinite(s[1])
 }
 
-type layoutRulerUnit uint8
+// Retain the existing ruler names as aliases of the shared physical model.
+// The current per-tab UI is unchanged until global controls are wired.
+type layoutRulerUnit = measurementUnit
 const (
- rulerMillimetre layoutRulerUnit=iota
- rulerCentimetre
- rulerInch
- rulerPoint
+ rulerMillimetre = measureMillimetre
+ rulerCentimetre = measureCentimetre
+ rulerInch = measureInch
+ rulerPoint = measurePoint
+ rulerPica = measurePica
+ rulerPixel = measurePixel
 )
-func (u layoutRulerUnit) pointsPerUnit()float64{
- switch u{
- case rulerMillimetre:return 72.0/25.4
- case rulerCentimetre:return 72.0/2.54
- case rulerInch:return 72
- case rulerPoint:return 1
- }
- return 0
-}
 
 type layoutRulerAxis uint8
 const (
@@ -90,6 +92,46 @@ func rulerMajorInterval(unit layoutRulerUnit,required float64)(float64,int,bool)
  return 0,0,false
 }
 
+// Metric scales use a fixed millimetre lattice: short 1 mm marks,
+// medium 5 mm marks and long 10 mm marks. Labels start at centimetres
+// and thin out independently. Changing mm to cm changes only the label.
+func rulerMetricIntervals(unit layoutRulerUnit,required,unitPixels,minPixels float64)(float64,int,bool){
+ mmPerUnit:=unit.pointsPerUnit()/rulerMillimetre.pointsPerUnit()
+ mmPixels:=unitPixels/mmPerUnit
+ majorMm,_,ok:=rulerMajorInterval(rulerMillimetre,max(10,required*mmPerUnit))
+ if !ok||!rulerFinite(mmPixels)||mmPixels<=0{return 0,0,false}
+ for _,stepMm:=range []float64{1,5,10}{
+  if stepMm*mmPixels>=minPixels&&majorMm/stepMm<=1<<30{
+   return stepMm/mmPerUnit,int(math.Round(majorMm/stepMm)),true
+  }
+ }
+ return majorMm/mmPerUnit,1,true
+}
+
+type rulerMarkTier uint8
+const (
+ rulerMarkMinor rulerMarkTier=iota
+ rulerMarkHalf
+ rulerMarkMajor
+)
+
+// The major flag controls text, not the length of an unlabelled
+// centimetre mark. Non-metric units retain their existing major/minor style.
+func rulerTickTier(unit layoutRulerUnit,tick layoutRulerTick)rulerMarkTier{
+ if tick.major{return rulerMarkMajor}
+ if unit==rulerMillimetre||unit==rulerCentimetre{
+  mm:=tick.value*unit.pointsPerUnit()/rulerMillimetre.pointsPerUnit()
+  if rulerFinite(mm)&&mm>=0&&mm<1<<52{
+   n:=math.Round(mm)
+   if math.Abs(mm-n)<=1e-7{
+    if int64(n)%10==0{return rulerMarkMajor}
+    if int64(n)%5==0{return rulerMarkHalf}
+   }
+  }
+ }
+ return rulerMarkMinor
+}
+
 // A scale is tied to one page, clipped to the visible interval, with
 // zero at its displayed top/left edge. No ticks in inter-page gaps.
 // majorGap/minorGap are caller-supplied device-pixel spacing budgets
@@ -110,12 +152,21 @@ func (p layoutRulerPage) ticks(axis layoutRulerAxis,unit layoutRulerUnit,clipSta
  unitPixels:=scale*points
  if !rulerFinite(unitPixels)||unitPixels<=0{return nil}
  required:=max(majorGap,(stop-start)/float64(maxLayoutRulerTicks-2))/unitPixels
- major,sub,ok:=rulerMajorInterval(unit,required)
- if !ok{return nil}
- step:=major/float64(sub)
- // Preserve major ticks and omit crowded subdivisions rather than
- // independently rounding ticks and allowing their positions to drift.
- if step*unitPixels<minorGap||(stop-start)/(step*unitPixels)>float64(maxLayoutRulerTicks-2){step,sub=major,1}
+ minPixels:=max(minorGap,(stop-start)/float64(maxLayoutRulerTicks-2))
+ var step float64
+ var sub int
+ if unit==rulerMillimetre||unit==rulerCentimetre{
+  var ok bool
+  step,sub,ok=rulerMetricIntervals(unit,max(required,minPixels/unitPixels),unitPixels,minPixels)
+  if !ok{return nil}
+ }else{
+  major,n,ok:=rulerMajorInterval(unit,required)
+  if !ok{return nil}
+  step,sub=major/float64(n),n
+  // Preserve major ticks and omit crowded subdivisions instead of
+  // independently rounding ticks and allowing positions to drift.
+  if step*unitPixels<minPixels{step,sub=major,1}
+ }
  pixelStep:=step*unitPixels
  if !rulerFinite(pixelStep)||pixelStep<=0{return nil}
  first:=math.Max(0,math.Ceil((start-origin)/pixelStep-1e-10))
@@ -132,4 +183,31 @@ func (p layoutRulerPage) ticks(axis layoutRulerAxis,unit layoutRulerUnit,clipSta
   ticks=append(ticks,layoutRulerTick{min(stop,max(start,pixel)),min(length,distance),value,i%int64(sub)==0})
  }
  return ticks
+}
+
+// Resolve the displayed page through the reader's source order. The
+// geometry snapshot has intrinsic rotation; draft rotation is separate.
+// No nominal page-size fallback is accepted. Actual painted bounds are
+// supplied by the caller so pixel rounding and pan are preserved.
+func readerLayoutRulerPage(pages []readerPageGeometry,order,rotations []int,index int,box string,bounds searchRect,expected pageSize)(layoutRulerPage,bool){
+ if index<0||index>=len(order){return layoutRulerPage{},false}
+ source:=order[index]
+ if source<1||source>len(rotations){return layoutRulerPage{},false}
+ b,u,intrinsic,ok:=readerGeometryForPage(pages,source,box)
+ draft:=rotations[source-1]
+ if !ok||draft%90!=0{return layoutRulerPage{},false}
+ p,ok:=newLayoutRulerPageWithUnit(bounds,searchRect(b.bounds),(intrinsic+draft%360)%360,u)
+ if !ok||p.size!=expected{return layoutRulerPage{},false}
+ return p,true
+}
+
+// Display-relative physical coordinates, origin at the top-left.
+// These are distances in points (72/in), not absolute PDF coordinates.
+func (p layoutRulerPage) screenToPhysical(s textPoint)(textPoint,bool){
+ if !rulerRectValid(p.bounds)||!rulerFinite(p.size.width)||!rulerFinite(p.size.height)||p.size.width<=0||p.size.height<=0||!rulerFinite(s[0])||!rulerFinite(s[1])||s[0]<p.bounds[0]||s[0]>p.bounds[2]||s[1]<p.bounds[1]||s[1]>p.bounds[3]{return textPoint{},false}
+ return textPoint{(s[0]-p.bounds[0])/(p.bounds[2]-p.bounds[0])*p.size.width,(s[1]-p.bounds[1])/(p.bounds[3]-p.bounds[1])*p.size.height},true
+}
+func (p layoutRulerPage) physicalToScreen(q textPoint)(textPoint,bool){
+ if !rulerRectValid(p.bounds)||!rulerFinite(p.size.width)||!rulerFinite(p.size.height)||p.size.width<=0||p.size.height<=0||!rulerFinite(q[0])||!rulerFinite(q[1])||q[0]<0||q[0]>p.size.width||q[1]<0||q[1]>p.size.height{return textPoint{},false}
+ return textPoint{p.bounds[0]+q[0]/p.size.width*(p.bounds[2]-p.bounds[0]),p.bounds[1]+q[1]/p.size.height*(p.bounds[3]-p.bounds[1])},true
 }

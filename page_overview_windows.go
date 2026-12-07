@@ -319,6 +319,7 @@ func (v *documentView) openThumbnailPage(index int) {
 	v.page, v.reference, v.overviewAnchor = index, index, index
 	v.pageSelection = []int{index}
 	v.fitMode = readingZoomFitPage
+	if v.rulerReservationChanged() { v.buildLayout() }
 	width, height := v.viewportSize()
 	size := v.pageDimensions(v.order[index], v.box())
 	gap := float64(a.scale(18))

@@ -1,12 +1,21 @@
 package main
 
+import "slices"
+
 const (
 	idLayoutAids = 233 + iota
 	idToggleLayoutGrid
+ // 235 is reserved by idFitOverviewPage; bookmark controls begin at 240.
+ idToggleLayoutRulers = 239
 )
 
 type layoutAidsPanel struct {
-	grid      uintptr
+	grid, rulers uintptr
+ guides nativeGuidePanel
+ guideTab *documentTab
+ guideScope guideInspectorScope
+ guideTemporary bool
+ guideClickRelease bool // a consumed down without capture (locked guide or reader activation)
 	temporary bool
 	revision  uint64
 }
@@ -20,6 +29,11 @@ func (a *app) buildLayoutAidsPanel() {
 		{a.layoutAids.grid, "i-toggle_grid", uiIconHelpGridToggle},
 	})
 	a.syncLayoutGridIcon()
+ a.beginPropertySection(uiMessage("win32.LayoutHelp.Rulers"), 141, uiMessage("win32.LayoutHelp.RulerDetail"))
+ a.layoutAids.rulers=a.uiButton(uiShowRulers,idToggleLayoutRulers,16,169,34,bsAutoCheck)
+ a.addPropertyIconHelpRow(207,uiMessage("win32.LayoutHelp.RulerDetail"),[]propertyIconHelpItem{{a.layoutAids.rulers,"i-toggle_rulers",uiMessage("win32.LayoutHelp.RulerDetail")}})
+ a.syncActiveRulers()
+ a.buildGuidePanel()
 }
 
 func layoutGridCaptionKey(checked bool) uiMessage {
@@ -76,6 +90,7 @@ func (a *app) toggleLayoutGrid() {
  a.toggleReaderGrid(a.view)
  if !a.comparisonVisible() && a.mode!=idLayoutAids {
   a.layoutAids.temporary=true
+  a.layoutAids.guideTemporary=false
   a.layoutAids.revision++
   a.layout()
  }
@@ -87,13 +102,32 @@ func (a *app) effectiveRightDock() dockVisibility {
 }
 
 func (a *app) layoutAidsOutsideClick(msg *winMessage) uint64 {
-	if !a.layoutAids.temporary || (msg.message != 0x0202 && msg.message != 0x0205) {
-		return 0 // Only completed left or right mouse clicks can dismiss the context.
-	}
+ if msg.message!=0x0202&&msg.message!=0x0205{return 0}
+ p:=&a.layoutAids
+ selected:=a.guideInspectorValid()
+ if !p.temporary&&!selected{return 0}
+ if a.guideGesture.view!=nil||p.guideClickRelease&&msg.message==0x0202{return 0}
+ // The ruler corner and creation strips do not count as a click outside
+ // a guide. In an explicit inspector only a canvas left release clears.
+ canvasLeft:=false
+ if msg.window==a.window&&a.view!=nil{
+  x,y:=int32(int16(msg.lParam)),int32(int16(msg.lParam>>16))
+  readers:=[]*documentView{a.view}
+  if a.comparisonVisible(){readers=append(readers,a.comparison.view)}
+  for _,v:=range readers{
+   if v==nil{continue}
+   strips:=v.rulerStrips
+   if strips.visible&&(contains(nativeRulerRect(strips.corner),x,y)||contains(nativeRulerRect(strips.horizontal),x,y)||contains(nativeRulerRect(strips.vertical),x,y)){return 0}
+   canvasLeft=canvasLeft||msg.message==0x0202&&contains(v.viewport,x,y)
+  }
+ }
+ if guideInspectorOutside(p.temporary,selected,canvasLeft,false)==guideInspectorKeep{return 0}
 	child, _, _ := user32.NewProc("IsChild").Call(a.sidebar, msg.window)
 	if child != 0 || msg.window == a.sidebar || msg.window == a.sidebarTitle {
 		return 0
 	}
+	// The context strip belongs to the same guide; its clicks must not dismiss the inspector.
+	if p:=a.guideContextStrip; p.session.view!=nil && (msg.window==p.handle || slicesContainsGuideButton(p.buttons,msg.window)){return 0}
 	// The section's own floating help belongs to the temporary panel.
 	if a.propertyHelp.anchor!=0 && a.propertyHelp.handle!=0 {
 		anchorChild,_,_:=user32.NewProc("IsChild").Call(a.sidebar,a.propertyHelp.anchor)
@@ -107,8 +141,11 @@ func (a *app) dismissLayoutAids() bool {
 	if !a.layoutAids.temporary {
 		return false
 	}
+	if a.layoutAids.guideTab!=nil{a.clearGuideInspectorSelection()}
 	a.layoutAids.temporary = false
+	a.layoutAids.guideTemporary=false
 	a.hidePropertyHelp(false)
+	a.syncGuidePanel()
 	a.layout()
 	return true
 }
@@ -184,4 +221,128 @@ func (a *app) drawLayoutGridOption(item *buttonDraw) bool {
 	}
 	if item.state&16!=0 { a.drawFocus(item.dc,bounds) }
 	return true
+}
+
+func slicesContainsGuideButton(buttons [4]uintptr,h uintptr)bool{
+ for _,b:=range buttons{if b!=0&&b==h{return true}}
+ return false
+}
+func (a *app) clearGuideInspectorSelection(){
+ p:=&a.layoutAids
+ if a.view!=nil&&p.guideTab!=nil&&a.activeTab==p.guideTab&&a.view.generation==p.guideScope.generation{
+  a.view.guideSelection.clear()
+  a.view.invalidateOverlay(a.view.viewport)
+ }
+ if p.guideTab!=nil{p.revision++}
+ p.guideTab=nil;p.guideScope=guideInspectorScope{}
+ p.guideTemporary=false
+}
+func (a *app) guideInspectorValid()bool{
+ p,v:=&a.layoutAids,a.view
+ if v==nil||p.guideTab==nil||a.activeTab!=p.guideTab||!v.ready()||v.overview||!slices.Contains(v.order,p.guideScope.source){return false}
+ return p.guideScope.valid(v.guideSelection.source,v.page,v.generation,v.guideSelection)
+}
+// Called before layout or when viewport/page changes. Do not recursively
+// lay out inside this function; the caller owns the layout transaction.
+func (a *app) refreshGuideInspector()bool{
+ p:=&a.layoutAids
+ if p.guideTab==nil{return false}
+ if v:=a.view;v!=nil&&a.activeTab==p.guideTab&&v.generation==p.guideScope.generation{v.guideSelection.reconcile(&v.guides,p.guideScope.source)}
+ if a.guideInspectorValid()&&(!p.guideTemporary||p.temporary){return false}
+ wasTemporary:=p.guideTemporary&&p.temporary
+ a.clearGuideInspectorSelection()
+ if wasTemporary{p.temporary=false;a.hidePropertyHelp(false)}
+ return wasTemporary
+}
+// The saved dock state, ignoring the temporary Layout Aids override.
+func (a *app) guideInspectorBaseVisible()bool{
+ if a.comparisonVisible(){return a.comparison.right.visibility(a.docksTemporarilyCollapsed,false).showsPrimary()}
+ return layoutAidsDockVisibility(a.rightDock,a.docksTemporarilyCollapsed,false).showsPrimary()
+}
+
+// A capture may switch the contents of an existing right properties slot
+// but must not resize the reader or trigger layout(), which cancels capture
+// and invalidates the pinned page transform. Otherwise reveal on release.
+func (a *app) previewGuideInspector(g *nativeGuideGesture){
+ p:=&a.layoutAids
+ if g==nil||g.view==nil{return}
+ if !guideInspectorCanPreview(g.view==a.view&&!g.view.secondary,a.guideInspectorBaseVisible()&&a.settingsWidth>0,a.preferredSettingsWidth()==a.scale(panelWidth),p.temporary,a.full,a.busy)||a.mode==idLayoutAids{return}
+ p.temporary=true
+ p.revision++
+ g.inspectorRevision=p.revision
+ a.hidePropertyHelp(false)
+ a.syncGuidePanel()
+ a.layoutPropertiesSidebar()
+ a.layoutPanel()
+ a.layoutFooterInfo()
+}
+func (a *app) cancelGuideInspectorPreview(revision uint64){
+ p:=&a.layoutAids
+ if revision==0||revision!=p.revision||!p.temporary{return}
+ p.temporary=false
+ p.revision++
+ a.hidePropertyHelp(false)
+ a.layoutPropertiesSidebar()
+ a.layoutPanel()
+ a.layoutFooterInfo()
+}
+
+// The secondary reader can finish a valid guide gesture in its original
+// geometry. Transfer only the resulting visible IDs after activating
+// that exact document, not the old cursor or generation.
+func (a *app) guideCanvasSelectionChanged(v *documentView){
+ if v==nil{return}
+ if v.secondary{
+  tab:=v.rulerTab()
+  if tab==nil||!a.comparisonVisible()||v!=a.comparison.view{return}
+  selection:=layoutGuideSelection{source:v.guideSelection.source,ids:slices.Clone(v.guideSelection.ids)}
+  a.selectDocumentTab(tab)
+  if a.activeTab!=tab||!a.view.ready(){return}
+  v=a.view
+  if !slices.Contains(v.order,selection.source){return}
+  v.guideSelection=restoreGuideCanvasSelection(&v.guides,selection)
+ }
+ a.guideSelectionChanged(v)
+}
+
+func (a *app) guideSelectionChanged(v *documentView){
+ if v==nil{return}
+ v.invalidateOverlay(v.viewport)
+ // The shared properties dock always belongs to the active document.
+ if v!=a.view||v.secondary||a.activeTab==nil{return}
+ p:=&a.layoutAids
+ if len(v.guideSelection.ids)==0{
+  if p.guideTemporary&&p.temporary{a.dismissLayoutAids();return}
+  a.clearGuideInspectorSelection()
+  a.syncGuidePanel()
+  return
+ }
+ p.guideTab=a.activeTab
+ p.guideScope=guideInspectorScope{v.guideSelection.source,v.page,v.generation}
+ p.revision++
+ if guideInspectorNeedsTemporary(a.mode==idLayoutAids,a.guideInspectorBaseVisible())&&!a.full&&!a.busy{
+  wasOpen:=p.temporary
+  p.temporary=true;p.guideTemporary=true
+  a.syncGuidePanel()
+  if !wasOpen{a.layout()}
+ }else{
+  p.guideTemporary=false
+  a.syncGuidePanel()
+ }
+}
+
+func (a *app) finishLayoutAidsOutsideClick(revision uint64){
+ if revision==0||a.layoutAids.revision!=revision{return}
+ if a.dismissLayoutAids(){return}
+ if a.guideInspectorValid(){a.clearGuideInspectorSelection();a.syncGuidePanel()}
+}
+func (a *app) guideInspectorEscape(msg *winMessage)bool{
+ if msg.message!=0x0100||msg.wParam!=0x1b||a.busy||a.inlineDirty()||a.inlineCurrent()!=nil||a.comparisonWheelBlocked()||!a.guideInspectorValid(){return false}
+ if msg.window!=a.window&&msg.window!=a.sidebar&&msg.window!=a.sidebarTitle{
+  child,_,_:=user32.NewProc("IsChild").Call(a.sidebar,msg.window)
+  if child==0{return false}
+ }
+ if a.layoutAids.temporary{a.dismissLayoutAids()}else{a.clearGuideInspectorSelection();a.syncGuidePanel()}
+ setFocus.Call(a.window)
+ return true
 }

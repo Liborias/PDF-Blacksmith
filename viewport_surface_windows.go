@@ -65,6 +65,7 @@ func (s *viewportSurface) ensure(reference uintptr, width, height int32) bool {
 func (v *documentView) invalidateCanvas() {
 	v.canvasDirty, v.canvasDirtyArea = true, rect{}
 	bounds := v.viewport
+	if v.rulerStrips.visible { bounds = v.readerArea }
 	winInvalidate.Call(v.app.window, uintptr(unsafe.Pointer(&bounds)), 0)
 }
 
@@ -82,6 +83,12 @@ func (v *documentView) invalidateRasterArea(bounds rect) {
 	}
 	v.canvasDirty = true
 	v.invalidateOverlay(bounds)
+	// The last raster patch may make a previously blank ruler usable.
+	// Invalidate strips, not the whole raster cache.
+	if v.rulerStrips.visible {
+		v.invalidateOverlay(nativeRulerRect(v.rulerStrips.horizontal))
+		v.invalidateOverlay(nativeRulerRect(v.rulerStrips.vertical))
+	}
 }
 
 func (v *documentView) invalidateOverlay(bounds rect) {
@@ -109,6 +116,8 @@ func (v *documentView) canvasReady() bool {
 }
 
 func (v *documentView) paint(dc uintptr) {
+	defer v.paintRulers(dc)
+	defer v.paintLayoutGuides(dc)
 	bounds := v.viewport
 	width, height := bounds.right-bounds.left, bounds.bottom-bounds.top
 	if width <= 0 || height <= 0 {

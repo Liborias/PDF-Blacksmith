@@ -202,3 +202,19 @@ func TestUISnapMagnetIconAvailable(t *testing.T){
   if len(mask)!=size*size||!visible||!transparent{t.Fatal("invalid snap magnet",size)}
  }
 }
+
+func TestUIIconAtlasRulerSymbol(t *testing.T){
+ m:=uiIcons.mask("i-toggle_rulers",18);if len(m)!=324{t.Fatal("missing ruler")};visible,clear:=false,false;for _,a:=range m{visible=visible||a>=128;clear=clear||a==0};if !visible||!clear{t.Fatal("invalid mask")}
+}
+
+func TestUIIconAtlasGuideRowSymbols(t *testing.T){
+ for _,name:=range []string{"i-guide_eye","i-guide_eye_off","i-guide_lock","i-guide_unlock","i-guide_trash"}{
+  for _,size:=range []int{16,24,32}{
+   mask:=uiIcons.mask(name,size)
+   if len(mask)!=size*size{t.Fatal(name,size,len(mask))}
+   ink,clear:=false,false
+   for _,v:=range mask{ink=ink||v>0;clear=clear||v==0}
+   if !ink||!clear{t.Fatal("empty or solid",name,size)}
+  }
+ }
+}

@@ -125,6 +125,8 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		}
 		a.dropRedo(a.activeTab)
 		next := base
+		// Optional partial geometry is checked against the unchanged reader dimensions.
+		next.geometry = refreshReaderGeometry(base.geometry, base.sizes, data.ChangedPages, data.ChangedPageGeometry)
 		next.draft, next.draftInfo = req.Output, info
 		next.workingPages = v.remapWorkingPages(data.ChangedPages, data.WorkingRemap)
 		next.history = []pageEdit{{draftBase: &base, draftAction: req.Action, changedPages: data.ChangedPages, damage: a.draftDamage}}
@@ -157,6 +159,11 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	v.resumeReader()
 	v.syncReadingControls()
 	v.applyDescription(result.View)
+ // The backend writes draft order and inserts new pages at a zero-based position.
+ // PDF rotation changes /Rotate, not raw coordinate axes.
+ before,inserted:=len(base.order),0
+ if insert:=req.InsertPages;insert!=nil{before,inserted=insert.Before,len(insert.Source.View.Pages)}
+ v.guides=remapLayoutGuides(base.guides,len(base.sizes),base.order,before,inserted,len(v.sizes))
 	if automaticScope {
 		a.applyThumbnailScope()
 	}

@@ -17,6 +17,8 @@ const (
 	settingsEnglish       = 13
 	settingsLight         = 14
 	settingsDark          = 15
+	settingsUnits         = 16
+	settingsUnitFirst     = 40
 	settingsPaletteFirst  = 20
 )
 
@@ -42,10 +44,11 @@ func saveInterfacePreferences(settings interfacePreferences) error {
 }
 
 type interfaceDialog struct {
-	window, appearance, language, description, palettesLabel uintptr
+	window, appearance, language, units, description, palettesLabel uintptr
 	czech, english, light, dark, apply, cancel               uintptr
 	palettes                                                 [len(uiPaletteOrder)]uintptr
-	showLanguage                                             bool
+	unitButtons                                              [6]uintptr
+	section                                                  int
 }
 
 var interfaceDialogCallback = syscall.NewCallback(interfaceDialogProc)
@@ -54,8 +57,8 @@ func (a *app) showInterfaceSettings() {
 	if a.interfaceDialog != nil || a.saveInlineBefore(a.showInterfaceSettings) {
 		return
 	}
-	previous := interfacePreferences{Locale: a.uiLocale, Theme: a.uiTheme}
-	a.interfaceDialog = &interfaceDialog{}
+	previous := interfacePreferences{Locale: a.uiLocale, Theme: a.uiTheme, MeasurementUnit: a.measurementUnit}
+	a.interfaceDialog = &interfaceDialog{section: settingsAppearance}
 	// Empty DLGTEMPLATE. Child controls are created in WM_INITDIALOG.
 	template := struct {
 		style, exStyle     uint32
@@ -68,6 +71,7 @@ func (a *app) showInterfaceSettings() {
 	if result != settingsApply {
 		a.setUILanguage(previous.Locale)
 		a.setUITheme(previous.Theme)
+		a.setMeasurementUnit(previous.MeasurementUnit)
 	}
 	if result == ^uintptr(0) {
 		notice(a.window, a.uiText(uiLanguageDialogFailed), 0x10)
@@ -76,7 +80,7 @@ func (a *app) showInterfaceSettings() {
 
 func (a *app) toggleThemeMode() {
 	theme := a.uiTheme.oppositeMode()
-	if err := saveInterfacePreferences(interfacePreferences{Locale: a.uiLocale, Theme: theme}); err != nil {
+	if err := saveInterfacePreferences(interfacePreferences{Locale: a.uiLocale, Theme: theme, MeasurementUnit: a.measurementUnit}); err != nil {
 		notice(a.window, a.uiText(uiLanguageSaveFailed)+"\n\n"+err.Error(), 0x10)
 		return
 	}
@@ -128,7 +132,7 @@ func (a *app) interfaceSettingsCommand(dialog *interfaceDialog, id int) bool {
 	theme := a.uiTheme
 	switch id {
 	case settingsApply:
-		if err := saveInterfacePreferences(interfacePreferences{Locale: a.uiLocale, Theme: a.uiTheme}); err != nil {
+		if err := saveInterfacePreferences(interfacePreferences{Locale: a.uiLocale, Theme: a.uiTheme, MeasurementUnit: a.measurementUnit}); err != nil {
 			notice(dialog.window, a.uiText(uiLanguageSaveFailed)+"\n\n"+err.Error(), 0x10)
 			return true
 		}
@@ -137,8 +141,8 @@ func (a *app) interfaceSettingsCommand(dialog *interfaceDialog, id int) bool {
 	case settingsCancel:
 		user32.NewProc("EndDialog").Call(dialog.window, settingsCancel)
 		return true
-	case settingsAppearance, settingsLanguage:
-		dialog.showLanguage = id == settingsLanguage
+	case settingsAppearance, settingsLanguage, settingsUnits:
+		dialog.section = id
 	case settingsCzech:
 		a.setUILanguage(uiCzech)
 	case settingsEnglish:
@@ -148,6 +152,11 @@ func (a *app) interfaceSettingsCommand(dialog *interfaceDialog, id int) bool {
 	case settingsDark:
 		theme.Mode = "dark"
 	default:
+		if u, ok := measurementUnitAt(id - settingsUnitFirst); ok {
+			a.setMeasurementUnit(u)
+			a.updateInterfaceDialog(dialog)
+			return true
+		}
 		index := id - settingsPaletteFirst
 		if index < 0 || index >= len(uiPaletteOrder) {
 			return false
@@ -175,8 +184,9 @@ func (a *app) buildInterfaceDialog(hwnd uintptr, dialog *interfaceDialog) {
 		watchNavigationHover(handle)
 		return handle
 	}
-	dialog.appearance = button("", settingsAppearance, 20, 14, 194)
-	dialog.language = button("", settingsLanguage, 226, 14, 194)
+	dialog.appearance = button("", settingsAppearance, 20, 14, 124)
+	dialog.language = button("", settingsLanguage, 158, 14, 124)
+	dialog.units = button("", settingsUnits, 296, 14, 124)
 	dialog.description = a.add("STATIC", "", 0, 20, 60, 400, 46, 0, 0, a.normalFont)
 	dialog.palettesLabel = a.label("", 20, 105, 400, true)
 	for i := range dialog.palettes {
@@ -184,6 +194,9 @@ func (a *app) buildInterfaceDialog(hwnd uintptr, dialog *interfaceDialog) {
 	}
 	dialog.light = button("", settingsLight, 20, 246, 194)
 	dialog.dark = button("", settingsDark, 226, 246, 194)
+	for i := range dialog.unitButtons {
+		dialog.unitButtons[i] = button("", settingsUnitFirst+i, 20+i%2*206, 130+i/2*36, 194)
+	}
 	dialog.czech = button("Čeština", settingsCzech, 20, 130, 194)
 	dialog.english = button("English", settingsEnglish, 226, 130, 194)
 	dialog.apply = button("", settingsApply, 208, 284, 100)
@@ -197,6 +210,7 @@ func (a *app) updateInterfaceDialog(dialog *interfaceDialog) {
 	setText(dialog.window, a.uiText(uiSettingsTitle))
 	setText(dialog.appearance, a.uiText(uiInterface))
 	setText(dialog.language, a.uiText(uiLanguage))
+	setText(dialog.units, a.uiText(uiMessage("win32.Measurement.Units")))
 	setText(dialog.palettesLabel, a.uiText(uiInterfaceColors))
 	setText(dialog.apply, a.uiText(uiApply))
 	setText(dialog.cancel, a.uiText(uiCancel))
@@ -204,16 +218,24 @@ func (a *app) updateInterfaceDialog(dialog *interfaceDialog) {
 	setText(dialog.dark, a.uiText(uiDarkMode))
 	for i, handle := range dialog.palettes {
 		setText(handle, uiPalettes.Palettes[uiPaletteOrder[i]].caption(a.uiLocale))
-		showControl(handle, !dialog.showLanguage)
+		showControl(handle, dialog.section == settingsAppearance)
 	}
 	for _, handle := range []uintptr{dialog.palettesLabel, dialog.light, dialog.dark} {
-		showControl(handle, !dialog.showLanguage)
+		showControl(handle, dialog.section == settingsAppearance)
 	}
-	showControl(dialog.czech, dialog.showLanguage)
-	showControl(dialog.english, dialog.showLanguage)
+	showControl(dialog.czech, dialog.section == settingsLanguage)
+	showControl(dialog.english, dialog.section == settingsLanguage)
+	for i, handle := range dialog.unitButtons {
+		u, _ := measurementUnitAt(i)
+		setText(handle, a.uiText(measurementUnitCaptionKey(u)))
+		showControl(handle, dialog.section == settingsUnits)
+	}
 	description := uiThemeDescription
-	if dialog.showLanguage {
+	switch dialog.section {
+	case settingsLanguage:
 		description = uiLanguageChoice
+	case settingsUnits:
+		description = uiMessage("win32.Measurement.Description")
 	}
 	setText(dialog.description, a.uiText(description))
 	user32.NewProc("RedrawWindow").Call(dialog.window, 0, 0, 0x0085)
@@ -225,9 +247,11 @@ func (a *app) drawInterfaceButton(dialog *interfaceDialog, item *buttonDraw) {
 	symbol := ""
 	switch id {
 	case settingsAppearance:
-		selected, symbol = !dialog.showLanguage, "i-settings_interface"
+		selected, symbol = dialog.section == settingsAppearance, "i-settings_interface"
 	case settingsLanguage:
-		selected, symbol = dialog.showLanguage, "i-language"
+		selected, symbol = dialog.section == settingsLanguage, "i-language"
+	case settingsUnits:
+		selected, symbol = dialog.section == settingsUnits, "i-toggle_rulers"
 	case settingsCzech:
 		selected = a.uiLocale == uiCzech
 	case settingsEnglish:
@@ -237,8 +261,12 @@ func (a *app) drawInterfaceButton(dialog *interfaceDialog, item *buttonDraw) {
 	case settingsDark:
 		selected = a.uiTheme.Mode == "dark"
 	default:
-		index := id - settingsPaletteFirst
-		selected = index >= 0 && index < len(uiPaletteOrder) && a.uiTheme.Palette == uiPaletteOrder[index]
+		if u, ok := measurementUnitAt(id-settingsUnitFirst); ok {
+			selected = a.measurementUnit.normalized() == u
+		} else {
+			index := id - settingsPaletteFirst
+			selected = index >= 0 && index < len(uiPaletteOrder) && a.uiTheme.Palette == uiPaletteOrder[index]
+		}
 	}
 	hovered := a.navigationHot(item)
 	if symbol != "" {

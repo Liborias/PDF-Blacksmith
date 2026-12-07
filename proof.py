@@ -145,14 +145,84 @@ def box_size(bounds, unit, turned):
     return (height, width) if turned else (width, height)
 
 
+def describe_page_geometry(page, bounds, sizes):
+    """Raw PDF coordinates, separate from physical points and draft rotation.
+
+    Optional metadata only: do not change legacy rendering or guess a box
+    when its physical extent cannot be confirmed against the reader sizes.
+    """
+    try:
+        raw_unit = page.obj.get("/UserUnit", 1)
+        raw_angle = page.obj.get("/Rotate", 0)
+        unit, angle = float(raw_unit), float(raw_angle)
+        if isinstance(raw_unit, bool) or isinstance(raw_angle, bool):
+            return None
+        if not math.isfinite(unit) or unit <= 0 or not math.isfinite(angle) or angle % 90:
+            return None
+        # pikepdf normally resolves inheritable page attributes at open.
+        # If a parent rotation remains unresolved, do not claim exactness.
+        if "/Rotate" not in page.obj:
+            node = page.obj
+            for _ in range(100):
+                node = node.get("/Parent")
+                if node is None:
+                    break
+                if "/Rotate" in node:
+                    if float(node["/Rotate"]) != 0:
+                        return None
+                    break
+            else:
+                return None
+        rotation = int(angle) % 360
+        valid = {}
+        for name, box in bounds.items():
+            left, bottom, right, top = box
+            width, height = (right-left)*unit, (top-bottom)*unit
+            if not all(math.isfinite(x) for x in (*box, width, height)):
+                continue
+            if min(width, height) < 1:
+                continue
+            physical = (height, width) if rotation % 180 else (width, height)
+            if physical == sizes[name]:
+                valid[name] = box
+        if "media" not in valid:
+            return None
+        return dict(boxes=valid, user_unit=unit, rotation=rotation)
+    except (ValueError, TypeError, OverflowError, AttributeError, KeyError, RuntimeError):
+        return None
+
+
+def describe_page_dimensions(page):
+    media = page_box(page, "mediabox")
+    units = page_units(page)
+    bounds = {name: media if attr == "mediabox" else page_box(page, attr, media=media)
+              for name, (attr, _) in BOXES.items()}
+    dimensions = {name: box_size(box, *units) for name, box in bounds.items()}
+    return dimensions, describe_page_geometry(page, bounds, dimensions)
+
+
+def describe_changed_geometry(pdf, changed):
+    """Only changed source pages; order matches changed_pages in the reply."""
+    geometry = []
+    for number in changed:
+        try:
+            if type(number) is not int or not 1 <= number <= len(pdf.pages):
+                return None
+            _, entry = describe_page_dimensions(pdf.pages[number-1])
+        except (ValueError, TypeError, OverflowError, RuntimeError, pikepdf.PdfError):
+            entry = None
+        geometry.append(entry)
+    return geometry
+
+
 def describe(pdf):
-    sizes = []
+    sizes, geometry = [], []
     for page in pdf.pages:
-        media = page_box(page, "mediabox")
-        units = page_units(page)
-        sizes.append({name: box_size(media if attr == "mediabox" else page_box(page, attr, media=media), *units)
-                      for name, (attr, _) in BOXES.items()})
-    return dict(pages=len(sizes), sizes=sizes, output_intent=output_intent(pdf))
+        dimensions, entry = describe_page_dimensions(page)
+        sizes.append(dimensions)
+        geometry.append(entry)
+    return dict(pages=len(sizes), sizes=sizes, output_intent=output_intent(pdf),
+                page_geometry=geometry)
 
 
 def page_options(pdf, req):

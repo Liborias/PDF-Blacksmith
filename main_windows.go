@@ -106,6 +106,8 @@ type profileChoice struct {
 }
 
 type app struct {
+ guideGesture nativeGuideGesture
+ guideContextStrip nativeGuideContextStrip
  exportProbe *pendingExportProbe
  exportProbeSerial uint64
 	window, instance, normalFont, titleFont, labelFont             uintptr
@@ -155,6 +157,7 @@ type app struct {
 	hoveredNavigation                                              uintptr
 	uiLocale                                                       uiLocale
 	uiTheme                                                        uiTheme
+	measurementUnit                                                measurementUnit
 	uiLabels, uiCues, uiHelpKeys                                   map[uintptr]uiMessage
 	uiMessages                                                     map[uintptr]localizedMessage
 	interfaceDialog                                                *interfaceDialog
@@ -247,7 +250,7 @@ func main() {
 		options: make(map[uintptr]bool), checkedOptions: make(map[uintptr]bool),
 		panelLabels: make(map[uintptr]bool), panelButtons: make(map[uintptr]bool),
 		primaryButtons: make(map[uintptr]bool), readOnlyFields: make(map[uintptr]bool),
-		export: loadExportOptions(), uiLocale: preferences.Locale, uiTheme: preferences.Theme,
+		export: loadExportOptions(), uiLocale: preferences.Locale, uiTheme: preferences.Theme, measurementUnit: preferences.MeasurementUnit,
 		choices: make(map[uintptr]*choiceControl), choiceCommands: make(map[int]*choiceControl),
 	}
 	if !window.create() {
@@ -282,9 +285,7 @@ func main() {
 				window.revealFocusedControl()
 			}
 		}
-		if layoutContext != 0 && window.layoutAids.revision == layoutContext {
-			window.dismissLayoutAids()
-		}
+		window.finishLayoutAidsOutsideClick(layoutContext)
 	}
 }
 
@@ -453,12 +454,15 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)
 			a.clearLayerRowTooltip()
+			a.layoutAids.guideClickRelease=false
+			a.hideGuideContextStrip(false)
+			a.cancelNativeGuide()
 			a.cancelPageDrag()
 			a.cancelObjectGesture()
 			a.cancelCanvasSelections()
 		}
 	case 0x0020: // WM_SETCURSOR
-		if wParam == hwnd && uint16(lParam) == 1 && a.setCanvasCursor() {
+		if wParam == hwnd && uint16(lParam) == 1 && (a.setGuideCursor() || a.setCanvasCursor()) {
 			return 1
 		}
 	case 0x002c: // WM_MEASUREITEM
@@ -612,7 +616,7 @@ func (a *app) drawControl(param uintptr) bool {
 	}
 	var item buttonDraw
 	copyDrawItem.Call(uintptr(unsafe.Pointer(&item)), param, unsafe.Sizeof(item))
-	return a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
+	return a.drawGuideContextStrip(&item) || a.drawGuidePanel(&item) || a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
 		a.drawLayerRow(&item) || a.drawHistoryRow(&item) ||
 		(a.view != nil && (a.view.drawSearchRow(&item) || a.view.drawListRow(&item))) ||
 		(a.comparison.view != nil && a.comparison.view.drawListRow(&item))

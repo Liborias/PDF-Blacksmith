@@ -19,6 +19,8 @@ func (v *documentView) isVersion(base documentContent) bool {
 
 func (a *app) swapLocalVersion(next documentContent, pages []int, damage *pageDamage, visuallyUnchanged bool) {
 	v := a.view
+	if a.guideGesture.view==v{a.cancelNativeGuide()}
+	if a.guideContextStrip.session.view==v{a.hideGuideContextStrip(false)}
 	query := getText(v.search.input)
 	v.resetSearch()
 	a.clearTextSelection()
@@ -37,6 +39,9 @@ func (a *app) swapLocalVersion(next documentContent, pages []int, damage *pageDa
 	// Geometry, page order and bookmarks match. Keep the camera, selection of
 	// pages and outstanding caches while switching the file revision.
 	v.draft, v.draftInfo, v.history = next.draft, next.draftInfo, next.history
+	v.geometry = next.geometry // immutable version snapshot, including Undo/Redo
+	v.guides = next.guides
+	v.guideSelection.clear()
 	v.restoreWorkingPages(next.workingPages, pages)
 	if !visuallyUnchanged {
 		for _, page := range pages {
@@ -181,6 +186,9 @@ func (v *documentView) finishRasterPatch(job readerJob) {
 		v.invalidateRasterArea(rect{dirty.left - 2, dirty.top - 2, dirty.right + 2, dirty.bottom + 2})
 	}
 	v.settleContentPreview(target.page)
+	// These overlays were suppressed while the page was damaged. The
+	// raster patch alone does not invalidate their full length.
+	v.invalidateRestoredGuides(target.page)
 	v.schedule()
 }
 

@@ -296,6 +296,8 @@ type documentContent struct {
 	path, password, draft                        string
 	original, draftInfo                          os.FileInfo
 	sizes                                        []map[string][2]float64
+	geometry                                     []readerPageGeometry // immutable, indexed by source page
+ guides layoutGuideState // revision-local, copy-on-write; not PDF content
 	intent                                       string
 	order, rotations, savedOrder, savedRotations  []int
 	history                                      []pageEdit
@@ -322,6 +324,7 @@ func emptyDocument() documentContent {
 }
 
 type documentView struct {
+ guideSelection layoutGuideSelection // transient reader-role selection
 	pageContextMask uint8
 	documentContent
 	app                                                                        *app
@@ -354,6 +357,8 @@ type documentView struct {
 	overviewBar                                                                *panelScrollbar
 	overviewFit                                                                uintptr
 	viewport                                                                   rect
+	readerArea                                                                 rect // unreserved local reader bounds
+	rulerStrips                                                                rulerStripLayout
 	spread                                                                     readingLayout
 	scrollX, scrollY                                                           float64
 	dragging                                                                   bool
@@ -565,6 +570,9 @@ func (v *documentView) sourceUnchanged() bool {
 }
 
 func (v *documentView) resetRendering() {
+ if v.app.guideGesture.view==v{v.app.cancelNativeGuide()}
+ if v.app.guideContextStrip.session.view==v{v.app.hideGuideContextStrip(false)}
+ v.guideSelection.clear()
 	v.selectionHistory = canvasSelectionHistory{}
 	v.cancelCanvasContentMove()
 	v.clearCanvasContent()
@@ -796,6 +804,7 @@ func (v *documentView) rebuild(keep bool) {
 	anchor, have := v.spread.anchor(v.scrollX+width/2, v.scrollY+height/2)
 	v.buildLayout()
 	if keep && have {
+		width, height = v.viewportSize()
 		v.restore(anchor, width/2, height/2)
 	} else {
 		v.centerPage(false)
@@ -804,6 +813,7 @@ func (v *documentView) rebuild(keep bool) {
 }
 
 func (v *documentView) buildLayout() {
+	v.applyRulerReservation()
 	width, height := v.viewportSize()
 	if len(v.order) == 0 || width <= 0 || height <= 0 {
 		v.spread = readingLayout{}
@@ -829,10 +839,15 @@ func (v *documentView) setZoomMode(mode readingZoomMode) {
 		v.syncZoomChoice()
 		return
 	}
+	wasOverview := v.overview
 	v.overview = false
 	v.reference, v.fitMode = v.page, mode
 	v.syncZoomChoice()
 	if mode == readingZoomManual {
+		if wasOverview && v.rulerReservationChanged() {
+			v.rebuild(true)
+			v.changedViewport()
+		}
 		v.app.updateCommandBar()
 		return
 	}
@@ -845,13 +860,13 @@ func (v *documentView) syncZoomChoice() {
 }
 
 func (v *documentView) resize(bounds rect) {
-	if v.viewport == bounds {
+	v.readerArea = bounds
+	if !v.rulerReservationChanged() {
 		return
 	}
 	v.pageWheel = pageWheelGesture{}
 	oldWidth, oldHeight := v.viewportSize()
 	anchor, ok := v.spread.anchor(v.scrollX+oldWidth/2, v.scrollY+oldHeight/2)
-	v.viewport = bounds
 	v.buildLayout()
 	if ok {
 		width, height := v.viewportSize()
@@ -908,6 +923,7 @@ func (v *documentView) gotoPageAt(index int, atEnd bool, anchor *readingAnchor) 
 	v.page = index
 	if v.overview && anchor != nil {
 		v.overview = false
+		if v.rulerReservationChanged() { v.buildLayout() }
 		v.rebuildOverview()
 	}
 	if v.overview {
@@ -1471,6 +1487,7 @@ func (v *documentView) finished(job readerJob) {
 
 func (v *documentView) applyDescription(data *viewResponse) {
 	v.sizes, v.intent, v.bookmarks = data.Sizes, data.OutputIntent, data.Bookmarks
+	v.geometry = decodeReaderGeometry(data.PageGeometry, data.Sizes)
 	v.order, v.rotations = make([]int, len(v.sizes)), make([]int, len(v.sizes))
 	for i := range v.order {
 		v.order[i] = i + 1
@@ -1645,6 +1662,10 @@ func (v *documentView) updatePageList() {
 }
 
 func (v *documentView) updateActions() {
+ if !v.secondary&&nativeGuideInputReady&&nativeGuideOverlayReady{
+  if v.app.refreshGuideInspector(){v.app.layout()}
+  v.app.syncGuidePanel()
+ }
 	loaded := v.ready()
 	if !v.secondary {
 		v.app.updateCommandBar()

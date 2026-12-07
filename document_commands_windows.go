@@ -218,6 +218,7 @@ func (a *app) documentMouseContext(msg *winMessage) bool {
 	if !contains(v.viewport, p.x, p.y) {
 		return false
 	}
+	if msg.wParam&3==0 && a.guideMouseContext(v,p) {return true}
 	if v == a.view && a.mode == idTextTab && a.inlineFrameAt(v.textAt(p.x, p.y)) >= 0 && !a.inlineDirty() {
 		a.editFrameAt(v.textAt(p.x, p.y))
 		a.trackDocumentContext(v, p, a.inlineCurrent() != nil)
