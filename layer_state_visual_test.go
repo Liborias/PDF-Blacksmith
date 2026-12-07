@@ -21,7 +21,7 @@ func TestLayerStateIcons(t *testing.T) {
 func TestLayerTypeIcon(t *testing.T) {
 	for kind,want:=range map[string]string{
 		"path":"i-nav_objects", "shading":"i-nav_objects", "image":"i-image_edit",
-		"form":"i-group_objects", "group":"i-group_objects",
+		"form":"i-group_objects", "group":"i-group_objects", "object_group":"i-group_objects",
 		"widget":"i-nav_forms", "text":"i-nav_text", "hidden_text":"i-nav_text",
 		"unknown":"i-nav_objects", "":"i-nav_objects",
 	} {

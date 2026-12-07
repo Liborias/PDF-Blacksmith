@@ -19,6 +19,7 @@ type pageInventory struct {
 
 type inventoryItem struct {
 	ID, Kind, Name string
+	GroupNumber uint64 `json:"group_number"`
 	Object, Text   int // Existing object and text probe tokens in this page revision.
 	Layers         []string
 	Children       []inventoryItem
@@ -251,7 +252,11 @@ func (a *app) appendLayerRows() {
 			if visible {
 				kindLabel:=layerItemNames[item.Kind]
 				if kindLabel=="" { kindLabel=uiObjects }
-				row.label = a.uiText(kindLabel) + " " + strconv.Itoa(counts[item.Kind])
+				number := uint64(counts[item.Kind])
+				if item.GroupNumber != 0 {
+					number = item.GroupNumber
+				}
+				row.label = a.uiText(kindLabel) + " " + strconv.FormatUint(number, 10)
 				if item.Name != "" {
 					row.label += " · " + item.Name
 				}
@@ -280,7 +285,7 @@ func (a *app) appendLayerRows() {
 }
 
 var layerItemNames = map[string]uiMessage{
-	"path": uiVectorShape, "image": uiLayerImage, "form": uiPDFGroup, "group": uiLayerTransparencyGroup,
+	"path": uiVectorShape, "image": uiLayerImage, "form": uiPDFGroup, "group": uiLayerTransparencyGroup, "object_group": uiLayerObjectGroup,
 	"text": uiText, "hidden_text": uiLayerHiddenText, "widget": uiLayerWidget, "shading": uiLayerShading,
 }
 

@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1239 {
-		t.Fatalf("got %d canonical entries, want 1239", len(uiTranslations))
+	if len(uiTranslations) != 1242 {
+		t.Fatalf("got %d canonical entries, want 1242", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -23,6 +23,8 @@ func TestUICatalogMessages(t *testing.T) {
 		{uiOpenFile, "Otevřít soubor", "Open file"},
 		{uiExpandRight, "Rozbalit pravou skupinu panelů", "Expand right panel group"},
 		{uiLayersAndObjects, "Vrstvy a objekty", "Layers and objects"},
+		{uiLayerObjectGroup, "Skupina", "Group"},
+		{uiGroupObjects, "Seskupit objekty", "Group objects"},
 		{uiTextStrike, "Přeškrtnutí", "Strikethrough"},
 		{uiTextSuperscript, "Horní index", "Superscript"},
 		{uiTextSubscript, "Dolní index", "Subscript"},

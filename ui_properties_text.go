@@ -40,6 +40,7 @@ const (
 	uiLayerEmpty                    uiMessage = "win32.layers.empty_page"
 	uiLayerImage                    uiMessage = "win32.layers.image"
 	uiLayerTransparencyGroup        uiMessage = "win32.layers.transparency_group"
+	uiLayerObjectGroup              uiMessage = "win32.layers.object_group"
 	uiLayerHiddenText               uiMessage = "win32.layers.invisible_text"
 	uiLayerWidget                   uiMessage = "win32.layers.widget"
 	uiLayerShading                  uiMessage = "win32.layers.shading"
@@ -242,6 +243,8 @@ const (
 	uiSelectPageObject              uiMessage = "win32.properties.SelectPageObject"
 	uiObjectActions                 uiMessage = "win32.properties.ObjectActions"
 	uiObjectActionsHelp             uiMessage = "win32.properties.ObjectActionsHelp"
+	uiGroupObjects                  uiMessage = "win32.properties.GroupObjects"
+	uiGroupObjectsHelp              uiMessage = "win32.properties.GroupObjectsHelp"
 	uiObjectOrderFront              uiMessage = "win32.properties.ObjectOrderFront"
 	uiObjectOrderBack               uiMessage = "win32.properties.ObjectOrderBack"
 	uiObjectOrderFrontHelp          uiMessage = "win32.properties.ObjectOrderFrontHelp"
@@ -691,6 +694,7 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiSelectedImage:                 {Czech: "Obrázek", English: "Image"},
 	uiSelectedWidget:                {Czech: "Formulářové pole", English: "Form field"},
 	uiPDFGroup:                      {Czech: "Skupina PDF", English: "PDF group"},
+	uiLayerObjectGroup:              {Czech: "Skupina", English: "Group"},
 	uiSelectedObjects:               {Czech: "Vybrané objekty: %d", English: "Selected objects: %d"},
 	uiMixedCanvasSelection:          {Czech: "Výběr · znaky %d, objekty %d", English: "Selection · %d characters, %d objects"},
 	uiCanvasRegionUnavailable:       {Czech: "Obsah vyznačené oblasti se nepodařilo načíst.", English: "Could not load the contents of the selected area."},
@@ -892,6 +896,8 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiCropOval:                      {Czech: "Ovál", English: "Oval"},
 	uiCropCircle:                    {Czech: "Kruh", English: "Circle"},
 	uiObjectActionsHelp:             {Czech: "Akce pracují s aktuálním výběrem. Změny lze vrátit klávesami Ctrl + Z.", English: "Actions apply to the current selection. Press Ctrl + Z to undo changes."},
+	uiGroupObjects:                  {Czech: "Seskupit objekty", English: "Group objects"},
+	uiGroupObjectsHelp:              {Czech: "Spojí sousedící objekty do skupiny na původním místě.", English: "Groups neighboring objects in place."},
 	uiObjectOrderFront:              {Czech: "O krok vpřed", English: "Bring forward"},
 	uiObjectOrderBack:               {Czech: "O krok vzad", English: "Send backward"},
 	uiObjectOrderFrontHelp:          {Czech: "Přehodí vybraný objekt se sousedem, který je těsně před ním.", English: "Swaps the selection with the next object in front."},

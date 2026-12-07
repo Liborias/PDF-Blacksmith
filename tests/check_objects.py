@@ -113,6 +113,19 @@ def check_image_crop(work):
     assert reordered["image_mask"] == cropped_image["image_mask"]
     assert render(flipped_crop).tobytes() == render(reordered_crop).tobytes()
     assert "W" in clip_operators(reordered_crop)
+    grouped_images = work / "grouped-cropped-images.pdf"
+    grouped = dispatch(dict(action="object_edit", input=str(flipped_crop), output=str(grouped_images), page_local=True,
+                            object_edit=dict(operation="group_objects", tokens=[cropped_image["token"], other_image["token"]])))
+    assert grouped["moved_selection"]["object_tokens"] == [probe(grouped_images)[0]["token"]]
+    assert render(flipped_crop).tobytes() == render(grouped_images).tobytes()
+    with Pdf.open(grouped_images) as pdf:
+        assert not pdf.check_pdf_syntax()
+        contained = next(value for value in pdf.pages[0].Resources.XObject.values() if value.get("/PBObjectGroup"))
+        image = contained.Resources.XObject.Picture
+        assert image.read_raw_bytes() == jpeg.getvalue()
+        assert image.ColorSpace[1].read_bytes() == profile
+        assert image.SMask.read_bytes() == bytes([192])*320
+        assert any(str(op.operator) == "W" for op in parse_content_stream(contained))
     restored_flip = work / "restored-flip.pdf"
     edit(flipped_crop, restored_flip, "reset_crop", transformed["token"])
     assert "W" not in clip_operators(restored_flip)
@@ -625,6 +638,99 @@ def check_object_order(work):
     assert source.read_bytes() == original
 
 
+def check_group_objects(work):
+    source, grouped, moved = (work / f"group-{name}.pdf" for name in ("source", "result", "moved"))
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(420, 340))
+        other = pdf.add_blank_page(page_size=(420, 340))
+        ocg = pdf.make_indirect(Dictionary(Type=Name.OCG, Name="Source artwork"))
+        pdf.Root.OCProperties = Dictionary(OCGs=Array([ocg]),
+                                          D=Dictionary(Order=Array([ocg]), BaseState=Name.ON))
+        panel = pdf.make_stream(b"0 0 1 rg 90 110 75 78 re f",
+                                Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 420, 340]),
+                                Group=Dictionary(S=Name.Transparency, I=True), Resources=Dictionary())
+        font = Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica)
+        page.Resources = Dictionary(XObject=Dictionary(Panel=panel), Properties=Dictionary(Optional=ocg),
+                                    ExtGState=Dictionary(Blend=Dictionary(ca=.63, BM=Name.Multiply)),
+                                    Font=Dictionary(F=font))
+        page.Contents = pdf.make_stream(
+            b".85 .98 .8 rg 10 5 390 315 re f "
+            b"q 0.85 .23 -.12 0.94 50 30 cm /OC /Optional BDC "
+            b"q 1 0 0 1 30 10 cm 0 1 1 0 k 35 92 100 80 re f Q "
+            b"q 90 90 130 100 re W n /Blend gs /Panel Do "
+            b"0 1 0 rg 190 118 58 45 re f Q EMC Q "
+            b"BT /F 12 Tf 25 300 Td (Protected text) Tj ET "
+            b"0 g 235 220 15 15 re f 235 220 15 15 re f"
+        )
+        other.Contents = pdf.make_stream(b"0 0 0 rg 20 40 95 14 re f")
+        pdf.save(source)
+
+    def bitmap(path):
+        with PdfDocument(path) as document:
+            return document[0].render(scale=2).to_pil().tobytes()
+
+    original = source.read_bytes()
+    backdrop, red, blue, green, identical_a, identical_b = probe(source)
+    assert red["group_neighbor"] == blue["token"]
+    assert blue["group_neighbor"] == green["token"]
+    assert "group_neighbor" not in green
+    tracked = [identical_a["token"], identical_b["token"], green["token"]]
+    req = dict(input=str(source), action="object_edit", output=str(grouped), page_local=True,
+               object_edit=dict(operation="group_objects", tokens=[blue["token"], red["token"]]),
+               view=dict(track_working_tokens=tracked))
+    result = dispatch(req)
+    assert result["changed_pages"] == [1]
+    background, group, untouched, a, b = probe(grouped)
+    assert background["bounds"] == backdrop["bounds"] and untouched["bounds"] == green["bounds"]
+    assert group["kind"] == "form" and result["moved_selection"]["object_tokens"] == [group["token"]]
+    assert result["working_remap"] == dict(zip(tracked, [a["token"], b["token"], untouched["token"]]))
+    assert bitmap(grouped) == bitmap(source)
+    with Pdf.open(grouped) as pdf:
+        assert not pdf.check_pdf_syntax()
+        assert pdf.pages[1].Contents.read_bytes() == b"0 0 0 rg 20 40 95 14 re f"
+        form = next(value for value in pdf.pages[0].Resources.XObject.values() if value.get("/PBObjectGroup"))
+        assert "/Group" not in form and form.Resources.XObject.Panel.Group.S == Name.Transparency
+        assert all(any(str(op.operator) == kind for op in parse_content_stream(form)) for kind in ("k", "f", "Do", "W"))
+
+    inventory = dispatch(dict(action="page_inventory", input=str(grouped)))["inventory"]
+    assert len(inventory["layers"]) == 1
+    entry = next(item for item in inventory["items"] if item.get("object") == group["token"])
+    assert entry["kind"] == "object_group" and entry["group_number"] == 1 and len(entry["layers"]) == 1
+    assert [child["kind"] for child in entry["children"]] == ["path", "group"]
+    assert inventory["items"][3]["kind"] == "text"
+
+    two_groups = work / "two-groups.pdf"
+    dispatch({**req, "input": str(grouped), "output": str(two_groups), "view": {},
+              "object_edit": dict(operation="group_objects", tokens=[a["token"], b["token"]])})
+    tree = dispatch(dict(action="page_inventory", input=str(two_groups)))["inventory"]["items"]
+    assert [item["group_number"] for item in tree if item["kind"] == "object_group"] == [1, 2]
+    assert bitmap(two_groups) == bitmap(source)
+
+    dispatch(dict(action="object_edit", input=str(grouped), output=str(moved), page_local=True,
+                  object_edit=dict(operation="move", token=group["token"], delta=[12, -9])))
+    _, translated, unchanged, *_ = probe(moved)
+    expected = tuple(value+(12 if i%2 == 0 else -9) for i, value in enumerate(group["bounds"]))
+    assert all(abs(a-b) < .001 for a, b in zip(translated["bounds"], expected))
+    assert unchanged["bounds"] == untouched["bounds"]
+    assert bitmap(moved) != bitmap(grouped)
+    moved_tree = dispatch(dict(action="page_inventory", input=str(moved)))["inventory"]["items"]
+    assert next(item["group_number"] for item in moved_tree if item["kind"] == "object_group") == 1
+
+    invalid = work / "invalid-group.pdf"
+    edit = req["object_edit"]
+    for overrides in ({"view": {"blocked_objects": [blue["token"]]}},
+                      {"object_edit": {**edit, "tokens": [red["token"]]}},
+                      {"object_edit": {**edit, "tokens": [red["token"], green["token"]]}},
+                      {"object_edit": {**edit, "tokens": [green["token"], identical_a["token"]]}}):
+        try:
+            dispatch({**req, "output": str(invalid), **overrides})
+        except UserError:
+            assert not invalid.exists()
+        else:
+            raise AssertionError(f"An incompatible selection created a group: {overrides}")
+    assert source.read_bytes() == original
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-objects-") as directory:
         check_objects(Path(directory))
@@ -632,4 +738,5 @@ if __name__ == "__main__":
         check_crop_motion(Path(directory))
         check_flip_selection(Path(directory))
         check_object_order(Path(directory))
+        check_group_objects(Path(directory))
     print("Object edits, image clipping, graphics state, rotated paste and bookmarks passed.")

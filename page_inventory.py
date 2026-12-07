@@ -178,10 +178,16 @@ def inspect_page(document, page):
                     continue
                 groups = add_layers(membership, xobject.get("/OC"))
                 kind = "image" if subtype == pdf.Name.Image else "form"
-                if kind == "form" and "/Group" in xobject:
+                if kind == "form" and xobject.get("/PBObjectGroup") is True:
+                    kind = "object_group"
+                elif kind == "form" and "/Group" in xobject:
                     kind = "group"
                 token = crops[index].token if index in crops else index if index in candidates else 0
                 item = node(target, parent, index, kind, membership=groups, object_token=token)
+                if kind == "object_group":
+                    number = xobject.get("/PBGroupNumber")
+                    if type(number) is int and number > 0:
+                        item["group_number"] = number
                 if subtype == pdf.Name.Form:
                     identity = key(xobject)
                     if (identity in ancestors or len(ancestors) >= MAX_DEPTH or "/Ref" in xobject

@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · C2.9 Seskupení grafických objektů na místě
+
+V panelu **Objekty → Akce s objekty** je schválená ikona **Seskupit objekty**. Příkaz vytvoří z nejméně dvou sousedících grafických objektů v pořadí kresby jednu skupinu a ponechá ji vybranou. Zapisuje původní příkazy do běžného Form XObjectu ve stejném místě kresby. Zachová souřadnice, pořadí, stav grafiky, původní zdroje, ořez a průhlednost. Text mezi objekty, hranice strukturovaného obsahu a skrytý či zamčený objekt ukončují souvislý výběr.
+
+Podle vzoru vodítek mají skupiny ve **Vrstvách** výchozí názvy **Skupina 1**, **Skupina 2** a další. Číslo ukládá PDF. Členové jsou odsazení a sbalení mění pouze seznam. Záhlaví vybírá celý objekt skupiny a oko i zámek platí pro celou skupinu. Skupina má vlastní typ v inventáři vedle běžných Form XObjects a skupin průhlednosti. Příkaz Rozdělit skupinu bude samostatná nedestruktivní akce odlišná od smazání skupiny s jejími členy.
+
+Prošly Go testy na Linuxu, kompilace testovacího programu Windows x64, Go testy pro Windows ve Wine a kontroly PDF pro objekty, vrstvy a text. PDFium a Poppler vykreslily testovací PDF před a po seskupení shodně po pixelech. Ghostscript porovnal všechny čtyři desky CMYK se shodným výsledkem. Testy zahrnuly původní JPEG, ICC, masku alfa, ořez, volitelnou vrstvu, transformaci, režim Násobit, sdílený vnořený Form XObject a nedotčenou druhou stránku. Win32 ověření ve Wine pokrylo název a členy ve stromu, sbalení bez změny kresby, oko, zámek, výběr celé skupiny, přesun a historii. Přímá kontrola ve Windows zbývá.
+
+Čítač je **6 dokončených implementačních kroků od společného sestavení**. Další navržený krok C2.10 je **Rozdělit skupinu** u skupin vytvořených tímto příkazem se zachováním všech členů a vzhledu.
+
 ## 6. prosince 2026 · C2.8 Jeden krok v pořadí vykreslení
 
 V panelu **Objekty → Akce s objekty** jsou volby **O krok vpřed** a **O krok vzad**. Jediný vybraný grafický objekt se prohodí s bezprostředním sousedem. Volba je aktivní pro dvojici, u které lze zachovat obsah a stav grafiky. Text, hranice značeného obsahu a skrytí nebo zamčení souseda oddělují pořadí. Příkazy jsou během rozpracovaného ořezu neaktivní.

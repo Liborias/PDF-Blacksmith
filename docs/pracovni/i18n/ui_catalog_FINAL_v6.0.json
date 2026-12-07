@@ -5050,6 +5050,9 @@
       "context": "layers.tree",
       "status": "implemented-win32"
     },
+    "win32.layers.object_group": {"cs": "Skupina", "en": "Group", "context": "layers.tree", "status": "implemented-win32"},
+    "win32.properties.GroupObjects": {"cs": "Seskupit objekty", "en": "Group objects", "context": "objects.actions", "status": "implemented-win32"},
+    "win32.properties.GroupObjectsHelp": {"cs": "Spojí sousedící objekty do skupiny na původním místě.", "en": "Groups neighboring objects in place.", "context": "objects.actions", "status": "implemented-win32"},
     "win32.layers.transparency_group": {
       "cs": "Skupina průhlednosti",
       "en": "Transparency group",

@@ -35,6 +35,7 @@ const (
 	idObjectFlipVertical
 	idObjectOrderFront
 	idObjectOrderBack
+	idObjectGroup
 )
 
 type objectEditRequest struct {
@@ -69,6 +70,7 @@ type pdfObject struct {
 	ImageMask *pdfImageMask `json:"image_mask"`
 	FrontNeighbor int     `json:"front_neighbor"`
 	BackNeighbor  int     `json:"back_neighbor"`
+	GroupNeighbor int     `json:"group_neighbor"`
 }
 
 type pdfImageMask struct {
@@ -93,7 +95,7 @@ type objectPage struct {
 }
 
 type objectEditor struct {
-	info, copy, paste, duplicate, remove, undo uintptr
+	info, copy, paste, duplicate, remove, undo, group uintptr
 	actionHeader, actionHelp uintptr
 	actionMask uint8
 	flipHorizontal, flipVertical uintptr
@@ -148,6 +150,7 @@ func (a *app) buildObjectPanel() {
 	e.duplicate = a.uiTextIconButton(uiObjectDuplicateKey, idObjectDuplicate, 96, 198, 34)
 	e.remove = a.uiTextIconButton(uiObjectRemoveKey, idObjectDelete, 136, 198, 34)
 	e.undo = a.uiTextIconButton(uiObjectUndoKey, idObjectUndo, 176, 198, 34)
+	e.group = a.uiTextIconButton(uiGroupObjects, idObjectGroup, 216, 198, 34)
 	e.flipHorizontal = a.uiTextIconButton(uiFlipObjectHorizontal, idObjectFlipHorizontal, 16, 236, 145)
 	e.flipVertical = a.uiTextIconButton(uiFlipObjectVertical, idObjectFlipVertical, 169, 236, 145)
 	e.orderFront = a.uiTextIconButton(uiObjectOrderFront, idObjectOrderFront, 16, 276, 145)
@@ -158,6 +161,7 @@ func (a *app) buildObjectPanel() {
 		{e.duplicate, "i-duplicate", uiIconHelpObjectDuplicate},
 		{e.remove, "i-delete", uiIconHelpObjectRemove},
 		{e.undo, "i-undo", uiIconHelpObjectUndo},
+		{e.group, "i-group_objects", uiGroupObjectsHelp},
 		{e.flipHorizontal, "", uiFlipObjectHorizontalHelp},
 		{e.flipVertical, "", uiFlipObjectVerticalHelp},
 		{e.orderFront, "", uiObjectOrderFrontHelp},
@@ -205,6 +209,7 @@ func (a *app) updateObjectActions() {
 	flipEnabled := artwork && !a.full && !e.crop.active
 	setEnabled(e.flipHorizontal, flipEnabled)
 	setEnabled(e.flipVertical, flipEnabled)
+	setEnabled(e.group, flipEnabled && e.canGroup())
 	singleGraphic := artwork && len(e.items) == 1
 	setEnabled(e.orderFront, singleGraphic && flipEnabled && e.selected.FrontNeighbor != 0)
 	setEnabled(e.orderBack, singleGraphic && flipEnabled && e.selected.BackNeighbor != 0)
@@ -254,8 +259,8 @@ func (a *app) updateObjectActions() {
 	a.refreshPropertyIconHelp()
 }
 
-func (e *objectEditor) actionButtons() [5]uintptr {
- return [5]uintptr{e.copy,e.paste,e.duplicate,e.remove,e.undo}
+func (e *objectEditor) actionButtons() [6]uintptr {
+	return [6]uintptr{e.copy, e.paste, e.duplicate, e.remove, e.undo, e.group}
 }
 
 func (a *app) clearObjectSelection() {
@@ -512,7 +517,7 @@ func (a *app) runObjectEdit(source int, edit objectEditRequest) {
 	req := v.request("object_edit")
 	req.View.Page, req.View.Rotation = source, v.rotations[source-1]
 	req.ObjectEdit = &edit
-	if edit.OrderNeighbor != 0 {
+	if edit.OrderNeighbor != 0 || edit.Operation == "group_objects" {
 		req.View.BlockedObjects = v.workingTokens(source)
 	}
 	a.runDamagedDraft(req, "Upravuji objekt…", 0, a.objectEditDamage(source, edit))
@@ -526,7 +531,7 @@ func (a *app) objectEditDamage(source int, edit objectEditRequest) *pageDamage {
 	var affected searchRect
 	for _, item := range e.items {
 		switch edit.Operation {
-		case "delete", "flip_selection", "raise_object", "lower_object":
+		case "delete", "flip_selection", "raise_object", "lower_object", "group_objects":
 			affected = unionPageRects(affected, item.Bounds)
 		case "duplicate":
 			affected = unionPageRects(affected, moveCropBounds(item.Bounds, edit.Delta))
@@ -629,6 +634,12 @@ func (a *app) objectCommand(id, notification int) bool {
 			return true
 		case idObjectCropZoomIn:
 			a.zoomCropImage(1, nil)
+			return true
+		case idObjectGroup:
+			if !a.busy && a.view.ready() {
+				setFocus.Call(a.window)
+				a.groupSelectedObjects()
+			}
 			return true
 		case idObjectOrderFront, idObjectOrderBack:
 			if !a.busy && a.view.ready() {

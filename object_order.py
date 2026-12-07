@@ -38,16 +38,20 @@ def apply_state(operators, layers):
     return not path
 
 
-def order_plan(operators, first, second):
-    # Find the common graphics state before both paints. Rewind only through
-    # state-setting operators when the gap restores an earlier graphics save.
-    between = operators[first.end:second.first]
+def minimum_graphics_depth(gaps):
     depth = minimum = 0
-    for op in between:
-        name = str(op.operator)
-        depth += (name == "q") - (name == "Q")
-        minimum = min(minimum, depth)
-    start, required = first.first, -minimum
+    for gap in gaps:
+        for op in gap:
+            name = str(op.operator)
+            depth += (name == "q") - (name == "Q")
+            minimum = min(minimum, depth)
+    return minimum
+
+
+def common_graphics_start(operators, start, gaps):
+    # Rewind only through state-setting operators when a gap restores an
+    # earlier graphics save. A prior unselected paint is a boundary.
+    required = -minimum_graphics_depth(gaps)
     while required:
         if start == 0:
             return None
@@ -56,7 +60,28 @@ def order_plan(operators, first, second):
         if name not in STATE | PATH | {"W", "W*", "n"}:
             return None
         required += (name == "Q") - (name == "q")
+    return start
 
+
+def close_local_scopes(operators, end, layers):
+    while len(layers) > 1 and end < len(operators) and str(operators[end].operator) == "Q":
+        end += 1
+        layers.pop()
+    return end
+
+
+def remaining_state(layers):
+    yield from layers[0]
+    for layer in layers[1:]:
+        yield instruction("q")
+        yield from layer
+
+
+def order_plan(operators, first, second):
+    between = operators[first.end:second.first]
+    start = common_graphics_start(operators, first.first, (between,))
+    if start is None:
+        return None
     layers = [[]]
     if not apply_state(operators[start:first.first], layers):
         return None
@@ -67,19 +92,25 @@ def order_plan(operators, first, second):
 
     # Consume immediate restores of scopes local to this pair. No state from
     # either isolated paint leaks into the following original content.
-    end = second.end
-    while len(layers) > 1 and end < len(operators) and str(operators[end].operator) == "Q":
-        end += 1
-        layers.pop()
+    end = close_local_scopes(operators, second.end, layers)
     return start, end, first_state, second_state, layers
 
 
 def describe_order_neighbors(operators, candidates, objects):
     visible = {item["token"]: item for item in objects}
     for first, second in pairwise(candidates):
-        if first.token in visible and second.token in visible and order_plan(operators, first, second) is not None:
+        if first.token not in visible or second.token not in visible:
+            continue
+        if order_plan(operators, first, second) is not None:
             visible[first.token]["front_neighbor"] = second.token
             visible[second.token]["back_neighbor"] = first.token
+            visible[first.token]["group_neighbor"] = second.token
+        else:
+            # Grouping a longer sequence may share an earlier saved state
+            # that a pair cannot reach without crossing another member.
+            gap = operators[first.end:second.first]
+            if apply_state(gap, [[] for _ in range(1-minimum_graphics_depth((gap,)))]):
+                visible[first.token]["group_neighbor"] = second.token
 
 
 def reorder_object(document, page, operators, candidates, edit, blocked, tracked):
@@ -101,16 +132,16 @@ def reorder_object(document, page, operators, candidates, edit, blocked, tracked
     content = [*operators[:start],
                instruction("q"), *second_state, *operators[second.first:second.end], instruction("Q"),
                instruction("q"), *first_state, *operators[first.first:first.end], instruction("Q"),
-               *layers[0]]
-    for layer in layers[1:]:
-        content.extend((instruction("q"), *layer))
-    content.extend(operators[end:])
-
-    # The original paint commands survive, even when two objects have the
-    # same geometry and paint instructions. Map by their distinct positions.
-    positions = {id(op): i for i, op in enumerate(content, 1)}
-    retained = {"object_tokens": [positions[id(operators[token-1])]], "text_tokens": []}
-    remap = {key: key if key < 0 else positions[id(operators[key-1])]
-             for key in tracked if key < 0 or (0 < key <= len(operators) and id(operators[key-1]) in positions)}
+               *remaining_state(layers), *operators[end:]]
+    positions = remap_content_tokens(operators, content, (*tracked, token))
+    retained = {"object_tokens": [positions[token]], "text_tokens": []}
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
-    return retained, remap
+    return retained, {key: positions[key] for key in tracked if key in positions}
+
+
+def remap_content_tokens(operators, content, tokens):
+    # Surviving original paint commands retain identity even when their
+    # geometry and operands are identical.
+    positions = {id(op): i for i, op in enumerate(content, 1)}
+    return {key: key if key < 0 else positions[id(operators[key-1])]
+            for key in tokens if key < 0 or (0 < key <= len(operators) and id(operators[key-1]) in positions)}

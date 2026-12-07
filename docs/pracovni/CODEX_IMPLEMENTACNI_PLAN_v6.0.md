@@ -16,6 +16,7 @@ Schváleno uživatelem 1. 12. 2026: ChatGPT pokračuje v korekturách UI, tisku,
 
 ### C2 – pokročilá editace objektů (B1 / fáze 4B)
 - Audit již existujících transformací, ořezů, výběru a historie; doplnit chybějící operace nad raster/vektor/text, Form XObjects a OCG. Přesun, škálování, rotace, zkosení, zrcadlení, vektorové uzly/výplně/kontury, pokročilé tvary a masky; segmentace objektu/pozadí až po schválení modelu/licence. Skupiny, pořadí vykreslení, viditelnost/zámky (pracovní vs exportní), smíšené kopírování/mazání a přenos mezi dokumenty bez ztráty zdrojů, fontů, barev, průhlednosti a widgetů.
+- Skupiny grafických objektů přebírají ovládání skupin vodítek. Mají jméno v rámci strany, odsazené členy a jeden výběr skupiny z plátna i stromu. Sbalení mění pouze strom. Oko a zámek platí pro celou skupinu. Rozdělení zachová členy. Smazání skupiny smaže i členy a respektuje zámek. Při seskupení zachovat vzhled a pořadí kresby PDF.
 - Nezavádět druhý výběrový engine. Testovat zanořené skupiny, průhlednost, clipping, OCG, editaci a reopen, Undo/Redo a nezávislou čtečku.
 
 ### C3 – text na křivky a rekonstrukce textu (B2)

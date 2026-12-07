@@ -924,6 +924,7 @@ def edit_object_document(src, request):
     action = request["action"]
     operation = edit.get("operation")
     ordering = operation in {"raise_object", "lower_object"}
+    grouping = operation == "group_objects"
     state = src.stat()
 
     def select(document):
@@ -967,7 +968,7 @@ def edit_object_document(src, request):
                 from working_view import capture_working_targets, remap_working_targets
                 number, rotation, page = select(document)
                 cleared = prepare_edit(document, request)
-                tracked = {} if ordering else capture_working_targets(page, request)
+                tracked = {} if ordering or grouping else capture_working_targets(page, request)
                 operators = pikepdf_operators(page)
                 moved = None
                 working_remap = {}
@@ -976,6 +977,13 @@ def edit_object_document(src, request):
                     if request.get("text_selection"):
                         raise ObjectError("Vyberte jeden grafický objekt.")
                     moved, working_remap = reorder_object(
+                        document, page, operators, list(draws(page, operators)), edit,
+                        view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                elif grouping:
+                    from object_group import group_objects
+                    if request.get("text_selection"):
+                        raise ObjectError("Vyberte sousedící grafické objekty.")
+                    moved, working_remap = group_objects(
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                 elif operation in {"move_selection", "scale_selection", "rotate_selection", "skew_selection", "flip_selection"}:
@@ -997,7 +1005,7 @@ def edit_object_document(src, request):
                 if moved is not None:
                     description["moved_selection"] = moved
                 if "changed_pages" in description:
-                    if ordering:
+                    if ordering or grouping:
                         description["working_remap"] = working_remap
                     elif tracked:
                         description["working_remap"] = remap_working_targets(page, tracked)
@@ -1005,6 +1013,8 @@ def edit_object_document(src, request):
                 raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
     except ObjectError as exc:
         raise UserError(str(exc)) from exc
+    if grouping:
+        return {**description, "message": "Objekty byly seskupeny."}
     if ordering:
         message = "Objekt byl posunut o krok vpřed." if operation == "raise_object" else "Objekt byl posunut o krok vzad."
         return {**description, "message": message}

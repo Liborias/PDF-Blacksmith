@@ -17,7 +17,7 @@ func layerTypeIcon(kind string) string {
 	switch kind {
 	case "image":
 		return "i-image_edit"
-	case "form", "group":
+	case "form", "group", "object_group":
 		return "i-group_objects"
 	case "widget":
 		return "i-nav_forms"
