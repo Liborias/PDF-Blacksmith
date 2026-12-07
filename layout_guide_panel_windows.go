@@ -87,16 +87,7 @@ func (a *app) syncGuidePanel(){
   if index>=0{page,geometryOK=readerLayoutRulerPage(v.geometry,v.order,v.rotations,index,v.box(),searchRect{0,0,1,1},v.pageDimensions(source,v.box()))}
  }
  for i,row:=range rows{
-  if row.group.ID!=0{labels[i]=row.group.Name;continue}
-  g:=row.guide
-  axis:="X";if g.Axis==guidePDFY{axis="Y"}
-  labels[i]=fmt.Sprintf("PDF %s %.3f",axis,g.Coordinate)
-  if geometryOK{
-   if direction,mm,ok:=guidePanelPhysicalCoordinate(g,page);ok{
-    axis="X";if direction==rulerVertical{axis="Y"}
-    labels[i]=fmt.Sprintf("%s %.3f mm",axis,mm)
-   }
-  }
+  labels[i]=guidePanelRowLabel(row,page,geometryOK,a.measurementUnit,a.uiLocale==uiCzech)
  }
  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation||!slices.Equal(p.rows,rows)||!slices.Equal(p.labels,labels){
   if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{p.pressedID=0;p.pressedGroup=0;p.nameSelection=nil;p.nameTarget=0;setText(p.groupName,"")}

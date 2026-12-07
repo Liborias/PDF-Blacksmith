@@ -69,7 +69,8 @@ func (v *documentView) rulerMeasurementUnit()layoutRulerUnit{
 }
 
 // Changing units never resizes a reader or invalidates its cached PDF
-// raster. Only the three existing ruler surfaces need repainting.
+// raster. Repaint the ruler surfaces and synchronize the guide list,
+// even if neither reader currently shows its rulers.
 func (a *app) setMeasurementUnit(unit measurementUnit){
  if unit.symbol()==""||a.measurementUnit==unit{return}
  a.measurementUnit=unit
@@ -79,6 +80,7 @@ func (a *app) setMeasurementUnit(unit measurementUnit){
    v.invalidateOverlay(nativeRulerRect(b))
   }
  }
+ a.syncGuidePanel()
 }
 
 // A ruler-menu choice commits the same preference file as Settings.

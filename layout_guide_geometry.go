@@ -1,6 +1,10 @@
 package main
 
-import "math"
+import (
+ "fmt"
+ "math"
+ "strings"
+)
 
 // A line is clipped to the displayed page and its local canvas. Raw
 // coordinates remain unchanged when the page rotates or the box changes.
@@ -58,7 +62,8 @@ func layoutGuideHit(lines []layoutGuideLine,source int,point textPoint,tolerance
  return id,id!=0
 }
 
-// Distance from the displayed ruler origin, in millimetres.
+// Distance from the displayed ruler origin, in physical PDF points.
+// Raw PDF user coordinates are never treated as physical points.
 func guidePanelPhysicalCoordinate(g layoutGuide,p layoutRulerPage)(layoutRulerAxis,float64,bool){
  if g.Axis>guidePDFY{return 0,0,false}
  q:=textPoint{p.box[0],p.box[1]}
@@ -69,6 +74,27 @@ func guidePanelPhysicalCoordinate(g layoutGuide,p layoutRulerPage)(layoutRulerAx
  if !ok{return 0,0,false}
  axis:=rulerHorizontal
  if (g.Axis==guidePDFX)==(p.rotation%180!=0){axis=rulerVertical}
- mm:=physical[int(axis)]/rulerMillimetre.pointsPerUnit()
- return axis,mm,rulerFinite(mm)
+ points:=physical[int(axis)]
+ return axis,points,rulerFinite(points)
+}
+
+// The guide tree is presentation-only: group names and all stable guide
+// identities remain unchanged. Raw fallback coordinates deliberately have
+// no physical unit suffix (UserUnit or the active box may be unknown).
+func guidePanelRowLabel(row layoutGuidePanelRow,p layoutRulerPage,geometryOK bool,unit measurementUnit,comma bool)string{
+ if row.group.ID!=0{return row.group.Name}
+ g:=row.guide
+ if geometryOK{
+  if axis,points,ok:=guidePanelPhysicalCoordinate(g,p);ok{
+   unit=unit.normalized()
+   if value,ok:=formatMeasurementPoints(points,unit,comma);ok{
+    name:="X";if axis==rulerVertical{name="Y"}
+    return name+" "+value+" "+unit.symbol()
+   }
+  }
+ }
+ axis:="X";if g.Axis==guidePDFY{axis="Y"}else if g.Axis!=guidePDFX{axis="?"}
+ value:=fmt.Sprintf("%.3f",g.Coordinate)
+ if comma{value=strings.ReplaceAll(value,".",",")}
+ return "PDF "+axis+" "+value
 }
