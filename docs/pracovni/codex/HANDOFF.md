@@ -4,9 +4,9 @@
 
 V panelu **Vrstvy a objekty** nabízí kontextová nabídka přímého člena skupiny vytvořené v Blacksmithu volby **O úroveň výš**, **O úroveň níž**, **Přesunout do popředí** a **Přesunout do pozadí**. Příkazy se řídí dosažitelným pořadím kresby uvnitř skupiny. Pracovní zámek nebo skrytí nadřazené skupiny příkazy znepřístupní. Vnořená skupina se v této etapě posouvá jako jeden člen.
 
-Testy PDF prošly pro všechny čtyři příkazy i obrácený přesun, shodu pixelů s referencí, ořez, průhlednost, sdílený obsah a zámek. Prošla zkušební kompilace Windows x64. Cloudový počítač se odpojil během běhu kontroly rozhraní ve Wine. Změny jsou připravené k dokončení stejného kroku. Zbývá ověřit kontextovou nabídku, výběr řádku, historii, uložení a nové otevření v aplikaci.
+Ověřeno na commitu `adda1dbf5c2f6ecfe9074110c6ecc32e714dd70b`. Ve Wine prošly všechny čtyři příkazy kontextové nabídky, zamčení a skrytí nadřazené skupiny, ponechání otevřené skupiny a přesun zvýraznění na upravený řádek, Ctrl+Z a Ctrl+Y, potvrzené uložení a nové otevření PDF. Další nezávislé kontroly zahrnuly Go testy pro Linux, kompilaci a Go testy Windows x64, PDFium a Poppler pro všechny čtyři příkazy, obrácený přesun, shodu pixelů s referencí, ořez, průhlednost, sdílený obsah a zámek. Prošly také regrese čtečky, inventáře vrstev a 37 výstupních transakcí.
 
-Čítač společného sestavení zůstává **3/8** do dokončení kontroly.
+Čítač společného sestavení je **4/8**. Další krok k odsouhlasení je zpřístupnit stejnou změnu pořadí přímo ve vnořených skupinách vytvořených v Blacksmithu.
 
 ## 7. prosince 2026 · C2.12 Smazání celé skupiny ze stromu
 
