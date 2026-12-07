@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 7. prosince 2026 · C2.12 Smazání celé skupiny ze stromu
+
+Kontextová nabídka skupiny vytvořené v Blacksmithu má volbu **Smazat skupinu** se stávající ikonou koše. Odebere zvolený výskyt skupiny i jeho členy. Stejná nabídka obsahuje **Rozdělit skupinu**, které členy ponechá jako samostatné objekty. Smazání se zapíše do pracovní karty a lze je vrátit pomocí Ctrl+Z a obnovit pomocí Ctrl+Y.
+
+Zamčenou nebo skrytou skupinu chrání stav v rozhraní i kontrola při zápisu. Ostatní výskyty sdílené kresby zůstanou v dokumentu. Zámky, viditelnost a textové cíle okolních položek se mapují podle přeživších příkazů PDF i u shodných objektů. Testy pokrývají zámek, odmítnutí smíšeného požadavku se zamčenou položkou, přesnou identitu zbývající kresby, sdílený obsah a integritu PDF.
+
+Prošly Go testy pro Linux, kompilace a Go testy Windows x64 ve Wine i kontroly objektů, vrstev, vykreslení a 37 výstupních transakcí. Ve Wine s baleným runtime prošly kontextová nabídka, ochrana zámkem a skrytím, Ctrl+Z a Ctrl+Y, potvrzené uložení a nové otevření. PDFium po uložení a Poppler v nezávislé kontrole porovnaly obě strany s referencí pixelově.
+
+Čítač společného sestavení je **3/8**. Navazující krok k odsouhlasení je změna pořadí jednotlivých členů uvnitř skupiny.
+
 ## 7. prosince 2026 · C2.11 Pojmenování skupin objektů
 
 Ve stromu **Vrstvy a objekty** nabízí pravé tlačítko na skupině vytvořené v Blacksmithu volbu **Přejmenovat skupinu**. Vlastní název se uloží do PDF a po jeho otevření se znovu zobrazí ve stromu. Prázdné pole vrátí výchozí číslovaný název. Zámek a skrytí chrání skupinu i při přejmenování. Úprava se ukládá běžnou cestou aplikace a má vlastní krok historie. Kresba a její pořadí zůstávají shodné, takže náhled stránky může použít stávající obraz.

@@ -65,6 +65,7 @@ func (a *app) workingRowState(row layerTreeRow) workingItemState {
 func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 	var commands []func()
 	var items []popupItem
+	var icons []string
 	state := a.workingRowState(row)
 	for _, option := range []struct {
 		action   workingItemState
@@ -107,8 +108,12 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 			commands = append(commands, func() { a.layerObjectCommand(row, option.id) })
 		}
 		if node.Kind == "object_group" {
-			items = append(items, popupItem{label: a.uiText(uiRenameObjectGroup), disabled: blocked})
-			commands = append(commands, func() { a.layerObjectCommand(row, idObjectRenameGroup) })
+			items = append(items, popupItem{label: a.uiText(uiRenameObjectGroup), disabled: blocked},
+				popupItem{label: a.uiText(uiDeleteObjectGroup), disabled: blocked})
+			commands = append(commands, func() { a.layerObjectCommand(row, idObjectRenameGroup) },
+				func() { a.layerObjectCommand(row, idObjectDeleteGroup) })
+			icons = make([]string, len(items))
+			icons[len(icons)-1] = "i-delete"
 		}
 	}
 	if len(items) > 0 {
@@ -117,7 +122,7 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 		for _, item := range items {
 			width = max(width, (96*a.captionWidth(item.label, a.normalFont)+a.dpi-1)/a.dpi+36)
 		}
-		if index := a.trackPopupAt(at, width, items); index >= 0 && commands[index] != nil {
+		if index := a.trackPopupAt(at, width, items, icons...); index >= 0 && commands[index] != nil {
 			commands[index]()
 		}
 	}

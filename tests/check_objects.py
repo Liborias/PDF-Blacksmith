@@ -747,6 +747,42 @@ def check_group_objects(work):
         assert renamed.PBGroupNumber == original_form.PBGroupNumber
         assert renamed.read_bytes() == original_form.read_bytes()
 
+    # Delete one occurrence as a single canvas edit and preserve the locks
+    # on two geometrically identical survivors and the shared Form elsewhere.
+    deleted = work / "group-deleted.pdf"
+    paints = probe(named)
+    first, second = [item["token"] for item in paints if item.get("object_group")]
+    duplicate_paths = [item["token"] for item in paints if item["bounds"] == a["bounds"]]
+    assert len(duplicate_paths) == 2
+    tree = dispatch(dict(action="page_inventory", input=str(named)))["inventory"]["items"]
+    text_token = next(item["text"] for item in tree if item["kind"] == "text")
+    tracked = [second, *duplicate_paths, text_token]
+    delete_request = dict(action="object_edit", input=str(named), output=str(deleted), page_local=True,
+                          object_edit=dict(operation="delete", token=first),
+                          view=dict(blocked_objects=tracked, track_working_tokens=tracked))
+    original_named = named.read_bytes()
+    deleted_result = dispatch(delete_request)
+    assert deleted_result["changed_pages"] == [1]
+    remaining = probe(deleted)
+    assert len(remaining) == len(paints) - 1
+    assert [item["bounds"] for item in remaining] == [item["bounds"] for item in paints if item["token"] != first]
+    assert deleted_result["working_remap"] == {token: token - 1 for token in tracked}
+    assert [item.get("group_name") for item in remaining if item.get("object_group")] == [None]
+    with Pdf.open(deleted) as pdf:
+        assert not pdf.check_pdf_syntax()
+    with PdfDocument(named) as before, PdfDocument(deleted) as after:
+        assert before[0].render(scale=2).to_pil().tobytes() != after[0].render(scale=2).to_pil().tobytes()
+        assert before[1].render(scale=2).to_pil().tobytes() == after[1].render(scale=2).to_pil().tobytes()
+    for tokens in ([second], [first, second]):
+        rejected = work / "locked-group-delete.pdf"
+        try:
+            dispatch({**delete_request, "output": str(rejected), "object_edit": dict(operation="delete", tokens=tokens)})
+        except UserError:
+            assert not rejected.exists()
+        else:
+            raise AssertionError("Delete accepted a locked group")
+    assert named.read_bytes() == original_named
+
     rename = req_rename["object_edit"]
     dispatch({**req_rename, "input": str(named), "output": str(reset), "object_edit": {**rename, "group_name": ""}})
     assert not any("group_name" in item for item in probe(reset))

@@ -845,6 +845,7 @@
 "win32.properties.ObjectToBack","Přesunout do pozadí","Send to back","objects.actions","implemented-win32"
 "win32.properties.ObjectToFront","Přesunout do popředí","Bring to front","objects.actions","implemented-win32"
 "win32.properties.UngroupObjectsHelp","Rozdělí skupinu na samostatně upravitelné členy se stejnou polohou a pořadím kresby.","Separates the group into editable members in their original positions and stacking order.","objects.actions","implemented-win32"
+"win32.properties.DeleteObjectGroup","Smazat skupinu","Delete group","objects.actions","implemented-win32"
 "win32.properties.RenameObjectGroup","Přejmenovat skupinu","Rename group","objects.actions","implemented-win32"
 "win32.properties.RenameObjectGroupHint","Prázdné pole obnoví výchozí název.","Leave blank to restore the default name.","objects.actions","implemented-win32"
 "win32.properties.UngroupObjects","Rozdělit skupinu","Ungroup objects","objects.actions","implemented-win32"

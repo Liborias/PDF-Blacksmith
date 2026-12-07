@@ -402,7 +402,7 @@ def selected_draws(candidates, edit):
     return items
 
 
-def modify_page(document, page, operators, candidates, edit):
+def modify_page(document, page, operators, candidates, edit, *, blocked=(), tracked=()):
     action = edit.get("operation")
     if action == "move":
         items, widgets, indexed = selected_page_items(document, page, candidates, edit)
@@ -434,8 +434,14 @@ def modify_page(document, page, operators, candidates, edit):
     if action not in {"move", "duplicate", "delete"}:
         raise ObjectError("Neznámá úprava objektu.")
     if action == "delete":
-        page.obj.Contents = document.make_stream(pdf.unparse_content_stream(omit_draws(operators, items)))
-        return
+        if not set(blocked).isdisjoint(item.token for item in items):
+            raise ObjectError("Skryté nebo zamčené objekty nelze smazat.")
+        content = omit_draws(operators, items)
+        page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+        if not tracked:
+            return {}
+        from object_order import remap_content_tokens
+        return remap_content_tokens(operators, content, tracked)
     delta = clip_point(edit.get("delta"), "posun")
     if len(items) > 1 and edit.get("grouping") == "group":
         bounds, _ = selected_bounds(page, operators, candidates, items)

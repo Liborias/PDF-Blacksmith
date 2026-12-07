@@ -32,7 +32,10 @@ func (a *app) editObjectGroup(id int) {
 		e.source < 1 || e.source > len(v.rotations) || e.pick.generation != v.generation || e.pick.box != v.box() {
 		return
 	}
-	if id == idObjectRenameGroup && e.canUngroup() {
+	if id == idObjectDeleteGroup && e.canUngroup() {
+		setFocus.Call(a.window)
+		a.runObjectEdit(e.source, objectEditRequest{Operation: "delete", Token: e.selected.Token})
+	} else if id == idObjectRenameGroup && e.canUngroup() {
 		a.renameSelectedGroup()
 	} else if id == idObjectUngroup && e.canUngroup() {
 		a.runObjectEdit(e.source, objectEditRequest{

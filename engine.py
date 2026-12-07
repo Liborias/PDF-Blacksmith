@@ -926,6 +926,7 @@ def edit_object_document(src, request):
     operation = edit.get("operation")
     ordering = operation in {"raise_object", "lower_object", "raise_to_front", "lower_to_back"}
     grouping = operation in {"group_objects", "ungroup_objects", "rename_object_group"}
+    exact_remap = ordering or grouping or operation == "delete"
     state = src.stat()
 
     def select(document):
@@ -969,7 +970,7 @@ def edit_object_document(src, request):
                 from working_view import capture_working_targets, remap_working_targets
                 number, rotation, page = select(document)
                 cleared = prepare_edit(document, request)
-                tracked = {} if ordering or grouping else capture_working_targets(page, request)
+                tracked = {} if exact_remap else capture_working_targets(page, request)
                 operators = pikepdf_operators(page)
                 moved = None
                 working_remap = {}
@@ -996,7 +997,9 @@ def edit_object_document(src, request):
                 elif edit.get("operation") == "paste":
                     paste_object(document, page, operators, edit, rotation, box_options(view)[0])
                 else:
-                    modify_page(document, page, operators, list(draws(page, operators)), edit)
+                    working_remap = modify_page(
+                        document, page, operators, list(draws(page, operators)), edit,
+                        blocked=view.get("blocked_objects", ()), tracked=view.get("track_working_tokens", ()))
                 if moved is not None:
                     order = document_order(view, len(document.pages))
                     if number not in order:
@@ -1009,7 +1012,7 @@ def edit_object_document(src, request):
                 if moved is not None:
                     description["moved_selection"] = moved
                 if "changed_pages" in description:
-                    if ordering or grouping:
+                    if exact_remap:
                         description["working_remap"] = working_remap
                     elif tracked:
                         description["working_remap"] = remap_working_targets(page, tracked)
