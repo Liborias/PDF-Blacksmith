@@ -111,7 +111,9 @@ def check_native_split(exe):
                 pdf.add_blank_page(page_size=(width, 500))
             pdf.save(source)
         original = source.read_bytes()
-        files = [root / f"strany-strana-{index:03d}.pdf" for index in (1, 2, 3)]
+        destination = root / "output"
+        destination.mkdir()
+        files = [destination / f"strany-strana-{index:03d}.pdf" for index in (1, 2, 3)]
         proc = subprocess.Popen([str(exe.resolve()), str(source)])
         try:
             window = wait_for(lambda: owned("PDFBlaksmithWindow", proc.pid), "application window")
@@ -123,7 +125,13 @@ def check_native_split(exe):
             dialog = wait_for(lambda: owned("#32770", proc.pid), "folder dialog")
             assert any(class_name(hwnd) in ("DirectUIHWND", "Breadcrumb Parent", "SHELLDLL_DefView")
                        for hwnd in windows(dialog)), "modern shell controls are missing"
-            accept = wait_for(lambda: control(dialog, 1), "select current folder button")
+            edit = wait_for(lambda: next((hwnd for hwnd in windows(dialog)
+                                          if class_name(hwnd).lower() == "edit"), None), "folder path field")
+            path = c.create_unicode_buffer(str(destination))
+            value = c.c_size_t()
+            assert user.SendMessageTimeoutW(edit, 0x000C, 0, c.addressof(path), 2, 1500, c.byref(value))
+            assert caption(edit) == str(destination)
+            accept = wait_for(lambda: user.GetDlgItem(dialog, 1), "confirm folder button")
             assert user.PostMessageW(dialog, 0x0111, 1, accept)
             wait_for(lambda: not owned("#32770", proc.pid), "close folder dialog")
             wait_for(lambda: all(path.is_file() for path in files), "three split PDF files")
