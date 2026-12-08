@@ -1167,3 +1167,6 @@ Codex: samostatná preference jednotek textu a typografie nezávislá na globál
 Lokalizace: audit českých řetězců v EN a dalších režimech, včetně dynamických textů, tooltipů, chyb, dialogů. Rozšířit existující kanonické JSON/CSV katalogy, ne vytvářet konkurenční zdroj. Navržené jazyky CS, SK, EN, DE, ES, FR, IT, PT, PL, UK, RU, ZH, JA, KO, AR, HI; etapově, s kontrolou úplnosti klíčů, placeholderů, fallbacků, fontů, délky a RTL pro arabštinu. Rozsah a pořadí jazyků potvrdit před implementací; nejprve CS/EN audit. Zachovat stávající překlady.
 
 - 294.1: integration EXE 48099144355 built and 122 PDF tests passed; native smoke failed Unsupported Pattern. Integration-only test correction b2cbb1ca uses TryGetCurrentPattern and native BM_CLICK fallback, retains output assertions. Not yet rerun; no new EXE requested. Next verify same artifact with corrected smoke if feasible, then layer rename coordination. Codex plan updated on ChatGPT branch; Codex branch not modified.
+
+
+- Upřesnění autora 8. 12. 2026: první etapa lokalizace CS, SK, EN, DE, ES, FR, IT, PT, PL, UK, RU. Arabštinu (RTL) a prozatím také čínštinu, japonštinu, korejštinu a hindštinu (specifické fonty, sazba a vykreslování) odložit do pozdější samostatné etapy. Architekturu katalogů ponechat rozšiřitelnou. Priorita CS/EN audit, poté další jazyky. Bez změny kódu či čítače sestavení.
