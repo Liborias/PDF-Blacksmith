@@ -18,7 +18,7 @@ from print_profiles import ProfileError, attach_intent, attach_srgb, clear_pdfx_
 from export_settings import export_preset, export_settings, pdfwrite_settings
 from color_conversion import (ColorConversionError, resolve_gray_icc, convert_rich_black,
                               gray_to_explicit_k, attach_gray_output_intent, preserve_solid_black_for_gray,
-                              convert_spot_vectors)
+                              convert_spot_vectors, normalize_gray_transparency_groups)
 from pdfx import PDFXError, check_profile, finish_pdfx, pdfx_prefix
 from page_transfer import convert_inserted_artwork, transfer_color_plan
 from proof import ProofError, box_options, describe, describe_changed_geometry, page_box, page_proof, scan_plates, screen_page
@@ -473,6 +473,7 @@ def transform(src, request):
                     raise UserError("Počet stran v převedeném PDF se liší od vstupu.")
                 if gray:
                     revised = convert_spot_vectors(finished)
+                    revised = bool(normalize_gray_transparency_groups(finished)) or revised
                     if "/OutputIntents" in finished.Root:
                         del finished.Root["/OutputIntents"]
                         revised = True
