@@ -4,6 +4,7 @@ import (
  "context"
  "encoding/json"
  "errors"
+ "slices"
  "time"
 )
 
@@ -51,4 +52,14 @@ func (r exportProbeResult) approvalFor(current exportProbeKey) (exportTargetAppr
  if len(r.Approval.Snapshot)==0 {return exportTargetApproval{},errors.New("missing export target probe")}
  // This is a candidate for confirmation, not permission to overwrite.
  return r.Approval,nil
+}
+
+// Page content identity is independent of preview rendering generations.
+type exportContentSnapshot struct {
+ order []int
+ rotations []pageRotation
+ bookmarks []pdfBookmark
+}
+func (s exportContentSnapshot) equal(other exportContentSnapshot) bool {
+ return slices.Equal(s.order,other.order)&&slices.Equal(s.rotations,other.rotations)&&slices.Equal(s.bookmarks,other.bookmarks)
 }

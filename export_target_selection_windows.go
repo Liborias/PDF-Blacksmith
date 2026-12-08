@@ -17,6 +17,7 @@ type pendingExportProbe struct {
  view *documentView
  cancel context.CancelFunc
  ctx context.Context
+ content exportContentSnapshot
 }
 
 func (a *app) validNoteExportRequest(req request)bool {
@@ -25,6 +26,10 @@ func (a *app) validNoteExportRequest(req request)bool {
  if !a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0){return false}
  if a.view.exportRotationOnly(){return slices.Equal(req.View.Order,a.view.order)&&slices.Equal(req.View.Rotations,a.view.rotations)&&len(req.View.Bookmarks)==0}
  return len(req.View.Order)==0&&len(req.View.Rotations)==0&&len(req.View.Bookmarks)==0
+}
+
+func (v *documentView) exportContentSnapshot() exportContentSnapshot {
+ return exportContentSnapshot{order:slices.Clone(v.order),rotations:slices.Clone(v.rotations),bookmarks:slices.Clone(v.bookmarks)}
 }
 
 func (a *app) startExportSelection(req request,suffix string) {
@@ -50,11 +55,11 @@ func (a *app) startExportSelection(req request,suffix string) {
  }
  if req.IncludeNotes==nil&&a.view.changed(){a.view.includeEdits(&req)}
  a.exportProbeSerial++
- key:=exportProbeKey{Generation:a.exportProbeSerial,Document:base,Revision:uint64(a.view.generation),Source:req.Input,Original:base,Destination:req.Output}
+ key:=exportProbeKey{Generation:a.exportProbeSerial,Document:base,Source:req.Input,Original:base,Destination:req.Output}
  ctx,cancel:=context.WithCancel(context.Background())
  probe:=request{Action:"export_target_probe",Input:key.Source,Output:key.Destination,ReplaceDocument:key.Original}
  if !a.beginJob(probe,"Ověřuji cílový soubor… (Esc: zrušit)"){cancel();return}
- a.exportProbe=&pendingExportProbe{request:req,key:key,tab:a.activeTab,view:a.view,cancel:cancel,ctx:ctx}
+ a.exportProbe=&pendingExportProbe{request:req,key:key,tab:a.activeTab,view:a.view,cancel:cancel,ctx:ctx,content:a.view.exportContentSnapshot()}
  a.launchJob(func()response{
   var sources json.RawMessage
   result:=<-startExportTargetProbe(ctx,key,func(ctx context.Context,k exportProbeKey)(json.RawMessage,error){
@@ -85,7 +90,7 @@ func (a *app) finishExportSelection(reply response) {
  a.pending=request{}
  valid:=func()bool{
   if p.ctx.Err()!=nil||a.activeTab!=p.tab||a.view!=p.view||a.exportProbeSerial!=p.key.Generation||
-   uint64(a.view.generation)!=p.key.Revision||a.view.path!=p.key.Original||!a.view.sourceUnchanged(){return false}
+   !p.content.equal(a.view.exportContentSnapshot())||a.view.path!=p.key.Original||!a.view.sourceUnchanged(){return false}
   if p.request.IncludeNotes!=nil&&!a.validNoteExportRequest(p.request){return false}
   source,_:=a.view.readSource()
   info,_:=os.Stat(p.key.Destination)

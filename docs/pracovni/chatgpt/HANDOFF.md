@@ -1130,3 +1130,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 8. 12. 2026 – 292.1/292.2: Separace používají startExportSelection a asynchronní export_target_probe. Zjištěny tiché větve reportStatus a ignorovaný návrat a.run. Doplněno viditelné hlášení selhání, prázdná zpráva má fallback, úmyslné zrušení bez modální chyby. Bez oslabení kontrol cíle/zdroje. Příčina původního selhání dosud nereprodukována; další krok prověřit generation/readSource, protokol odpovědi a transform runtime, regresní test. CI čeká, EXE zákaz trvá.
+
+
+- 8. 12. 2026 – 292.4: export probe validity now compares cloned page order, rotations, bookmarks instead of render generation; tab, view, serial, source identity and destination protection remain. Added pure snapshot equality regression. Actual original failure not reproduced; CI pending. No EXE.

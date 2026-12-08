@@ -35,3 +35,11 @@ func TestExportProbeStale(t *testing.T) {
  variants[0].Generation++;variants[1].Document="other";variants[2].Revision++;variants[3].Destination="other";variants[4].Source="other";variants[5].Original="other"
  for _,v:=range variants {if _,err:=r.approvalFor(v);err==nil{t.Fatal("accepted stale result")}}
 }
+
+func TestExportContentSnapshot(t *testing.T) {
+ a:=exportContentSnapshot{order:[]int{1,2}}
+ b:=exportContentSnapshot{order:[]int{1,2}}
+ if !a.equal(b){t.Fatal("same content rejected")}
+ b.order[0]=2
+ if a.equal(b){t.Fatal("changed page order accepted")}
+}
