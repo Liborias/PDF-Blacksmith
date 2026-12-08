@@ -11,6 +11,7 @@ from PIL import ImageCms
 from color_conversion import (
     ColorConversionError, convert_rich_black, gray_gamma_icc,
     gray_to_explicit_k, preserve_solid_black_for_gray, resolve_gray_icc,
+    normalize_gray_transparency_groups,
 )
 
 
@@ -64,6 +65,28 @@ class ColorConversionTests(unittest.TestCase):
             self.assertEqual(ops[1], ([0, 0, 0, 1], "K"))  # explicit initial stroke
             self.assertEqual(ops[-2], ([0, 0, 0, 1], "k"))
             self.assertEqual(ops[-1], ([0, 0, 0, 0.5], "K"))
+
+    def test_gray_transparency_shared_group_and_soft_mask(self):
+        with document(b"0.5 g 0 0 50 50 re f") as pdf:
+            group = pdf.make_indirect(pikepdf.Dictionary(
+                S=pikepdf.Name.Transparency, CS=pikepdf.Name.DeviceRGB, I=True))
+            page = pdf.pages[0].obj
+            page.Group = group
+            second = pdf.add_blank_page(page_size=(120, 120)).obj
+            second.Group = group
+            mask = pdf.make_stream(b"0.5 g 0 0 50 50 re f",
+                Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form,
+                BBox=pikepdf.Array([0, 0, 50, 50]), Group=group)
+            page.Resources = pikepdf.Dictionary(
+                XObject=pikepdf.Dictionary(MaskForm=mask),
+                ExtGState=pikepdf.Dictionary(GS=pikepdf.Dictionary(
+                    SMask=pikepdf.Dictionary(S=pikepdf.Name.Luminosity, G=mask))))
+            self.assertEqual(normalize_gray_transparency_groups(pdf), 2)
+            self.assertEqual(page.Group.CS, pikepdf.Name.DeviceGray)
+            self.assertEqual(second.Group.CS, pikepdf.Name.DeviceGray)
+            self.assertEqual(mask.Group.CS, pikepdf.Name.DeviceRGB)
+            self.assertEqual(group.CS, pikepdf.Name.DeviceRGB)
+            self.assertEqual(normalize_gray_transparency_groups(pdf), 0)
 
     def test_non_gray_paint_is_refused(self):
         with document(b"0.5 0 0 rg") as pdf:
