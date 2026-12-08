@@ -169,8 +169,13 @@ def check_native_split(exe, separation=False):
         files = [destination / f"strany-strana-{index:03d}.pdf" for index in (1, 2, 3)]
         if separation:
             with Pdf.new() as pdf:
-                page = pdf.add_blank_page(page_size=(300, 500))
-                page.obj.Contents = pdf.make_stream(b"0.4 0.3 0.2 1 k 10 10 30 30 re f")
+                from pikepdf import Dictionary, Name
+                group = pdf.make_indirect(Dictionary(S=Name.Transparency, CS=Name.DeviceRGB))
+                for index in range(16):
+                    page = pdf.add_blank_page(page_size=(300, 500))
+                    page.obj.Contents = pdf.make_stream(b"0.4 0.3 0.2 1 k 10 10 30 30 re f")
+                    if index in (0, 1, 15):
+                        page.obj.Group = group
                 pdf.save(source)
             original = source.read_bytes()
         proc = subprocess.Popen([str(exe.resolve()), str(source)])
@@ -231,7 +236,7 @@ def check_native_split(exe, separation=False):
                                 print("Owned window:", class_name(hwnd), caption(hwnd), [(user.GetDlgCtrlID(child), class_name(child), caption(child)) for child in windows(hwnd)], flush=True)
                         raise
                     with Pdf.open(destination) as output:
-                        assert len(output.pages) == 1
+                        assert len(output.pages) == 16
                         assert not output.check_pdf_syntax()
                         ops = [(list(args), str(op)) for args, op in parse_content_stream(output.pages[0])]
                         if suffix == "rich_black":
