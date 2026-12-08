@@ -182,3 +182,11 @@ func TestLayoutRulerMetricLattice(t *testing.T){
  }
  t.Fatal("missing unlabelled centimetre")
 }
+
+func TestLayoutRulerMetricFineGrid(t *testing.T){
+ mm:=rulerMillimetre.pointsPerUnit()
+ p,ok:=newLayoutRulerPage(searchRect{0,0,1000,1000},searchRect{0,0,10*mm,10*mm},0)
+ if !ok{t.Fatal("page")}
+ ticks:=p.ticks(rulerHorizontal,rulerMillimetre,0,1000,45,5)
+ if len(ticks)<2||!rulerNear(ticks[1].value,.2){t.Fatal("missing fine metric tick")}
+}

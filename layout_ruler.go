@@ -100,7 +100,9 @@ func rulerMetricIntervals(unit layoutRulerUnit,required,unitPixels,minPixels flo
  mmPixels:=unitPixels/mmPerUnit
  majorMm,_,ok:=rulerMajorInterval(rulerMillimetre,max(10,required*mmPerUnit))
  if !ok||!rulerFinite(mmPixels)||mmPixels<=0{return 0,0,false}
- for _,stepMm:=range []float64{1,5,10}{
+ divisions:=layoutGridDivisions(rulerMillimetre)
+ for i:=len(divisions)-1;i>=0;i--{
+  stepMm:=divisions[i]
   if stepMm*mmPixels>=minPixels&&majorMm/stepMm<=1<<30{
    return stepMm/mmPerUnit,int(math.Round(majorMm/stepMm)),true
   }

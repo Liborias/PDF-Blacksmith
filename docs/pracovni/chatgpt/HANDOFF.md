@@ -1151,3 +1151,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 293.3: three visual tiers for adaptive grid (alpha 62/88/119), anchored at actual physical multiples, no change to document. Added tier regression. Rulers share physical page origin but independent label density; exact tick correspondence not guaranteed. CI pending, no EXE.
+
+
+- 293.4: metric ruler subdivisions now consume shared grid division table including .2 mm at sufficient zoom; independent label spacing preserved. Nonmetric ruler ticks retain existing independent density (not full alignment). Updated CZ/EN help JSON/CSV and fine metric ruler regression. CI pending. No EXE.
