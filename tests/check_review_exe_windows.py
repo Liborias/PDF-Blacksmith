@@ -60,14 +60,31 @@ if ($folder) {
     Write-Output 'Entered the destination through the Windows shell path field.'
 }
 $button = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$env:PB_BUTTON)
-$invoke = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-$invoke.Invoke()
+$invoke = $null
+if ($button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+    $invoke.Invoke()
+    Write-Output 'Confirmed through UI Automation InvokePattern.'
+} else {
+    Write-Output 'InvokePattern unavailable; use native button click.'
+    exit 42
+}
 """
     env = dict(os.environ, PB_DIALOG=str(dialog), PB_EDIT=str(edit), PB_BUTTON=str(button),
                PB_DESTINATION=str(destination))
     encoded = b64encode(script.encode("utf-16-le")).decode("ascii")
-    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-                   env=env, timeout=30, check=True)
+    result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                            env=env, timeout=30, check=False)
+    if result.returncode == 42:
+        user = c.WinDLL("user32", use_last_error=True)
+        user.IsWindowEnabled.argtypes = [w.HWND]
+        user.IsWindowVisible.argtypes = [w.HWND]
+        user.GetDlgCtrlID.argtypes = [w.HWND]
+        user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+        assert user.IsWindowEnabled(button) and user.IsWindowVisible(button)
+        assert user.GetDlgCtrlID(button) == 1
+        assert user.PostMessageW(button, 0x00F5, 0, 0), "native BM_CLICK failed"
+    else:
+        result.check_returncode()
 
 
 def check_native_split(exe):
