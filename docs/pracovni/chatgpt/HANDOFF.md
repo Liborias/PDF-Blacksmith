@@ -1157,3 +1157,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 293.5: nonmetric ruler ticks use same physical division table as grid, label spacing independent, prefer primary multiples. Added regression for inch/pt/pc/px fine spacing. CI 293.2 48096485796 success; 293.3/4 pending at check. No EXE yet; next verify full CI and fix regressions before integration.
+
+
+- 293.6: CI 293.3 48096655369 and 293.4 48096870238 success. 293.5 48097071452 failed only new nonmetric fine test: fixture gave .2 pt just 2.78 pixels below 5 pixel threshold; implementation correctly chose 1 pt. Fixed fixture to guarantee 10 px per finest division for all units. Branch comparison Codex ahead 20, ChatGPT ahead 130 at pre-fix, merge base 5bfa563a42ec6340253be85bccd13ce04aa69464, workspace_windows.go shared risk. No EXE pending green CI and coordinated integration.
