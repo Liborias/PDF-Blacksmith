@@ -22,7 +22,9 @@ func layoutGridSpacingLabels(unit measurementUnit, locale uiLocale) (major, mino
  label:=func(value float64)string{
   points,_:=unit.toPoints(value)
   text,_:=formatMeasurementPoints(points,unit,locale==uiCzech)
-  return text+" "+unit.symbol()
+  prefix:=""
+  if unit==measureInch&&value==1.0/32||unit==measurePica&&value==1.0/6{prefix="≈ "}
+  return prefix+text+" "+unit.symbol()
  }
  return label(d[0]),label(d[3])
 }

@@ -49,9 +49,9 @@ func TestLayoutGridMeasurementHelp(t *testing.T) {
  }{
   {measureMillimetre, "10 mm", "0.2 mm"},
   {measureCentimetre, "1 cm", "0.02 cm"},
-  {measureInch, "1 in", "0.0313 in"},
+  {measureInch, "1 in", "≈ 0.0312 in"},
   {measurePoint, "72 pt", "0.2 pt"},
-  {measurePica, "6 pc", "0.1667 pc"},
+  {measurePica, "6 pc", "≈ 0.1667 pc"},
   {measurePixel, "100 px", "1 px"},
   {measurementUnit(255), "10 mm", "0.2 mm"},
  } {

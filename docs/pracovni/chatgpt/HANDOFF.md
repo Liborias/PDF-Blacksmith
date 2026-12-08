@@ -1145,3 +1145,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 293.1: user lifts indefinite EXE ban conditionally: finish adaptive grid, verify all grid and separation tests, then coordinated EXE under prior regime. Adaptive grid now selects finest visible subdivision per global unit (mm 10/5/1/.2; cm 1/.5/.1/.02; in 1/.5/.125/1/32; pt 72/12/1/.2; pc 6/1/.5/1/6; px 100/10/5/1). Paint only; no snapping or content changes. Tests added, CI pending. Next verify redraw on unit switch, physical UserUnit, help wording and tests. No EXE yet.
+
+
+- 293.2: separation CI 48095689716 success (includes three real color modes). Grid CI 48096032551 failed only inch label rounding expectation (Go rounds 0.03125 to 0.0312). Mark rounded inch/pica labels approximate and correct test. Unit changes now invalidate visible grid canvas in both reader roles even when rulers hidden; no raster reset. CI pending. Native UI manual smoke remains open. No EXE yet.
