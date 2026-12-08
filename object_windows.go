@@ -52,6 +52,7 @@ type objectEditRequest struct {
 	OrderNeighbor int      `json:"order_neighbor,omitempty"`
 	OrderGroup int         `json:"order_group,omitempty"`
 	OrderGroupPath string  `json:"order_group_path,omitempty"`
+	TargetGroup int        `json:"target_group,omitempty"`
 	Tokens     []int       `json:"tokens,omitempty"`
 	Delta      textPoint   `json:"delta,omitempty"`
 	SelectionScale float64  `json:"selection_scale,omitempty"`
@@ -538,7 +539,7 @@ func (a *app) runObjectEdit(source int, edit objectEditRequest) {
 	req.View.Page, req.View.Rotation = source, v.rotations[source-1]
 	req.ObjectEdit = &edit
 	switch edit.Operation {
-	case "raise_object", "lower_object", "raise_to_front", "lower_to_back", "group_objects", "ungroup_objects", "rename_object_group", "extract_group_member", "delete":
+	case "raise_object", "lower_object", "raise_to_front", "lower_to_back", "group_objects", "ungroup_objects", "rename_object_group", "extract_group_member", "insert_group_member", "delete":
 		req.View.BlockedObjects = v.workingTokens(source)
 	}
 	a.runDamagedDraft(req, "Upravuji objekt…", 0, a.objectEditDamage(source, edit))
@@ -546,7 +547,7 @@ func (a *app) runObjectEdit(source int, edit objectEditRequest) {
 
 func (a *app) objectEditDamage(source int, edit objectEditRequest) *pageDamage {
 	e, v := &a.objects, a.view
-	if edit.OrderGroup != 0 || e.page == nil || e.source != source || len(e.items) == 0 {
+	if edit.OrderGroup != 0 || edit.TargetGroup != 0 || e.page == nil || e.source != source || len(e.items) == 0 {
 		return nil
 	}
 	var affected searchRect

@@ -100,6 +100,14 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 			popupItem{label: a.uiText(uiExtractGroupMember), disabled: blocked || !member.Extractable})
 		commands = append(commands, nil, func() { a.editLayerMember(row, idObjectExtractGroupMember) })
 	}
+	for _, target := range a.layerInsertionTargets(row) {
+		label := uiInsertIntoGroupAbove
+		if target.paintToken() < row.paintToken() {
+			label = uiInsertIntoGroupBelow
+		}
+		items = append(items, popupItem{label: a.uiText(label), disabled: !a.canInsertLayerMember(row, target)})
+		commands = append(commands, func() { a.insertLayerMember(row, target) })
+	}
 	if node := row.item; node != nil && node.Object != 0 && node.Kind != "widget" {
 		if len(items) > 0 {
 			items = append(items, popupItem{separator: true})

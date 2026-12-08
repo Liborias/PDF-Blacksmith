@@ -1214,6 +1214,81 @@ def check_extract_group_member(work):
         assert all(before[i].render(scale=2).to_pil().tobytes() == after[i].render(scale=2).to_pil().tobytes()
                    for i in range(len(before)))
 
+
+def check_insert_group_member(work):
+    fixture = work / "insert-fixtures"
+    fixture.mkdir()
+    check_extract_group_member(fixture)
+    source = fixture / "extracted-1.pdf"
+    original = source.read_bytes()
+
+    def tree(path, page=1):
+        return dispatch(dict(action="page_inventory", input=str(path), view=dict(page=page)))["inventory"]["items"]
+
+    inventory = tree(source)
+    group = next(row for row in inventory if row.get("name") == "Tisková kresba")
+    slot = inventory.index(group)
+    member, forward = inventory[slot+1:slot+3]
+    assert set(member["insert_groups"]) == {group["object"], forward["object"]}
+    shared = inventory[-1]
+    req = dict(action="object_edit", input=str(source), page_local=True,
+               object_edit=dict(operation="insert_group_member", token=member["object"], target_group=group["object"]),
+               view=dict(blocked_objects=[shared["object"]], track_working_tokens=[shared["object"]]))
+    for target, direction in ((group, "back"), (forward, "front")):
+        result_path = work/f"inserted-{direction}.pdf"
+        result = dispatch({**req, "output": str(result_path),
+                           "object_edit": {**req["object_edit"], "target_group": target["object"]}})
+        assert result["changed_pages"] == [1]
+        updated = tree(result_path)
+        revised = next(row for row in updated if row["id"] == result["member_group_path"])
+        assert revised["kind"] == "object_group"
+        assert revised["group_number"] == target["group_number"] and revised.get("name") == target.get("name")
+        assert len(revised["children"]) == 2
+        inserted = revised["children"][1 if direction == "back" else 0]
+        assert inserted["kind"] == "form" and inserted["member_order"]["token"] == result["order_member_token"]
+        assert inserted["children"][0]["kind"] == member["children"][0]["kind"]
+        assert result["working_remap"] == {shared["object"]: updated[-1]["object"]}
+        assert updated[-1]["name"] == shared["name"]
+        assert tree(result_path, 2) == tree(source, 2)
+        with Pdf.open(result_path) as pdf:
+            assert not pdf.check_pdf_syntax()
+        with PdfDocument(source) as before, PdfDocument(result_path) as after:
+            assert all(before[i].render(scale=2).to_pil().tobytes() == after[i].render(scale=2).to_pil().tobytes()
+                       for i in range(len(before)))
+
+    rejected = work/"insert-rejected.pdf"
+    for overrides in ({"view": {"blocked_objects": [group["object"]]}},
+                      {"view": {"blocked_objects": [member["object"]]}},
+                      {"object_edit": {**req["object_edit"], "target_group": shared["object"]}}):
+        try:
+            dispatch({**req, "output": str(rejected), **overrides})
+        except UserError:
+            assert not rejected.exists()
+        else:
+            raise AssertionError("A locked or nonadjacent insertion wrote a PDF")
+    assert source.read_bytes() == original
+
+    source = fixture/"nested-extracted.pdf"
+    root, shared, imported = tree(source)
+    middle = root["children"][0]
+    member, neighbor, _ = middle["children"]
+    assert member["insert_groups"] == [int(neighbor["id"].rsplit("/", 1)[-1])]
+    result_path = work/"nested-inserted.pdf"
+    result = dispatch(dict(action="object_edit", input=str(source), output=str(result_path), page_local=True,
+                           object_edit=dict(operation="insert_group_member", order_group=root["object"], order_group_path=middle["id"],
+                                            token=member["member_order"]["token"], target_group=member["insert_groups"][0]),
+                           view=dict(track_working_tokens=[shared["object"]])))
+    assert result["member_group_path"].startswith(middle["id"]+"/")
+    revised, unchanged, foreign = tree(result_path)
+    assert unchanged == shared and foreign == imported
+    assert revised["children"][1] == root["children"][1]
+    destination = revised["children"][0]["children"][0]
+    assert destination["id"] == result["member_group_path"] and destination["name"] == neighbor["name"]
+    assert [row["kind"] for row in destination["children"]] == ["form","group"]
+    with PdfDocument(source) as before, PdfDocument(result_path) as after:
+        assert all(before[i].render(scale=2).to_pil().tobytes() == after[i].render(scale=2).to_pil().tobytes()
+                   for i in range(len(before)))
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-objects-") as directory:
         check_objects(Path(directory))
@@ -1225,5 +1300,6 @@ if __name__ == "__main__":
         check_group_member_order(Path(directory))
         check_nested_group_member_order(Path(directory))
         check_extract_group_member(Path(directory))
+        check_insert_group_member(Path(directory))
         check_shading_and_group_order(Path(directory))
     print("Object edits, image clipping, graphics state, rotated paste and bookmarks passed.")

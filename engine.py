@@ -927,7 +927,8 @@ def edit_object_document(src, request):
     ordering = operation in {"raise_object", "lower_object", "raise_to_front", "lower_to_back"}
     grouping = operation in {"group_objects", "ungroup_objects", "rename_object_group"}
     extracting = operation == "extract_group_member"
-    exact_remap = ordering or grouping or extracting or operation == "delete"
+    inserting_member = operation == "insert_group_member"
+    exact_remap = ordering or grouping or extracting or inserting_member or operation == "delete"
     state = src.stat()
 
     def select(document):
@@ -975,6 +976,7 @@ def edit_object_document(src, request):
                 operators = pikepdf_operators(page)
                 moved = None
                 member_token = None
+                member_group = None
                 working_remap = {}
                 if ordering:
                     from object_order import reorder_object
@@ -998,6 +1000,13 @@ def edit_object_document(src, request):
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                     if at_page:
                         moved = {"object_tokens": [member_token], "text_tokens": []}
+                elif inserting_member:
+                    from object_group import insert_group_member
+                    if request.get("text_selection"):
+                        raise ObjectError("Vyberte jeden grafický objekt.")
+                    member_token, member_group, working_remap = insert_group_member(
+                        document, page, operators, list(draws(page, operators)), edit,
+                        view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                 elif grouping:
                     from object_group import group_objects, rename_object_group, ungroup_objects
                     if request.get("text_selection"):
@@ -1030,6 +1039,8 @@ def edit_object_document(src, request):
                     description["moved_selection"] = moved
                 if member_token is not None:
                     description["order_member_token"] = member_token
+                if member_group is not None:
+                    description["member_group_path"] = member_group
                 if "changed_pages" in description:
                     if exact_remap:
                         description["working_remap"] = working_remap
@@ -1041,6 +1052,8 @@ def edit_object_document(src, request):
         raise UserError(str(exc)) from exc
     if extracting:
         return {**description, "message": "Člen byl vyjmut ze skupiny."}
+    if inserting_member:
+        return {**description, "message": "Objekt byl vložen do skupiny."}
     if grouping:
         message = {"group_objects": "Objekty byly seskupeny.", "ungroup_objects": "Skupina byla rozdělena.",
                    "rename_object_group": "Název skupiny byl změněn."}[operation]

@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1270 {
-		t.Fatalf("got %d canonical entries, want 1270", len(uiTranslations))
+	if len(uiTranslations) != 1272 {
+		t.Fatalf("got %d canonical entries, want 1272", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -30,6 +30,8 @@ func TestUICatalogMessages(t *testing.T) {
 		{uiObjectOrderBack, "O úroveň níž", "Send down one level"},
 		{uiObjectOrderFront, "O úroveň výš", "Bring up one level"},
 		{uiRenameObjectGroup, "Přejmenovat skupinu", "Rename group"},
+		{uiInsertIntoGroupAbove, "Vložit do skupiny nad objektem", "Add to group above"},
+		{uiInsertIntoGroupBelow, "Vložit do skupiny pod objektem", "Add to group below"},
 		{uiExtractGroupMember, "Vyjmout ze skupiny", "Extract from group"},
 		{uiDeleteObjectGroup, "Smazat skupinu", "Delete group"},
 		{uiRenameObjectGroupHint, "Prázdné pole obnoví výchozí název.", "Leave blank to restore the default name."},

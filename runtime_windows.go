@@ -122,6 +122,7 @@ type viewResponse struct {
 	Pages        int                     `json:"pages"`
 	ChangedPages []int                  `json:"changed_pages,omitempty"`
 	OrderMemberToken int                `json:"order_member_token,omitempty"`
+	MemberGroupPath string              `json:"member_group_path,omitempty"`
 	DPI          int                     `json:"dpi"`
 	OutputIntent string                  `json:"output_intent"`
 	Simulation   string                  `json:"simulation"`

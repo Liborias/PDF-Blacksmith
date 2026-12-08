@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 8. prosince 2026 · C2.16 Vložení a vyjmutí objektu tažením
+
+V panelu **Vrstvy a objekty** vloží tažení na střed záhlaví sousední skupiny objekt mezi její přímé členy. Přetažením člena na horní nebo dolní okraj záhlaví jeho skupiny se člen vyjme o jednu úroveň výš. U kurzoru se zobrazuje náhled řádku, platný cíl zvýrazní rámeček nebo linka. V nabídce pravého tlačítka se nabízí vložení do sousední skupiny nad nebo pod objektem.
+
+Vložit lze do skupiny vytvořené v Blacksmithu na stejné úrovni stromu v sousedním pořadí kresby. Obě akce zachovávají polohu, pořadí vykreslení a ořez. U vložení zůstává původní jméno cílové skupiny, její dosavadní členové i samostatné sdílené výskyty. Pracovní zámky a skrytí chrání zdroj i cíl. Po změně a při použití historie se zvýrazní příslušný řádek.
+
+Ve Wine prošlo tažení dovnitř a ven, odmítnutí nesousedního a zamčeného cíle, Ctrl+Z a Ctrl+Y, potvrzené uložení a opětovné otevření. PDFium a Poppler ověřily pixelovou shodu obou stran před a po vložení z obou stran i ve vnořené skupině. Prošly Go testy pro Linux, kompilace a Go testy Windows x64, regrese objektů, čtečky a inventáře vrstev i 37 výstupních transakcí.
+
+Čítač společného sestavení je **7/8**. Další krok k odsouhlasení je přetažení souvislého výběru více objektů při zachování jejich pořadí.
+
 ## 7. prosince 2026 · C2.15 Vyjmutí člena ze skupiny
 
 V panelu **Vrstvy a objekty** je v kontextové nabídce grafického člena volba **Vyjmout ze skupiny**. Člen se přemístí o jednu úroveň výš při zachování polohy a pořadí vykreslení. Jestliže leží uprostřed, vznikne skupina před ním a skupina za ním. První zachová původní název a druhá dostane výchozí číslo.

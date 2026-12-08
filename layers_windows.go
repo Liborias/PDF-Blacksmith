@@ -21,6 +21,7 @@ type inventoryItem struct {
 	ID, Kind, Name string
 	GroupNumber uint64 `json:"group_number"`
 	MemberOrder *layerMemberOrder `json:"member_order"`
+	InsertGroups []int `json:"insert_groups"`
 	Object, Text   int // Existing object and text probe tokens in this page revision.
 	Layers         []string
 	Children       []inventoryItem
@@ -57,6 +58,7 @@ type layersPanel struct {
 	rows                                   []layerTreeRow
 	hoverLabel                             string
 	orderFocus                            layerMemberLocation
+	drag                                  layerTreeDrag
 	folded                                 map[string]bool
 	objects, text                          map[int]bool
 }
@@ -93,6 +95,7 @@ func (a *app) layoutLayers() {
 	width, height := int(area.right-area.left), int(area.bottom-area.top)
 	show := width > 0 && a.visibleRightAuxiliary() == auxiliaryLayers
 	if !show {
+		a.cancelLayerDrag()
 		a.clearLayerRowTooltip()
 		pane.arrange(rect{}, false)
 		showControl(p.sidebar, false)
@@ -125,6 +128,7 @@ func (a *app) syncLayersPage() {
 	if p.key == next {
 		return
 	}
+	a.cancelLayerDrag()
 	a.clearLayerRowTooltip()
 	visible := a.visibleRightAuxiliary() == auxiliaryLayers
 	needsReset := visible || p.requested || len(p.rows) > 0
@@ -323,9 +327,21 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	selected:=row.item!=nil && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
 	unavailable:=row.item!=nil && row.item.MemberOrder==nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
 	// Native list focus is not equivalent to actual canvas selection.
-	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected,item.state&1!=0)
+	dragSource := p.drag.active && p.drag.source.id == row.id
+	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected || dragSource,item.state&1!=0)
 	fillColor(item.dc,bounds,style.fill)
 	d:=a.scale
+	if drop := p.drag.target; p.drag.active && drop.id == row.id {
+		if drop.edge == 0 {
+			rounded(item.dc, bounds, d(4), style.fill, selectionColor)
+		} else {
+			y := bounds.top
+			if drop.edge > 0 {
+				y = bounds.bottom-int32(max(1,d(2)))
+			}
+			fillColor(item.dc, rect{bounds.left, y, bounds.right, y+int32(max(1,d(2)))}, selectionColor)
+		}
+	}
 	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
 		fillColor(item.dc,rect{bounds.left,bounds.top+int32(d(2)),min(bounds.right,bounds.left+int32(max(1,d(2)))),bounds.bottom-int32(d(2))},selectionColor)
 	}
@@ -425,21 +441,32 @@ func (a *app) layerControlBounds(bounds rect) (rect, rect) {
 		rect{right - width, bounds.top, right, bounds.bottom}
 }
 
-func (a *app) layerMouseAction(location uintptr, menu bool) {
-	p := &a.layers
+func (p *layersPanel) rowAt(location uintptr) (layerTreeRow, rect, int) {
 	index, _, _ := sendMessage.Call(p.list, 0x01a9, 0, location) // LB_ITEMFROMPOINT
 	if index>>16 != 0 || index >= uintptr(len(p.rows)) {
-		return
+		return layerTreeRow{}, rect{}, -1
 	}
-	row := p.rows[index]
-	var bounds rect
-	if result,_,_:=sendMessage.Call(p.list, 0x0198, index, uintptr(unsafe.Pointer(&bounds))); int32(result)<0 { return } // LB_GETITEMRECT
+	var bounds, client rect
+	getClientRect.Call(p.list, uintptr(unsafe.Pointer(&client)))
+	if result, _, _ := sendMessage.Call(p.list, 0x0198, index, uintptr(unsafe.Pointer(&bounds))); int32(result) < 0 {
+		return layerTreeRow{}, rect{}, -1
+	}
 	x, y := int32(int16(location)), int32(int16(location>>16))
-	if !contains(bounds, x, y) {
+	if !contains(bounds, x, y) || !contains(client, x, y) {
+		return layerTreeRow{}, rect{}, -1
+	}
+	return p.rows[index], bounds, int(index)
+}
+
+func (a *app) layerMouseAction(location uintptr, menu bool) {
+	p := &a.layers
+	row, bounds, index := p.rowAt(location)
+	if index < 0 {
 		return
 	}
+	x, y := int32(int16(location)), int32(int16(location>>16))
 	if menu {
-		sendMessage.Call(p.list, 0x0186, index, 0) // LB_SETCURSEL
+		sendMessage.Call(p.list, 0x0186, uintptr(index), 0) // LB_SETCURSEL
 		a.layerWorkMenu(row, point{x, y})
 		return
 	}
@@ -467,6 +494,10 @@ func (a *app) layerMouseAction(location uintptr, menu bool) {
 func (a *app) layerKey(msg *winMessage) bool {
 	if msg.window != a.layers.list || keyDown(0x12) {
 		return false
+	}
+	if msg.wParam == 0x1b && a.layers.drag.source.id != "" {
+		a.cancelLayerDrag()
+		return true
 	}
 	if keyDown(0x11) {
 		command, ok := viewShortcuts[documentShortcut{msg.wParam, keyDown(0x10)}]

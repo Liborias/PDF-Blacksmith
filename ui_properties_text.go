@@ -253,6 +253,8 @@ const (
 	uiUngroupObjectsHelp            uiMessage = "win32.properties.UngroupObjectsHelp"
 	uiRenameObjectGroup             uiMessage = "win32.properties.RenameObjectGroup"
 	uiRenameObjectGroupHint         uiMessage = "win32.properties.RenameObjectGroupHint"
+	uiInsertIntoGroupAbove          uiMessage = "win32.properties.InsertIntoGroupAbove"
+	uiInsertIntoGroupBelow          uiMessage = "win32.properties.InsertIntoGroupBelow"
 	uiExtractGroupMember            uiMessage = "win32.properties.ExtractGroupMember"
 	uiDeleteObjectGroup             uiMessage = "win32.properties.DeleteObjectGroup"
 	uiUngroupObjects                uiMessage = "win32.properties.UngroupObjects"
@@ -928,6 +930,8 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiObjectToFront:                 {Czech: "Přesunout do popředí", English: "Bring to front"},
 	uiUngroupObjectsHelp:            {Czech: "Rozdělí skupinu na samostatně upravitelné členy se stejnou polohou a pořadím kresby.", English: "Separates the group into editable members in their original positions and stacking order."},
 	uiRenameObjectGroup:             {Czech: "Přejmenovat skupinu", English: "Rename group"},
+	uiInsertIntoGroupAbove:          {Czech: "Vložit do skupiny nad objektem", English: "Add to group above"},
+	uiInsertIntoGroupBelow:          {Czech: "Vložit do skupiny pod objektem", English: "Add to group below"},
 	uiExtractGroupMember:            {Czech: "Vyjmout ze skupiny", English: "Extract from group"},
 	uiDeleteObjectGroup:             {Czech: "Smazat skupinu", English: "Delete group"},
 	uiRenameObjectGroupHint:         {Czech: "Prázdné pole obnoví výchozí název.", English: "Leave blank to restore the default name."},

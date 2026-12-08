@@ -1,11 +1,12 @@
 """Wrap contiguous graphics as an ordinary Form in their original paint slot."""
 
-from itertools import chain, pairwise
+from itertools import chain
+from math import isfinite
 
 import pikepdf as pdf
 
 from object_edit import GROUP_NAME_LIMIT, ObjectError, PAINT, draws, object_form, selected_bounds, selected_draws
-from object_order import (apply_state, close_local_scopes, common_graphics_start, minimum_graphics_depth,
+from object_order import (apply_state, minimum_graphics_depth, order_plan,
                           remaining_state, remap_content_tokens, reordered_paints)
 from text_edit import IDENTITY, TextError, compose, instruction, invert, pikepdf_operators, transform_point
 
@@ -32,34 +33,11 @@ def group_objects(document, page, operators, candidates, edit, blocked, tracked)
     if candidates[index:index+len(items)] != items or any(item.token in blocked for item in items):
         raise ObjectError("Seskupit lze souvislý výběr bez skrytých nebo zamčených objektů.")
 
-    gaps = [operators[a.end:b.first] for a, b in pairwise(items)]
-    start = common_graphics_start(operators, first.first, gaps)
-    layers = [[]]
-    if start is None or not apply_state(operators[start:first.first], layers):
-        raise ObjectError("Výběr zasahuje do jiného grafického stavu nebo vrstvy.")
-    prelude = IDENTITY
-    for op in chain.from_iterable(layers):
-        if str(op.operator) == "cm":
-            prelude = compose(prelude, tuple(map(float, op.operands)))
-    for gap in gaps:
-        if not apply_state(gap, layers):
-            raise ObjectError("Výběr nelze seskupit přes text, vrstvu nebo jinou samostatnou kresbu.")
-    end = close_local_scopes(operators, last.end, layers)
-
-    # The form inherits the graphics state at the insertion point. Convert
-    # its bounding box into that coordinate system without moving the paints.
-    try:
-        to_form = compose(prelude, invert(first.matrix))
-    except TextError as exc:
-        raise ObjectError("Souřadnice skupiny nelze bezpečně určit.") from exc
+    plan = order_plan(operators, items)
+    if plan is None:
+        raise ObjectError("Výběr nelze seskupit přes text, vrstvu nebo jinou samostatnou kresbu.")
     bounds, _ = selected_bounds(page, operators, candidates, items)
-    left, bottom, right, top = bounds
-    corners = [transform_point(to_form, (x, y))
-               for x in (left-1, right+1) for y in (bottom-1, top+1)]
-    xs, ys = zip(*corners)
-    form_bounds = (min(xs), min(ys), max(xs), max(ys))
-    paints = [*operators[start:end], *(instruction("Q") for _ in layers[1:])]
-
+    start, end, layers, form_bounds, paints = group_content(operators, first, plan, bounds)
     resources = pdf.Dictionary(page.resources)
     form = object_form(document, resources, form_bounds, paints)
     form.PBObjectGroup = True
@@ -71,6 +49,26 @@ def group_objects(document, page, operators, candidates, edit, blocked, tracked)
     content = [*operators[:start], instruction("Do", name), *remaining_state(layers), *operators[end:]]
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
     return {"object_tokens": [start+1], "text_tokens": []}, remap_content_tokens(operators, content, tracked)
+
+
+def group_content(operators, first, plan, bounds):
+    start, end, first_state, _, layers = plan
+    prelude = IDENTITY
+    for op in first_state:
+        if str(op.operator) == "cm":
+            prelude = compose(prelude, tuple(map(float, op.operands)))
+    try:
+        # Convert the bounds to the coordinate system of the paint slot.
+        to_form = compose(prelude, invert(first.matrix))
+    except TextError as exc:
+        raise ObjectError("Souřadnice skupiny nelze bezpečně určit.") from exc
+    left, bottom, right, top = bounds
+    corners = [transform_point(to_form, (x, y))
+               for x in (left-1, right+1) for y in (bottom-1, top+1)]
+    xs, ys = zip(*corners)
+    form_bounds = (min(xs), min(ys), max(xs), max(ys))
+    paints = [*operators[start:end], *(instruction("Q") for _ in layers[1:])]
+    return start, end, layers, form_bounds, paints
 
 
 def rename_object_group(document, page, operators, candidates, edit, blocked, tracked):
@@ -272,6 +270,99 @@ def extract_group_member(document, page, operators, candidates, edit, blocked, t
     return token, {token: token for token in tracked}, False
 
 
+def form_bounds(form):
+    box = form.get("/BBox")
+    if not isinstance(box, pdf.Array) or len(box) != 4:
+        raise ObjectError("Skupina nemá platný rámeček.")
+    left, bottom, right, top = map(float, box)
+    if not all(map(isfinite, (left, bottom, right, top))) or left >= right or bottom >= top:
+        raise ObjectError("Skupina nemá platný rámeček.")
+    return left, bottom, right, top
+
+
+def group_resources(parent_resources, form):
+    resources = pdf.Dictionary(parent_resources)
+    for category, entries in form.Resources.items():
+        if category == "/ProcSet":  # Obsolete PDF feature with no effect on painting.
+            continue
+        shared = pdf.Dictionary(resources.get(category, {}))
+        for key, value in entries.items():
+            if key in shared and shared[key] != value:
+                raise ObjectError("Zdroje skupiny mají konflikt s jiným objektem.")
+            shared[key] = value
+        resources[category] = shared
+    return resources
+
+
+def insert_group_member(document, page, operators, candidates, edit, blocked, tracked):
+    source, target = edit.get("token"), edit.get("target_group")
+    if any(type(token) is not int or token < 1 for token in (source, target)) or source == target:
+        raise ObjectError("Vyberte sousední objekt a cílovou skupinu.")
+    parent = edit.get("order_group")
+    frames = []
+    resources = page.resources
+    if parent is not None:
+        frames, operators, candidates = read_group_branch(page, operators, candidates, edit, blocked)
+        resources = frames[-1][0].Resources
+    elif source in blocked or target in blocked:
+        raise ObjectError("Skryté nebo zamčené objekty nelze seskupit.")
+    items = selected_draws(candidates, {"tokens": [source, target]})
+    first, last = items
+    if candidates.index(last) != candidates.index(first)+1:
+        raise ObjectError("Vložit lze jen sousední objekt ve stejném pořadí kresby.")
+    group = first if first.token == target else last
+    if group.kind != "form":
+        raise ObjectError("Cíl není skupina vytvořená v PDF Blacksmithu.")
+    form = resources.get("/XObject", {}).get(str(operators[group.first].operands[0]))
+    if not can_order_members(form):
+        raise ObjectError("Cíl není upravitelná skupina vytvořená v PDF Blacksmithu.")
+    plan = order_plan(operators, items)
+    if plan is None:
+        raise ObjectError("Objekt a skupinu odděluje jiná kresba nebo stav vrstvy.")
+
+    children = pikepdf_operators(form)
+    members = list(draws(page, children, resources=form.Resources))
+    if not members or extraction_state(children, members, members[0]) is None:
+        raise ObjectError("Grafický stav cílové skupiny nelze bezpečně zachovat.")
+    # Keep the older Form's clipping rectangle in its original coordinates.
+    # The new Form gets a larger box, so it can also display the new member.
+    prefix = [instruction("q")]
+    if "/Matrix" in form:
+        matrix = tuple(map(float, form.Matrix))
+        if len(matrix) != 6 or not all(map(isfinite, matrix)):
+            raise ObjectError("Skupina nemá platnou transformaci.")
+        prefix.append(instruction("cm", *matrix))
+    left, bottom, right, top = form_bounds(form)
+    prefix.extend((instruction("re", left, bottom, right-left, top-bottom), instruction("W"), instruction("n")))
+    if frames:
+        bounds = form_bounds(frames[-1][0])
+    else:
+        bounds, _ = selected_bounds(page, operators, candidates, items)
+    start, end, layers, box, paints = group_content(operators, first, plan, bounds)
+    slot = group.first - start
+    paints = [*paints[:slot], *prefix, *children, instruction("Q"), *paints[slot+1:]]
+    member = remap_content_tokens(operators, paints, (source,))[source]
+
+    new_form = object_form(document, group_resources(resources, form), box, paints)
+    new_form.PBObjectGroup = True
+    new_form.PBGroupNumber = form.get("/PBGroupNumber", next_group_number(resources))
+    if form.get("/PBGroupName") is not None:
+        new_form.PBGroupName = form.PBGroupName
+    parent_resources = with_group_xobjects(resources)
+    paint = add_group_reference(parent_resources.XObject, new_form)
+    content = [*operators[:start], paint, *remaining_state(layers), *operators[end:]]
+    parent_path = edit.get("order_group_path", "")
+    path = f"{parent_path}/{start+1}" if parent_path else str(start+1)
+    if not frames:
+        page.obj.Resources = parent_resources
+        page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+        return member, path, remap_content_tokens(operators, content, tracked)
+
+    parent_form = copy_group_contents(document, frames[-1][0], content, parent_resources)
+    write_group_branch(document, page, frames, parent_form)
+    return member, path, {token: token for token in tracked}
+
+
 def ungroup_objects(document, page, operators, candidates, edit, blocked, tracked):
     items = selected_draws(candidates, edit)
     if len(items) != 1 or items[0].kind != "form" or items[0].token in blocked:
@@ -283,16 +374,7 @@ def ungroup_objects(document, page, operators, candidates, edit, blocked, tracke
             any(key in form for key in ("/Group", "/OC", "/StructParent", "/StructParents", "/Ref"))):
         raise ObjectError("Tento formát skupiny nelze bezpečně rozdělit.")
 
-    resources = pdf.Dictionary(page.resources)
-    for category, entries in form.Resources.items():
-        if category == "/ProcSet":  # Obsolete PDF feature with no effect on painting.
-            continue
-        shared = pdf.Dictionary(resources.get(category, {}))
-        for key, value in entries.items():
-            if key in shared and shared[key] != value:
-                raise ObjectError("Zdroje skupiny mají konflikt s jiným objektem na stránce.")
-            shared[key] = value
-        resources[category] = shared
+    resources = group_resources(page.resources, form)
 
     children = pikepdf_operators(form)
     paints = list(draws(page, children, resources=resources))

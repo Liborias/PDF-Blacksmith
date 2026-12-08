@@ -37,7 +37,7 @@ func (a *app) canOrderLayerMember(row layerTreeRow) bool {
 	v, key := a.view, a.layers.key
 	return !a.busy && !a.full && !a.objects.crop.active && v.ready() && !v.overview &&
 		key.tab == a.activeTab && key.generation == v.generation && key.source == v.order[v.page] &&
-		v.workingPages[key.source][inventoryTarget{object: row.rootObject}] == 0
+		a.workingRowState(row) == 0 && v.workingPages[key.source][inventoryTarget{object: row.rootObject}] == 0
 }
 
 func (a *app) editLayerMember(row layerTreeRow, id int) {
