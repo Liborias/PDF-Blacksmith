@@ -262,6 +262,8 @@ def check_native_split(exe, separation=False):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     if sys.argv[1] == "unpack":
         unpack_runtime(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
     elif sys.argv[1] == "split":
