@@ -299,3 +299,8 @@ Dynamická CZ/EN vysvětlivka přímo pod volbou režimu: Kompozitní – výsle
 
 ### Zjednodušení separací – schváleno 29. 11. 2026
 Pouze dva uživatelské režimy: Barevné separace (výchozí), Stupně šedi – separace. Všechny desky zapnuté v barevném režimu = kompozitní náhled; zachovat původní backend full raster. Výběr všech desek nezávislý na režimu. Odstranit globální očička, akce Jen tato v řádku, opakování obnoví předchozí výběr. Zachovat přímé barvy, pokrytí, dynamické vysvětlivky a neměnit PDF.
+
+
+## Doplnění 8. 12. 2026 – jednotky typografie a jazykový audit
+Codex: samostatná preference jednotek textu a typografie nezávislá na globálních jednotkách, možnost převzetí globální jednotky u geometrických polí. Výchozí návrh: velikost písma, mezery znaků/odstavců pt, řádkování pt nebo %, odsazení mm, rozměry textového bloku globální jednotka. Jednotky v závorkách vždy odvodit ze skutečné jednotky pole; při změně nepřepisovat fyzické hodnoty. Prověřit smíšené mm/pc v aktuálním panelu. Navazuje na otevřený krok 291.7, koordinovat s Codex textovým editorem.
+Lokalizace: audit českých řetězců v EN a dalších režimech, včetně dynamických textů, tooltipů, chyb, dialogů. Rozšířit existující kanonické JSON/CSV katalogy, ne vytvářet konkurenční zdroj. Navržené jazyky CS, SK, EN, DE, ES, FR, IT, PT, PL, UK, RU, ZH, JA, KO, AR, HI; etapově, s kontrolou úplnosti klíčů, placeholderů, fallbacků, fontů, délky a RTL pro arabštinu. Rozsah a pořadí jazyků potvrdit před implementací; nejprve CS/EN audit. Zachovat stávající překlady.

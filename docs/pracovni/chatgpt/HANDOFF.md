@@ -1160,3 +1160,10 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 293.6: CI 293.3 48096655369 and 293.4 48096870238 success. 293.5 48097071452 failed only new nonmetric fine test: fixture gave .2 pt just 2.78 pixels below 5 pixel threshold; implementation correctly chose 1 pt. Fixed fixture to guarantee 10 px per finest division for all units. Branch comparison Codex ahead 20, ChatGPT ahead 130 at pre-fix, merge base 5bfa563a42ec6340253be85bccd13ce04aa69464, workspace_windows.go shared risk. No EXE pending green CI and coordinated integration.
+
+
+## Doplnění 8. 12. 2026 – jednotky typografie a jazykový audit
+Codex: samostatná preference jednotek textu a typografie nezávislá na globálních jednotkách, možnost převzetí globální jednotky u geometrických polí. Výchozí návrh: velikost písma, mezery znaků/odstavců pt, řádkování pt nebo %, odsazení mm, rozměry textového bloku globální jednotka. Jednotky v závorkách vždy odvodit ze skutečné jednotky pole; při změně nepřepisovat fyzické hodnoty. Prověřit smíšené mm/pc v aktuálním panelu. Navazuje na otevřený krok 291.7, koordinovat s Codex textovým editorem.
+Lokalizace: audit českých řetězců v EN a dalších režimech, včetně dynamických textů, tooltipů, chyb, dialogů. Rozšířit existující kanonické JSON/CSV katalogy, ne vytvářet konkurenční zdroj. Navržené jazyky CS, SK, EN, DE, ES, FR, IT, PT, PL, UK, RU, ZH, JA, KO, AR, HI; etapově, s kontrolou úplnosti klíčů, placeholderů, fallbacků, fontů, délky a RTL pro arabštinu. Rozsah a pořadí jazyků potvrdit před implementací; nejprve CS/EN audit. Zachovat stávající překlady.
+
+- 294.1: integration EXE 48099144355 built and 122 PDF tests passed; native smoke failed Unsupported Pattern. Integration-only test correction b2cbb1ca uses TryGetCurrentPattern and native BM_CLICK fallback, retains output assertions. Not yet rerun; no new EXE requested. Next verify same artifact with corrected smoke if feasible, then layer rename coordination. Codex plan updated on ChatGPT branch; Codex branch not modified.
