@@ -1112,3 +1112,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 8. 12. 2026 – 291.5 commit c9eba7b10ccb7edea5c933ed81f98fd2067fca18: formáty papíru a náhled v globálních jednotkách, CZ/EN, bez změny geometrie/ticketu; testy přidány, CI čeká, čítač 8/8. Dále N-up mezery, odsazení odstavce po koordinaci, audit 291. Poté adaptivní mřížka 0,2 mm a skutečné dělení podle jednotek; inline přejmenování vrstvy (Enter/Esc); Ctrl+G/Ctrl+U po kontrole konfliktů; diagnostika kontextového menu. Prioritně Codex: skupiny textu a smíšené skupiny text/grafika/výplně, přetažení pořadí vrstvy a přesná pozice ve skupině, backend kontextových příkazů. Zachovat editovatelnost, pořadí kresby, transformace, ořezy, undo/redo a bezpečné uložení. Koordinovat vlastnictví panelu Vrstvy. Build 48082346274 má úspěšnou kompilaci a PDF regrese, neúspěšný nativní test výběru složky/rozdělení.
+
+
+- 8. 12. 2026 – Závazný pokyn autora: až do výslovného odvolání nevytvářet pracovní ani integrační EXE bez ohledu na čítač. Pokračovat v implementaci, commitech a testech; čítač pouze evidenční. Před spuštěním CI ověřit, zda automaticky nepublikuje EXE; pokud ano, použít test-only cestu nebo kontrolu odložit. 291.5 CI 48091732677 success; 291.6 rozpracováno.
