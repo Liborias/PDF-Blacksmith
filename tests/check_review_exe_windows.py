@@ -29,7 +29,7 @@ def unpack_runtime(artifact, sha, run):
     start = directory - size - offset
     with ZipFile(BytesIO(data[start:directory + 22 + comment])) as runtime:
         assert runtime.testzip() is None
-        for module in ("engine.py", "object_group.py", "object_placement.py", "page_inventory.py", "split_name_import.py"):
+        for module in ("engine.py", "color_conversion.py", "proof.py", "export_target_guard.py", "export_target_protocol.py", "export_target_probe.py", "page_inventory.py"):
             # Compare against the committed bytes. Windows may check text out with CRLF.
             assert runtime.read(module) == subprocess.check_output(["git", "show", f"{sha}:{module}"]), module
         runtime.extractall("verified-runtime")
