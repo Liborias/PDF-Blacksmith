@@ -83,7 +83,13 @@ func TestLayoutGridAdaptiveFineSpacing(t *testing.T){
   d:=layoutGridDivisions(unit)
   points,_:=unit.toPoints(d[3]*20)
   var got []int32
-  visitAdaptiveLayoutGridLines(10,210,25,90,points,5,unit,func(p int32,_ bool){got=append(got,p)})
+  visitAdaptiveLayoutGridLines(10,210,25,90,points,5,unit,func(p int32,_ layoutGridTier){got=append(got,p)})
   if !slices.Equal(got,[]int32{30,40,50,60,70,80}){t.Fatalf("unit %v: %v",unit,got)}
  }
+}
+
+func TestLayoutGridAdaptiveTiers(t *testing.T){
+ var got []layoutGridTier
+ visitAdaptiveLayoutGridLines(0,600,0,600,60*measureMillimetre.pointsPerUnit(),5,measureMillimetre,func(p int32,tier layoutGridTier){if p==10||p==50||p==100{got=append(got,tier)}})
+ if !slices.Equal(got,[]layoutGridTier{gridFine,gridSecondary,gridPrimary}){t.Fatal(got)}
 }

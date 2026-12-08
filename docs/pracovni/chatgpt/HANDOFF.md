@@ -1148,3 +1148,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 293.2: separation CI 48095689716 success (includes three real color modes). Grid CI 48096032551 failed only inch label rounding expectation (Go rounds 0.03125 to 0.0312). Mark rounded inch/pica labels approximate and correct test. Unit changes now invalidate visible grid canvas in both reader roles even when rulers hidden; no raster reset. CI pending. Native UI manual smoke remains open. No EXE yet.
+
+
+- 293.3: three visual tiers for adaptive grid (alpha 62/88/119), anchored at actual physical multiples, no change to document. Added tier regression. Rulers share physical page origin but independent label density; exact tick correspondence not guaranteed. CI pending, no EXE.

@@ -30,7 +30,10 @@ func layoutGridSpacingLabels(unit measurementUnit, locale uiLocale) (major, mino
 }
 
 // Select the finest legible subdivision; anchor all levels at page origin.
-func visitAdaptiveLayoutGridLines(start,end,clipStart,clipEnd int32,pagePoints,minimumGap float64,unit measurementUnit,visit func(int32,bool)){
+type layoutGridTier uint8
+const (gridFine layoutGridTier=iota; gridSecondary; gridPrimary)
+
+func visitAdaptiveLayoutGridLines(start,end,clipStart,clipEnd int32,pagePoints,minimumGap float64,unit measurementUnit,visit func(int32,layoutGridTier)){
  if start>=end||pagePoints<=0||!measurementFinite(pagePoints)||!measurementFinite(minimumGap){return}
  clipStart,clipEnd=max(start+1,clipStart),min(end,clipEnd)
  if clipStart>=clipEnd{return}
@@ -44,14 +47,18 @@ func visitAdaptiveLayoutGridLines(start,end,clipStart,clipEnd int32,pagePoints,m
  step:=d[level]*scale
  if step<minimumGap{step*=math.Ceil(minimumGap/step)}
  if step<=0||!measurementFinite(step){return}
- majorEvery:=1
- if level>0{majorEvery=int(math.Round(d[level-1]/d[level]))}
+
  origin:=float64(start)
  first:=max(1,math.Ceil((float64(clipStart)-origin-.5)/step))
  for i:=first;;i++{
   pos:=origin+math.Round(i*step)
   if pos>=float64(clipEnd){break}
-  if pos>=float64(clipStart){visit(int32(pos),math.Mod(i,float64(majorEvery))==0)}
+  if pos>=float64(clipStart){
+   tier:=gridFine
+   multiple:=func(interval float64)bool{q:=i*step/(interval*scale);return math.Abs(q-math.Round(q))<1e-7}
+   if level==0||multiple(d[0]){tier=gridPrimary}else if multiple(d[1])||(level>1&&multiple(d[level-1])){tier=gridSecondary}
+   visit(int32(pos),tier)
+  }
  }
 }
 
