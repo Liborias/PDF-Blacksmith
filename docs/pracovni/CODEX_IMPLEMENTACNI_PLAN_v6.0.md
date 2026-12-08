@@ -40,6 +40,8 @@ Navržené pořadí vychází ze společného modelu vzorku barvy. C5 řeší pr
 5. **Chytrý kbelík v bitmapě.** Kliknutí určí souvislou oblast barevného tvaru. Výběr rozšiřovat podle podobnosti barvy v profilovaném prostoru a hranové mapy. Zohlednit i rozhraní stejně světlých barev, průhlednost, antialiasing, šum a JPEG artefakty. V náhledu nabídnout toleranci barvy, uzavírání drobných mezer a přesnost obrysu. Z masky získat vnější konturu a otvory, aproximovat je editovatelnými Bézierovými křivkami a umístit přes transformaci bitmapy na odpovídající místo v PDF. Výplň převezme reprezentativní původní barvu z vnitřku oblasti nebo uživatelem zvolený vzorek. Až do potvrzení lze porovnat obrys s originálem.
 6. **Sdílené zpracování pro Zaostřit bitmapu a Vektorizovat bitmapu.** Pracovat na kopii zdroje. Z originálu $I$ vytvořit Gaussovsky rozostřený obraz $B=G_σ * I$. Spočítat znaménkový detail $H=I-B$ a pomocí prahu $T$ potlačit slabé změny. Pro zaostření nabídnout sílu $A$, volitelnou křivku detailu a náhled výsledku $I_{sharp}=I+A·H_{upravené}$. Výpočet ve vyšší přesnosti má uchovat záporné i kladné hodnoty detailu. Náhled umožní posoudit šum, světlé lemy a ořezání tónů. Zaostření vrací bitmapu. Kbelík a samostatná vektorizace využijí rozostření a hranové vodítko při segmentaci, potom pokračují trasováním kontur podle bodu 5. Původní barvu výplně odebírat před zaostřením. Technická reference pro základní filtr: [Unsharp masking, scikit-image](https://scikit-image.org/docs/0.24.x/auto_examples/filters/plot_unsharp_mask.html).
 
+Rozšíření obou nástrojů na celou pracovní plochu je zařazeno ve [fázi 7 u přenosu mezi aplikacemi](#kapátko-a-vektorizační-kbelík-na-pracovní-ploše).
+
 **Přejímací zkoušky.** Připravit PDF s profilovanými RGB/CMYK/Gray vzorky, čistou K, pojmenovanou přímou barvou a průhledností. Po uložení a znovuotevření ověřit hodnoty vzorků i desky nezávislou čtečkou. Pro vektorový kbelík porovnat stejnou mezeru pod a nad tolerancí, dvě protínající se vrstvy, otvor uvnitř obrysu a výsledek při různém zoomu. Pro bitmapu použít komprimovaný barevný tvar s otvorem a sousední stejně světlou barvou. Zkontrolovat těsnost obrysu, editovatelnost křivek, oba zdroje výplně a polohu po otočení bitmapy. U zaostření ověřit jednotnou plochu, slabý šum a kontrastní hranu. Každá potvrzená změna musí projít Undo/Redo, exportem a opětovným otevřením.
 
 ### Podmíněné a odložené
@@ -208,6 +210,14 @@ Přidat viditelný přesun a úchyty objektů. Samostatně ověřit změnu velik
 
 ## Fáze 7 – volitelné další moduly
 OCR rekonstrukce fontu, náročnější SnapEngine, Preflight, vizuální diff, měření, batch, převody/importy cizích souborů, šipkové nálepky, rozšířená měření pokrytí, externí drag/drop mezi aplikacemi. Schvalovat individuálně a neplést rezervní ikonu s dostupnou funkcí.
+
+### Kapátko a vektorizační kbelík na pracovní ploše
+
+Pokročilá etapa u přetahování objektů z PDF Blacksmith do jiných aplikací a z jiných aplikací do PDF Blacksmith. Navazuje na kapátko, správu barev a trasování souvislé bitmapové oblasti z C2/C5.
+
+- **Kapátko.** Volba „Nabrat barvu z obrazovky“ umožní přejet z okna editoru na libovolný monitor aktuální rozšířené pracovní plochy. Lupa ukáže cílový pixel a barevný vzorek. Kliknutí potvrdí vzorek pro výplň, tah, text nebo paletu. Vzorek označit jako barvu z obrazovky a uvést použitý RGB prostor nebo předpoklad převodu. Původní CMYK složky ani název přímé barvy cizího dokumentu ze zobrazeného pixelu nelze určit.
+- **Bitmapový vektorizační kbelík.** Volba „Vybrat oblast z obrazovky“ na pokyn uživatele jednorázově zmrazí viditelnou plochu všech monitorů před vykreslením výběrové vrstvy. Uživatel vymezí výřez, případně i přes hranici monitorů, a klikne uvnitř požadovaného tvaru. Další zpracování použije jen pixely výřezu. Náhled umožní doladit barevnou toleranci a obrys včetně otvorů. Uživatel zvolí původní barvu ze snímku nebo připravený vzorek a umístí výsledný editovatelný vektor do PDF.
+- **Ovládání a ověření.** Esc v obou režimech zruší odběr, dočasný snímek se po dokončení či zrušení uvolní. Obsah chráněný proti snímání označit jako nedostupný. Ověřit monitor vlevo či nad hlavním monitorem, rozdílné škálování DPI, přesný pixel pod kurzorem a výřez přes rozhraní obrazovek. Na barevném tvaru s otvorem ověřit obě volby výplně, umístění a Undo/Redo vloženého objektu.
 
 ## Řízení kvality a forma reportu
 Za každý dokončený krok Codex předá:
