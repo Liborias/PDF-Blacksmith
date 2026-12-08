@@ -206,8 +206,19 @@ def check_native_split(exe, separation=False):
                     assert user.SendMessageTimeoutW(edit, 0x000C, 0, c.addressof(path), 2, 1500, c.byref(value))
                     assert caption(edit) == str(destination)
                     assert user.PostMessageW(accept, 0x00F5, 0, 0)
-                    wait_for(lambda: destination.is_file() and caption(window).startswith(destination.name + " ·"),
-                             "converted PDF and active output tab: " + suffix)
+                    try:
+                        wait_for(lambda: not owned("#32770", proc.pid), "save dialog closed")
+                        wait_for(lambda: destination.is_file(), "converted PDF exists: " + suffix)
+                        wait_for(lambda: caption(window).startswith(destination.name + " ·"), "active output tab: " + suffix)
+                    except AssertionError:
+                        print("Destination exists:", destination.is_file(), "files:", list(root.iterdir()), flush=True)
+                        print("Main title:", caption(window), flush=True)
+                        for hwnd in windows():
+                            pid = w.DWORD()
+                            user.GetWindowThreadProcessId(hwnd, c.byref(pid))
+                            if pid.value == proc.pid:
+                                print("Owned window:", class_name(hwnd), caption(hwnd), [(user.GetDlgCtrlID(child), class_name(child), caption(child)) for child in windows(hwnd)], flush=True)
+                        raise
                     with Pdf.open(destination) as output:
                         assert len(output.pages) == 1
                         assert not output.check_pdf_syntax()
