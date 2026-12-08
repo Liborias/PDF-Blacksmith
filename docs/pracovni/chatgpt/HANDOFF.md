@@ -1170,3 +1170,5 @@ Lokalizace: audit českých řetězců v EN a dalších režimech, včetně dyna
 
 
 - Upřesnění autora 8. 12. 2026: první etapa lokalizace CS, SK, EN, DE, ES, FR, IT, PT, PL, UK, RU. Arabštinu (RTL) a prozatím také čínštinu, japonštinu, korejštinu a hindštinu (specifické fonty, sazba a vykreslování) odložit do pozdější samostatné etapy. Architekturu katalogů ponechat rozšiřitelnou. Priorita CS/EN audit, poté další jazyky. Bez změny kódu či čítače sestavení.
+
+- 294.3: existing artifact verification run 48137742107 failed before native smoke because shallow checkout lacks original source commit; integration fix b6a92faa sets fetch-depth: 0, retry pending. Codex head 5e65a27 unchanged; compare confirms overlap working_layers_windows.go, layers_windows.go, layer_state_visual.go and new layer_group_drag_windows.go/layer_member_order_windows.go. Codex working_layers has group rename context command and member editing; do not implement against stale ChatGPT layer code. Next inspect integrated/Codex rename backend and propose ownership/merge strategy before edits. No EXE or counter change.
