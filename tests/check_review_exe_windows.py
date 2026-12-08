@@ -197,9 +197,10 @@ def check_native_split(exe, separation=False):
                     click(window, 142)
                     dialog = wait_for(lambda: owned("#32770", proc.pid), "save PDF dialog")
                     destination = root / (suffix + ".pdf")
+                    print("Save dialog:", caption(dialog), [(user.GetDlgCtrlID(hwnd), class_name(hwnd), caption(hwnd)) for hwnd in windows(dialog)], flush=True)
                     edit = wait_for(lambda: next((hwnd for hwnd in windows(dialog)
-                        if class_name(hwnd).lower() == "edit" and user.GetDlgCtrlID(hwnd) == 1152), None),
-                        "save filename field")
+                        if class_name(hwnd).lower() == "edit" and caption(hwnd).lower().endswith(".pdf")), None),
+                        "save filename field with suggested PDF name")
                     accept = wait_for(lambda: user.GetDlgItem(dialog, 1), "save button")
                     path = c.create_unicode_buffer(str(destination))
                     assert user.SendMessageTimeoutW(edit, 0x000C, 0, c.addressof(path), 2, 1500, c.byref(value))
