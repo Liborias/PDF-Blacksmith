@@ -1667,6 +1667,14 @@ func (a *app) finish(result response) {
 		}
 	} else if result.Status == "ok" && req.OpenResult {
 		a.openDocument(req.Output, a.lastPassword)
+		if req.Action == "transform" {
+			info, err := os.Stat(req.Output)
+			if err != nil || !info.Mode().IsRegular() {
+				result = operationError("Převod nevrátil existující výstupní PDF: " + req.Output)
+			} else if tab := a.openedFile(req.Output, info); tab == nil || a.activeTab != tab {
+				result = operationError("PDF bylo uloženo, ale nepodařilo se aktivovat jeho kartu: " + req.Output)
+			}
+		}
 	}
 	if result.Status == "ok" && req.Action == "scan" && result.View != nil {
 		a.view.showScan(result.View)
@@ -1703,6 +1711,13 @@ func (a *app) finish(result response) {
 	}
 	if req.Action == "sign" {
 		setText(a.certPass, "")
+	}
+	if result.Status == "error" && req.Action == "transform" && req.OpenResult {
+		message := strings.TrimSpace(result.Message)
+		if message == "" {
+			message = "Převod PDF selhal."
+		}
+		notice(a.window, message + "\n\n" + req.Output, 0x10)
 	}
 	if result.Status == "error" && (req.Action == "save_document" || req.Action == "print_page" || req.Action == "insert_pages" || req.Action == "object_edit") {
 		notice(a.window, result.Message, 0x10)
