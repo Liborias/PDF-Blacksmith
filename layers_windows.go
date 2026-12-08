@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"slices"
 	"strconv"
 	"unsafe"
 )
@@ -22,6 +23,8 @@ type inventoryItem struct {
 	GroupNumber uint64 `json:"group_number"`
 	MemberOrder *layerMemberOrder `json:"member_order"`
 	InsertGroups []int `json:"insert_groups"`
+	PaintPosition int `json:"paint_position"`
+	GroupNext int `json:"group_next"`
 	Object, Text   int // Existing object and text probe tokens in this page revision.
 	Layers         []string
 	Children       []inventoryItem
@@ -58,6 +61,7 @@ type layersPanel struct {
 	rows                                   []layerTreeRow
 	hoverLabel                             string
 	orderFocus                            layerMemberLocation
+	memberSelection                       map[string]bool
 	drag                                  layerTreeDrag
 	folded                                 map[string]bool
 	objects, text                          map[int]bool
@@ -134,6 +138,7 @@ func (a *app) syncLayersPage() {
 	needsReset := visible || p.requested || len(p.rows) > 0
 	p.key, p.model = next, nil
 	p.orderFocus = layerMemberLocation{}
+	p.memberSelection = nil
 	p.requested, p.failed, p.folded = false, false, nil
 	p.objects, p.text = nil, nil
 	if needsReset {
@@ -165,8 +170,8 @@ func (a *app) finishLayers(job readerJob) {
 		p.model = job.result.View.Inventory
 	}
 	a.rebuildLayerRows(false)
-	a.focusOrderedLayerMember()
 	a.syncLayerSelection()
+	a.focusOrderedLayerMember()
 }
 
 func (a *app) rebuildLayerRows(keepPosition bool) {
@@ -324,10 +329,10 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	fillColor(item.dc,bounds,panelColor)
 	if item.itemID>=uint32(len(p.rows)) { return true }
 	row:=p.rows[item.itemID]
-	selected:=row.item!=nil && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
+	selected:=p.memberSelection[row.id] || row.item!=nil && len(p.memberSelection)==0 && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
 	unavailable:=row.item!=nil && row.item.MemberOrder==nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
 	// Native list focus is not equivalent to actual canvas selection.
-	dragSource := p.drag.active && p.drag.source.id == row.id
+	dragSource := p.drag.active && slices.ContainsFunc(p.drag.rows, func(source layerTreeRow) bool { return source.id == row.id })
 	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected || dragSource,item.state&1!=0)
 	fillColor(item.dc,bounds,style.fill)
 	d:=a.scale
@@ -484,7 +489,7 @@ func (a *app) layerMouseAction(location uintptr, menu bool) {
 	width:=int(bounds.right-bounds.left)
 	d:=a.scale
 	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),0,d(5),d(4),d(24),0)
-	if row.branch && (row.item == nil || row.item.Object == 0 || layerChevronHit(layout,int(x-bounds.left),d(12))) {
+	if row.branch && (row.item == nil || row.item.Object == 0 && row.orderMember() == nil || layerChevronHit(layout,int(x-bounds.left),d(12))) {
 		a.foldLayerRow(row, !p.isFolded(row))
 	} else {
 		a.selectLayerItem(row)
@@ -516,7 +521,7 @@ func (a *app) layerKey(msg *winMessage) bool {
 	}
 	switch msg.wParam {
 	case 0x0d, 0x20: // Enter or Space.
-		if row.branch && (row.item == nil || row.item.Object == 0) {
+		if row.branch && (row.item == nil || row.item.Object == 0 && row.orderMember() == nil) {
 			a.foldLayerRow(row, !a.layers.isFolded(row))
 		} else {
 			a.selectLayerItem(row)
@@ -531,9 +536,15 @@ func (a *app) layerKey(msg *winMessage) bool {
 
 func (a *app) selectLayerItem(row layerTreeRow) {
 	node, v := row.item, a.view
+	if row.orderMember() != nil {
+		a.selectLayerMember(row)
+		return
+	}
 	if node == nil || a.busy || v.overview || !v.ready() || node.workingActions() == 0 || a.workingRowState(row) != 0 {
 		return
 	}
+	a.layers.memberSelection = nil
+	invalidate(a.layers.list)
 	pick := v.canvasPick()
 	pick.source, pick.mode, pick.inventory = a.layers.key.source, textObject, inventoryTarget{node.Object, node.Text}
 	pick.automatic = true
@@ -564,6 +575,7 @@ func (a *app) syncLayerSelection() {
 	}
 	if !maps.Equal(p.objects, objects) || !maps.Equal(p.text, texts) {
 		p.objects, p.text = objects, texts
+		p.memberSelection = nil
 		invalidate(p.list)
 	}
 }

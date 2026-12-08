@@ -128,8 +128,9 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 			destination = data.MemberGroupPath
 		}
 		edit.memberOrder = &layerMemberEdit{
-			page: v.page, before: layerMemberLocation{path, req.ObjectEdit.Token},
-			after: layerMemberLocation{destination, data.OrderMemberToken},
+			page: v.page,
+			before: layerMemberLocation{group: path, token: req.ObjectEdit.Token, tokens: req.ObjectEdit.Tokens},
+			after: layerMemberLocation{group: destination, token: data.OrderMemberToken, tokens: data.OrderMemberTokens},
 		}
 	}
 	if req.PageLocal && data.Pages == count && len(data.ChangedPages) != 0 {

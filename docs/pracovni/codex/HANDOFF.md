@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 8. prosince 2026 · C2.17 Přetažení výběru více objektů
+
+V panelu **Vrstvy a objekty** lze pomocí Shift přidat grafické objekty na stejné úrovni stromu. Souvislý výběr se tažením za kterýkoli označený řádek vloží na střed záhlaví sousední skupiny vytvořené v PDF Blacksmithu. Tažením na horní nebo dolní okraj záhlaví vlastní skupiny se výběr vyjme o jednu úroveň výše. Náhled u kurzoru ukazuje počet dalších objektů. Ctrl přepíná položku a Shift+Ctrl ji odebírá. Označení lze upravit také ve vnořené skupině.
+
+Vložení a vyjmutí zachovávají polohu, pořadí kresby, transformace a ořez. Při vyjmutí vzniknou samostatné objekty s vlastním grafickým stavem. Nesouvislý výběr, nepodporované mezery v kresbě a pracovní skrytí nebo zámek brání přesunu. Celý blok se zapíše jednou změnou. Zpět a Znovu obnovují odpovídající výběr.
+
+Ve Wine prošly oba směry přetažení, výběr pomocí Shift uvnitř skupiny, ochrana nesouvislého výběru a zamčeného cíle, Zpět a Znovu, potvrzené uložení a nové otevření. PDFium a Poppler vykreslily obě strany pixelově shodně po vložení a vyjmutí včetně vnořeného případu. Prošly Go testy pro Linux, kompilace a Go testy Windows x64, regrese objektů, čtečky a inventáře i 37 výstupních transakcí.
+
+Čítač společného sestavení je **8/8**. Funkční blok přesunu mezi skupinami je dokončený. Před pracovním EXE následuje obnovení informací o obou větvích a předložení rozsahu samostatné integrace ke schválení.
+
 ## 8. prosince 2026 · C2.16 Vložení a vyjmutí objektu tažením
 
 V panelu **Vrstvy a objekty** vloží tažení na střed záhlaví sousední skupiny objekt mezi její přímé členy. Přetažením člena na horní nebo dolní okraj záhlaví jeho skupiny se člen vyjme o jednu úroveň výš. U kurzoru se zobrazuje náhled řádku, platný cíl zvýrazní rámeček nebo linka. V nabídce pravého tlačítka se nabízí vložení do sousední skupiny nad nebo pod objektem.

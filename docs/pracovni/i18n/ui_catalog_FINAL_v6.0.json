@@ -4973,8 +4973,8 @@
       "status": "implemented-win32"
     },
     "win32.layers.tree.help": {
-      "cs": "Kliknutím nebo klávesou Enter vyberete dostupný objekt. Shift přidá, Ctrl přepne a Shift+Ctrl odebere položku. Šipky vlevo a vpravo sbalí a rozbalí větev. Pravým tlačítkem otevřete příkazy pořadí a skupin.",
-      "en": "Click or press Enter to select an available object. Shift adds, Ctrl toggles, and Shift+Ctrl removes an item. Use Left and Right to collapse or expand a branch. Right-click for stacking and grouping commands.",
+      "cs": "Kliknutím nebo klávesou Enter vyberete dostupný objekt. Shift přidá, Ctrl přepne a Shift+Ctrl odebere položku. Šipky vlevo a vpravo sbalí a rozbalí větev. Pravým tlačítkem otevřete příkazy pořadí a skupin. Souvislý výběr vložíte tažením na střed záhlaví sousední skupiny. Tažením na okraj vlastního záhlaví jej vyjmete.",
+      "en": "Click or press Enter to select an available object. Shift adds, Ctrl toggles, and Shift+Ctrl removes an item. Use Left and Right to collapse or expand a branch. Right-click for stacking and grouping commands. Drag a contiguous selection to the centre of an adjacent group header to insert it, or to the edge of its own group header to extract it.",
       "context": "layers.tree",
       "status": "implemented-win32"
     },

@@ -203,35 +203,36 @@ def write_group_branch(document, page, frames, replacement):
     replace_group_occurrence(document, page, page_ops, slot, replacement)
 
 
-def extraction_state(operators, members, selected):
-    layers, state = [[]], None
+def extraction_states(operators, members, tokens=()):
+    layers, states = [[]], {}
+    tokens = set(tokens)
     cursor = 0
     for member in members:
         if not apply_state(operators[cursor:member.first], layers):
             return None
-        if member == selected:
-            state = [layer[:] for layer in layers]
+        if member.token in tokens:
+            states[member.token] = [layer[:] for layer in layers]
         cursor = member.end
     if not apply_state(operators[cursor:], layers) or len(layers) != 1:
         return None
-    return state
+    return states
 
 
-def extract_group_member(document, page, operators, candidates, edit, blocked, tracked):
-    frames, local_ops, members = read_group_branch(page, operators, candidates, edit, blocked)
-    selected, = selected_draws(members, {"token": edit.get("token")})
-    layers = extraction_state(local_ops, members, selected)
-    if layers is None:
-        raise ObjectError("Člena nelze vyjmout se zachováním grafického stavu skupiny.")
-    form, parent_ops, slot, parent_resources = frames[-1]
-    resources = with_group_xobjects(parent_resources)
-    parts = []
-    position = members.index(selected)
-    if position > 0:
-        before = [*local_ops[:selected.first], *(instruction("Q") for _ in layers[1:])]
-        first = copy_group_contents(document, form, before, form.Resources)
-        parts.append(add_group_reference(resources.XObject, first))
+def contiguous_members(candidates, items):
+    position = candidates.index(items[0])
+    if candidates[position:position+len(items)] != items:
+        raise ObjectError("Vyberte souvislý úsek ve stejném pořadí kresby.")
+    return position
 
+
+def member_anchor(edit, items):
+    anchor = edit.get("token", items[0].token)
+    if type(anchor) is not int or not any(item.token == anchor for item in items):
+        raise ObjectError("Výchozí objekt není ve výběru.")
+    return anchor
+
+
+def extracted_member_form(document, form, local_ops, selected, layers, resources):
     # Keep the original Form coordinate system and clipping box attached to
     # the isolated paint, so they also travel with it in later transforms.
     member = [*chain.from_iterable(layers), *local_ops[selected.first:selected.end]]
@@ -248,26 +249,51 @@ def extract_group_member(document, page, operators, candidates, edit, blocked, t
             if child.get("/PBGroupName") is not None:
                 standalone.PBGroupName = child.PBGroupName
 
-    token = slot+len(parts)+1
-    parts.append(add_group_reference(resources.XObject, standalone))
-    if position < len(members)-1:
-        after = [*remaining_state(layers), *local_ops[selected.end:]]
-        last = copy_group_contents(document, form, after, form.Resources)
+    return standalone
+
+
+def extract_group_member(document, page, operators, candidates, edit, blocked, tracked):
+    frames, local_ops, members = read_group_branch(page, operators, candidates, edit, blocked)
+    items = selected_draws(members, edit)
+    position = contiguous_members(members, items)
+    anchor = member_anchor(edit, items)
+    states = extraction_states(local_ops, members, (item.token for item in items))
+    if states is None:
+        raise ObjectError("Výběr nelze vyjmout se zachováním grafického stavu skupiny.")
+    form, parent_ops, slot, parent_resources = frames[-1]
+    resources = with_group_xobjects(parent_resources)
+    parts = []
+    first, last = items[0], items[-1]
+    if position > 0:
+        first_layers = states[first.token]
+        before = [*local_ops[:first.first], *(instruction("Q") for _ in first_layers[1:])]
+        prefix = copy_group_contents(document, form, before, form.Resources)
+        parts.append(add_group_reference(resources.XObject, prefix))
+
+    tokens = {}
+    for item in items:
+        tokens[item.token] = slot+len(parts)+1
+        standalone = extracted_member_form(document, form, local_ops, item, states[item.token], resources)
+        parts.append(add_group_reference(resources.XObject, standalone))
+
+    if position+len(items) < len(members):
+        after = [*remaining_state(states[last.token]), *local_ops[last.end:]]
+        suffix = copy_group_contents(document, form, after, form.Resources)
         if position > 0:
-            last.PBGroupNumber = next_group_number(resources)
-            if "/PBGroupName" in last:
-                del last["/PBGroupName"]
-        parts.append(add_group_reference(resources.XObject, last))
+            suffix.PBGroupNumber = next_group_number(resources)
+            if "/PBGroupName" in suffix:
+                del suffix["/PBGroupName"]
+        parts.append(add_group_reference(resources.XObject, suffix))
 
     content = [*parent_ops[:slot], *parts, *parent_ops[slot+1:]]
     if len(frames) == 1:
         page.obj.Resources = resources
         page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
-        return token, remap_content_tokens(parent_ops, content, tracked), True
+        return tokens[anchor], list(tokens.values()), remap_content_tokens(parent_ops, content, tracked), True
 
     parent = copy_group_contents(document, frames[-2][0], content, resources)
     write_group_branch(document, page, frames[:-1], parent)
-    return token, {token: token for token in tracked}, False
+    return tokens[anchor], list(tokens.values()), {token: token for token in tracked}, False
 
 
 def form_bounds(form):
@@ -295,21 +321,24 @@ def group_resources(parent_resources, form):
 
 
 def insert_group_member(document, page, operators, candidates, edit, blocked, tracked):
-    source, target = edit.get("token"), edit.get("target_group")
-    if any(type(token) is not int or token < 1 for token in (source, target)) or source == target:
-        raise ObjectError("Vyberte sousední objekt a cílovou skupinu.")
+    target = edit.get("target_group")
+    if type(target) is not int or target < 1:
+        raise ObjectError("Vyberte sousední cílovou skupinu.")
     parent = edit.get("order_group")
     frames = []
     resources = page.resources
     if parent is not None:
         frames, operators, candidates = read_group_branch(page, operators, candidates, edit, blocked)
         resources = frames[-1][0].Resources
-    elif source in blocked or target in blocked:
+    sources = selected_draws(candidates, edit)
+    contiguous_members(candidates, sources)
+    anchor = member_anchor(edit, sources)
+    source_tokens = [item.token for item in sources]
+    if not frames and any(token in blocked for token in (*source_tokens, target)):
         raise ObjectError("Skryté nebo zamčené objekty nelze seskupit.")
-    items = selected_draws(candidates, {"tokens": [source, target]})
-    first, last = items
-    if candidates.index(last) != candidates.index(first)+1:
-        raise ObjectError("Vložit lze jen sousední objekt ve stejném pořadí kresby.")
+    items = selected_draws(candidates, {"tokens": [*source_tokens, target]})
+    contiguous_members(candidates, items)
+    first, last = items[0], items[-1]
     group = first if first.token == target else last
     if group.kind != "form":
         raise ObjectError("Cíl není skupina vytvořená v PDF Blacksmithu.")
@@ -322,7 +351,7 @@ def insert_group_member(document, page, operators, candidates, edit, blocked, tr
 
     children = pikepdf_operators(form)
     members = list(draws(page, children, resources=form.Resources))
-    if not members or extraction_state(children, members, members[0]) is None:
+    if not members or extraction_states(children, members) is None:
         raise ObjectError("Grafický stav cílové skupiny nelze bezpečně zachovat.")
     # Keep the older Form's clipping rectangle in its original coordinates.
     # The new Form gets a larger box, so it can also display the new member.
@@ -341,7 +370,7 @@ def insert_group_member(document, page, operators, candidates, edit, blocked, tr
     start, end, layers, box, paints = group_content(operators, first, plan, bounds)
     slot = group.first - start
     paints = [*paints[:slot], *prefix, *children, instruction("Q"), *paints[slot+1:]]
-    member = remap_content_tokens(operators, paints, (source,))[source]
+    tokens = remap_content_tokens(operators, paints, source_tokens)
 
     new_form = object_form(document, group_resources(resources, form), box, paints)
     new_form.PBObjectGroup = True
@@ -356,11 +385,11 @@ def insert_group_member(document, page, operators, candidates, edit, blocked, tr
     if not frames:
         page.obj.Resources = parent_resources
         page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
-        return member, path, remap_content_tokens(operators, content, tracked)
+        return tokens[anchor], [tokens[token] for token in source_tokens], path, remap_content_tokens(operators, content, tracked)
 
     parent_form = copy_group_contents(document, frames[-1][0], content, parent_resources)
     write_group_branch(document, page, frames, parent_form)
-    return member, path, {token: token for token in tracked}
+    return tokens[anchor], [tokens[token] for token in source_tokens], path, {token: token for token in tracked}
 
 
 def ungroup_objects(document, page, operators, candidates, edit, blocked, tracked):

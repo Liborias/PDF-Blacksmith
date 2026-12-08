@@ -5,7 +5,7 @@ from itertools import islice
 import pikepdf as pdf
 
 from object_edit import PAINT, draws, has_xfa, movable_widgets, object_group_name
-from object_group import MAX_FORM_DEPTH, can_order_members, extraction_state
+from object_group import MAX_FORM_DEPTH, can_order_members, extraction_states
 from object_order import describe_order_neighbors
 from text_edit import STRIKE, pikepdf_operators, strike_end
 
@@ -223,17 +223,20 @@ def inspect_page(document, page):
             by_operator = {int(item["id"].rsplit("/", 1)[-1]): item for item in target}
             linked = {}
             groups = set()
-            can_extract = orderable and extraction_state(operators, candidates.values(), next(iter(candidates.values()))) is not None
-            for token, draw in candidates.items():
+            can_extract = orderable and extraction_states(operators, candidates.values()) is not None
+            for position, (token, draw) in enumerate(candidates.items(), 1):
                 index = draw.end-2 if draw.mask else token
                 if (item := by_operator.get(index)) is None:
                     continue
+                item["paint_position"] = position
                 linked[token] = (item, {"token": token})
                 if draw.kind == "form" and can_order_members(xobjects.get(str(operators[draw.first].operands[0]))):
                     groups.add(token)
             if orderable or groups:
                 describe_order_neighbors(operators, list(candidates.values()), [order for _, order in linked.values()])
             for item, order in linked.values():
+                if "group_neighbor" in order:
+                    item["group_next"] = order["group_neighbor"]
                 targets = [order[key] for key in ("front_neighbor", "back_neighbor") if order.get(key) in groups]
                 if targets:
                     item["insert_groups"] = targets

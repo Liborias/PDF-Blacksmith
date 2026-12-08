@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type layerMemberOrder struct {
 	Token         int
@@ -15,8 +18,9 @@ type layerMemberEdit struct {
 }
 
 type layerMemberLocation struct {
-	group string
-	token int
+	group  string
+	token  int
+	tokens []int
 }
 
 func parentLayerRowID(id string) string {
@@ -38,6 +42,30 @@ func (a *app) canOrderLayerMember(row layerTreeRow) bool {
 	return !a.busy && !a.full && !a.objects.crop.active && v.ready() && !v.overview &&
 		key.tab == a.activeTab && key.generation == v.generation && key.source == v.order[v.page] &&
 		a.workingRowState(row) == 0 && v.workingPages[key.source][inventoryTarget{object: row.rootObject}] == 0
+}
+
+func (a *app) selectLayerMember(row layerTreeRow) {
+	if !a.canOrderLayerMember(row) {
+		return
+	}
+	p := &a.layers
+	change := canvasSelectionChange()
+	path := parentLayerRowID(row.id)
+	for id := range p.memberSelection {
+		if parentLayerRowID(id) != path {
+			change = replaceSelection
+			break
+		}
+	}
+	if change == replaceSelection || p.memberSelection == nil {
+		p.memberSelection = make(map[string]bool)
+	}
+	if change == subtractSelection || change == toggleSelection && p.memberSelection[row.id] {
+		delete(p.memberSelection, row.id)
+	} else {
+		p.memberSelection[row.id] = true
+	}
+	invalidate(p.list)
 }
 
 func (a *app) editLayerMember(row layerTreeRow, id int) {
@@ -98,23 +126,19 @@ func (a *app) focusOrderedLayerMember() {
 	if location.token == 0 {
 		return
 	}
+	p.memberSelection = make(map[string]bool)
 	for i, row := range p.rows {
-		if !row.matchesMemberLocation(location) {
+		if row.item == nil || parentLayerRowID(row.id) != location.group {
 			continue
 		}
-		sendMessage.Call(p.list, 0x0186, uintptr(i), 0) // LB_SETCURSEL
-		a.scrollPanes[p.list].reflow()
-		return
+		token := row.paintToken()
+		if token == location.token {
+			sendMessage.Call(p.list, 0x0186, uintptr(i), 0) // LB_SETCURSEL
+			a.scrollPanes[p.list].reflow()
+		}
+		if token == location.token || slices.Contains(location.tokens, token) {
+			p.memberSelection[row.id] = true
+		}
 	}
-}
-
-func (row layerTreeRow) matchesMemberLocation(location layerMemberLocation) bool {
-	if row.item == nil || parentLayerRowID(row.id) != location.group {
-		return false
-	}
-	if location.group == "" {
-		return row.item.Object == location.token
-	}
-	member := row.orderMember()
-	return member != nil && member.Token == location.token
+	invalidate(p.list)
 }

@@ -1289,6 +1289,110 @@ def check_insert_group_member(work):
         assert all(before[i].render(scale=2).to_pil().tobytes() == after[i].render(scale=2).to_pil().tobytes()
                    for i in range(len(before)))
 
+
+def check_batch_group_members(work):
+    fixture = work / "batch-fixtures"
+    fixture.mkdir()
+    check_group_member_order(fixture)
+    source = fixture / "member-order-shared.pdf"
+    original = source.read_bytes()
+
+    def tree(path, page=1):
+        return dispatch(dict(action="page_inventory", input=str(path), view=dict(page=page)))["inventory"]["items"]
+
+    def edit(path, output, **change):
+        view = change.pop("view", {})
+        return dispatch(dict(action="object_edit", input=str(path), output=str(output), page_local=True,
+                             object_edit=change, view=view))
+
+    def verify(path, reference=source):
+        with Pdf.open(path) as pdf:
+            assert not pdf.check_pdf_syntax()
+        with PdfDocument(reference) as before, PdfDocument(path) as after:
+            assert len(before) == len(after)
+            for i in range(len(before)):
+                assert before[i].render(scale=2).to_pil().tobytes() == after[i].render(scale=2).to_pil().tobytes()
+        assert tree(path, 2) == tree(reference, 2)
+
+    base, group, tail, shared = tree(source)
+    first, second, third = group["children"]
+    tokens = [first["member_order"]["token"], second["member_order"]["token"]]
+    request = dict(operation="extract_group_member", order_group=group["object"], order_group_path=group["id"],
+                   token=tokens[1], tokens=tokens[::-1])
+    excluded = work/"batch-rejected.pdf"
+    for overrides in ({"tokens": [tokens[0], third["member_order"]["token"]], "token": tokens[0]},
+                      {"view": {"blocked_objects": [group["object"]]}},
+                      {"token": third["member_order"]["token"]}):
+        try:
+            edit(source, excluded, **(request | overrides))
+        except UserError:
+            assert not excluded.exists()
+        else:
+            raise AssertionError("Invalid batch extraction wrote a PDF")
+
+    extracted = work / "batch-extracted.pdf"
+    result = edit(source, extracted, **request, view=dict(track_working_tokens=[tail["object"], shared["object"]]))
+    first, second, residual, new_tail, new_shared = tree(extracted)[1:]
+    moved = [first["object"], second["object"]]
+    assert result["changed_pages"] == [1]
+    assert result["order_member_token"] == moved[1]
+    assert result["order_member_tokens"] == moved == result["moved_selection"]["object_tokens"]
+    assert [first["children"][0]["kind"], second["children"][0]["kind"]] == ["path", "group"]
+    assert residual["name"] == group["name"] and len(residual["children"]) == 1
+    assert result["working_remap"] == {tail["object"]: new_tail["object"], shared["object"]: new_shared["object"]}
+    verify(extracted)
+
+    request = dict(operation="insert_group_member", target_group=residual["object"], token=moved[0], tokens=moved[::-1])
+    for overrides in ({"tokens": [base["object"], moved[1]], "token": moved[1]},
+                      {"tokens": [moved[1], residual["object"]], "token": moved[1]},
+                      {"view": {"blocked_objects": [moved[1]]}},
+                      {"view": {"blocked_objects": [residual["object"]]}}):
+        try:
+            edit(extracted, excluded, **(request | overrides))
+        except UserError:
+            assert not excluded.exists()
+        else:
+            raise AssertionError("Invalid batch insertion wrote a PDF")
+    inserted = work / "batch-inserted.pdf"
+    result = edit(extracted, inserted, **request)
+    destination = tree(inserted)[1]
+    assert destination["id"] == result["member_group_path"]
+    assert destination["name"] == group["name"]
+    assert [child["kind"] for child in destination["children"]] == ["form", "form", "object_group"]
+    first, second, _ = destination["children"]
+    assert result["order_member_tokens"] == [first["member_order"]["token"], second["member_order"]["token"]]
+    assert result["order_member_token"] == first["member_order"]["token"]
+    verify(inserted)
+    assert source.read_bytes() == original
+
+    nested = work / "batch-nested.pdf"
+    nested_group_order_fixture(nested)
+    root, shared, foreign = tree(nested)
+    middle = root["children"][0]
+    inner = middle["children"][0]
+    tokens = [child["member_order"]["token"] for child in inner["children"]]
+    assert len(tokens) == 2
+    detached = work / "batch-nested-detached.pdf"
+    result = edit(nested, detached, operation="extract_group_member", order_group=root["object"],
+                  order_group_path=inner["id"], token=tokens[1], tokens=tokens)
+    next_root, next_shared, next_foreign = tree(detached)
+    siblings = next_root["children"][0]["children"]
+    moved = [child["member_order"]["token"] for child in siblings[:2]]
+    assert result["order_member_tokens"] == moved and result["order_member_token"] == moved[1]
+    assert "moved_selection" not in result and next_shared == shared and next_foreign == foreign
+    verify(detached, nested)
+
+    nested_inserted = work / "batch-nested-inserted.pdf"
+    result = edit(detached, nested_inserted, operation="insert_group_member", order_group=root["object"],
+                  order_group_path=middle["id"], target_group=siblings[2]["member_order"]["token"],
+                  token=moved[0], tokens=moved)
+    nested_group, = tree(nested_inserted)[0]["children"][0]["children"]
+    assert nested_group["id"] == result["member_group_path"]
+    assert nested_group["name"] == siblings[2]["name"]
+    assert [child["kind"] for child in nested_group["children"]] == ["form", "form", "path", "group"]
+    assert result["order_member_tokens"] == [child["member_order"]["token"] for child in nested_group["children"][:2]]
+    verify(nested_inserted, nested)
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-objects-") as directory:
         check_objects(Path(directory))
@@ -1301,5 +1405,6 @@ if __name__ == "__main__":
         check_nested_group_member_order(Path(directory))
         check_extract_group_member(Path(directory))
         check_insert_group_member(Path(directory))
+        check_batch_group_members(Path(directory))
         check_shading_and_group_order(Path(directory))
     print("Object edits, image clipping, graphics state, rotated paste and bookmarks passed.")

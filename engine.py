@@ -976,6 +976,7 @@ def edit_object_document(src, request):
                 operators = pikepdf_operators(page)
                 moved = None
                 member_token = None
+                member_tokens = None
                 member_group = None
                 working_remap = {}
                 if ordering:
@@ -994,17 +995,17 @@ def edit_object_document(src, request):
                 elif extracting:
                     from object_group import extract_group_member
                     if request.get("text_selection"):
-                        raise ObjectError("Vyberte jednoho člena skupiny.")
-                    member_token, working_remap, at_page = extract_group_member(
+                        raise ObjectError("Vyberte grafické členy skupiny.")
+                    member_token, member_tokens, working_remap, at_page = extract_group_member(
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                     if at_page:
-                        moved = {"object_tokens": [member_token], "text_tokens": []}
+                        moved = {"object_tokens": member_tokens, "text_tokens": []}
                 elif inserting_member:
                     from object_group import insert_group_member
                     if request.get("text_selection"):
-                        raise ObjectError("Vyberte jeden grafický objekt.")
-                    member_token, member_group, working_remap = insert_group_member(
+                        raise ObjectError("Vyberte grafické objekty.")
+                    member_token, member_tokens, member_group, working_remap = insert_group_member(
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                 elif grouping:
@@ -1039,6 +1040,8 @@ def edit_object_document(src, request):
                     description["moved_selection"] = moved
                 if member_token is not None:
                     description["order_member_token"] = member_token
+                if member_tokens is not None:
+                    description["order_member_tokens"] = member_tokens
                 if member_group is not None:
                     description["member_group_path"] = member_group
                 if "changed_pages" in description:
