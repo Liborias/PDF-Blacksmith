@@ -224,7 +224,7 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 	mode, region := v.canvasRegionMode()
 	pos := point{x, y}
 	if message == 0x0203 {
-		if (v.selectionResizeAt(pos).active() || v.selectionRotationAt(pos) != nil) && v.beginCanvasContentMove(pick, pos) {
+		if handle, _ := v.selectionResizeAt(pos); (handle.active() || v.selectionRotationAt(pos) != nil) && v.beginCanvasContentMove(pick, pos) {
 			return true
 		}
 		if pick.source != 0 && !polygonSelectionMode(mode) {
@@ -573,18 +573,17 @@ func (a *app) setCanvasCursor() bool {
 	user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&p)))
 	user32.NewProc("ScreenToClient").Call(a.window, uintptr(unsafe.Pointer(&p)))
 	if a.view.contentMove.rotate != nil || a.view.selectionRotationAt(p) != nil {
-		cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32649) // IDC_HAND
-		user32.NewProc("SetCursor").Call(cursor)
+		user32.NewProc("SetCursor").Call(a.rotationGripCursor())
 		return true
 	}
-	resize := a.view.contentMove.resize
+	resize, skew := a.view.contentMove.resize, a.view.contentMove.skew
 	if !resize.active() {
-		resize = a.view.selectionResizeAt(p)
+		resize, skew = a.view.selectionResizeAt(p)
 	}
 	if resize.active() {
         cursorID := uintptr(32642) // IDC_SIZENWSE
         switch {
-        case a.view.contentMove.skew || a.view.contentMove.pick.source == 0 && a.view.selectionSkewRequested(resize):
+        case skew:
             cursorID = 32644 // IDC_SIZEWE
             if resize.skewAxis() == 1 {
                 cursorID = 32645 // IDC_SIZENS

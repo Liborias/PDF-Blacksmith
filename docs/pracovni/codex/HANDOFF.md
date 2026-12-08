@@ -1,5 +1,100 @@
 # Předání Codexu · PDF Blacksmith
 
+## 8. prosince 2026 · C2.17 Přetažení výběru více objektů
+
+V panelu **Vrstvy a objekty** lze pomocí Shift přidat grafické objekty na stejné úrovni stromu. Souvislý výběr se tažením za kterýkoli označený řádek vloží na střed záhlaví sousední skupiny vytvořené v PDF Blacksmithu. Tažením na horní nebo dolní okraj záhlaví vlastní skupiny se výběr vyjme o jednu úroveň výše. Náhled u kurzoru ukazuje počet dalších objektů. Ctrl přepíná položku a Shift+Ctrl ji odebírá. Označení lze upravit také ve vnořené skupině.
+
+Vložení a vyjmutí zachovávají polohu, pořadí kresby, transformace a ořez. Při vyjmutí vzniknou samostatné objekty s vlastním grafickým stavem. Nesouvislý výběr, nepodporované mezery v kresbě a pracovní skrytí nebo zámek brání přesunu. Celý blok se zapíše jednou změnou. Zpět a Znovu obnovují odpovídající výběr.
+
+Ve Wine prošly oba směry přetažení, výběr pomocí Shift uvnitř skupiny, ochrana nesouvislého výběru a zamčeného cíle, Zpět a Znovu, potvrzené uložení a nové otevření. PDFium a Poppler vykreslily obě strany pixelově shodně po vložení a vyjmutí včetně vnořeného případu. Prošly Go testy pro Linux, kompilace a Go testy Windows x64, regrese objektů, čtečky a inventáře i 37 výstupních transakcí.
+
+Čítač společného sestavení je **8/8**. Funkční blok přesunu mezi skupinami je dokončený. Před pracovním EXE následuje obnovení informací o obou větvích a předložení rozsahu samostatné integrace ke schválení.
+
+## 8. prosince 2026 · C2.16 Vložení a vyjmutí objektu tažením
+
+V panelu **Vrstvy a objekty** vloží tažení na střed záhlaví sousední skupiny objekt mezi její přímé členy. Přetažením člena na horní nebo dolní okraj záhlaví jeho skupiny se člen vyjme o jednu úroveň výš. U kurzoru se zobrazuje náhled řádku, platný cíl zvýrazní rámeček nebo linka. V nabídce pravého tlačítka se nabízí vložení do sousední skupiny nad nebo pod objektem.
+
+Vložit lze do skupiny vytvořené v Blacksmithu na stejné úrovni stromu v sousedním pořadí kresby. Obě akce zachovávají polohu, pořadí vykreslení a ořez. U vložení zůstává původní jméno cílové skupiny, její dosavadní členové i samostatné sdílené výskyty. Pracovní zámky a skrytí chrání zdroj i cíl. Po změně a při použití historie se zvýrazní příslušný řádek.
+
+Ve Wine prošlo tažení dovnitř a ven, odmítnutí nesousedního a zamčeného cíle, Ctrl+Z a Ctrl+Y, potvrzené uložení a opětovné otevření. PDFium a Poppler ověřily pixelovou shodu obou stran před a po vložení z obou stran i ve vnořené skupině. Prošly Go testy pro Linux, kompilace a Go testy Windows x64, regrese objektů, čtečky a inventáře vrstev i 37 výstupních transakcí.
+
+Čítač společného sestavení je **7/8**. Další krok k odsouhlasení je přetažení souvislého výběru více objektů při zachování jejich pořadí.
+
+## 7. prosince 2026 · C2.15 Vyjmutí člena ze skupiny
+
+V panelu **Vrstvy a objekty** je v kontextové nabídce grafického člena volba **Vyjmout ze skupiny**. Člen se přemístí o jednu úroveň výš při zachování polohy a pořadí vykreslení. Jestliže leží uprostřed, vznikne skupina před ním a skupina za ním. První zachová původní název a druhá dostane výchozí číslo.
+
+Vyjmutý člen je samostatný objekt PDF typu Form XObject se zdroji, transformací a ořezem původní kresby. Ořez se nese spolu s ním i při dalším přesunu. Vnořené seskupení vytvořené v Blacksmithu si uchová skupinové vlastnosti. Zamčený či skrytý vnější objekt chrání i vnořené členy. Příkaz je dostupný tam, kde lze bezpečně přehrát stav grafiky.
+
+PDFium a Poppler vykreslily obě strany shodně po vyjmutí prvního, prostředního, posledního i vnořeného člena. Prošla kontrola sdílených výskytů a zámků i přesun vyjmutého člena za původní hranici skupiny. Prošly Go testy pro Linux, kompilace a Go testy Windows x64, regrese objektů, čtečky a inventáře vrstev i 37 výstupních transakcí. Ve Wine prošla kontextová nabídka, ochrana zámkem a skrytím, výběr po vyjmutí, Ctrl+Z a Ctrl+Y, potvrzené uložení a opětovné otevření PDF. Samostatná kontrola ve Wine ověřila také vyjmutí ze třetí úrovně vnoření a návrat výběru v obou směrech historie.
+
+Čítač společného sestavení je **6/8**. Další krok k odsouhlasení je vložení existujícího grafického objektu do skupiny při zachování umístění a pořadí vykreslení.
+
+## 7. prosince 2026 · C2.14 Pořadí členů ve vnořených skupinách
+
+Ve stromu **Vrstvy a objekty** fungují všechny čtyři příkazy pro změnu pořadí také uvnitř vnořených skupin vytvořených v Blacksmithu. Příkaz se drží pořadí ve vybrané skupině. Pracovní zámek nebo skrytí vnější skupiny chrání i její vnořené členy. Vložené cizí skupiny zůstávají pro řazení uvnitř uzavřené.
+
+Zápis sleduje jednotlivé výskyty skupin od stránky k upravovanému členu. Zkopíruje pouze příkazy a tabulky zdrojů v dotčené větvi. Regrese používá stejnou referenci a stejné jméno zdroje u více výskytů na třech úrovních a na dvou stránkách. PDFium i Poppler po vykreslení obou stran odpovídají referenci. Prošel zpětný přesun, zámek, odmítnutí neplatné cesty i pokusu o zásah do cizí skupiny.
+
+Ve Wine prošla kontextová nabídka uvnitř vnořené skupiny, ochrana zámkem a skrytím vnější skupiny, zachování rozbalené větve a zvýraznění člena, Ctrl+Z a Ctrl+Y, potvrzené uložení a nové otevření. Prošly Go testy pro Linux, kompilace a Go testy Windows x64 i regrese inventáře vrstev, čtečky a 37 výstupních transakcí.
+
+Čítač společného sestavení je **5/8**. Další krok k odsouhlasení je vyjmout jednotlivého člena ze skupiny se zachováním jeho umístění a pořadí kresby.
+
+## 7. prosince 2026 · C2.13 Pořadí přímých členů skupiny
+
+V panelu **Vrstvy a objekty** nabízí kontextová nabídka přímého člena skupiny vytvořené v Blacksmithu volby **O úroveň výš**, **O úroveň níž**, **Přesunout do popředí** a **Přesunout do pozadí**. Příkazy se řídí dosažitelným pořadím kresby uvnitř skupiny. Pracovní zámek nebo skrytí nadřazené skupiny příkazy znepřístupní. Vnořená skupina se v této etapě posouvá jako jeden člen.
+
+Ověřeno na commitu `adda1dbf5c2f6ecfe9074110c6ecc32e714dd70b`. Ve Wine prošly všechny čtyři příkazy kontextové nabídky, zamčení a skrytí nadřazené skupiny, ponechání otevřené skupiny a přesun zvýraznění na upravený řádek, Ctrl+Z a Ctrl+Y, potvrzené uložení a nové otevření PDF. Další nezávislé kontroly zahrnuly Go testy pro Linux, kompilaci a Go testy Windows x64, PDFium a Poppler pro všechny čtyři příkazy, obrácený přesun, shodu pixelů s referencí, ořez, průhlednost, sdílený obsah a zámek. Prošly také regrese čtečky, inventáře vrstev a 37 výstupních transakcí.
+
+Čítač společného sestavení je **4/8**. Další krok k odsouhlasení je zpřístupnit stejnou změnu pořadí přímo ve vnořených skupinách vytvořených v Blacksmithu.
+
+## 7. prosince 2026 · C2.12 Smazání celé skupiny ze stromu
+
+Kontextová nabídka skupiny vytvořené v Blacksmithu má volbu **Smazat skupinu** se stávající ikonou koše. Odebere zvolený výskyt skupiny i jeho členy. Stejná nabídka obsahuje **Rozdělit skupinu**, které členy ponechá jako samostatné objekty. Smazání se zapíše do pracovní karty a lze je vrátit pomocí Ctrl+Z a obnovit pomocí Ctrl+Y.
+
+Zamčenou nebo skrytou skupinu chrání stav v rozhraní i kontrola při zápisu. Ostatní výskyty sdílené kresby zůstanou v dokumentu. Zámky, viditelnost a textové cíle okolních položek se mapují podle přeživších příkazů PDF i u shodných objektů. Testy pokrývají zámek, odmítnutí smíšeného požadavku se zamčenou položkou, přesnou identitu zbývající kresby, sdílený obsah a integritu PDF.
+
+Prošly Go testy pro Linux, kompilace a Go testy Windows x64 ve Wine i kontroly objektů, vrstev, vykreslení a 37 výstupních transakcí. Ve Wine s baleným runtime prošly kontextová nabídka, ochrana zámkem a skrytím, Ctrl+Z a Ctrl+Y, potvrzené uložení a nové otevření. PDFium po uložení a Poppler v nezávislé kontrole porovnaly obě strany s referencí pixelově.
+
+Čítač společného sestavení je **3/8**. Navazující krok k odsouhlasení je změna pořadí jednotlivých členů uvnitř skupiny.
+
+## 7. prosince 2026 · C2.11 Pojmenování skupin objektů
+
+Ve stromu **Vrstvy a objekty** nabízí pravé tlačítko na skupině vytvořené v Blacksmithu volbu **Přejmenovat skupinu**. Vlastní název se uloží do PDF a po jeho otevření se znovu zobrazí ve stromu. Prázdné pole vrátí výchozí číslovaný název. Zámek a skrytí chrání skupinu i při přejmenování. Úprava se ukládá běžnou cestou aplikace a má vlastní krok historie. Kresba a její pořadí zůstávají shodné, takže náhled stránky může použít stávající obraz.
+
+Sdílený Form XObject se při zápisu názvu osamostatní pouze pro zvolený výskyt. Další výskyty na stejné či jiné straně si ponechají své názvy, zdroje, obsah a pořadí. Regrese ověřuje český název, návrat k výchozímu názvu, ochranu zámkem, nedotčené sdílené výskyty, strukturu PDF a pixelově shodné vykreslení.
+
+Prošly Go testy na Linuxu, kompilace a Go testy Windows x64 ve Wine a kontroly objektů, inventáře vrstev, vykreslení, záložek a výstupních transakcí. V aplikaci se zabaleným Windows runtime prošla kontextová nabídka, zrušení dialogu, přejmenování, návrat k výchozímu názvu, Ctrl+Z a Ctrl+Y, potvrzené uložení a nové otevření. Ověřen je také dialog přechodu na stranu, který používá stejné ovládací prvky.
+
+Čítač společného sestavení je **2/8**.
+
+## 7. prosince 2026 · Přesun za hranici vloženého PDF z InDesignu
+
+Na dodané stránce obdélníkový ořez v bloku `/PlacedPDF` skryl vektor přesunutý za hranici vložené ilustrace. Při přesunu teď ořez z původního umístění přechází s vybranou kresbou. Ostatní kresba používá původní ořez a původní pořadí vykreslení. Samostatný přechod ve vnořeném ořezu a kompatibilní sekci `BX`/`EX` se přesouvá spolu se svým obrysem. Náhled a zápis používají stejný postup.
+
+Na dodaném PDF se podařilo zopakovat zmizení části obrysu po posunu o 80 bodů doprava a ověřit, že je po opravě v cíli viditelná a stále vybraná. Živý náhled a uložená kopie se v dotčené oblasti pixelově shodují. Ověřen je také přesun přechodu o 65 bodů. Prošly Go testy, regresní testy čtečky, objektů, inventáře vrstev a 37 testů výstupních transakcí. Test čtečky a obě reprodukce na dodané stránce prošly i se zabaleným Windows runtime ve Wine. Změna řeší opravu stejného bloku C2.10. Čítač je **1/8**.
+
+## 7. prosince 2026 · C2.10 Rozdělení skupiny a pořadí vykreslení ve stromu
+
+Panel Objekty má viditelné volby **Seskupit objekty** a **Rozdělit skupinu**. Stejné akce jsou v nabídce pravého tlačítka ve stromu **Vrstvy a objekty**, kde je kresba v popředí zobrazena nahoře. Seskupení nadále vyžaduje souvislý výběr grafických objektů. Rozdělení skupiny vytvořené v Blacksmithu obnoví samostatné původní příkazy členů, včetně jejich vnořených zdrojů, umístění a výběru. Členy lze po rozdělení posouvat i mimo původní oblast skupiny.
+
+**O úroveň výš** a **O úroveň níž** mění pořadí vykreslení o jednoho souseda. **Přesunout do popředí** a **Přesunout do pozadí** posunou jeden objekt nebo celou skupinu na dostupný konec stejného úseku kresby. Ve stromu lze akci vyvolat přímo na řádku, včetně dříve nevybrané položky. Hranice textu a značeného obsahu a skrytí nebo zamčení oddělují úseky. PDF souřadnice se při změně pořadí nemění.
+
+Přechodové malby PDF (`sh`) a inline obrázky používají stejné tokeny ve stromu i ve výběru. Úchyt otáčení dostal otočnou šipku a kurzor z existujícího symbolu. Střed hrany mění rozměr a sousední oblast podél hrany přímo spouští zkosení. Zachována je i zkratka Alt s tažením prostředního úchytu.
+
+Prošly Go testy pro Linux, kompilace a Go testy Windows x64 ve Wine a PDF kontroly objektů, inventáře vrstev, vykreslení a textu. Nové regresní případy ověřují ořez přechodu, inline obrázek, všechny směry pořadí skupiny, zámek a hranici u textu, shodu pixelů po seskupení a rozdělení a samostatný pohyb člena po rozdělení. V aplikaci ve Wine prošel výběr více řádků, seskupení, posun celé skupiny do pozadí a rozdělení z kontextové nabídky, zkosení tahem vedle úchytu bez Altu a otočení smíšeného výběru s náhledem a historií. Konkrétní neviditelný boční tvar v uživatelově dokumentu nebylo možné ověřit bez jeho PDF.
+
+Čítač společného sestavení je **1/8**.
+
+## 7. prosince 2026 · Výchozí rozsah, cílová složka a návrat k nástrojům po rozdělení PDF
+
+**Všechny strany** jsou výchozí rozsah nástroje Rozdělit PDF. Výběr miniatur z jiného nástroje výchozí rozsah nepřepisuje. Ruční výběr v otevřeném nástroji se dál promítá do rozsahu. Cílovou složku vybírá nativní dialog `IFileOpenDialog` v režimu výběru složky s výchozím umístěním u zdrojového PDF. Zrušení dialogu ukončí přípravu výstupu.
+
+Rozdělení čeká na aktivní čtení stránek a po dobu zápisu nechává již vykreslený dokument na plátně. Po dokončení se obnoví plánování náhledů a nástroje zdrojové karty jsou k dispozici. Kontrola identity zdroje probíhá také těsně před spuštěním rozdělení.
+
+Prošly Go testy na Linuxu, kompilace a Go testy pro Windows x64 ve Wine a 37 testů PDF transakcí. Ve Wine prošel výchozí rozsah s dříve vybranou miniaturou, nativní výběr složky včetně cesty s diakritikou, zrušení bez zápisu, vznik všech tří pojmenovaných a syntakticky validních PDF, neporušený zdroj, dostupnost nástrojů, otočení stránky a vrácení úpravy tlačítkem po dokončení. Vzhled systémového dialogu přímo ve Windows zbývá ověřit.
+
+Jde o opravu stejného funkčního kroku po posledním [společném sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784958821). Čítač nových implementačních kroků je 0/8. Další krok je C2.10 **Rozdělit skupinu**.
 ## 7. prosince 2026 · Ověřené společné EXE s názvy rozdělených PDF
 
 Pracovní větev `integration/exe-split-names` spojuje zdroj Codexu `0b04f947cf0858d987f0354d15e27969a78f8c13` a zdroj ChatGPT `6dff5cb1f0ba88e26609f6af5451c19fc9f3da4d`. Integrační commit je `d8d03933f79f6814f7445390fefa46cca390c7f9` a sestavovací commit `8fff662f8a7e19d8fb0012a60348dc6eded01d65`. Body obnovení mají značky `restore/exe-split-names-codex`, `restore/exe-split-names-chatgpt` a `restore/exe-split-names-chatgpt-291.4`. [CI větve ChatGPT](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784297319)

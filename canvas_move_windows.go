@@ -29,13 +29,13 @@ func (v *documentView) beginCanvasContentMove(pick textSelection, start point) b
 		return false
 	}
 	// Area tools still start a new selection normally. Alt drags existing content.
-	resize := v.selectionResizeAt(start)
+	resize, skew := v.selectionResizeAt(start)
 	rotate := v.selectionRotationAt(start)
 	if _, area := v.canvasRegionMode(); !resize.active() && rotate == nil &&
 		((area || a.canvasTextCursor) && !keyDown(0x12) || a.mode == idTextTab && a.textTool.mode == textFrame) {
 		return false
 	}
-	move := canvasContentMove{pick: pick, start: start, end: start, resize: resize, rotate: rotate, skew: rotate == nil && v.selectionSkewRequested(resize)}
+	move := canvasContentMove{pick: pick, start: start, end: start, resize: resize, rotate: rotate, skew: rotate == nil && skew}
 	v.resolveCanvasContentMove(&move)
 	r := searchRect{pick.point[0], pick.point[1], pick.point[0], pick.point[1]}
 	hit := (resize.active() || rotate != nil) && (len(move.text) != 0 || len(move.tokens) != 0)

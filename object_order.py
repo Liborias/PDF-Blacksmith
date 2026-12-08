@@ -77,23 +77,22 @@ def remaining_state(layers):
         yield from layer
 
 
-def order_plan(operators, first, second):
-    between = operators[first.end:second.first]
-    start = common_graphics_start(operators, first.first, (between,))
+def order_plan(operators, items):
+    gaps = [operators[first.end:second.first] for first, second in pairwise(items)]
+    start = common_graphics_start(operators, items[0].first, gaps)
     if start is None:
         return None
     layers = [[]]
-    if not apply_state(operators[start:first.first], layers):
+    if not apply_state(operators[start:items[0].first], layers):
         return None
     first_state = list(chain.from_iterable(layers))
-    if not apply_state(between, layers):
-        return None
-    second_state = list(chain.from_iterable(layers))
+    for gap in gaps:
+        if not apply_state(gap, layers):
+            return None
+    last_state = list(chain.from_iterable(layers))
 
-    # Consume immediate restores of scopes local to this pair. No state from
-    # either isolated paint leaks into the following original content.
-    end = close_local_scopes(operators, second.end, layers)
-    return start, end, first_state, second_state, layers
+    end = close_local_scopes(operators, items[-1].end, layers)
+    return start, end, first_state, last_state, layers
 
 
 def describe_order_neighbors(operators, candidates, objects):
@@ -101,7 +100,7 @@ def describe_order_neighbors(operators, candidates, objects):
     for first, second in pairwise(candidates):
         if first.token not in visible or second.token not in visible:
             continue
-        if order_plan(operators, first, second) is not None:
+        if order_plan(operators, (first, second)) is not None:
             visible[first.token]["front_neighbor"] = second.token
             visible[second.token]["back_neighbor"] = first.token
             visible[first.token]["group_neighbor"] = second.token
@@ -114,29 +113,73 @@ def describe_order_neighbors(operators, candidates, objects):
 
 
 def reorder_object(document, page, operators, candidates, edit, blocked, tracked):
-    token, expected = edit.get("token"), edit.get("order_neighbor")
-    if type(token) is not int or type(expected) is not int:
-        raise ObjectError("Vyberte jeden grafický objekt.")
-    index = next((i for i, item in enumerate(candidates) if item.token == token), -1)
-    neighbor = index + (1 if edit["operation"] == "raise_object" else -1)
-    if index < 0 or not 0 <= neighbor < len(candidates):
-        raise ObjectError("Objekt už je na kraji pořadí kresby.")
-    if candidates[neighbor].token != expected or {token, expected}.intersection(blocked):
-        raise ObjectError("Sousední objekt se mezitím změnil, je skrytý nebo zamčený.")
-    first, second = sorted((candidates[index], candidates[neighbor]), key=lambda item: item.first)
-    plan = order_plan(operators, first, second)
-    if plan is None:
-        raise ObjectError("Mezi těmito objekty nelze bezpečně změnit pořadí kresby.")
-
-    start, end, first_state, second_state, layers = plan
-    content = [*operators[:start],
-               instruction("q"), *second_state, *operators[second.first:second.end], instruction("Q"),
-               instruction("q"), *first_state, *operators[first.first:first.end], instruction("Q"),
-               *remaining_state(layers), *operators[end:]]
+    content = reordered_paints(operators, candidates, edit, blocked)
+    token = edit["token"]
     positions = remap_content_tokens(operators, content, (*tracked, token))
     retained = {"object_tokens": [positions[token]], "text_tokens": []}
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
     return retained, {key: positions[key] for key in tracked if key in positions}
+
+
+def reordered_paints(operators, candidates, edit, blocked, *, separate_members=False):
+    token, expected = edit.get("token"), edit.get("order_neighbor")
+    if type(token) is not int or type(expected) is not int:
+        raise ObjectError("Vyberte jeden grafický objekt.")
+    index = next((i for i, item in enumerate(candidates) if item.token == token), -1)
+    operation = edit["operation"]
+    forward = operation in {"raise_object", "raise_to_front"}
+    direction = 1 if forward else -1
+    neighbor = index + direction
+    if index < 0 or not 0 <= neighbor < len(candidates):
+        raise ObjectError("Objekt už je na kraji pořadí kresby.")
+    blocked = set(blocked)
+    if candidates[neighbor].token != expected or {token, expected}.intersection(blocked):
+        raise ObjectError("Sousední objekt se mezitím změnil, je skrytý nebo zamčený.")
+
+    if operation in {"raise_to_front", "lower_to_back"}:
+        while 0 <= neighbor + direction < len(candidates):
+            next_index = neighbor + direction
+            if candidates[next_index].token in blocked or order_plan(
+                 operators, candidates[min(neighbor, next_index):max(neighbor, next_index)+1]) is None:
+                break
+            neighbor = next_index
+    items = candidates[min(index, neighbor):max(index, neighbor)+1]
+    plan = order_plan(operators, items)
+    if plan is None:
+        raise ObjectError("Mezi těmito objekty nelze bezpečně změnit pořadí kresby.")
+
+    start, end, first_state, last_state, layers = plan
+    if separate_members:
+        members = separately_scoped(operators, items, start)
+        if members:
+            ordered = (*members[1:], members[0]) if forward else (members[-1], *members[:-1])
+            return [*operators[:start], *chain.from_iterable(ordered), *remaining_state(layers), *operators[end:]]
+    moved = candidates[index]
+    moved_state = first_state if forward else last_state
+    isolated = [instruction("q"), *moved_state, *operators[moved.first:moved.end], instruction("Q")]
+    # Keep the rest of the original paint sequence together. Replaying a
+    # separate snapshot for every underlying object grows quadratically.
+    remaining = [instruction("q"), *operators[start:moved.first], *operators[moved.end:end],
+                 *(instruction("Q") for _ in layers)]
+    ordered = (remaining, isolated) if forward else (isolated, remaining)
+    return [*operators[:start], *chain.from_iterable(ordered), *remaining_state(layers), *operators[end:]]
+
+
+def separately_scoped(operators, items, start):
+    # Direct group members stay independently reorderable after this edit.
+    # Bound duplicated graphics state and let the compact plan handle long ranges.
+    layers, members = [[]], []
+    cursor, budget = start, max(180_000, 4*len(operators))
+    for item in items:
+        if not apply_state(operators[cursor:item.first], layers):
+            return []
+        budget -= sum(map(len, layers)) + item.end - item.first + 2
+        if budget < 0:
+            return []
+        members.append([instruction("q"), *chain.from_iterable(layers),
+                        *operators[item.first:item.end], instruction("Q")])
+        cursor = item.end
+    return members
 
 
 def remap_content_tokens(operators, content, tokens):

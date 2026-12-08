@@ -7,6 +7,7 @@ from math import isfinite
 import pikepdf as pdf
 
 from object_edit import ObjectError, clip_point, draw_transform, isolated_move_span, selected_page_items, transformed_draw
+from object_placement import placed_clips, translated_placed_draw
 from text_edit import (IDENTITY, SCALE_RESTORE, TextError, code_size, decoration_rects,
                        instruction, invert, orientation_matrix, show_items, source_objects,
                        strike_marks, text_tree, transform_point, underline_marks)
@@ -139,15 +140,18 @@ def transform_selection(document, page, operators, candidates, edit, selected):
         widget = indexed[token]
         x, y, right, top = map(float, widget.Rect)
         widget.Rect = pdf.Array((*transform_point(transform, (x, y)), *transform_point(transform, (right, top))))
+    spans = [isolated_move_span(operators, item) for item in items]
+    clips = placed_clips(operators, spans) if moving else {}
     graphics, object_anchors = {}, set()
-    for item in items:
+    for item, span in zip(items, spans, strict=True):
         if retain:
-            # The original last instruction is preserved by transformed_draw.
+            # The original paint instruction remains the selection anchor.
             object_anchors.add(id(operators[item.end-1]))
-        item = isolated_move_span(operators, item)
-        for index in range(item.first+1, item.end+1):
+        for index in range(span.first+1, span.end+1):
             graphics[index] = []
-        graphics[item.first+1] = transformed_draw(operators, item, transform)
+        clip = clips.get(span.first)
+        graphics[span.first+1] = (translated_placed_draw(operators, span, transform, clip) if clip else
+                                  transformed_draw(operators, span, transform))
 
     if selected:
         runs, chosen_runs, sources, context = selected_text_runs(page, selected)

@@ -480,10 +480,48 @@ def check_coincident_moved_object(folder):
     assert [o["bounds"][0] for o in objects(again)] == [72, 71]
 
 
+def check_placed_pdf_viewport(folder):
+    src = folder / "placed-viewport.pdf"
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(360, 240))
+        page.Resources = Dictionary(Properties=Dictionary(Import=Dictionary()))
+        # The rectangular placement clips both stationary blue and selected red.
+        # Red sits in its own translated graphics save before a later foreground paint.
+        page.Contents = pdf.make_stream(b"/PlacedPDF /Import BDC q 30 55 95 50 re W n "
+                                        b"0 0 1 rg 100 60 60 35 re f "
+                                        b"q 1 0 0 1 8 0 cm 1 0 0 rg 92 66 40 20 re f Q "
+                                        b"1 0 1 rg 46 72 12 12 re f Q EMC "
+                                        b"0 1 0 rg 219 68 8 18 re f")
+        pdf.save(src)
+    unchanged = src.read_bytes()
+    api = {"input": str(src)}
+    _, red, magenta, _ = dispatch({**api, "action": "object_probe"})["object_page"]["objects"]
+    edit = {"tokens": [red["token"], magenta["token"]], "delta": [110, 0]}
+    request = {**api, "action": "object_drag_preview", "object_edit": edit,
+               "view": {"page": 1, "box": "crop", "drag_bounds": [0, 0, .8, .9], "drag_zoom": 1}}
+    preview = dispatch(request, raster=True)
+    output = folder / "moved-viewport.pdf"
+    result = dispatch({**request, "action": "object_edit", "output": str(output), "page_local": True,
+                       "object_edit": {**edit, "operation": "move_selection", "retain_selection": True}})
+    assert len(result["moved_selection"]["object_tokens"]) == 2
+    compare_drag_with_saved(preview, output, 360, 240)
+    image = pixels(screen(output, region=dict(zoom=1, x=0, y=0, width=360, height=240)))
+    assert image.getpixel((213, 165))[:3] == (255, 0, 0), "Red must appear outside the former placement"
+    assert image.getpixel((222, 165))[:3] == (0, 255, 0), "Later paint must stay above the moved object"
+    assert image.getpixel((238, 165))[:3] == (255, 255, 255), "Original clipping of red must travel with it"
+    assert image.getpixel((160, 162))[:3] == (255, 0, 255), "All selected paints should leave the old viewport"
+    assert image.getpixel((104, 170))[:3] == (0, 0, 255), "Stationary paint remains in its original slot"
+    assert image.getpixel((128, 170))[:3] == (255, 255, 255), "Stationary paint retains its original clip"
+    with Pdf.open(output) as pdf:
+        assert not pdf.check_pdf_syntax()
+    assert src.read_bytes() == unchanged
+
+
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="pdfbs-layers-") as directory:
         folder = Path(directory)
         check_layers(folder)
+        check_placed_pdf_viewport(folder)
         check_drag_order(folder)
         check_resize(folder)
         check_axis_resize(folder)

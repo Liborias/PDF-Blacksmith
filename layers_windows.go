@@ -2,6 +2,7 @@ package main
 
 import (
 	"maps"
+	"slices"
 	"strconv"
 	"unsafe"
 )
@@ -20,6 +21,10 @@ type pageInventory struct {
 type inventoryItem struct {
 	ID, Kind, Name string
 	GroupNumber uint64 `json:"group_number"`
+	MemberOrder *layerMemberOrder `json:"member_order"`
+	InsertGroups []int `json:"insert_groups"`
+	PaintPosition int `json:"paint_position"`
+	GroupNext int `json:"group_next"`
 	Object, Text   int // Existing object and text probe tokens in this page revision.
 	Layers         []string
 	Children       []inventoryItem
@@ -35,6 +40,7 @@ type inventoryTarget struct{ object, text int }
 type layerTreeRow struct {
 	id, label string
 	depth     int
+	rootObject int
 	branch    bool
 	item      *inventoryItem
 	shortLabel, state string // PDF layer state; presentation only.
@@ -54,6 +60,9 @@ type layersPanel struct {
 	requested, failed                      bool
 	rows                                   []layerTreeRow
 	hoverLabel                             string
+	orderFocus                            layerMemberLocation
+	memberSelection                       map[string]bool
+	drag                                  layerTreeDrag
 	folded                                 map[string]bool
 	objects, text                          map[int]bool
 }
@@ -90,6 +99,7 @@ func (a *app) layoutLayers() {
 	width, height := int(area.right-area.left), int(area.bottom-area.top)
 	show := width > 0 && a.visibleRightAuxiliary() == auxiliaryLayers
 	if !show {
+		a.cancelLayerDrag()
 		a.clearLayerRowTooltip()
 		pane.arrange(rect{}, false)
 		showControl(p.sidebar, false)
@@ -122,10 +132,13 @@ func (a *app) syncLayersPage() {
 	if p.key == next {
 		return
 	}
+	a.cancelLayerDrag()
 	a.clearLayerRowTooltip()
 	visible := a.visibleRightAuxiliary() == auxiliaryLayers
 	needsReset := visible || p.requested || len(p.rows) > 0
 	p.key, p.model = next, nil
+	p.orderFocus = layerMemberLocation{}
+	p.memberSelection = nil
 	p.requested, p.failed, p.folded = false, false, nil
 	p.objects, p.text = nil, nil
 	if needsReset {
@@ -158,6 +171,7 @@ func (a *app) finishLayers(job readerJob) {
 	}
 	a.rebuildLayerRows(false)
 	a.syncLayerSelection()
+	a.focusOrderedLayerMember()
 }
 
 func (a *app) rebuildLayerRows(keepPosition bool) {
@@ -243,12 +257,12 @@ func (a *app) appendLayerRows() {
 		return
 	}
 	counts := make(map[string]int)
-	var appendItems func([]inventoryItem, int, bool)
-	appendItems = func(items []inventoryItem, depth int, visible bool) {
-		for index := range items {
+	var appendItems func([]inventoryItem, int, int, bool)
+	appendItems = func(items []inventoryItem, depth, rootObject int, visible bool) {
+		for index := len(items)-1; index >= 0; index-- {
 			item := &items[index]
 			counts[item.Kind]++
-			row := layerTreeRow{id: item.ID, depth: depth, branch: len(item.Children) > 0, item: item}
+			row := layerTreeRow{id: item.ID, depth: depth, rootObject: rootObject, branch: len(item.Children) > 0, item: item}
 			if visible {
 				kindLabel:=layerItemNames[item.Kind]
 				if kindLabel=="" { kindLabel=uiObjects }
@@ -257,7 +271,9 @@ func (a *app) appendLayerRows() {
 					number = item.GroupNumber
 				}
 				row.label = a.uiText(kindLabel) + " " + strconv.FormatUint(number, 10)
-				if item.Name != "" {
+				if item.Kind == "object_group" && item.Name != "" {
+					row.label = item.Name
+				} else if item.Name != "" {
 					row.label += " · " + item.Name
 				}
 				for _, id := range item.Layers {
@@ -273,15 +289,19 @@ func (a *app) appendLayerRows() {
                     row.label += " · " + a.uiText(uiWorkingLocked)
                 }
 				// Full text remains in the native list for accessibility.
-				if layerItemUnavailable(row.branch,item.Object,item.Text) {
+				if item.MemberOrder == nil && layerItemUnavailable(row.branch,item.Object,item.Text) {
 					row.label += " · " + a.uiText(uiLayerItemUnavailable)
 				}
 				p.rows = append(p.rows, row)
 			}
-			appendItems(item.Children, depth+1, visible && !p.isFolded(row))
+			childRoot := rootObject
+			if depth == 1 {
+				childRoot = item.Object
+			}
+			appendItems(item.Children, depth+1, childRoot, visible && !p.isFolded(row))
 		}
 	}
-	appendItems(model.Items, 1, true)
+	appendItems(model.Items, 1, 0, true)
 }
 
 var layerItemNames = map[string]uiMessage{
@@ -309,12 +329,24 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	fillColor(item.dc,bounds,panelColor)
 	if item.itemID>=uint32(len(p.rows)) { return true }
 	row:=p.rows[item.itemID]
-	selected:=row.item!=nil && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
-	unavailable:=row.item!=nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
+	selected:=p.memberSelection[row.id] || row.item!=nil && len(p.memberSelection)==0 && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
+	unavailable:=row.item!=nil && row.item.MemberOrder==nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
 	// Native list focus is not equivalent to actual canvas selection.
-	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected,item.state&1!=0)
+	dragSource := p.drag.active && slices.ContainsFunc(p.drag.rows, func(source layerTreeRow) bool { return source.id == row.id })
+	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected || dragSource,item.state&1!=0)
 	fillColor(item.dc,bounds,style.fill)
 	d:=a.scale
+	if drop := p.drag.target; p.drag.active && drop.id == row.id {
+		if drop.edge == 0 {
+			rounded(item.dc, bounds, d(4), style.fill, selectionColor)
+		} else {
+			y := bounds.top
+			if drop.edge > 0 {
+				y = bounds.bottom-int32(max(1,d(2)))
+			}
+			fillColor(item.dc, rect{bounds.left, y, bounds.right, y+int32(max(1,d(2)))}, selectionColor)
+		}
+	}
 	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
 		fillColor(item.dc,rect{bounds.left,bounds.top+int32(d(2)),min(bounds.right,bounds.left+int32(max(1,d(2)))),bounds.bottom-int32(d(2))},selectionColor)
 	}
@@ -414,21 +446,32 @@ func (a *app) layerControlBounds(bounds rect) (rect, rect) {
 		rect{right - width, bounds.top, right, bounds.bottom}
 }
 
-func (a *app) layerMouseAction(location uintptr, menu bool) {
-	p := &a.layers
+func (p *layersPanel) rowAt(location uintptr) (layerTreeRow, rect, int) {
 	index, _, _ := sendMessage.Call(p.list, 0x01a9, 0, location) // LB_ITEMFROMPOINT
 	if index>>16 != 0 || index >= uintptr(len(p.rows)) {
-		return
+		return layerTreeRow{}, rect{}, -1
 	}
-	row := p.rows[index]
-	var bounds rect
-	if result,_,_:=sendMessage.Call(p.list, 0x0198, index, uintptr(unsafe.Pointer(&bounds))); int32(result)<0 { return } // LB_GETITEMRECT
+	var bounds, client rect
+	getClientRect.Call(p.list, uintptr(unsafe.Pointer(&client)))
+	if result, _, _ := sendMessage.Call(p.list, 0x0198, index, uintptr(unsafe.Pointer(&bounds))); int32(result) < 0 {
+		return layerTreeRow{}, rect{}, -1
+	}
 	x, y := int32(int16(location)), int32(int16(location>>16))
-	if !contains(bounds, x, y) {
+	if !contains(bounds, x, y) || !contains(client, x, y) {
+		return layerTreeRow{}, rect{}, -1
+	}
+	return p.rows[index], bounds, int(index)
+}
+
+func (a *app) layerMouseAction(location uintptr, menu bool) {
+	p := &a.layers
+	row, bounds, index := p.rowAt(location)
+	if index < 0 {
 		return
 	}
+	x, y := int32(int16(location)), int32(int16(location>>16))
 	if menu {
-		sendMessage.Call(p.list, 0x0186, index, 0) // LB_SETCURSEL
+		sendMessage.Call(p.list, 0x0186, uintptr(index), 0) // LB_SETCURSEL
 		a.layerWorkMenu(row, point{x, y})
 		return
 	}
@@ -446,7 +489,7 @@ func (a *app) layerMouseAction(location uintptr, menu bool) {
 	width:=int(bounds.right-bounds.left)
 	d:=a.scale
 	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),0,d(5),d(4),d(24),0)
-	if row.branch && (row.item == nil || row.item.Object == 0 || layerChevronHit(layout,int(x-bounds.left),d(12))) {
+	if row.branch && (row.item == nil || row.item.Object == 0 && row.orderMember() == nil || layerChevronHit(layout,int(x-bounds.left),d(12))) {
 		a.foldLayerRow(row, !p.isFolded(row))
 	} else {
 		a.selectLayerItem(row)
@@ -456,6 +499,10 @@ func (a *app) layerMouseAction(location uintptr, menu bool) {
 func (a *app) layerKey(msg *winMessage) bool {
 	if msg.window != a.layers.list || keyDown(0x12) {
 		return false
+	}
+	if msg.wParam == 0x1b && a.layers.drag.source.id != "" {
+		a.cancelLayerDrag()
+		return true
 	}
 	if keyDown(0x11) {
 		command, ok := viewShortcuts[documentShortcut{msg.wParam, keyDown(0x10)}]
@@ -474,7 +521,7 @@ func (a *app) layerKey(msg *winMessage) bool {
 	}
 	switch msg.wParam {
 	case 0x0d, 0x20: // Enter or Space.
-		if row.branch && (row.item == nil || row.item.Object == 0) {
+		if row.branch && (row.item == nil || row.item.Object == 0 && row.orderMember() == nil) {
 			a.foldLayerRow(row, !a.layers.isFolded(row))
 		} else {
 			a.selectLayerItem(row)
@@ -489,9 +536,15 @@ func (a *app) layerKey(msg *winMessage) bool {
 
 func (a *app) selectLayerItem(row layerTreeRow) {
 	node, v := row.item, a.view
+	if row.orderMember() != nil {
+		a.selectLayerMember(row)
+		return
+	}
 	if node == nil || a.busy || v.overview || !v.ready() || node.workingActions() == 0 || a.workingRowState(row) != 0 {
 		return
 	}
+	a.layers.memberSelection = nil
+	invalidate(a.layers.list)
 	pick := v.canvasPick()
 	pick.source, pick.mode, pick.inventory = a.layers.key.source, textObject, inventoryTarget{node.Object, node.Text}
 	pick.automatic = true
@@ -522,6 +575,7 @@ func (a *app) syncLayerSelection() {
 	}
 	if !maps.Equal(p.objects, objects) || !maps.Equal(p.text, texts) {
 		p.objects, p.text = objects, texts
+		p.memberSelection = nil
 		invalidate(p.list)
 	}
 }

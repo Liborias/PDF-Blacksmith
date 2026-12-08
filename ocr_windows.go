@@ -117,6 +117,22 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	v := a.view
 	base := v.documentContent
 	data := result.View
+	edit := pageEdit{draftBase: &base, draftAction: req.Action}
+	if req.ObjectEdit != nil && data.OrderMemberToken != 0 {
+		path := req.ObjectEdit.OrderGroupPath
+		destination := path
+		switch req.ObjectEdit.Operation {
+		case "extract_group_member":
+			destination = parentLayerRowID(path)
+		case "insert_group_member":
+			destination = data.MemberGroupPath
+		}
+		edit.memberOrder = &layerMemberEdit{
+			page: v.page,
+			before: layerMemberLocation{group: path, token: req.ObjectEdit.Token, tokens: req.ObjectEdit.Tokens},
+			after: layerMemberLocation{group: destination, token: data.OrderMemberToken, tokens: data.OrderMemberTokens},
+		}
+	}
 	if req.PageLocal && data.Pages == count && len(data.ChangedPages) != 0 {
 		for _, page := range data.ChangedPages {
 			if page < 1 || page > len(v.sizes) {
@@ -129,8 +145,13 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		next.geometry = refreshReaderGeometry(base.geometry, base.sizes, data.ChangedPages, data.ChangedPageGeometry)
 		next.draft, next.draftInfo = req.Output, info
 		next.workingPages = v.remapWorkingPages(data.ChangedPages, data.WorkingRemap)
-		next.history = []pageEdit{{draftBase: &base, draftAction: req.Action, changedPages: data.ChangedPages, damage: a.draftDamage}}
-		a.swapLocalVersion(next, data.ChangedPages, a.draftDamage, req.Action == "ocr")
+		visuallyUnchanged := req.Action == "ocr" || (req.ObjectEdit != nil &&
+			(req.ObjectEdit.Operation == "rename_object_group" || req.ObjectEdit.Operation == "extract_group_member" ||
+			req.ObjectEdit.Operation == "insert_group_member"))
+		edit.changedPages, edit.damage, edit.visuallyUnchanged = data.ChangedPages, a.draftDamage, visuallyUnchanged
+		next.history = []pageEdit{edit}
+		a.swapLocalVersion(next, data.ChangedPages, a.draftDamage, visuallyUnchanged)
+		a.restoreOrderedLayerMember(edit.memberOrder, true)
 		return true
 	}
 	if len(data.Sizes) != count {
@@ -155,7 +176,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		}
 		found = false
 	}
-	v.history = []pageEdit{{draftBase: &base, draftAction: req.Action}}
+	v.history = []pageEdit{edit}
 	v.resumeReader()
 	v.syncReadingControls()
 	v.applyDescription(result.View)
@@ -173,16 +194,18 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	v.setSearchInputs(query)
 	v.updateDocumentInfo()
 	v.changedViewport()
+	a.restoreOrderedLayerMember(edit.memberOrder, true)
 	return true
 }
 
 func (a *app) undoDocumentDraft(edit pageEdit) {
 	action := edit.draftAction
 	if len(edit.changedPages) > 0 {
-		a.swapLocalVersion(*edit.draftBase, edit.changedPages, edit.damage, action == "ocr")
+		a.swapLocalVersion(*edit.draftBase, edit.changedPages, edit.damage, edit.visuallyUnchanged)
 	} else {
 		a.restoreDocumentVersion(*edit.draftBase)
 	}
+	a.restoreOrderedLayerMember(edit.memberOrder, false)
 	messages := map[string]string{"ocr": "Poslední rozpoznávání OCR bylo vráceno.",
 		"insert_pages": "Vložení stránek bylo vráceno.", "object_edit": "Úprava objektu byla vrácena.",
 		"text_edit": "Poslední úprava textu byla vrácena."}

@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1275 {
-		t.Fatalf("got %d canonical entries, want 1275", len(uiTranslations))
+	if len(uiTranslations) != 1295 {
+		t.Fatalf("got %d canonical entries, want 1295", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -40,8 +40,21 @@ func TestUICatalogMessages(t *testing.T) {
 		{uiLayersAndObjects, "Vrstvy a objekty", "Layers and objects"},
 		{uiLayerObjectGroup, "Skupina", "Group"},
 		{uiGroupObjects, "Seskupit objekty", "Group objects"},
+		{uiObjectToBack, "Přesunout do pozadí", "Send to back"},
+		{uiObjectToFront, "Přesunout do popředí", "Bring to front"},
+		{uiObjectOrderBack, "O úroveň níž", "Send down one level"},
+		{uiObjectOrderFront, "O úroveň výš", "Bring up one level"},
+		{uiRenameObjectGroup, "Přejmenovat skupinu", "Rename group"},
+		{uiInsertIntoGroupAbove, "Vložit do skupiny nad objektem", "Add to group above"},
+		{uiInsertIntoGroupBelow, "Vložit do skupiny pod objektem", "Add to group below"},
+		{uiExtractGroupMember, "Vyjmout ze skupiny", "Extract from group"},
+		{uiDeleteObjectGroup, "Smazat skupinu", "Delete group"},
+		{uiRenameObjectGroupHint, "Prázdné pole obnoví výchozí název.", "Leave blank to restore the default name."},
+		{uiUngroupObjects, "Rozdělit skupinu", "Ungroup objects"},
 		{uiSplitNames, "Názvy výstupů (volitelné)", "Output names (optional)"},
 		{uiSplitImport, "Načíst seznam…", "Import list…"},
+		{uiSplitFolderTitle, "Vyberte složku pro rozdělené PDF", "Choose a folder for the split PDFs"},
+		{uiSplitFolderUnavailable, "Výběr složky se nepodařilo otevřít.", "The folder picker could not be opened."},
 		{uiTextStrike, "Přeškrtnutí", "Strikethrough"},
 		{uiTextSuperscript, "Horní index", "Superscript"},
 		{uiTextSubscript, "Dolní index", "Subscript"},

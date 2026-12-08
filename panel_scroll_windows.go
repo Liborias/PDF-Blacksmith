@@ -154,7 +154,12 @@ var paneSubclass = syscall.NewCallback(func(hwnd uintptr, message uint32, wParam
 	if hwnd==window.recent.list {
 		window.recentPathHover(message,wParam,lParam)
 	}
-	if hwnd==window.layers.list { window.layerRowHover(message,wParam,lParam) }
+	if hwnd == window.layers.list {
+		if window.layerDragMouse(message, wParam, lParam) {
+			return 0
+		}
+		window.layerRowHover(message, wParam, lParam)
+	}
 	window.auxiliaryRowHover(hwnd,message,wParam,lParam)
 	thumbs := window.thumbnailView(hwnd)
 	if thumbs != nil { thumbs.thumbnailHover(message,lParam) }

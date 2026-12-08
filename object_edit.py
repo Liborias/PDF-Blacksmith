@@ -19,6 +19,16 @@ class ObjectError(ValueError):
     pass
 
 
+GROUP_NAME_LIMIT = 160
+
+
+def object_group_name(form):
+    value = form.get("/PBGroupName")
+    if isinstance(value, pdf.String):
+        return " ".join(str(value).split())[:GROUP_NAME_LIMIT]
+    return ""
+
+
 PATH = {"m", "l", "c", "v", "y", "h", "re"}
 PAINT = {"S", "s", "f", "F", "f*", "B", "B*", "b", "b*"}
 STATE = {"q", "Q", "cm", "w", "J", "j", "M", "d", "ri", "i", "gs",
@@ -56,10 +66,11 @@ class ObjectDraw:
         return self.end
 
 
-def draws(page, operators):
+def draws(page, operators, *, resources=None):
     matrix, stack = IDENTITY, []
     in_text, first, simple_path = False, None, False
-    xobjects = page.resources.get("/XObject", {})
+    resources = page.resources if resources is None else resources
+    xobjects = resources.get("/XObject", {})
     skip = 0
     for index, op in enumerate(operators):
         if index < skip:
@@ -99,7 +110,11 @@ def draws(page, operators):
             # Paths defining a clip or interleaved with graphics state cannot
             # be moved as one independent paint instruction.
             simple_path = False
-        elif name == "Do":
+        elif name == "sh" and len(args) == 1:
+            yield ObjectDraw(index, index+1, "shading", matrix)
+        elif name == "INLINE IMAGE":
+            yield ObjectDraw(index, index+1, "inline_image", matrix)
+        elif name == "Do" and len(args) == 1:
             xobject = xobjects.get(str(args[0]))
             if isinstance(xobject, pdf.Stream):
                 kind = {pdf.Name.Image: "image", pdf.Name.Form: "form"}.get(xobject.get("/Subtype"))
@@ -341,6 +356,13 @@ def describe_objects(page, operators, candidates, *, outlines=True, widgets=True
                 if x0 == x1 or y0 == y1:
                     bounds = (x0-.25, y0-.25, x1+.25, y1+.25)
                 obj = {"token": token, "kind": draw.kind, "bounds": bounds}
+                if draw.kind == "form":
+                    name = operators[draw.first].operands[0]
+                    form = page.resources.get("/XObject", {}).get(str(name))
+                    if isinstance(form, pdf.Stream) and form.get("/PBObjectGroup") is True:
+                        obj["object_group"] = True
+                        if group_name := object_group_name(form):
+                            obj["group_name"] = group_name
                 if mask and outlines:
                     obj["image_mask"] = {"source_bounds": polygon_bounds(mask.source_outline()),
                                          "outline": mask.outline, "shape": mask.shape,
@@ -380,7 +402,7 @@ def selected_draws(candidates, edit):
     return items
 
 
-def modify_page(document, page, operators, candidates, edit):
+def modify_page(document, page, operators, candidates, edit, *, blocked=(), tracked=()):
     action = edit.get("operation")
     if action == "move":
         items, widgets, indexed = selected_page_items(document, page, candidates, edit)
@@ -412,8 +434,14 @@ def modify_page(document, page, operators, candidates, edit):
     if action not in {"move", "duplicate", "delete"}:
         raise ObjectError("Neznámá úprava objektu.")
     if action == "delete":
-        page.obj.Contents = document.make_stream(pdf.unparse_content_stream(omit_draws(operators, items)))
-        return
+        if not set(blocked).isdisjoint(item.token for item in items):
+            raise ObjectError("Skryté nebo zamčené objekty nelze smazat.")
+        content = omit_draws(operators, items)
+        page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+        if not tracked:
+            return {}
+        from object_order import remap_content_tokens
+        return remap_content_tokens(operators, content, tracked)
     delta = clip_point(edit.get("delta"), "posun")
     if len(items) > 1 and edit.get("grouping") == "group":
         bounds, _ = selected_bounds(page, operators, candidates, items)
@@ -421,14 +449,17 @@ def modify_page(document, page, operators, candidates, edit):
         original = omit_draws(operators, items) if action == "move" else operators
         append_forms(document, page, original, [(form, (1, 0, 0, 1, *delta))])
         return
+    from object_placement import placed_clips, translated_placed_draw
+
+    spans = [isolated_move_span(operators, item) for item in items]
+    clips = placed_clips(operators, spans) if action == "move" else {}
     combined, cursor = [], 0
-    for item in items:
-        item = isolated_move_span(operators, item)
+    for item in spans:
         combined.extend(operators[cursor:item.first])
         cursor = item.end
         if action == "duplicate":
             combined.extend(operators[item.first:item.end])
-        combined.extend(translated_draw(operators, item, delta))
+        combined.extend(translated_placed_draw(operators, item, (*IDENTITY[:4], *delta), clips.get(item.first)))
     combined.extend(operators[cursor:])
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(combined))
 
@@ -640,32 +671,40 @@ def crop_motion_preview(document, page, number, operators, items, edit, view):
 
 
 def isolated_move_span(operators, item):
-    # Producers often isolate a single image or path with q / clipping / paint / Q.
-    # Move that clip with its only paint. A clip shared with other paints stays put.
-    if item.end >= len(operators) or str(operators[item.end].operator) != "Q":
-        return item
-    clipped = False
-    prefix = []
-    for index in range(item.first-1, -1, -1):
-        op = operators[index]
-        name = str(op.operator)
-        if name == "q":
-            if not clipped:
-                return item
+    # Move a clip that encloses only the selected paint. A compatibility
+    # section and nested graphics save may enclose a single PDF shading.
+    shading = item.kind == "shading"
+    first, end, result = item.first, item.end, item
+    if (shading and first > 0 and end < len(operators) and
+            str(operators[first-1].operator) == "BX" and str(operators[end].operator) == "EX"):
+        first, end = first-1, end+1
+    clipped, transforms = False, []
+    while end < len(operators) and str(operators[end].operator) == "Q":
+        for index in range(first-1, -1, -1):
+            op = operators[index]
+            name = str(op.operator)
+            if name == "q":
+                first, end = index, end+1
+                break
+            if name not in STATE | PATH | {"W", "W*", "n"} or name == "Q":
+                return result
+            clipped |= name in {"W", "W*"}
+            if name == "cm":
+                transforms.append(tuple(map(float, op.operands)))
+        else:
+            return result
+        if clipped:
             local = IDENTITY
-            for matrix in reversed(prefix):
+            for matrix in reversed(transforms):
                 local = compose(local, matrix)
             try:
                 outer = compose(item.matrix, invert(local))
             except TextError:
-                return item
-            return replace(item, first=index, end=item.end+1, matrix=outer)
-        if name not in STATE | PATH | {"W", "W*", "n"} or name == "Q":
+                return result
+            result = replace(item, first=first, end=end, matrix=outer)
+        if not shading:
             break
-        clipped |= name in {"W", "W*"}
-        if name == "cm":
-            prefix.append(tuple(map(float, op.operands)))
-    return item
+    return result
 
 
 def draw_transform(matrix, transform):
@@ -679,10 +718,6 @@ def transformed_draw(operators, item, transform):
         raise ObjectError(str(exc)) from exc
     return [instruction("q"), instruction("cm", *local),
             *operators[item.first:item.end], instruction("Q")]
-
-
-def translated_draw(operators, item, delta):
-    return transformed_draw(operators, item, (*IDENTITY[:4], *delta))
 
 
 def omit_draws(operators, items):

@@ -34,6 +34,7 @@ var textAlignments = []string{"left", "center", "right", "justify"}
 type textSelection struct {
 	history                        *canvasSelectionState
 	inventory                      inventoryTarget
+	layerObjectAction              int
 	source, generation, mode, tool int
 	point, tolerance               textPoint
 	dragEnd textPoint

@@ -91,7 +91,16 @@ func (v *documentView) matchObjectSelection(page *objectPage, pick textSelection
 	if e.page == page && e.source == pick.source {
 		previous = e.items
 	}
+	layerAction := pick.layerObjectAction
+	pick.layerObjectAction = 0
 	v.applyObjectSelection(page, pick, combineSelection(previous, hits, pick.change, objectKey))
+	switch layerAction {
+	case idObjectUngroup, idObjectRenameGroup, idObjectDeleteGroup:
+		a.editObjectGroup(layerAction)
+	case 0:
+	default:
+		a.reorderSelectedObject(layerAction)
+	}
 }
 
 func objectKey(item pdfObject) int { return item.Token }
@@ -138,7 +147,15 @@ func (v *documentView) applyObjectSelection(page *objectPage, pick textSelection
 	case 0:
 		a.setUIMessage(e.info, uiNoEditableObject)
 	case 1:
-		a.setUIMessage(e.info, map[string]uiMessage{"path": uiVectorShape, "image": uiSelectedImage, "form": uiPDFGroup, "widget": uiSelectedWidget}[e.selected.Kind])
+		label := layerItemNames[e.selected.Kind]
+		if e.selected.ObjectGroup {
+			label = uiLayerObjectGroup
+		} else if e.selected.Kind == "image" || e.selected.Kind == "inline_image" {
+			label = uiSelectedImage
+		} else if e.selected.Kind == "widget" {
+			label = uiSelectedWidget
+		}
+		a.setUIMessage(e.info, label)
 	default:
 		a.setUIMessage(e.info, uiSelectedObjects, len(e.items))
 	}

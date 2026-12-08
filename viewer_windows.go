@@ -258,7 +258,9 @@ type pageEdit struct {
 	bookmarkSelection int
 	draftBase *documentContent
 	draftAction string
+	visuallyUnchanged bool
 	changedPages []int
+	memberOrder *layerMemberEdit
 	damage       *pageDamage
 }
 
@@ -1196,6 +1198,9 @@ func (v *documentView) schedule() {
 	}
 	if v.app.busy && v.app.pending.ReplaceSource {
 		v.app.startOverwrite()
+		return
+	}
+	if v.app.busy && v.app.pending.Action == "split" {
 		return
 	}
 	if v.running || v.path == "" || v.invalidSource || (v.secondary && !v.app.comparisonVisible()) {
