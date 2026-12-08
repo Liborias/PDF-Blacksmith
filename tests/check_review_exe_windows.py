@@ -180,16 +180,20 @@ def check_native_split(exe, separation=False):
                 wait_for(lambda: caption(window).startswith(source.name + " ·"), "source document loaded")
                 for index, suffix in enumerate(("gray", "rich_black", "k_cmyk")):
                     click(window, 106)
-                    try:
-                        combo = wait_for(lambda: control(window, 143), "separation color mode")
-                    except AssertionError:
-                        print("Window:", caption(window), flush=True)
-                        print([(user.GetDlgCtrlID(hwnd), class_name(hwnd), caption(hwnd)) for hwnd in windows(window)], flush=True)
-                        raise
+                    combo = wait_for(lambda: control(window, 2006), "visible separation choice")
+                    before = caption(combo)
+                    if index != 0 or "DeviceGray" not in before:
+                        click(window, 2006)
+                        popup = wait_for(lambda: owned("#32768", proc.pid), "native choice popup")
+                        # Native owner-drawn menu: Home selects first, Down advances.
+                        for key in [0x24] + [0x28] * index + [0x0D]:
+                            assert user.PostMessageW(popup, 0x0100, key, 0)
+                            assert user.PostMessageW(popup, 0x0101, key, 0)
+                            sleep(.15)
+                        wait_for(lambda: not owned("#32768", proc.pid), "choice popup closed")
+                        wait_for(lambda: caption(combo) != before, "choice caption changed")
+                    print("Selected color mode:", caption(combo), flush=True)
                     value = c.c_size_t()
-                    assert user.SendMessageTimeoutW(combo, 0x014E, index, 0, 2, 1500, c.byref(value))
-                    assert value.value == index
-                    assert user.PostMessageW(window, 0x0111, 143 | (1 << 16), combo)
                     click(window, 142)
                     dialog = wait_for(lambda: owned("#32770", proc.pid), "save PDF dialog")
                     destination = root / (suffix + ".pdf")
