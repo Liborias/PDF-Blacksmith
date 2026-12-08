@@ -291,3 +291,33 @@ def attach_gray_output_intent(pdf, data, label):
         OutputConditionIdentifier="CUSTOM_GRAY", OutputCondition=label,
         Info=label, DestOutputProfile=stream,
     ))])
+
+
+def normalize_gray_transparency_groups(pdf):
+    """Normalize explicit RGB blending spaces after pdfwrite Gray conversion.
+
+    Only page and ordinary Form transparency groups are changed. Soft-mask
+    groups are excluded, including forms shared with a soft mask. The caller
+    must still run the output plate validation.
+    """
+    mask_groups = set()
+    for obj in pdf.objects:
+        if isinstance(obj, (pikepdf.Dictionary, pikepdf.Stream)):
+            mask = obj.get("/SMask")
+            if isinstance(mask, pikepdf.Dictionary) and "/G" in mask:
+                mask_groups.add(mask["/G"].objgen)
+
+    changed = 0
+    for obj in _walk_streams(pdf):
+        if obj.objgen in mask_groups:
+            continue
+        group = obj.get("/Group")
+        if (isinstance(group, pikepdf.Dictionary)
+                and group.get("/S") == pikepdf.Name.Transparency
+                and group.get("/CS") == pikepdf.Name.DeviceRGB):
+            # Copy rather than mutate a potentially shared group dictionary.
+            replacement = pikepdf.Dictionary(dict(group.items()))
+            replacement["/CS"] = pikepdf.Name.DeviceGray
+            obj["/Group"] = replacement
+            changed += 1
+    return changed
