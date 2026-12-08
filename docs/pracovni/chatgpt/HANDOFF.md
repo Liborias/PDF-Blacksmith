@@ -1133,3 +1133,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 8. 12. 2026 – 292.4: export probe validity now compares cloned page order, rotations, bookmarks instead of render generation; tab, view, serial, source identity and destination protection remain. Added pure snapshot equality regression. Actual original failure not reproduced; CI pending. No EXE.
+
+
+- 292.5 audit CI definition: isolated Go target test does not compile application pageRotation/pdfBookmark definitions. Corrected snapshot to generic comparable types so isolated tests remain independent. 292.2 CI success 48094592323; new CI pending. No EXE.

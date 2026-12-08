@@ -37,8 +37,8 @@ func TestExportProbeStale(t *testing.T) {
 }
 
 func TestExportContentSnapshot(t *testing.T) {
- a:=exportContentSnapshot{order:[]int{1,2}}
- b:=exportContentSnapshot{order:[]int{1,2}}
+ a:=exportContentSnapshot[int, string]{order:[]int{1,2}}
+ b:=exportContentSnapshot[int, string]{order:[]int{1,2}}
  if !a.equal(b){t.Fatal("same content rejected")}
  b.order[0]=2
  if a.equal(b){t.Fatal("changed page order accepted")}

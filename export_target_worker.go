@@ -55,11 +55,11 @@ func (r exportProbeResult) approvalFor(current exportProbeKey) (exportTargetAppr
 }
 
 // Page content identity is independent of preview rendering generations.
-type exportContentSnapshot struct {
+type exportContentSnapshot[R, B comparable] struct {
  order []int
- rotations []pageRotation
- bookmarks []pdfBookmark
+ rotations []R
+ bookmarks []B
 }
-func (s exportContentSnapshot) equal(other exportContentSnapshot) bool {
+func (s exportContentSnapshot[R, B]) equal(other exportContentSnapshot[R, B]) bool {
  return slices.Equal(s.order,other.order)&&slices.Equal(s.rotations,other.rotations)&&slices.Equal(s.bookmarks,other.bookmarks)
 }
