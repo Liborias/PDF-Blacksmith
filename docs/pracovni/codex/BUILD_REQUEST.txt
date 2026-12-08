@@ -6,3 +6,5 @@ Obsahuje pojmenování výstupů a import názvů při rozdělení PDF.
 Použít build.sh a uložit ověřitelný archiv do GitHub Actions.
 
 Společné pracovní EXE Windows x64 po dokončení C2.17. Integrační základ edfe4e079817d53bc665279ecbcb32b111714728 spojuje Codex 5e65a27fc76ca70479429c20c3f7150275b4578d a ChatGPT eebdbb4371d891a125d9cf6c290c4bb3997fa2ba s předchozím ověřeným sestavením. Lokálně prošlo 121 testů PDF, kontroly objektů, vrstev, textu i záložek a nativní zkoušky skupin, vodítek a rozdělení ve Wine. Zkompilovat a ověřit přesný artefakt na Windows runneru.
+
+Opakování téhož milníku po zdržení při stahování balíčků. Instalační krok na integrační větvi používá hlavní zrcadlo Ubuntu a pouze nutné závislosti Inkscape. Společný kód aplikace je totožný s lokálně sestaveným a ověřeným stavem.
