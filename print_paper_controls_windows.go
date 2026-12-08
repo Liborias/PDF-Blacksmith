@@ -1,7 +1,6 @@
 package main
 
 import (
- "fmt"
  "syscall"
  "unsafe"
 )
@@ -62,12 +61,12 @@ var printPaperButtonSubclass=syscall.NewCallback(func(hwnd uintptr,msg uint32,wP
  r,_,_:=defSubclass.Call(hwnd,uintptr(msg),wParam,lParam);return r
 })
 
-func fillPrintMediaCombo(hwnd uintptr,options []printerMediaOption,selected int,withSize bool)[]printerMediaOption {
+func (a *app) fillPrintMediaCombo(hwnd uintptr,options []printerMediaOption,selected int,withSize bool)[]printerMediaOption {
  sendMessage.Call(hwnd,0x014b,0,0)
  for i,o:=range options {
   label:=o.name
   if withSize && o.width10mm>0 && o.height10mm>0 {
-   label=fmt.Sprintf("%s · %g × %g mm",label,float64(o.width10mm)/10,float64(o.height10mm)/10)
+   if size,ok:=formatPrintPaperDimensions(float64(o.width10mm)*72/254,float64(o.height10mm)*72/254,a.measurementUnit,a.uiLocale==uiCzech);ok{label+=" · "+size}
   }
   index,_,_:=sendMessage.Call(hwnd,0x0143,0,uintptr(unsafe.Pointer(wideString(label))))
   if int32(index)!=int32(i){sendMessage.Call(hwnd,0x014b,0,0);return nil}
@@ -91,8 +90,8 @@ func (a *app) refreshPrintPaperControls(d *printPreviewDialog) {
    papers,pi=printMediaChoices(d.printerMode,q.capabilities,printerFieldPaper)
    sources,si=printMediaChoices(d.printerMode,q.capabilities,printerFieldSource)
   }
-  p.paperOptions=fillPrintMediaCombo(p.paper,papers,pi,true)
-  p.sourceOptions=fillPrintMediaCombo(p.source,sources,si,false)
+  p.paperOptions=a.fillPrintMediaCombo(p.paper,papers,pi,true)
+  p.sourceOptions=a.fillPrintMediaCombo(p.source,sources,si,false)
  }
  enabled:=ready&&!d.opening
  setEnabled(p.paper,enabled&&len(p.paperOptions)>0)
