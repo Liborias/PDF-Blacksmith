@@ -90,3 +90,10 @@ func TestMeasurementUnitsChoiceOrder(t *testing.T){
  for _,i:=range []int{-1,len(choices),99}{if _,ok:=measurementUnitAt(i);ok{t.Fatal(i)}}
  if measurementUnit(255).normalized()!=measureMillimetre{t.Fatal("invalid preference did not fall back")}
 }
+
+func TestPrintPaperDimensions(t *testing.T){
+ for _,c:=range []struct{u measurementUnit;comma bool;want string}{
+ {measureMillimetre,false,"25.4 × 50.8 mm"},{measureCentimetre,true,"2,54 × 5,08 cm"},{measureInch,false,"1 × 2 in"},{measurePoint,false,"72 × 144 pt"},{measurePica,false,"6 × 12 pc"},{measurePixel,false,"96 × 192 px"},
+ }{if got,ok:=formatPrintPaperDimensions(72,144,c.u,c.comma);!ok||got!=c.want{t.Fatal(c,got,ok)}}
+ for _,v:=range []float64{0,-1,math.NaN(),math.Inf(1)}{if _,ok:=formatPrintPaperDimensions(v,72,measureMillimetre,false);ok{t.Fatal(v)}}
+}

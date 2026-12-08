@@ -17,6 +17,7 @@ type pendingExportProbe struct {
  view *documentView
  cancel context.CancelFunc
  ctx context.Context
+ content exportContentSnapshot[int, pdfBookmark]
 }
 
 func (a *app) validNoteExportRequest(req request)bool {
@@ -25,6 +26,10 @@ func (a *app) validNoteExportRequest(req request)bool {
  if !a.exportNoteOptionAvailable(req.Preset,len(req.View.Pages)==0){return false}
  if a.view.exportRotationOnly(){return slices.Equal(req.View.Order,a.view.order)&&slices.Equal(req.View.Rotations,a.view.rotations)&&len(req.View.Bookmarks)==0}
  return len(req.View.Order)==0&&len(req.View.Rotations)==0&&len(req.View.Bookmarks)==0
+}
+
+func (v *documentView) exportContentSnapshot() exportContentSnapshot[int, pdfBookmark] {
+ return exportContentSnapshot[int, pdfBookmark]{order:slices.Clone(v.order),rotations:slices.Clone(v.rotations),bookmarks:slices.Clone(v.bookmarks)}
 }
 
 func (a *app) startExportSelection(req request,suffix string) {
@@ -50,11 +55,11 @@ func (a *app) startExportSelection(req request,suffix string) {
  }
  if req.IncludeNotes==nil&&a.view.changed(){a.view.includeEdits(&req)}
  a.exportProbeSerial++
- key:=exportProbeKey{Generation:a.exportProbeSerial,Document:base,Revision:uint64(a.view.generation),Source:req.Input,Original:base,Destination:req.Output}
+ key:=exportProbeKey{Generation:a.exportProbeSerial,Document:base,Source:req.Input,Original:base,Destination:req.Output}
  ctx,cancel:=context.WithCancel(context.Background())
  probe:=request{Action:"export_target_probe",Input:key.Source,Output:key.Destination,ReplaceDocument:key.Original}
  if !a.beginJob(probe,"Ověřuji cílový soubor… (Esc: zrušit)"){cancel();return}
- a.exportProbe=&pendingExportProbe{request:req,key:key,tab:a.activeTab,view:a.view,cancel:cancel,ctx:ctx}
+ a.exportProbe=&pendingExportProbe{request:req,key:key,tab:a.activeTab,view:a.view,cancel:cancel,ctx:ctx,content:a.view.exportContentSnapshot()}
  a.launchJob(func()response{
   var sources json.RawMessage
   result:=<-startExportTargetProbe(ctx,key,func(ctx context.Context,k exportProbeKey)(json.RawMessage,error){
@@ -70,6 +75,12 @@ func (a *app) startExportSelection(req request,suffix string) {
  })
 }
 
+func (a *app) reportExportSelectionFailure(message string) {
+ if strings.TrimSpace(message)==""{message="Převod nelze spustit. Zvolte cílový soubor znovu."}
+ a.report(message)
+ notice(a.window,message,0x30)
+}
+
 func (a *app) finishExportSelection(reply response) {
  p:=a.exportProbe
  a.exportProbe=nil
@@ -79,24 +90,25 @@ func (a *app) finishExportSelection(reply response) {
  a.pending=request{}
  valid:=func()bool{
   if p.ctx.Err()!=nil||a.activeTab!=p.tab||a.view!=p.view||a.exportProbeSerial!=p.key.Generation||
-   uint64(a.view.generation)!=p.key.Revision||a.view.path!=p.key.Original||!a.view.sourceUnchanged(){return false}
+   !p.content.equal(a.view.exportContentSnapshot())||a.view.path!=p.key.Original||!a.view.sourceUnchanged(){return false}
   if p.request.IncludeNotes!=nil&&!a.validNoteExportRequest(p.request){return false}
   source,_:=a.view.readSource()
   info,_:=os.Stat(p.key.Destination)
   return source==p.key.Source&&a.openedFile(p.key.Destination,info)==nil
  }
- if !valid(){a.reportStatus("Kontrola cílového souboru zrušena nebo se dokument změnil.");return}
- if reply.Status!="ok"||reply.View==nil{a.reportStatus(reply.Message);return}
+ if p.ctx.Err()!=nil{a.reportStatus("Export zrušen.");return}
+ if !valid(){a.reportExportSelectionFailure("Kontrola cílového souboru selhala nebo se dokument změnil.");return}
+ if reply.Status!="ok"||reply.View==nil{a.reportExportSelectionFailure(reply.Message);return}
  approval,err:=newExportTargetApproval(reply.View.ExportTarget)
- if err!=nil{a.reportStatus("Cílový soubor nelze bezpečně ověřit.");return}
+ if err!=nil{a.reportExportSelectionFailure("Cílový soubor nelze bezpečně ověřit.");return}
  if approval.Overwrite&&notice(a.window,"Chcete přepsat tento výstupní soubor?\n\n"+p.request.Output,0x134)!=6{
   a.reportStatus("Export zrušen.");return
  }
- if !valid(){a.reportStatus("Dokument nebo cíl se změnil. Zvolte export znovu.");return}
+ if !valid(){a.reportExportSelectionFailure("Dokument nebo cíl se změnil. Zvolte export znovu.");return}
  // Preserve the approved public target and original document across retries.
  p.request.ReplaceDocument=p.key.Original
  p.request.ExportTarget=approval.Snapshot
  p.request.ExportSources=reply.View.ExportSources
  p.request.Overwrite=approval.Overwrite
- a.run(p.request)
+ if !a.run(p.request){a.reportExportSelectionFailure("Převod se nepodařilo spustit. Zkontrolujte zdrojové PDF a zkuste to znovu.")}
 }
