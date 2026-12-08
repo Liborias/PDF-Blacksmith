@@ -201,10 +201,10 @@ func (v *documentView) paintLayoutGrid(dc uintptr, page rect, size pageSize) {
 		alphaBlend.Call(dc, uintptr(x), uintptr(y), uintptr(width), uintptr(height), mask, 0, 0, 1, 1, opacity<<16)
 	}
 	gap := float64(v.app.scale(5))
-	visitLayoutGridLines(page.left, page.right, visible.left, visible.right, size.width, gap, func(x int32, major bool) {
+	visitAdaptiveLayoutGridLines(page.left, page.right, visible.left, visible.right, size.width, gap, v.app.measurementUnit, func(x int32, major bool) {
 		paint(x, visible.top, 1, visible.bottom-visible.top, major)
 	})
-	visitLayoutGridLines(page.top, page.bottom, visible.top, visible.bottom, size.height, gap, func(y int32, major bool) {
+	visitAdaptiveLayoutGridLines(page.top, page.bottom, visible.top, visible.bottom, size.height, gap, v.app.measurementUnit, func(y int32, major bool) {
 		paint(visible.left, y, visible.right-visible.left, 1, major)
 	})
 }

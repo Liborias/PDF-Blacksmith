@@ -5,16 +5,52 @@ import "math"
 const layoutGridMajorPoints = 5 * 72.0 / 25.4
 const layoutGridMinorPoints = layoutGridMajorPoints / 5
 
-// Unit changes affect help text only, never the fixed physical lattice.
-func layoutGridSpacingLabels(unit measurementUnit, locale uiLocale) (major, minor string) {
- unit = unit.normalized()
- label := func(points float64) string {
-  value, _ := formatMeasurementPoints(points, unit, locale == uiCzech)
-  prefix := ""
-  if unit != measureMillimetre && unit != measureCentimetre { prefix = "≈ " }
-  return prefix + value + " " + unit.symbol()
+// Coarse to fine divisions, in the selected physical unit.
+func layoutGridDivisions(unit measurementUnit) [4]float64 {
+ switch unit.normalized() {
+ case measureCentimetre: return [4]float64{1,.5,.1,.02}
+ case measureInch: return [4]float64{1,.5,.125,1.0/32}
+ case measurePoint: return [4]float64{72,12,1,.2}
+ case measurePica: return [4]float64{6,1,.5,1.0/6}
+ case measurePixel: return [4]float64{100,10,5,1}
+ default: return [4]float64{10,5,1,.2}
  }
- return label(layoutGridMajorPoints), label(layoutGridMinorPoints)
+}
+func layoutGridSpacingLabels(unit measurementUnit, locale uiLocale) (major, minor string) {
+ unit=unit.normalized()
+ d:=layoutGridDivisions(unit)
+ label:=func(value float64)string{
+  points,_:=unit.toPoints(value)
+  text,_:=formatMeasurementPoints(points,unit,locale==uiCzech)
+  return text+" "+unit.symbol()
+ }
+ return label(d[0]),label(d[3])
+}
+
+// Select the finest legible subdivision; anchor all levels at page origin.
+func visitAdaptiveLayoutGridLines(start,end,clipStart,clipEnd int32,pagePoints,minimumGap float64,unit measurementUnit,visit func(int32,bool)){
+ if start>=end||pagePoints<=0||!measurementFinite(pagePoints)||!measurementFinite(minimumGap){return}
+ clipStart,clipEnd=max(start+1,clipStart),min(end,clipEnd)
+ if clipStart>=clipEnd{return}
+ unit=unit.normalized()
+ d:=layoutGridDivisions(unit)
+ scale:=(float64(end)-float64(start))/pagePoints*unit.pointsPerUnit()
+ if scale<=0||!measurementFinite(scale){return}
+ minimumGap=max(1,minimumGap)
+ level:=0
+ for i:=1;i<len(d);i++{if d[i]*scale>=minimumGap{level=i}}
+ step:=d[level]*scale
+ if step<minimumGap{step*=math.Ceil(minimumGap/step)}
+ if step<=0||!measurementFinite(step){return}
+ majorEvery:=1
+ if level>0{majorEvery=int(math.Round(d[level-1]/d[level]))}
+ origin:=float64(start)
+ first:=max(1,math.Ceil((float64(clipStart)-origin-.5)/step))
+ for i:=first;;i++{
+  pos:=origin+math.Round(i*step)
+  if pos>=float64(clipEnd){break}
+  if pos>=float64(clipStart){visit(int32(pos),math.Mod(i,float64(majorEvery))==0)}
+ }
 }
 
 // Resolve the grid's existing semantic help keys using unit-aware

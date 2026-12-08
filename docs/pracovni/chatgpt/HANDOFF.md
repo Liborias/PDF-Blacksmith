@@ -1142,3 +1142,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 292.7: CI 48095407059 failed Windows compilation: v.rotations is []int, not []pageRotation. Corrected generic snapshot instantiation to int; no behavior change. Real color tests had not run. New CI pending. OpenResult route calls openDocument on success; native UI still unverified. No EXE.
+
+
+- 293.1: user lifts indefinite EXE ban conditionally: finish adaptive grid, verify all grid and separation tests, then coordinated EXE under prior regime. Adaptive grid now selects finest visible subdivision per global unit (mm 10/5/1/.2; cm 1/.5/.1/.02; in 1/.5/.125/1/32; pt 72/12/1/.2; pc 6/1/.5/1/6; px 100/10/5/1). Paint only; no snapping or content changes. Tests added, CI pending. Next verify redraw on unit switch, physical UserUnit, help wording and tests. No EXE yet.
