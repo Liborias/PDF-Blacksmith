@@ -1,0 +1,33 @@
+name: Verify existing adaptive grid EXE
+on:
+  push:
+    branches: [integration/exe-adaptive-grid]
+    paths: [.github/workflows/verify-adaptive-grid-artifact.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: PDFBlacksmith-review-48099144355
+          path: review-output
+          run-id: 48099144355
+          github-token: ${{ github.token }}
+      - name: Verify original executable and runtime
+        run: python tests/check_review_exe_windows.py unpack review-output 6ae89e2ff0ce06fb45dd4a07b39caaef3702bc13 48099144355
+      - name: Exercise native folder picker and split
+        run: ./verified-runtime/python.exe -B tests/check_review_exe_windows.py split review-output/PDFBlacksmith-review-6ae89e2ff0ce.exe

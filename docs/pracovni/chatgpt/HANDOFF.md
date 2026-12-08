@@ -1146,3 +1146,5 @@ Po tomto společném sestavení začíná čítač kroků Codexu opět od nuly. 
 
 
 - 293.11: EXE build 48099144355 from 6ae89e2ff0ce06fb45dd4a07b39caaef3702bc13, artifact 16184777743, 77200979 bytes, ZIP SHA256 ea26fe6d541148ddb443c8674cb6247064b75904ae6966a34dbc5b7f560265f3, expires 2027-01-07 15:55 UTC. Build, Go tests, exact EXE/runtime and 122 PDF regressions success. Native folder picker smoke fails at UIAutomation GetCurrentPattern InvokePattern Unsupported Pattern; actual manual functionality not established. Review artifact available with caveat, no full acceptance/counter reset yet. Next fix native smoke automation without bypass, then coordinate layer work and counters. https://github.com/Liborias/PDF-Blacksmith/actions/runs/48099144355/artifacts/16184777743
+
+- 294.2: dedicated Windows smoke workflow downloads existing artifact from run 48099144355, verifies original SHA/runtime and runs corrected native split test. No build request or counter change. Result pending.
