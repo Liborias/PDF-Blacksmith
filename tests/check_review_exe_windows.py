@@ -203,9 +203,7 @@ def check_native_split(exe, separation=False):
                         "native save filename edit")
                     accept = wait_for(lambda: user.GetDlgItem(dialog, 1), "save button")
                     path = c.create_unicode_buffer(str(destination))
-                    assert user.SendMessageTimeoutW(edit, 0x000C, 0, c.addressof(path), 2, 1500, c.byref(value))
-                    assert caption(edit) == str(destination)
-                    assert user.PostMessageW(accept, 0x00F5, 0, 0)
+                    select_folder_on_windows(dialog, edit, accept, destination)
                     try:
                         wait_for(lambda: not owned("#32770", proc.pid), "save dialog closed")
                         wait_for(lambda: destination.is_file(), "converted PDF exists: " + suffix)
