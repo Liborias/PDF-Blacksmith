@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/separation-native-test.yml'
       - 'tests/check_review_exe_windows.py'
+      - 'tests/test_color_conversion.py'
+      - 'color_conversion.py'
 permissions:
   contents: read
 jobs:
