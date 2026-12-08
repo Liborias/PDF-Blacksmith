@@ -185,11 +185,17 @@ def check_native_split(exe, separation=False):
                     if index != 0 or "DeviceGray" not in before:
                         click(window, 2006)
                         popup = wait_for(lambda: owned("#32768", proc.pid), "native choice popup")
-                        # Native owner-drawn menu: Home selects first, Down advances.
-                        for key in [0x24] + [0x28] * index + [0x0D]:
-                            assert user.PostMessageW(popup, 0x0100, key, 0)
-                            assert user.PostMessageW(popup, 0x0101, key, 0)
-                            sleep(.15)
+                        # Click the actual owner-drawn menu row using its screen bounds.
+                        user.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
+                        bounds = w.RECT()
+                        assert user.GetWindowRect(popup, c.byref(bounds))
+                        x = (bounds.left + bounds.right) // 2
+                        y = bounds.top + int((bounds.bottom - bounds.top) * (index + .5) / 3)
+                        user.SetCursorPos.argtypes = [c.c_int, c.c_int]
+                        assert user.SetCursorPos(x, y)
+                        sleep(.2)
+                        user.mouse_event(0x0002, 0, 0, 0, 0)
+                        user.mouse_event(0x0004, 0, 0, 0, 0)
                         wait_for(lambda: not owned("#32768", proc.pid), "choice popup closed")
                         wait_for(lambda: caption(combo) != before, "choice caption changed")
                     print("Selected color mode:", caption(combo), flush=True)
