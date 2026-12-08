@@ -17,7 +17,7 @@ type pendingExportProbe struct {
  view *documentView
  cancel context.CancelFunc
  ctx context.Context
- content exportContentSnapshot[pageRotation, pdfBookmark]
+ content exportContentSnapshot[int, pdfBookmark]
 }
 
 func (a *app) validNoteExportRequest(req request)bool {
@@ -28,8 +28,8 @@ func (a *app) validNoteExportRequest(req request)bool {
  return len(req.View.Order)==0&&len(req.View.Rotations)==0&&len(req.View.Bookmarks)==0
 }
 
-func (v *documentView) exportContentSnapshot() exportContentSnapshot[pageRotation, pdfBookmark] {
- return exportContentSnapshot[pageRotation, pdfBookmark]{order:slices.Clone(v.order),rotations:slices.Clone(v.rotations),bookmarks:slices.Clone(v.bookmarks)}
+func (v *documentView) exportContentSnapshot() exportContentSnapshot[int, pdfBookmark] {
+ return exportContentSnapshot[int, pdfBookmark]{order:slices.Clone(v.order),rotations:slices.Clone(v.rotations),bookmarks:slices.Clone(v.bookmarks)}
 }
 
 func (a *app) startExportSelection(req request,suffix string) {

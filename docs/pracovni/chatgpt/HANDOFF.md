@@ -1139,3 +1139,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 292.6: added real guarded separation copy regression for gray/rich_black/k_cmyk, probe then transform, actual pinned Ghostscript, output PDF parse, color operators and unchanged source bytes. Existing CI suite includes test module. CI pending; no native UI reproduction or EXE.
+
+
+- 292.7: CI 48095407059 failed Windows compilation: v.rotations is []int, not []pageRotation. Corrected generic snapshot instantiation to int; no behavior change. Real color tests had not run. New CI pending. OpenResult route calls openDocument on success; native UI still unverified. No EXE.
