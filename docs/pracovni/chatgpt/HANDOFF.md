@@ -1115,3 +1115,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 8. 12. 2026 – Závazný pokyn autora: až do výslovného odvolání nevytvářet pracovní ani integrační EXE bez ohledu na čítač. Pokračovat v implementaci, commitech a testech; čítač pouze evidenční. Před spuštěním CI ověřit, zda automaticky nepublikuje EXE; pokud ano, použít test-only cestu nebo kontrolu odložit. 291.5 CI 48091732677 success; 291.6 rozpracováno.
+
+
+- 8. 12. 2026 – Prioritní bug po auditu 291, před adaptivní mřížkou: Separace > Použít převod a vytvořit kopii. Dialog cílové složky/názvu funguje, po potvrzení se nic nestane a kopie nevzniká. ChatGPT diagnostikuje obsluhu příkazu, návrat dialogu, předání cíle a parametrů, spuštění převodu, výsledek a chyby; ověřit případnou souvislost s neúspěšným nativním testem výběru složky/rozdělení v integračním buildu, nepředpokládat stejnou příčinu. Zachovat originál, bezpečný zápis kopie, ověřit skutečné PDF a viditelné hlášení selhání. Pokud příčina vyžaduje zásah do backendu vlastněného Codexem, předat prioritně s reprodukcí. Zákaz EXE nadále platí.
