@@ -88,6 +88,35 @@ class ColorConversionTests(unittest.TestCase):
             self.assertEqual(group.CS, pikepdf.Name.DeviceRGB)
             self.assertEqual(normalize_gray_transparency_groups(pdf), 0)
 
+    def test_catalogue_like_serialized_shared_page_groups(self):
+        # Synthetic 16-page reproduction: no catalogue content or metadata.
+        buffer = BytesIO()
+        with pikepdf.Pdf.new() as pdf:
+            group = pdf.make_indirect(pikepdf.Dictionary(
+                S=pikepdf.Name.Transparency, CS=pikepdf.Name.DeviceRGB))
+            for index in range(16):
+                page = pdf.add_blank_page(page_size=(120, 120)).obj
+                page.Contents = pdf.make_stream(b"0.5 g 10 10 80 80 re f")
+                if index in (0, 1, 15):
+                    page.Group = group
+            pdf.save(buffer)
+        buffer.seek(0)
+        output = BytesIO()
+        with pikepdf.Pdf.open(buffer) as pdf:
+            before = [page.obj.Contents.read_bytes() for page in pdf.pages]
+            self.assertEqual(normalize_gray_transparency_groups(pdf), 3)
+            self.assertEqual(normalize_gray_transparency_groups(pdf), 0)
+            pdf.save(output)
+        output.seek(0)
+        with pikepdf.Pdf.open(output) as pdf:
+            self.assertEqual(len(pdf.pages), 16)
+            for index, page in enumerate(pdf.pages):
+                self.assertEqual(page.obj.Contents.read_bytes(), before[index])
+                if index in (0, 1, 15):
+                    self.assertEqual(page.obj.Group.CS, pikepdf.Name.DeviceGray)
+                else:
+                    self.assertNotIn("/Group", page.obj)
+
     def test_non_gray_paint_is_refused(self):
         with document(b"0.5 0 0 rg") as pdf:
             self.assertRaises(ColorConversionError, gray_to_explicit_k, pdf)
