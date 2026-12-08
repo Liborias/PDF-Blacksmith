@@ -1127,3 +1127,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 8. 12. 2026 – 291.8 audit: 291.1–291.6 implementovány, poslední CI 48093688578 success. Převody přes fyzické PDF body, px referenční 96 dpi, zobrazení bez přepisu geometrie; N-up interně mm. 291.7 otevřená výjimka pro Codex kvůli kolizi textového editoru, nikoli dokončený krok. Manuální Windows/DPI/tisk smoke neproveden; adaptivní skutečná mřížka zůstává další blok. Audit zdrojů omezen na model a N-up převody a předchozí CI, nikoli úplná ruční regrese. Následuje prioritní diagnostika Separace > Použít převod a vytvořit kopii. EXE zákaz trvá.
+
+
+- 8. 12. 2026 – 292.1/292.2: Separace používají startExportSelection a asynchronní export_target_probe. Zjištěny tiché větve reportStatus a ignorovaný návrat a.run. Doplněno viditelné hlášení selhání, prázdná zpráva má fallback, úmyslné zrušení bez modální chyby. Bez oslabení kontrol cíle/zdroje. Příčina původního selhání dosud nereprodukována; další krok prověřit generation/readSource, protokol odpovědi a transform runtime, regresní test. CI čeká, EXE zákaz trvá.

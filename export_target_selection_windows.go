@@ -70,6 +70,12 @@ func (a *app) startExportSelection(req request,suffix string) {
  })
 }
 
+func (a *app) reportExportSelectionFailure(message string) {
+ if strings.TrimSpace(message)==""{message="Převod nelze spustit. Zvolte cílový soubor znovu."}
+ a.report(message)
+ notice(a.window,message,0x30)
+}
+
 func (a *app) finishExportSelection(reply response) {
  p:=a.exportProbe
  a.exportProbe=nil
@@ -85,18 +91,19 @@ func (a *app) finishExportSelection(reply response) {
   info,_:=os.Stat(p.key.Destination)
   return source==p.key.Source&&a.openedFile(p.key.Destination,info)==nil
  }
- if !valid(){a.reportStatus("Kontrola cílového souboru zrušena nebo se dokument změnil.");return}
- if reply.Status!="ok"||reply.View==nil{a.reportStatus(reply.Message);return}
+ if p.ctx.Err()!=nil{a.reportStatus("Export zrušen.");return}
+ if !valid(){a.reportExportSelectionFailure("Kontrola cílového souboru selhala nebo se dokument změnil.");return}
+ if reply.Status!="ok"||reply.View==nil{a.reportExportSelectionFailure(reply.Message);return}
  approval,err:=newExportTargetApproval(reply.View.ExportTarget)
- if err!=nil{a.reportStatus("Cílový soubor nelze bezpečně ověřit.");return}
+ if err!=nil{a.reportExportSelectionFailure("Cílový soubor nelze bezpečně ověřit.");return}
  if approval.Overwrite&&notice(a.window,"Chcete přepsat tento výstupní soubor?\n\n"+p.request.Output,0x134)!=6{
   a.reportStatus("Export zrušen.");return
  }
- if !valid(){a.reportStatus("Dokument nebo cíl se změnil. Zvolte export znovu.");return}
+ if !valid(){a.reportExportSelectionFailure("Dokument nebo cíl se změnil. Zvolte export znovu.");return}
  // Preserve the approved public target and original document across retries.
  p.request.ReplaceDocument=p.key.Original
  p.request.ExportTarget=approval.Snapshot
  p.request.ExportSources=reply.View.ExportSources
  p.request.Overwrite=approval.Overwrite
- a.run(p.request)
+ if !a.run(p.request){a.reportExportSelectionFailure("Převod se nepodařilo spustit. Zkontrolujte zdrojové PDF a zkuste to znovu.")}
 }
