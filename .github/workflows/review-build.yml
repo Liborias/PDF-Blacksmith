@@ -4,7 +4,7 @@ on:
     types: [opened]
     branches: [codex/ui-palette-v6]
   push:
-    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names, integration/exe-object-groups]
+    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names, integration/exe-object-groups, integration/exe-adaptive-grid]
     paths:
       - docs/pracovni/chatgpt/BUILD_REQUEST.txt
       - docs/pracovni/codex/BUILD_REQUEST.txt
@@ -32,7 +32,7 @@ jobs:
           python-version: '3.12'
       - name: Install build tools
         run: |
-          if [ "$GITHUB_REF" = refs/heads/integration/exe-object-groups ]; then
+          if [ "$GITHUB_REF" = refs/heads/integration/exe-object-groups ] || [ "$GITHUB_REF" = refs/heads/integration/exe-adaptive-grid ]; then
             # The regional mirror stalled on optional GUI dependencies.
             if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
               sudo sed -i -E 's#https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' /etc/apt/sources.list.d/ubuntu.sources
@@ -69,7 +69,7 @@ jobs:
           compression-level: 0
 
   verify-object-groups:
-    if: github.ref == 'refs/heads/integration/exe-object-groups'
+    if: github.ref == 'refs/heads/integration/exe-object-groups' || github.ref == 'refs/heads/integration/exe-adaptive-grid'
     needs: build
     runs-on: windows-latest
     timeout-minutes: 12
@@ -112,7 +112,8 @@ jobs:
                "check_export_target_probe", "check_export_probe_engine", "check_export_transaction",
                "check_export_print_stage", "check_export_rgb_stage", "check_page_geometry"])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun != 121 or not result.wasSuccessful() or result.skipped:
+          expected_count = 122 if os.environ.get('GITHUB_REF') == 'refs/heads/integration/exe-adaptive-grid' else 121
+          if result.testsRun != expected_count or not result.wasSuccessful() or result.skipped:
               raise SystemExit(1)
           for script in ("check_objects.py", "check_page_inventory.py", "check_bookmarks.py"):
               runpy.run_path(str(root / "tests" / script), run_name="__main__")

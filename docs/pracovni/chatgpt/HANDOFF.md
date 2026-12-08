@@ -1140,3 +1140,6 @@ Po tomto společném sestavení začíná čítač kroků Codexu opět od nuly. 
 - 293.6: CI 293.3 48096655369 and 293.4 48096870238 success. 293.5 48097071452 failed only new nonmetric fine test: fixture gave .2 pt just 2.78 pixels below 5 pixel threshold; implementation correctly chose 1 pt. Fixed fixture to guarantee 10 px per finest division for all units. Branch comparison Codex ahead 20, ChatGPT ahead 130 at pre-fix, merge base 5bfa563a42ec6340253be85bccd13ce04aa69464, workspace_windows.go shared risk. No EXE pending green CI and coordinated integration.
 
 - 293.8a: final CI 48097395845 success. Author approved integration; combine prior integration 511d7617 with ChatGPT f3fbcb2b and Codex 5e65a27f. Preserve both catalogs and split/separation regressions. Build verification pending.
+
+
+- 293.9: build request 07660ea4 did not trigger workflow because integration branch absent from allowlist. Add exact branch to build and Windows verification conditions, preserve native smoke and raise expected PDF test count by one (122). Retry build request in same commit. Artifact pending.
