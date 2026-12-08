@@ -177,9 +177,15 @@ def check_native_split(exe, separation=False):
         try:
             window = wait_for(lambda: owned("PDFBlaksmithWindow", proc.pid), "application window")
             if separation:
+                wait_for(lambda: caption(window).startswith(source.name + " ·"), "source document loaded")
                 for index, suffix in enumerate(("gray", "rich_black", "k_cmyk")):
                     click(window, 106)
-                    combo = wait_for(lambda: control(window, 143), "separation color mode")
+                    try:
+                        combo = wait_for(lambda: control(window, 143), "separation color mode")
+                    except AssertionError:
+                        print("Window:", caption(window), flush=True)
+                        print([(user.GetDlgCtrlID(hwnd), class_name(hwnd), caption(hwnd)) for hwnd in windows(window)], flush=True)
+                        raise
                     value = c.c_size_t()
                     assert user.SendMessageTimeoutW(combo, 0x014E, index, 0, 2, 1500, c.byref(value))
                     assert value.value == index
