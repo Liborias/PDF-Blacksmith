@@ -88,7 +88,7 @@ if ($button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Patt
 
 
 def check_native_split(exe, separation=False):
-    from pikepdf import Pdf
+    from pikepdf import Pdf, parse_content_stream
 
     user = c.WinDLL("user32", use_last_error=True)
     callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -170,7 +170,7 @@ def check_native_split(exe, separation=False):
         if separation:
             with Pdf.new() as pdf:
                 page = pdf.add_blank_page(page_size=(300, 500))
-                page.obj.Contents = pdf.make_stream(b"1 0 0 rg 20 20 100 100 re f 1 0 0 0 k 140 20 100 100 re f")
+                page.obj.Contents = pdf.make_stream(b"0.4 0.3 0.2 1 k 10 10 30 30 re f")
                 pdf.save(source)
             original = source.read_bytes()
         proc = subprocess.Popen([str(exe.resolve()), str(source)])
@@ -200,6 +200,14 @@ def check_native_split(exe, separation=False):
                     with Pdf.open(destination) as output:
                         assert len(output.pages) == 1
                         assert not output.check_pdf_syntax()
+                        ops = [(list(args), str(op)) for args, op in parse_content_stream(output.pages[0])]
+                        if suffix == "rich_black":
+                            assert ([0, 0, 0, 1], "k") in ops, ops
+                        elif suffix == "k_cmyk":
+                            assert any(op == "k" for _, op in ops), ops
+                            assert all(args[:3] == [0, 0, 0] for args, op in ops if op in ("k", "K")), ops
+                        else:
+                            assert any(op in ("g", "G") for _, op in ops), ops
                     assert source.read_bytes() == original
                     tab = wait_for(lambda: next((hwnd for hwnd in windows(window)
                         if user.GetDlgCtrlID(hwnd) == 450 and caption(hwnd) == source.name), None), "original tab")
