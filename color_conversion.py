@@ -301,11 +301,28 @@ def normalize_gray_transparency_groups(pdf):
     must still run the output plate validation.
     """
     mask_groups = set()
+    seen = set()
+
+    def find_masks(obj):
+        if not isinstance(obj, (pikepdf.Dictionary, pikepdf.Stream, pikepdf.Array)):
+            return
+        if obj.is_indirect:
+            if obj.objgen in seen:
+                return
+            seen.add(obj.objgen)
+        if isinstance(obj, pikepdf.Array):
+            for child in obj:
+                find_masks(child)
+            return
+        mask = obj.get("/SMask")
+        if isinstance(mask, pikepdf.Dictionary) and "/G" in mask:
+            mask_groups.add(mask["/G"].objgen)
+        for _, child in obj.items():
+            find_masks(child)
+
+    # ExtGState and SMask dictionaries may be direct nested objects.
     for obj in pdf.objects:
-        if isinstance(obj, (pikepdf.Dictionary, pikepdf.Stream)):
-            mask = obj.get("/SMask")
-            if isinstance(mask, pikepdf.Dictionary) and "/G" in mask:
-                mask_groups.add(mask["/G"].objgen)
+        find_masks(obj)
 
     changed = 0
     for obj in _walk_streams(pdf):
