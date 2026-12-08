@@ -1143,3 +1143,6 @@ Po tomto společném sestavení začíná čítač kroků Codexu opět od nuly. 
 
 
 - 293.9: build request 07660ea4 did not trigger workflow because integration branch absent from allowlist. Add exact branch to build and Windows verification conditions, preserve native smoke and raise expected PDF test count by one (122). Retry build request in same commit. Artifact pending.
+
+
+- 293.11: EXE build 48099144355 from 6ae89e2ff0ce06fb45dd4a07b39caaef3702bc13, artifact 16184777743, 77200979 bytes, ZIP SHA256 ea26fe6d541148ddb443c8674cb6247064b75904ae6966a34dbc5b7f560265f3, expires 2027-01-07 15:55 UTC. Build, Go tests, exact EXE/runtime and 122 PDF regressions success. Native folder picker smoke fails at UIAutomation GetCurrentPattern InvokePattern Unsupported Pattern; actual manual functionality not established. Review artifact available with caveat, no full acceptance/counter reset yet. Next fix native smoke automation without bypass, then coordinate layer work and counters. https://github.com/Liborias/PDF-Blacksmith/actions/runs/48099144355/artifacts/16184777743
