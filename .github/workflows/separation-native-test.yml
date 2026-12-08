@@ -58,4 +58,8 @@ jobs:
           name: native-test-only
           path: test-output
       - run: python tests/check_review_exe_windows.py unpack test-output "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - name: Verify packaged pikepdf and color conversion regressions
+        run: |
+          ./verified-runtime/python.exe -B -c 'import pikepdf; print(pikepdf.__version__)'
+          ./verified-runtime/python.exe -B -m unittest discover -s tests -p test_color_conversion.py
       - run: ./verified-runtime/python.exe -B tests/check_review_exe_windows.py separation "test-output/PDFBlacksmith-review-${GITHUB_SHA:0:12}.exe"
