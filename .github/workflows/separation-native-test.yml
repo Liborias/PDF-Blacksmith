@@ -1,0 +1,61 @@
+name: Native separation regression
+on:
+  push:
+    branches: [chatgpt/ui-review]
+    paths:
+      - '.github/workflows/separation-native-test.yml'
+      - 'tests/check_review_exe_windows.py'
+permissions:
+  contents: read
+jobs:
+  build-test-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y p7zip-full unzip curl binutils xz-utils inkscape
+      - run: |
+          mkdir -p test-output
+          sha="$(git rev-parse HEAD)"
+          name="PDFBlacksmith-review-${sha:0:12}.exe"
+          bash build.sh "test-output/$name"
+          cp docs/pracovni/rozhrani/ikony/lucide/LICENSE test-output/LICENSE-LUCIDE.txt
+          cd test-output
+          sha256sum "$name" > SHA256SUMS.txt
+          printf 'Source commit: %s\nBuild run: %s\n' "$sha" "$GITHUB_RUN_ID" > BUILD_INFO.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-test-only
+          path: test-output/
+          retention-days: 1
+          compression-level: 0
+  native-test:
+    needs: build-test-only
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-test-only
+          path: test-output
+      - run: python tests/check_review_exe_windows.py unpack test-output "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - run: ./verified-runtime/python.exe -B tests/check_review_exe_windows.py separation "test-output/PDFBlacksmith-review-${GITHUB_SHA:0:12}.exe"
