@@ -162,12 +162,21 @@ func (p layoutRulerPage) ticks(axis layoutRulerAxis,unit layoutRulerUnit,clipSta
   step,sub,ok=rulerMetricIntervals(unit,max(required,minPixels/unitPixels),unitPixels,minPixels)
   if !ok{return nil}
  }else{
-  major,n,ok:=rulerMajorInterval(unit,required)
-  if !ok{return nil}
-  step,sub=major/float64(n),n
-  // Preserve major ticks and omit crowded subdivisions instead of
-  // independently rounding ticks and allowing positions to drift.
-  if step*unitPixels<minPixels{step,sub=major,1}
+  divisions:=layoutGridDivisions(unit)
+  step=divisions[0]
+  for i:=len(divisions)-1;i>=0;i--{
+   if divisions[i]*unitPixels>=minPixels{step=divisions[i];break}
+  }
+  if step*unitPixels<minPixels{step*=math.Ceil(minPixels/(step*unitPixels))}
+  ratio:=math.Ceil(required/step)
+  if !rulerFinite(ratio)||ratio>1<<30{return nil}
+  sub=max(1,int(ratio))
+  // Keep labels on primary grid multiples when those are visible.
+  primaryRatio:=divisions[0]/step
+  if primaryRatio>=1&&primaryRatio<=1<<30&&math.Abs(primaryRatio-math.Round(primaryRatio))<1e-7{
+   primary:=int(math.Round(primaryRatio))
+   sub=primary*max(1,int(math.Ceil(float64(sub)/float64(primary))))
+  }
  }
  pixelStep:=step*unitPixels
  if !rulerFinite(pixelStep)||pixelStep<=0{return nil}

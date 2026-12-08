@@ -190,3 +190,14 @@ func TestLayoutRulerMetricFineGrid(t *testing.T){
  ticks:=p.ticks(rulerHorizontal,rulerMillimetre,0,1000,45,5)
  if len(ticks)<2||!rulerNear(ticks[1].value,.2){t.Fatal("missing fine metric tick")}
 }
+
+func TestLayoutRulerNonmetricFineGrid(t *testing.T){
+ for _,unit:=range []layoutRulerUnit{rulerInch,rulerPoint,rulerPica,rulerPixel}{
+  d:=layoutGridDivisions(unit)
+  extent:=d[0]*unit.pointsPerUnit()*2
+  p,ok:=newLayoutRulerPage(searchRect{0,0,2000,2000},searchRect{0,0,extent,extent},0)
+  if !ok{t.Fatal(unit)}
+  ticks:=p.ticks(rulerHorizontal,unit,0,2000,45,5)
+  if len(ticks)<2||!rulerNear(ticks[1].value,d[3]){t.Fatal(unit,ticks)}
+ }
+}
