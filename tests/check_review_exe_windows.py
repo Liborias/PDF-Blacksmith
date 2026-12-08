@@ -203,7 +203,14 @@ def check_native_split(exe, separation=False):
                         "native save filename edit")
                     accept = wait_for(lambda: user.GetDlgItem(dialog, 1), "save button")
                     path = c.create_unicode_buffer(str(destination))
-                    select_folder_on_windows(dialog, edit, accept, destination)
+                    # Replace the filename using real keyboard input, not WM_SETTEXT.
+                    user.SetForegroundWindow.argtypes = [w.HWND]
+                    user.SetForegroundWindow(dialog)
+                    user.SendMessageTimeoutW(edit, 0x00B1, 0, -1, 2, 1500, c.byref(value))
+                    for char in str(destination):
+                        assert user.SendMessageTimeoutW(edit, 0x0102, ord(char), 1, 2, 1500, c.byref(value))
+                    assert caption(edit) == str(destination), caption(edit)
+                    assert user.PostMessageW(accept, 0x00F5, 0, 0)
                     try:
                         wait_for(lambda: not owned("#32770", proc.pid), "save dialog closed")
                         wait_for(lambda: destination.is_file(), "converted PDF exists: " + suffix)
