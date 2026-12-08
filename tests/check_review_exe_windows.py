@@ -1,9 +1,11 @@
 """Verify the exact review executable and the native folder picker on Windows."""
 
+from base64 import b64encode
 import ctypes as c
 from ctypes import wintypes as w
 from hashlib import sha256
 from io import BytesIO
+import os
 from pathlib import Path
 from struct import unpack_from
 import subprocess
@@ -32,6 +34,40 @@ def unpack_runtime(artifact, sha, run):
             assert runtime.read(module) == subprocess.check_output(["git", "show", f"{sha}:{module}"]), module
         runtime.extractall("verified-runtime")
     print(f"Verified EXE SHA-256 {sha256(data).hexdigest()} and embedded modules.", flush=True)
+
+
+def select_folder_on_windows(dialog, edit, button, destination):
+    script = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$dialog = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$env:PB_DIALOG)
+$name = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::NameProperty,
+    (Split-Path -Leaf $env:PB_DESTINATION))
+$type = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::ListItem)
+$match = [System.Windows.Automation.AndCondition]::new($name, $type)
+$folder = $dialog.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $match)
+if ($folder) {
+    $select = $folder.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+    $select.Select()
+    Write-Output 'Selected the destination in the Windows shell view.'
+} else {
+    $field = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$env:PB_EDIT)
+    $value = $field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $value.SetValue($env:PB_DESTINATION)
+    Write-Output 'Entered the destination through the Windows shell path field.'
+}
+$button = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$env:PB_BUTTON)
+$invoke = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+$invoke.Invoke()
+"""
+    env = dict(os.environ, PB_DIALOG=str(dialog), PB_EDIT=str(edit), PB_BUTTON=str(button),
+               PB_DESTINATION=str(destination))
+    encoded = b64encode(script.encode("utf-16-le")).decode("ascii")
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                   env=env, timeout=30, check=True)
 
 
 def check_native_split(exe):
@@ -127,13 +163,21 @@ def check_native_split(exe):
                        for hwnd in windows(dialog)), "modern shell controls are missing"
             edit = wait_for(lambda: next((hwnd for hwnd in windows(dialog)
                                           if class_name(hwnd).lower() == "edit"), None), "folder path field")
-            path = c.create_unicode_buffer(str(destination))
-            value = c.c_size_t()
-            assert user.SendMessageTimeoutW(edit, 0x000C, 0, c.addressof(path), 2, 1500, c.byref(value))
-            assert caption(edit) == str(destination)
             accept = wait_for(lambda: user.GetDlgItem(dialog, 1), "confirm folder button")
-            assert user.PostMessageW(dialog, 0x0111, 1, accept)
-            wait_for(lambda: not owned("#32770", proc.pid), "close folder dialog")
+            if os.environ.get("RUNNER_OS") == "Windows":
+                select_folder_on_windows(dialog, edit, accept, destination)
+            else:
+                path = c.create_unicode_buffer(str(destination))
+                value = c.c_size_t()
+                assert user.SendMessageTimeoutW(edit, 0x000C, 0, c.addressof(path), 2, 1500, c.byref(value))
+                assert caption(edit) == str(destination)
+                assert user.PostMessageW(dialog, 0x0111, 1, accept)
+            try:
+                wait_for(lambda: not owned("#32770", proc.pid), "close folder dialog")
+            except AssertionError:
+                print([(user.GetDlgCtrlID(hwnd), class_name(hwnd), caption(hwnd))
+                       for hwnd in windows(dialog)], flush=True)
+                raise
             wait_for(lambda: all(path.is_file() for path in files), "three split PDF files")
             for path, width in zip(files, (300, 360, 420), strict=True):
                 with Pdf.open(path) as output:
