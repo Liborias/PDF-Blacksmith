@@ -1124,3 +1124,6 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 
 - 8. 12. 2026 – 291.6 CI 48093688578 success. 291.7 odstavcové odsazení: porovnání s Codex větví ukazuje souběžné změny text_windows.go, ui_properties_text.go, inline_text_windows.go a textového backendu. Odložit vlastní zásah do těchto souborů do koordinace; doporučeno předat Codexu integraci globálních jednotek pro geometrická odsazení, typografii ponechat pt, zachovat potvrzené fyzické hodnoty a upravit pevný krok 5 mm. 291.8 audit s touto výjimkou, potom prioritní chyba separace. EXE zákaz trvá.
+
+
+- 8. 12. 2026 – 291.8 audit: 291.1–291.6 implementovány, poslední CI 48093688578 success. Převody přes fyzické PDF body, px referenční 96 dpi, zobrazení bez přepisu geometrie; N-up interně mm. 291.7 otevřená výjimka pro Codex kvůli kolizi textového editoru, nikoli dokončený krok. Manuální Windows/DPI/tisk smoke neproveden; adaptivní skutečná mřížka zůstává další blok. Audit zdrojů omezen na model a N-up převody a předchozí CI, nikoli úplná ruční regrese. Následuje prioritní diagnostika Separace > Použít převod a vytvořit kopii. EXE zákaz trvá.
