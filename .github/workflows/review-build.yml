@@ -4,7 +4,7 @@ on:
     types: [opened]
     branches: [codex/ui-palette-v6]
   push:
-    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names]
+    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names, integration/exe-object-groups]
     paths:
       - docs/pracovni/chatgpt/BUILD_REQUEST.txt
       - docs/pracovni/codex/BUILD_REQUEST.txt
@@ -58,3 +58,56 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+  verify-object-groups:
+    if: github.ref == 'refs/heads/integration/exe-object-groups'
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: PDFBlacksmith-review-${{ github.run_id }}
+          path: review-output
+      - name: Verify the exact review EXE and embedded runtime
+        run: python tests/check_review_exe_windows.py unpack review-output "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - name: Run PDF regressions with the bundled Windows runtime
+        run: |
+          ./verified-runtime/python.exe -B -c 'exec(__import__("sys").stdin.read())' <<'PY'
+          import os
+          import runpy
+          import sys
+          import unittest
+          from pathlib import Path
+          import pikepdf
+
+          root = Path.cwd()
+          sys.path.insert(0, str(root / "tests"))
+          os.environ["BLACKSMITH_TEST_GS"] = str(root / "verified-runtime/ghostscript/bin/gswin64c.exe")
+          expected = next(line.split("==", 1)[1] for line in (root / "requirements-win.txt").read_text().splitlines()
+                          if line.startswith("pikepdf=="))
+          assert pikepdf.__version__ == expected
+          suite = unittest.defaultTestLoader.loadTestsFromNames(
+              ["check_export_inventory", "check_export_note_filter", "check_export_preflight",
+               "check_export_copy_stage", "check_export_target_guard", "check_export_target_protocol",
+               "check_export_target_probe", "check_export_probe_engine", "check_export_transaction",
+               "check_export_print_stage", "check_export_rgb_stage", "check_page_geometry"])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 121 or not result.wasSuccessful() or result.skipped:
+              raise SystemExit(1)
+          for script in ("check_objects.py", "check_page_inventory.py", "check_bookmarks.py"):
+              runpy.run_path(str(root / "tests" / script), run_name="__main__")
+          PY
+      - name: Exercise the native folder picker and split from the review EXE
+        run: |
+          ./verified-runtime/python.exe -B tests/check_review_exe_windows.py split "review-output/PDFBlacksmith-review-${GITHUB_SHA:0:12}.exe"
