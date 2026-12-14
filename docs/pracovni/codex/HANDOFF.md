@@ -1,5 +1,24 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Společné pracovní EXE s předtiskovou kontrolou
+
+Větev `integration/exe-prepress-tac` navazuje na společný stav `c7fbdde2bbca5a50ce9c4e257064d9c58c5cf0e3`. Obnovitelným bodem je značka `backup/prepress-tac-2026-12-14`. Schválený rozsah obsahuje oba zdroje uvedené níže. Čítač pro další společné sestavení začíná na 0/8. [Obnovitelný bod](https://github.com/Liborias/PDF-Blacksmith/tree/backup/prepress-tac-2026-12-14)
+
+| Zdroj | Commit |
+| --- | --- |
+| Codex | `34678004108f27253ab13a93295da2509bc5a84c` |
+| ChatGPT | `28bf10f7e830fef2efa304315de4975972f03be4` |
+| Společná integrace | `13d275873f7d9a5ee52544a6174e44321f83eeed` |
+| Sestavení Windows x64 | `d6086740f3713680ab7e1b5b9fefd6103974abfe` |
+
+Společná verze zahrnuje převod smíšených PDF na K včetně ověřených případů průhlednosti a přechodů, hodnoty desek pod kurzorem a kontrolu limitu TAC na stránce, v dokumentu i ve výběru. Z větve ChatGPT přebírá jednotky rozměrů papíru a mezer N-up, adaptivní mřížku a pravítka, kontrolu obsahu při schvalování výstupní cesty a diagnostiku konverze a aktivace výsledku. Z výchozí integrace přebírá správu skupin. Plošnou zkušební normalizaci barevných skupin nahradila cílená oprava podle změřených desek včetně zkoušek sdílených skupin a měkkých masek. Katalogy JSON a CSV mají shodných 1324 klíčů. Formuláře F1 jsou podle koordinace pozastavené. [Společná integrace](https://github.com/Liborias/PDF-Blacksmith/commit/13d275873f7d9a5ee52544a6174e44321f83eeed)
+
+Přesný archiv prošel na Windows ověřením SHA-256 EXE a vestavěných modulů, 147 PDF testy a kontrolami objektů, vrstev, záložek a tisku. Nativní zkoušky EXE ověřily výběr složky a rozdělení PDF i všechny tři režimy převodu včetně otevření výsledku a integrity zdrojových souborů. Přímý Windows test potvrdil ochranu výstupní cesty při tisku, u níž Wine hlásilo odlišný stav cesty. První běh sestavení odhalil rozdíl při přesném porovnání souřadnic následujícího znaku uvnitř Form XObject. Test nadále ověřuje stejný znak a polohu s přesností pod 0,001 pt. [Společné testy Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49357839700) · [První ověření](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49358598131) · [Ověření dodaného EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49360264286)
+
+Ve Win32 pod Wine prošel na společném zdroji tah vodítka z pravítka a kontrola TAC celého dokumentu i výběru. Čtyři samostatně dodané strany prošly oběma režimy K včetně výstupu s FOGRA51. Nativní automatizace konverze použila syntetický 16stránkový soubor. K ověření zbývá celý původní katalog.
+
+Archiv s pracovním EXE `PDFBlacksmith-review-d6086740f371.exe` je dostupný do 13. 1. 2027 v 19:28 SEČ. SHA-256 ZIP je `a304a18c220c8da539254bc17f5eb5c88775f0222ac0b325678c3e965881d867` podle metadat GitHubu. SHA-256 EXE je `869a2f14f1a7e2cd2f4053ad369c69fd73622c104cf537a6870a122c2e3b0c5a`. [Stáhnout ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49360264286/artifacts/16795896079)
+
 ## 14. prosince 2026 · Hromadná kontrola limitu TAC
 
 V panelu **Separace** lze zkontrolovat proti zadanému limitu TAC celý dokument i výběr miniatur. Výpis uvádí počet zkontrolovaných stran, použitou tiskovou oblast a simulační profil. U stránek nad limitem uvádí maximum krytí CMYK a číslo podle aktuálního pořadí v dokumentu. Souhrn rozlišuje stránky nad limitem od výsledku, ve kterém jsou všechny kontrolované strany v limitu. S prázdným polem zůstává k dispozici výpis použitých desek.
