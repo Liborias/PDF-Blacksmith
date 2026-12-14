@@ -36,7 +36,7 @@ def unpack_runtime(artifact, sha, run):
     print(f"Verified EXE SHA-256 {sha256(data).hexdigest()} and embedded modules.", flush=True)
 
 
-def select_folder_on_windows(dialog, edit, button, destination):
+def select_folder_on_windows(dialog, edit, destination):
     script = r"""
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -59,15 +59,33 @@ if ($folder) {
     $value.SetValue($env:PB_DESTINATION)
     Write-Output 'Entered the destination through the Windows shell path field.'
 }
-$button = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$env:PB_BUTTON)
-$invoke = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-$invoke.Invoke()
+$buttonType = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Button)
+$buttons = $dialog.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonType)
+foreach ($button in $buttons) {
+    $caption = $button.Current.Name -replace '&', ''
+    if ($button.Current.IsEnabled -and
+        ($button.Current.AutomationId -eq '1' -or $caption -in @('Select Folder','Open','OK','Vybrat složku','Otevřít'))) {
+        $pattern = $null
+        if ($button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+            ([System.Windows.Automation.InvokePattern]$pattern).Invoke()
+            Write-Output 'Invoked the Windows shell confirmation control.'
+            exit 0
+        }
+    }
+}
+foreach ($button in $buttons) {
+    Write-Output ('Shell button [{0}] {1}' -f $button.Current.AutomationId, $button.Current.Name)
+}
+exit 3
 """
-    env = dict(os.environ, PB_DIALOG=str(dialog), PB_EDIT=str(edit), PB_BUTTON=str(button),
-               PB_DESTINATION=str(destination))
+    env = dict(os.environ, PB_DIALOG=str(dialog), PB_EDIT=str(edit), PB_DESTINATION=str(destination))
     encoded = b64encode(script.encode("utf-16-le")).decode("ascii")
-    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-                   env=env, timeout=30, check=True)
+    result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                            env=env, timeout=30)
+    assert result.returncode in (0, 3), "Windows UI Automation failed to select the destination"
+    return result.returncode == 0
 
 
 def check_native_split(exe):
@@ -165,7 +183,8 @@ def check_native_split(exe):
                                           if class_name(hwnd).lower() == "edit"), None), "folder path field")
             accept = wait_for(lambda: user.GetDlgItem(dialog, 1), "confirm folder button")
             if os.environ.get("RUNNER_OS") == "Windows":
-                select_folder_on_windows(dialog, edit, accept, destination)
+                if not select_folder_on_windows(dialog, edit, destination):
+                    assert user.PostMessageW(accept, 0x00F5, 0, 0)  # BM_CLICK.
             else:
                 path = c.create_unicode_buffer(str(destination))
                 value = c.c_size_t()

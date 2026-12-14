@@ -10,3 +10,5 @@ Společné pracovní EXE Windows x64 po dokončení C2.17. Integrační základ 
 Opakování téhož milníku po zdržení při stahování balíčků. Instalační krok na integrační větvi používá hlavní zrcadlo Ubuntu a pouze nutné závislosti Inkscape. Společný kód aplikace je totožný s lokálně sestaveným a ověřeným stavem.
 
 Opakování ověření nativního dialogu na Windows. Automatizace používá Windows UI Automation pro výběr složky a potvrzovací tlačítko. Předchozí kontrola doložila shodu artefaktu a 121 úspěšných testů PDF. Aplikace se zdrojově nemění.
+
+Ověření stejného sestavení používá potvrzovací prvek z přístupnostního stromu dialogu Windows.
