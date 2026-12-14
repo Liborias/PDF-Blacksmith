@@ -12,3 +12,9 @@ Opakování téhož milníku po zdržení při stahování balíčků. Instalač
 Opakování ověření nativního dialogu na Windows. Automatizace používá Windows UI Automation pro výběr složky a potvrzovací tlačítko. Předchozí kontrola doložila shodu artefaktu a 121 úspěšných testů PDF. Aplikace se zdrojově nemění.
 
 Ověření stejného sestavení používá potvrzovací prvek z přístupnostního stromu dialogu Windows.
+
+Schválené společné pracovní EXE Windows x64 po dokončení kontroly TAC.
+Společná integrace 13d275873f7d9a5ee52544a6174e44321f83eeed vychází z c7fbdde2bbca5a50ce9c4e257064d9c58c5cf0e3.
+Codex 34678004108f27253ab13a93295da2509bc5a84c. ChatGPT 28bf10f7e830fef2efa304315de4975972f03be4.
+Společné testy na Windows v běhu 49357839700 ověřily ochranu výstupu tisku a 147 PDF případů. Ve Win32 pod Wine prošla vodítka a kontrola TAC. Čtyři dodané strany prošly oběma režimy K.
+Sestavit pomocí build.sh a ověřit přesný artefakt včetně všech tří režimů převodu a nativního výběru složky.

@@ -4,7 +4,7 @@ on:
     types: [opened]
     branches: [codex/ui-palette-v6]
   push:
-    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names, integration/exe-object-groups]
+    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names, integration/exe-object-groups, integration/exe-prepress-tac]
     paths:
       - docs/pracovni/chatgpt/BUILD_REQUEST.txt
       - docs/pracovni/codex/BUILD_REQUEST.txt
@@ -32,7 +32,8 @@ jobs:
           python-version: '3.12'
       - name: Install build tools
         run: |
-          if [ "$GITHUB_REF" = refs/heads/integration/exe-object-groups ]; then
+          if [ "$GITHUB_REF" = refs/heads/integration/exe-object-groups ] ||
+             [ "$GITHUB_REF" = refs/heads/integration/exe-prepress-tac ]; then
             # The regional mirror stalled on optional GUI dependencies.
             if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
               sudo sed -i -E 's#https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' /etc/apt/sources.list.d/ubuntu.sources
@@ -69,10 +70,11 @@ jobs:
           compression-level: 0
 
   verify-object-groups:
-    if: github.ref == 'refs/heads/integration/exe-object-groups'
+    name: Verify the native Windows review executable
+    if: github.ref == 'refs/heads/integration/exe-object-groups' || github.ref == 'refs/heads/integration/exe-prepress-tac'
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     defaults:
       run:
         shell: bash
@@ -110,13 +112,21 @@ jobs:
               ["check_export_inventory", "check_export_note_filter", "check_export_preflight",
                "check_export_copy_stage", "check_export_target_guard", "check_export_target_protocol",
                "check_export_target_probe", "check_export_probe_engine", "check_export_transaction",
-               "check_export_print_stage", "check_export_rgb_stage", "check_page_geometry"])
+               "check_export_print_stage", "check_export_rgb_stage", "check_page_geometry",
+               "test_color_conversion", "check_export_k_quality", "check_proof_tac"])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun != 121 or not result.wasSuccessful() or result.skipped:
+          if result.testsRun != 147 or not result.wasSuccessful() or result.skipped:
               raise SystemExit(1)
-          for script in ("check_objects.py", "check_page_inventory.py", "check_bookmarks.py"):
+          for script in ("check_objects.py", "check_page_inventory.py", "check_bookmarks.py",
+                         "check_reader_layers.py", "check_print_content.py"):
               runpy.run_path(str(root / "tests" / script), run_name="__main__")
+          from check_print_pixels import run_test
+          run_test(os.environ["BLACKSMITH_TEST_GS"])
           PY
       - name: Exercise the native folder picker and split from the review EXE
         run: |
           ./verified-runtime/python.exe -B tests/check_review_exe_windows.py split "review-output/PDFBlacksmith-review-${GITHUB_SHA:0:12}.exe"
+      - name: Exercise all three separation conversions from the review EXE
+        if: github.ref == 'refs/heads/integration/exe-prepress-tac'
+        run: |
+          ./verified-runtime/python.exe -B tests/check_review_exe_windows.py separation "review-output/PDFBlacksmith-review-${GITHUB_SHA:0:12}.exe"

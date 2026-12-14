@@ -221,9 +221,16 @@ def check_native_split(exe, separation=False):
                     dialog = wait_for(lambda: owned("#32770", proc.pid), "save PDF dialog")
                     destination = root / (suffix + ".pdf")
                     print("Save dialog:", caption(dialog), [(user.GetDlgCtrlID(hwnd), class_name(hwnd), caption(hwnd)) for hwnd in windows(dialog)], flush=True)
-                    edit = wait_for(lambda: next((hwnd for hwnd in windows(dialog)
-                        if class_name(hwnd).lower() == "edit" and user.GetDlgCtrlID(hwnd) == 1001), None),
-                        "native save filename edit")
+                    def filename_field():
+                        edits = [hwnd for hwnd in windows(dialog)
+                                 if class_name(hwnd).lower() == "edit" and user.IsWindowEnabled(hwnd)]
+                        native = next((hwnd for hwnd in edits if user.GetDlgCtrlID(hwnd) == 1001), None)
+                        if native:
+                            return native
+                        filenames = [hwnd for hwnd in edits if caption(hwnd).lower().endswith(".pdf")]
+                        return filenames[0] if len(filenames) == 1 else None
+
+                    edit = wait_for(filename_field, "native save filename edit")
                     accept = wait_for(lambda: user.GetDlgItem(dialog, 1), "save button")
                     path = c.create_unicode_buffer(str(destination))
                     # Replace the filename using real keyboard input, not WM_SETTEXT.
@@ -304,7 +311,13 @@ def check_native_split(exe, separation=False):
             wait_for(lambda: not control(window, 137), "another tool opens after split")
             print("The Windows folder picker split all three pages and editing tools stayed available.")
         finally:
-            proc.terminate()
+            if proc.poll() is None:
+                # The test app can still have PDF reader processes holding
+                # fixture files. Stop its process tree before cleanup.
+                subprocess.run(["taskkill.exe", "/PID", str(proc.pid), "/T", "/F"],
+                               capture_output=True, timeout=15)
+                if proc.poll() is None:
+                    proc.terminate()
             proc.wait(timeout=15)
 
 
