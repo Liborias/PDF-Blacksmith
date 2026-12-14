@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -38,5 +39,25 @@ func TestProofTACLimitMessage(t *testing.T) {
 				t.Fatalf("TAC limit with %q returned %q, want %q", sample.input, got, sample.want)
 			}
 		})
+	}
+}
+
+func TestProofTACReportUsesDocumentOrderAndLocalizedPercentages(t *testing.T) {
+	check := proofTACCheck{Limit: 150.5, OverLimit: []proofTACPage{{Page: 1, Maximum: 400}, {Page: 6, Maximum: 200.35}}}
+	order := []int{2, 6, 3, 5, 4, 1}
+	got := check.reportLines(uiCzech, order, 3)
+	want := []string{
+		"Limit TAC 150,5 % · překročen na 2 z 3 stran",
+		"Str. 2 · TAC 200,35 %",
+		"Str. 6 · TAC 400,00 %",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("report order or values: got %q, want %q", got, want)
+	}
+	check.OverLimit = nil
+	got = check.reportLines(uiEnglish, order, 3)
+	want = []string{"TAC limit 150.5 % · all checked pages are within the limit"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("empty report: got %q, want %q", got, want)
 	}
 }

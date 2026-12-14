@@ -1355,3 +1355,6 @@ K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer 
 "win32.properties.ProofTACUnavailable","Odečet TAC není k dispozici","TAC measurement unavailable","separation proof","native-ui"
 "win32.properties.ProofTACExceeded","Limit TAC překročen","TAC limit exceeded","separation proof","native-ui"
 "win32.properties.ProofTACWithin","Krytí je v limitu TAC","Coverage is within the TAC limit","separation proof","native-ui"
+"win32.properties.ProofTACScanExceeded","Limit TAC %s · překročen na %d z %d stran","TAC limit %s · exceeded on %d of %d pages","separation proof","native-ui"
+"win32.properties.ProofTACScanWithin","Limit TAC %s · všechny kontrolované strany v limitu","TAC limit %s · all checked pages are within the limit","separation proof","native-ui"
+"win32.properties.ProofTACScanPage","Str. %d · TAC %s","Page %d · TAC %s","separation proof","native-ui"

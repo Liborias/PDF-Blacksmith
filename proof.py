@@ -548,9 +548,31 @@ def page_proof(pdf, src, req, exe, gs, stage):
         return render_proof_selection(snapshot, selected, hidden, rotation, display)
 
 
+def scan_page_plates(group, measure_tac):
+    with ExitStack() as stack:
+        process = ({ink: stack.enter_context(Image.open(group[ink])) for ink in PROCESS}
+                   if measure_tac else {})
+        used = []
+        for ink, path in group.items():
+            if ink is None:
+                continue
+            raster = nullcontext(process[ink]) if ink in process else Image.open(path)
+            with raster as image:
+                if image.mode != "L":
+                    raise ProofError(f"Deska {ink} má neočekávaný formát.")
+                if image.getextrema()[0] < 255:
+                    used.append(ink)
+        total = maximum_process_ink(tuple(process.values())) if measure_tac else None
+        return used, total
+
+
 def scan_plates(pdf, src, req, exe, gs, stage):
     pages = sorted(req.get("order") or range(1, len(pdf.pages) + 1))
+    limit = req.get("tac_limit")
+    if limit is not None and (type(limit) not in (int, float) or not 0 <= limit <= 400):
+        raise ProofError("Limit TAC musí být v rozsahu 0 až 400 %.")
     found = {}
+    over_limit = []
     with TemporaryDirectory(prefix="pdf-plates-") as name:
         folder = Path(name)
         stage(pdf, src, folder / "nahled.pdf")
@@ -565,14 +587,16 @@ def scan_plates(pdf, src, req, exe, gs, stage):
             lowest = min(lowest, dpi)
             frames = render(exe, folder, gs, "nahled.pdf", batch, dpi, args, "scan")
             for number, group in zip(batch, frames):
-                for ink, path in group.items():
-                    if ink is not None:
-                        with Image.open(path) as image:
-                            if image.mode != "L":
-                                raise ProofError(f"Deska {ink} má neočekávaný formát.")
-                            if image.getextrema()[0] < 255:
-                                found.setdefault(ink, []).append(number)
+                used, total = scan_page_plates(group, limit is not None)
+                for ink in used:
+                    found.setdefault(ink, []).append(number)
+                if total is not None and total > limit:
+                    over_limit.append(dict(page=number, maximum_tac=total))
+                for path in group.values():
                     path.unlink()
-        return dict(pages=len(pages), dpi=lowest, simulation=label,
-                    output_intent=output_intent(pdf),
-                    used_plates=[dict(name=name, pages=found[name]) for name in sorted(found, key=plate_order)])
+        result = dict(pages=len(pages), dpi=lowest, simulation=label,
+                      output_intent=output_intent(pdf),
+                      used_plates=[dict(name=name, pages=found[name]) for name in sorted(found, key=plate_order)])
+        if limit is not None:
+            result["tac_check"] = dict(limit=limit, over_limit=over_limit)
+        return result

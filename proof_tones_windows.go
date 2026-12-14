@@ -139,9 +139,5 @@ func (v *documentView) syncProofCursorText() {
 }
 
 func (a *app) proofToneText(ink byte) string {
-	value := fmt.Sprintf("%.1f %%", 100*float64(ink)/255)
-	if a.uiLocale == uiCzech {
-		return strings.Replace(value, ".", ",", 1)
-	}
-	return value
+	return a.uiLocale.proofPercent(100*float64(ink)/255, 1)
 }

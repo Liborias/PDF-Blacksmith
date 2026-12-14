@@ -1714,7 +1714,7 @@ func (a *app) finish(result response) {
 		a.openDocument(req.Output, a.lastPassword)
 	}
 	if result.Status == "ok" && req.Action == "scan" && result.View != nil {
-		a.view.showScan(result.View)
+		a.view.showScan(result.View, req.View.Box)
 		a.reportStatus("Kontrola tiskových desek dokončena.")
 	} else {
 		message := result.Message
@@ -1724,6 +1724,9 @@ func (a *app) finish(result response) {
 		a.reportStatus(message)
 		if req.Action == "sign" || req.Action == "verify" {
 			setText(a.signReport, multiline(message))
+		}
+		if req.Action == "scan" {
+			setText(a.view.scanReport, multiline(message))
 		}
 		if req.Action == "transform" {
             target := a.exportReport

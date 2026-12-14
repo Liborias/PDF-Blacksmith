@@ -118,5 +118,57 @@ class ProcessInkTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(), original)
 
 
+    def test_document_scan_lists_pages_above_tac_for_all_and_selected_pages(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "mixed-coverage.pdf"
+            with p.Pdf.new() as pdf:
+                page = pdf.add_blank_page(page_size=(120, 100))
+                page.TrimBox = p.Array([0, 0, 49, 100])
+                page.Contents = pdf.make_stream(b"1 0 0 0 k 0 0 45 100 re f 1 1 1 1 k 58 0 62 100 re f")
+                for content in (
+                    b"1 1 1 0 k 0 0 120 100 re f",
+                    b"1 1 0 0 k 0 0 120 100 re f",
+                    b"",
+                    b"1 1 1 1 k 0 0 120 100 re f",
+                ):
+                    page = pdf.add_blank_page(page_size=(120, 100))
+                    page.Contents = pdf.make_stream(content)
+                page = pdf.add_blank_page(page_size=(120, 100))
+                alternate = p.Dictionary(FunctionType=2, Domain=[0, 1], C0=[0, 0, 0, 0],
+                                         C1=[1, 1, 1, 1], N=1)
+                page.Resources = p.Dictionary(ColorSpace=p.Dictionary(
+                    V=p.Array([p.Name.Separation, p.Name.Varnish, p.Name.DeviceCMYK, alternate])))
+                page.Contents = pdf.make_stream(b"/V cs 1 scn 0 0 120 100 re f")
+                pdf.save(source)
+            original = source.read_bytes()
+            request = dict(action="scan", input=str(source), ghostscript=os.environ["BLACKSMITH_TEST_GS"])
+
+            def scan(**options):
+                encoded, _ = engine.respond(json.dumps(dict(request, view=options)))
+                reply = json.loads(encoded)
+                self.assertEqual(reply["status"], "ok", reply)
+                return reply["view"]
+
+            full = scan(tac_limit=300)
+            self.assertEqual(full["pages"], 6)
+            self.assertEqual(full["tac_check"], {"limit": 300, "over_limit": [
+                {"page": 1, "maximum_tac": 400}, {"page": 5, "maximum_tac": 400}]})
+            selected = scan(order=[6, 5, 2], tac_limit=300, hide_plates=["Cyan", "Magenta", "Yellow", "Black"])
+            self.assertEqual(selected["pages"], 3)
+            self.assertEqual(selected["tac_check"], {"limit": 300, "over_limit": [{"page": 5, "maximum_tac": 400}]})
+            self.assertIn({"name": "Varnish", "pages": [6]}, selected["used_plates"])
+            trim = scan(box="trim", order=[1, 2], tac_limit=150.5)
+            self.assertEqual(trim["tac_check"], {"limit": 150.5, "over_limit": [{"page": 2, "maximum_tac": 300}]})
+            self.assertEqual(scan(order=[4], tac_limit=0)["tac_check"], {"limit": 0, "over_limit": []})
+            self.assertEqual(scan(order=[3], tac_limit=0)["tac_check"]["over_limit"], [{"page": 3, "maximum_tac": 200}])
+            self.assertNotIn("tac_check", scan())
+            for invalid in ("300", True, -1, 401, float("nan")):
+                encoded, _ = engine.respond(json.dumps(dict(request, view=dict(tac_limit=invalid))))
+                reply = json.loads(encoded)
+                self.assertEqual(reply["status"], "error", reply)
+                self.assertIn("Limit TAC", reply["message"])
+            self.assertEqual(source.read_bytes(), original)
+
+
 if __name__ == "__main__":
     unittest.main()

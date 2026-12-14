@@ -231,12 +231,19 @@ func pageRanges(pages []int) string {
 	return strings.Join(parts, ", ")
 }
 
-func (v *documentView) showScan(result *viewResponse) {
+func (v *documentView) showScan(result *viewResponse, box string) {
 	index := make(map[int]int, len(v.order))
 	for position, page := range v.order {
 		index[page] = position + 1
 	}
 	lines := []string{fmt.Sprintf("%d stran · nejméně %d dpi", result.Pages, result.DPI)}
+	areas := map[string]uiMessage{"media": uiMediaBox, "crop": uiCropBox, "trim": uiTrimBox, "bleed": uiBleedBox}
+	if area := areas[box]; area != "" {
+		lines = append(lines, v.app.uiText(area)+" · "+result.Simulation)
+	}
+	if check := result.TACCheck; check != nil {
+		lines = append(lines, check.reportLines(v.app.uiLocale, v.order, result.Pages)...)
+	}
 	if len(result.UsedPlates) == 0 {
 		lines = append(lines, "Ve vykreslené ploše nebyl nalezen tiskový bod.")
 	}
@@ -1931,7 +1938,13 @@ func (v *documentView) command(id, notification int) bool {
 		v.platesChanged()
 	case idReaderScan, idReaderScanSelection:
 		if !v.app.busy {
+			limit, valid := parseProofTACLimit(getText(v.proofTACLimit))
+			if !valid {
+				v.app.setUIMessage(v.scanReport, uiProofTACInvalid)
+				return true
+			}
 			req := v.request("scan")
+			req.View.TACLimit = limit
 			if id == idReaderScanSelection {
 				req.View.Order = v.selectedSourcePages()
 				if len(req.View.Order) == 0 {
@@ -1940,7 +1953,9 @@ func (v *documentView) command(id, notification int) bool {
 			} else {
 				req.View.Order = slices.Clone(v.order)
 			}
-			v.app.run(req)
+			if v.app.run(req) {
+				setText(v.scanReport, "")
+			}
 		}
 	case idReaderRotateLeft, idReaderRotateRight, idReaderMoveBack, idReaderMoveAhead, idReaderUndo, idReaderSave,
 		idReaderMoveTo, idReaderDeletePages:
