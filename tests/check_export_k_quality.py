@@ -211,7 +211,10 @@ class KExportQualityTests(unittest.TestCase):
             keyed = pdf.make_stream(bytes([32, 90, 160, 224] * 24), Type=p.Name.XObject, Subtype=p.Name.Image,
                                     ColorSpace=p.Name.DeviceGray, Width=12, Height=8, BitsPerComponent=8,
                                     Mask=p.Array([90, 160]), Decode=p.Array([.4, .4]))
-            for page_index, photo in ((3, masked), (7, keyed)):
+            interpolated = pdf.make_stream(keyed.read_bytes(), Type=p.Name.XObject, Subtype=p.Name.Image,
+                                           ColorSpace=p.Name.DeviceGray, Width=12, Height=8, BitsPerComponent=8,
+                                           Mask=p.Array([90, 160]), Decode=p.Array([1, 0]), Interpolate=True)
+            for page_index, photo in ((3, masked), (7, keyed), (9, interpolated)):
                 page = pdf.pages[page_index]
                 page.Resources.XObject = p.Dictionary(MaskedPhoto=photo)
                 page.contents_add(b"q .87 g 20 32 180 100 re f 180 0 0 100 20 32 cm /MaskedPhoto Do Q\n")
@@ -219,15 +222,18 @@ class KExportQualityTests(unittest.TestCase):
             pdf.save(self.source)
 
         gray, explicit, _ = self.export_k_pair()
-        self.assert_same_k_plates(gray, explicit, (4, 8))
+        self.assert_same_k_plates(gray, explicit, (4, 8, 10))
         with p.Pdf.open(explicit, attempt_recovery=False) as pdf, pdfium.PdfDocument(explicit) as reader:
             self.assertEqual(pdf.check_pdf_syntax(), [])
-            for index in (3, 7):
+            for index in (3, 7, 9):
                 images = [image for image in pdf.pages[index].Resources.XObject.values()
                           if image.get("/Subtype") == p.Name.Image and image.get("/ColorSpace") == p.Name.DeviceCMYK]
                 self.assertEqual(len(images), 1)
-                self.assertIsInstance(images[0].Mask, p.Stream)
-                self.assertTrue(images[0].Mask.ImageMask)
+                if index == 9:
+                    self.assertEqual(images[0].Mask, p.Array([0, 0, 0, 0, 0, 0, 90, 160]))
+                else:
+                    self.assertIsInstance(images[0].Mask, p.Stream)
+                    self.assertTrue(images[0].Mask.ImageMask)
                 with closing(reader[index]) as page, closing(page.get_textpage()) as text:
                     self.assertIn(f"Mixed page {index + 1}", text.get_text_bounded())
             with closing(reader[7]) as page, closing(page.render(scale=1, grayscale=True)) as bitmap:

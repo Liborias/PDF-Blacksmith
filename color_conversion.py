@@ -319,18 +319,27 @@ def _mask_content_refs(pdf):
     return {obj.objgen for obj in _walk_content_roots(roots, colored_tiles=True, soft_masks=True)}
 
 
-def _image_mask_from_color_key(pdf, image, key, bits):
+def _k_color_key_mask(pdf, image, key, bits):
     if bits not in (1, 2, 4, 8) or len(key) != 2 or any(type(value) is not int for value in key):
         raise ColorConversionError("Obrázek obsahuje neplatný barevný klíč průhlednosti. Zvolte DeviceGray.")
     last_sample = (1 << bits) - 1
     lo, hi = key
     if not 0 <= lo <= hi <= last_sample:
         raise ColorConversionError("Barevný klíč průhlednosti je mimo rozsah vzorků obrázku. Zvolte DeviceGray.")
-    # The key refers to encoded gray samples, before Decode and before the
-    # inversion to K. Pillow scales 1-, 2- and 4-bit gray samples to 0..255.
+    # Keep a sample-based key when the conversion is an exact reversal or
+    # expansion. A separate stencil can interpolate differently at the edges.
     scale = 255 // last_sample
+    decoded = tuple(image.get("/Decode") or (0, 1))
+    pdf_image = pikepdf.PdfImage(image)
+    if decoded == (0, 1):
+        return pikepdf.Array([0, 0, 0, 0, 0, 0, 255 - hi * scale, 255 - lo * scale])
+    if decoded == (1, 0) and not any(f in ("/DCTDecode", "/JPXDecode") for f in pdf_image.filters):
+        return pikepdf.Array([0, 0, 0, 0, 0, 0, lo * scale, hi * scale])
+
+    # Decode can map masked and unmasked samples to the same tone. Build
+    # the stencil directly from their original, undecoded sample values.
     transparent = [255 if lo * scale <= level <= hi * scale else 0 for level in range(256)]
-    with pikepdf.PdfImage(image).as_pil_image(apply_decode_array=False, apply_mask=False) as raw:
+    with pdf_image.as_pil_image(apply_decode_array=False, apply_mask=False) as raw:
         with raw.convert("L") as gray, gray.point(transparent, mode="1") as mask:
             return pdf.make_stream(compress(mask.tobytes()), Filter=pikepdf.Name.FlateDecode,
                                    Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image,
@@ -439,7 +448,7 @@ def gray_to_explicit_k(pdf):
             raise ColorConversionError("Obrázek používá nepodporovanou masku nebo více než 8 bitů na vzorek. Zvolte DeviceGray.")
         mask = img.get("/Mask")
         if isinstance(mask, pikepdf.Array):
-            img.Mask = _image_mask_from_color_key(pdf, img, mask, bits)
+            img.Mask = _k_color_key_mask(pdf, img, mask, bits)
         elif mask is not None and not (isinstance(mask, pikepdf.Stream)
                 and mask.get("/Subtype") == pikepdf.Name.Image and mask.get("/ImageMask") is True
                 and mask.get("/BitsPerComponent", 1) == 1):
