@@ -83,6 +83,30 @@ class ColorConversionTests(unittest.TestCase):
             self.assertEqual(operations(pdf)[-2:], [([5, 5, 80, 80], "re"), ([], "B")])
             self.assertFalse(convert_spot_vectors(pdf))
 
+    def test_device_n_image_keeps_color_key_from_packed_raw_samples(self):
+        from color_conversion import convert_device_n_images
+
+        with document(b"q 80 0 0 50 10 5 cm /Photo Do Q") as pdf:
+            array, name, dictionary = pikepdf.Array, pikepdf.Name, pikepdf.Dictionary
+            tint = pdf.make_stream(bytes((0, 255, 0, 255)), FunctionType=0, BitsPerSample=8,
+                                   Size=array([2, 2]), Domain=array([0, 1, 0, 1]), Range=array([0, 1]))
+            space = array([name.DeviceN, array([name("/SpotA"), name("/SpotB")]), name.DeviceGray, tint])
+            photo = pdf.make_stream(bytes((0x07, 0xEF, 0x9E, 0x3F)), Type=name.XObject, Subtype=name.Image,
+                                    ColorSpace=space, Width=3, Height=2, BitsPerComponent=2,
+                                    Decode=array([1, 0, 0, 1]), Mask=array([3, 3, 2, 2]))
+            pdf.pages[0].Resources = dictionary(XObject=dictionary(Photo=photo))
+            self.assertTrue(convert_device_n_images(pdf))
+            self.assertFalse(convert_device_n_images(pdf))
+            self.assertEqual(photo.ColorSpace, name.DeviceGray)
+            self.assertEqual(photo.read_bytes(), bytes((255, 170, 0, 85, 0, 255)))
+            self.assertTrue(photo.Mask.ImageMask)
+            self.assertEqual(photo.Mask.read_bytes(), bytes((0x20, 0x40)))
+            mask_id = photo.Mask.objgen
+            self.assertEqual(gray_to_explicit_k(pdf), (0, 1))
+            self.assertEqual(photo.ColorSpace, name.DeviceCMYK)
+            self.assertEqual(photo.Mask.objgen, mask_id)
+            self.assertEqual(photo.Mask.read_bytes(), bytes((0x20, 0x40)))
+
     def test_colored_pattern_with_masked_photo_keeps_alpha_and_valid_k_samples(self):
         name, dictionary = pikepdf.Name, pikepdf.Dictionary
         with document(b"/TileSpace cs /Tile scn 10 10 80 80 re f") as pdf:

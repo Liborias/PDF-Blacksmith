@@ -177,7 +177,7 @@ class KExportQualityTests(unittest.TestCase):
             self.assertTrue(any(isinstance(obj, p.Stream) and obj.get("/Subtype") == p.Name.Image and
                                 "/SMask" in obj for obj in pdf.objects))
 
-    def export_k_pair(self):
+    def export_k_pair(self, pages=12):
         original = self.source.read_bytes()
         profile = Path(self.gs).parent.parent / "iccprofiles" / "default_cmyk.icc"
         gray, explicit = self.folder / "gray.pdf", self.folder / "hotovo.pdf"
@@ -187,7 +187,7 @@ class KExportQualityTests(unittest.TestCase):
             final = json.loads(encoded)
             self.assertEqual(final["status"], "ok", final)
         self.assertEqual(self.source.read_bytes(), original)
-        engine.verify_plates(self.gs, self.folder, 12)
+        engine.verify_plates(self.gs, self.folder, pages)
         return gray, explicit, profile
 
     def assert_same_k_plates(self, gray, explicit, pages):
@@ -241,6 +241,42 @@ class KExportQualityTests(unittest.TestCase):
                         tones = bitmap.to_pil().convert("L")
                         lighter_x = 35 if kind == 2 else 100
                         self.assertGreater(tones.getpixel((lighter_x, 105)) - tones.getpixel((175, 105)), 30)
+
+    def test_device_n_photo_keeps_soft_mask_in_both_k_modes(self):
+        alpha_samples = bytes((0, 144, 186, 255))
+        with p.Pdf.new() as pdf:
+            tint = pdf.make_stream(b"{ 0 0 }", FunctionType=4, Domain=p.Array([0, 1, 0, 1]),
+                                   Range=p.Array([0, 1] * 4))
+            inks = p.Array([p.Name("/PANTONE 300 C"), p.Name("/Print purple")])
+            space = p.Array([p.Name.DeviceN, inks, p.Name.DeviceCMYK, tint])
+            alpha = pdf.make_stream(alpha_samples, Type=p.Name.XObject, Subtype=p.Name.Image,
+                                    ColorSpace=p.Name.DeviceGray, Width=2, Height=2, BitsPerComponent=8)
+            photo = pdf.make_stream(bytes((255, 160, 0, 64, 128, 255, 208, 0)), Type=p.Name.XObject,
+                                    Subtype=p.Name.Image, Width=2, Height=2, BitsPerComponent=8,
+                                    ColorSpace=space, SMask=alpha)
+            page = pdf.add_blank_page(page_size=(120, 100))
+            page.Resources = p.Dictionary(XObject=p.Dictionary(Photo=photo))
+            page.Contents = pdf.make_stream(b"q 80 0 0 80 20 10 cm /Photo Do Q")
+            pdf.save(self.source)
+
+        gray, explicit, _ = self.export_k_pair(pages=1)
+        samples = []
+        for path, space in ((gray, p.Name.DeviceGray), (explicit, p.Name.DeviceCMYK)):
+            with p.Pdf.open(path, attempt_recovery=False) as pdf:
+                self.assertEqual(pdf.check_pdf_syntax(), [])
+                page, = pdf.pages
+                photo, = (image for image in page.Resources.XObject.values() if "/SMask" in image)
+                self.assertEqual(photo.ColorSpace, space)
+                self.assertEqual((photo.Width, photo.Height, photo.BitsPerComponent), (2, 2, 8))
+                self.assertEqual(photo.SMask.ColorSpace, p.Name.DeviceGray)
+                self.assertEqual(photo.SMask.read_bytes(), alpha_samples)
+                self.assertTrue(any(str(op) == "Do" for _, op in p.parse_content_stream(page)))
+                samples.append(photo.read_bytes())
+            plates = engine.dispatch(dict(action="scan", input=str(path), ghostscript=self.gs,
+                                          view={"tac_limit": 100}))
+            self.assertEqual(plates["used_plates"], [{"name": "Black", "pages": [1]}])
+        self.assertGreater(len(set(samples[0])), 1)
+        self.assertEqual(samples[1], bytes(component for gray in samples[0] for component in (0, 0, 0, 255-gray)))
 
     def test_masked_photos_keep_their_transparency_in_explicit_k(self):
         with p.Pdf.open(self.source) as pdf, Image.new("RGB", (12, 8), (140, 50, 80)) as rgb, BytesIO() as jpeg:
