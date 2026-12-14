@@ -1,5 +1,21 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Maximální pokrytí CMYK v separačním náhledu
+
+Panel **Separace** ukazuje položku **Max. pokrytí CMYK (TAC)** pro otevřenou stranu v nastavené tiskové oblasti a simulaci. Aplikace sečte pokrytí C, M, Y a K v každém bodě rastrových dat tiskových desek a zobrazí nejvyšší součet. Přímé barvy se vykazují ve vlastních deskách. Údaj se ukládá do mezipaměti náhledu, takže pouhé skrytí desky nebo otočení zobrazení výsledek nemění.
+
+V testu s Ghostscriptem vyšel TAC 200 % pro celý arch a 100 % pro čistý formát (`TrimBox`). Další regrese pokrývají čtyři plně kryté desky ve stejném bodě (400 %), oddělené maximum různých desek (100 %) a přímé barvy. Na Linuxu prošly Go testy. Na Windows prošla kompilace rozhraní a všech 138 testů s Ghostscriptem 10.08.0. [Zdrojová změna](https://github.com/Liborias/PDF-Blacksmith/commit/752b0bfb95440866fc5b9c95b57db9ef3fd8beef) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49319416221)
+
+Měření TAC je pátý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017). V plánu C5 navazují hodnoty jednotlivých desek pod kurzorem.
+
+## 14. prosince 2026 · Masky fotografií v CMYK pouze s K
+
+Explicitní export C0 M0 Y0 Kx zachovává samostatnou jednobitovou masku fotografie. Pokud průhlednost určuje barevný klíč, převod přepočítá hranice klíče pro přesně převoditelné vzorky. U jiného mapování, například při konstantním `Decode`, vytvoří masku podle původních vzorků. Test s interpolací na hraně pokrývá také obrácený rozsah `Decode`.
+
+Na 12stránkové předloze prošla kontrola syntaxe PDF, čitelnosti editovatelného textu a průhlednosti fotografií. Desky C, M a Y zůstaly prázdné. Rozdíl pokrytí desky K proti DeviceGray byl nejvýše jeden krok osmibitové stupnice. Na čtyřech dříve dodaných stranách na Linuxu prošly oba režimy K včetně explicitního výstupu s FOGRA51. [Zachování masek](https://github.com/Liborias/PDF-Blacksmith/commit/89a4cbc822d746f9b0138f1a051cb49239c3c507) · [Převod barevného klíče](https://github.com/Liborias/PDF-Blacksmith/commit/0c3eeb72026efaad7d652137f17a7467de0ac532) · [Společné testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49319416221)
+
+Masky fotografií jsou čtvrtý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
 ## 14. prosince 2026 · Vektorové přechody v CMYK pouze s K
 
 Explicitní export C0 M0 Y0 Kx převádí lineární a radiální přechody z DeviceGray. Podporuje přímou kresbu `sh` i vektorový přechod ve vzoru `/PatternType 2`, který zapisuje Ghostscript. Odstín K je doplněk šedi. Převod zachová souřadnice, ořez, rozsah přechodu i vzorky původní funkce. Převod pracuje se vzorkovanými, exponenciálními a složenými funkcemi PDF.
