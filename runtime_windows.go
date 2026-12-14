@@ -126,6 +126,7 @@ type viewResponse struct {
 	OrderMemberTokens []int            `json:"order_member_tokens,omitempty"`
 	MemberGroupPath string              `json:"member_group_path,omitempty"`
 	DPI          int                     `json:"dpi"`
+	MaximumTAC   *float64                `json:"maximum_tac,omitempty"`
 	OutputIntent string                  `json:"output_intent"`
 	Simulation   string                  `json:"simulation"`
 	Image        []byte                  `json:"image"`

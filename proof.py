@@ -2,6 +2,7 @@
 
 from base64 import b64encode
 from collections import OrderedDict
+from contextlib import ExitStack
 from dataclasses import dataclass
 from io import BytesIO
 import math
@@ -341,15 +342,48 @@ def screen_page(pdf, src, req, exe, gs, stage, *, printed=False, thumbnail=False
         return dict(image=b64encode(png.read_bytes()).decode("ascii"))
 
 
-def stat(path, name):
-    with Image.open(path) as image:
-        if image.mode != "L":
-            raise ProofError(f"Deska {name} má neočekávaný formát.")
-        histogram = image.histogram()
-        size = image.width * image.height
+def plate_stat(image, name):
+    if image.mode != "L":
+        raise ProofError(f"Deska {name} má neočekávaný formát.")
+    histogram = image.histogram()
+    size = image.width * image.height
     pixels = size - histogram[255]
     peak = 255 - next(index for index, count in enumerate(histogram) if count)
     return dict(name=name, active=pixels > 0, coverage=100 * pixels / size, maximum=100 * peak / 255)
+
+
+def maximum_process_ink(channels):
+    """Maximum sum of CMYK plate tones at the same raster pixel, as a percent."""
+    width, height = channels[0].size
+    if any(image.mode != "L" or image.size != (width, height) for image in channels):
+        raise ProofError("Tiskové desky nemají shodný rozměr nebo formát.")
+    # The TIFF samples represent paper white as 255. Sum using integer
+    # arithmetic in strips so the four-channel coverage never clips at 100%.
+    full_white = 4 * 255
+    minimum = full_white
+    for top in range(0, height, 128):
+        bounds = (0, top, width, min(height, top + 128))
+        with ExitStack() as stack:
+            c, m, y, k = (stack.enter_context(image.crop(bounds)) for image in channels)
+            with ImageMath.lambda_eval(lambda args: args["c"] + args["m"] + args["y"] + args["k"],
+                                       c=c, m=m, y=y, k=k) as combined:
+                minimum = min(minimum, combined.getextrema()[0])
+        if minimum == 0:
+            break
+    return 100 * (full_white - minimum) / 255
+
+
+def plate_metrics(group, names):
+    with ExitStack() as stack:
+        process = {name: stack.enter_context(Image.open(group[name])) for name in PROCESS}
+        plates = []
+        for name in names:
+            if name in process:
+                plates.append(plate_stat(process[name], name))
+            else:
+                with Image.open(group[name]) as spot:
+                    plates.append(plate_stat(spot, name))
+        return plates, maximum_process_ink(tuple(process.values()))
 
 
 def proof_image(raw, profile):
@@ -468,7 +502,8 @@ def page_proof(pdf, src, req, exe, gs, stage):
         spot_colors = {}
         group = render(exe, folder, gs, source, [page], dpi, args+box_args, "plate", spot_colors)[0]
         names = sorted((name for name in group if name is not None), key=plate_order)
-        overview = dict(pages=len(pdf.pages), dpi=dpi, plates=[stat(group[name], name) for name in names],
+        plates, maximum_tac = plate_metrics(group, names)
+        overview = dict(pages=len(pdf.pages), dpi=dpi, plates=plates, maximum_tac=maximum_tac,
                         output_intent=output_intent(pdf), simulation=label)
         for plate in overview["plates"]:
             weights = spot_colors.get(plate["name"])

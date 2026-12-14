@@ -14,6 +14,7 @@ const (
 	uiDocumentInfo                  uiMessage = "win32.properties.DocumentInfo"
 	uiProofInfo                     uiMessage = "win32.properties.ProofInfo"
 	uiPageSample                    uiMessage = "win32.properties.PageSample"
+	uiProofMaximumTAC               uiMessage = "win32.properties.ProofMaximumTAC"
 	uiPageTotal                     uiMessage = "win32.properties.PageTotal"
 	uiNoEditableObject              uiMessage = "win32.properties.NoEditableObject"
 	uiVectorShape                   uiMessage = "win32.properties.VectorShape"

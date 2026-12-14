@@ -385,7 +385,7 @@ type documentView struct {
 	previous, next, jump, pageInput, location, zoomOut, zoomIn, zoomLabel, fit uintptr
 	footerSelection uintptr
 	flow, screenBox, proofBox, proof, list, pageList, documentInfo             uintptr
-	outputInfo, sample, scanReport, all, none                                  uintptr
+	outputInfo, sample, maximumTAC, scanReport, all, none                                  uintptr
 	proofDisplayCombo, isolatePlate uintptr
 	proofDisplayHelp, proofCoverageHelp uintptr
 	proofRowMouse bool
@@ -487,6 +487,7 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
 	a.addScrollPane(v.list, rowHeight, true)
 	a.setTooltip(v.list,a.uiText(uiMessage("win32.properties.ProofRowHelp")))
 	v.sample = a.label("", 16, 665, 298, false)
+	v.maximumTAC = a.label("", 16, 693, 298, false)
 	a.scanButton = a.uiTextIconButton(uiCheckDocument, idReaderScan, 16, 745, 34)
 	v.scanSelection = a.uiTextIconButton(uiCheckSelected, idReaderScanSelection, 56, 745, 34)
 	a.addPropertyIconHelpRow(783, uiIconHelpProofScanDefault, []propertyIconHelpItem{
@@ -729,6 +730,7 @@ func (v *documentView) clearPlateView() {
 	sendMessage.Call(v.list, 0x0184, 0, 0)
 	v.app.scrollPanes[v.list].reflow()
 	setText(v.sample, "")
+	setText(v.maximumTAC, "")
 	setText(v.outputInfo, "")
 }
 
@@ -1596,6 +1598,7 @@ func (v *documentView) syncProofPanel() {
 	v.plates = nil
 	sendMessage.Call(v.list, 0x0184, 0, 0)
 	setText(v.sample, "")
+	setText(v.maximumTAC, "")
 	if !exists || frame.proof == nil {
 		v.app.scrollPanes[v.list].reflow()
 		v.proofPage = -1
@@ -1615,6 +1618,9 @@ func (v *documentView) syncProofPanel() {
 	}
 	v.app.setUIMessage(v.outputInfo, uiProofInfo, intent, result.Simulation)
 	v.app.setUIMessage(v.sample, uiPageSample, v.page+1, result.DPI)
+	if result.MaximumTAC != nil {
+		v.app.setUIMessage(v.maximumTAC, uiProofMaximumTAC, *result.MaximumTAC)
+	}
 }
 
 func (v *documentView) syncPlateSelection() {

@@ -10,14 +10,15 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1287 {
-		t.Fatalf("got %d canonical entries, want 1287", len(uiTranslations))
+	if len(uiTranslations) != 1288 {
+		t.Fatalf("got %d canonical entries, want 1288", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
 		czech, english string
 	}{
 		{uiFile, "Soubor", "File"},
+		{uiProofMaximumTAC, "Max. pokrytí CMYK (TAC) · %.1f %%", "Max. CMYK coverage (TAC) · %.1f %%"},
 		{uiFitWidth, "Přizpůsobit šířce", "Fit width"},
 		{uiInterfaceLanguage, "Jazyk rozhraní", "Interface language"},
 		{uiOpenFile, "Otevřít soubor", "Open file"},
