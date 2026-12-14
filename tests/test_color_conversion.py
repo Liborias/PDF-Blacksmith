@@ -218,6 +218,44 @@ class ColorConversionTests(unittest.TestCase):
                 gray_to_explicit_k(pdf)
             self.assertEqual(form.Resources.Shading.Fade.ColorSpace, name.DeviceGray)
 
+    def test_explicit_k_keeps_the_binary_image_mask_and_its_polarity(self):
+        name, dictionary, array = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+        raw_mask = compress(b"\x60")
+        with document(b"/Photo Do") as pdf:
+            mask = pdf.make_stream(raw_mask, Filter=name.FlateDecode, Type=name.XObject, Subtype=name.Image,
+                                   Width=4, Height=1, ImageMask=True, Decode=array([1, 0]))
+            photo = pdf.make_stream(b"\x20\x5a\xa0\xe0", Type=name.XObject, Subtype=name.Image,
+                                    Width=4, Height=1, ColorSpace=name.DeviceGray, BitsPerComponent=8,
+                                    Mask=mask, Decode=array([1, 0]))
+            pdf.pages[0].Resources = dictionary(XObject=dictionary(Photo=photo, Stencil=mask))
+            self.assertEqual(gray_to_explicit_k(pdf), (0, 1))
+            saved = BytesIO()
+            pdf.save(saved)
+        with pikepdf.Pdf.open(saved) as pdf:
+            images = pdf.pages[0].Resources.XObject
+            self.assertEqual(images.Photo.ColorSpace, name.DeviceCMYK)
+            self.assertEqual(images.Photo.read_bytes()[3::4], b"\x20\x5a\xa0\xe0")
+            self.assertEqual(images.Photo.Mask.objgen, images.Stencil.objgen)
+            self.assertEqual(images.Photo.Mask.Decode, array([1, 0]))
+            self.assertEqual(images.Photo.Mask.read_raw_bytes(), raw_mask)
+            self.assertEqual(pdf.check_pdf_syntax(), [])
+
+    def test_color_keys_use_the_raw_samples_before_a_flat_decode(self):
+        name, dictionary, array = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+        cases = ((1, b"\x60", [1, 1]), (2, b"\x1b", [1, 2]), (4, b"\x05\xaf", [5, 10]),
+                 (8, b"\x00\x55\xaa\xff", [85, 170]))
+        for bits, samples, key in cases:
+            with self.subTest(bits=bits), document(b"/Photo Do") as pdf:
+                photo = pdf.make_stream(samples, Type=name.XObject, Subtype=name.Image,
+                                        Width=4, Height=1, ColorSpace=name.DeviceGray, BitsPerComponent=bits,
+                                        Mask=array(key), Decode=array([.4, .4]), Interpolate=True)
+                pdf.pages[0].Resources = dictionary(XObject=dictionary(Photo=photo))
+                self.assertEqual(gray_to_explicit_k(pdf), (0, 1))
+                self.assertEqual(len(set(photo.read_bytes()[3::4])), 1)
+                self.assertTrue(photo.Mask.ImageMask and photo.Mask.Interpolate)
+                self.assertEqual(photo.Mask.BitsPerComponent, 1)
+                self.assertEqual(photo.Mask.read_bytes(), b"\x60")
+
     def test_non_gray_paint_is_refused(self):
         with document(b"0.5 0 0 rg") as pdf:
             self.assertRaises(ColorConversionError, gray_to_explicit_k, pdf)

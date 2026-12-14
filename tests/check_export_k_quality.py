@@ -135,6 +135,32 @@ class KExportQualityTests(unittest.TestCase):
             self.assertTrue(any(isinstance(obj, p.Stream) and obj.get("/Subtype") == p.Name.Image and
                                 "/SMask" in obj for obj in pdf.objects))
 
+    def export_k_pair(self):
+        original = self.source.read_bytes()
+        profile = Path(self.gs).parent.parent / "iccprofiles" / "default_cmyk.icc"
+        gray, explicit = self.folder / "gray.pdf", self.folder / "hotovo.pdf"
+        for path, opts in ((gray, dict(color_mode="gray")),
+                           (explicit, dict(color_mode="k_cmyk", k_profile="custom", custom_icc=str(profile)))):
+            encoded, _ = engine.respond(json.dumps(self.request(path, **opts)))
+            final = json.loads(encoded)
+            self.assertEqual(final["status"], "ok", final)
+        self.assertEqual(self.source.read_bytes(), original)
+        engine.verify_plates(self.gs, self.folder, 12)
+        return gray, explicit, profile
+
+    def assert_same_k_plates(self, gray, explicit, pages):
+        for path in (gray, explicit):
+            engine.run_ghostscript(self.gs, self.folder, ["-q", "-sDEVICE=tiffsep", "-r150",
+                                   "-dDeviceGrayToK=true", "-sPageList=" + ",".join(map(str, pages)),
+                                   f"-sOutputFile={path.stem}-%d.tif", "-f", path.name])
+        reference_plates = sorted(self.folder.glob("gray-*(Black).tif"))
+        explicit_plates = sorted(self.folder.glob("hotovo-*(Black).tif"))
+        self.assertEqual(len(reference_plates), len(pages))
+        for reference, result in zip(reference_plates, explicit_plates, strict=True):
+            with Image.open(reference) as a, Image.open(result) as b:
+                diff = ImageChops.difference(a, b)
+                self.assertLessEqual(diff.getextrema()[1], 1, result.name)
+
     def test_linear_and_radial_shadings_print_only_on_k_and_stay_vector(self):
         with p.Pdf.open(self.source) as pdf:
             domain = p.Array([0, 1])
@@ -150,27 +176,8 @@ class KExportQualityTests(unittest.TestCase):
                 page.contents_add(b"q 20 18 174 112 re W n /Fade sh Q\n")
             self.source = self.folder / "shadings.pdf"
             pdf.save(self.source)
-        original = self.source.read_bytes()
-        profile = Path(self.gs).parent.parent / "iccprofiles" / "default_cmyk.icc"
-        gray, explicit = self.folder / "gray.pdf", self.folder / "hotovo.pdf"
-        for path, opts in ((gray, dict(color_mode="gray")),
-                           (explicit, dict(color_mode="k_cmyk", k_profile="custom", custom_icc=str(profile)))):
-            encoded, _ = engine.respond(json.dumps(self.request(path, **opts)))
-            final = json.loads(encoded)
-            self.assertEqual(final["status"], "ok", final)
-        self.assertEqual(self.source.read_bytes(), original)
-        engine.verify_plates(self.gs, self.folder, 12)
-        for path in (gray, explicit):
-            engine.run_ghostscript(self.gs, self.folder, ["-q", "-sDEVICE=tiffsep", "-r150",
-                                   "-dDeviceGrayToK=true", "-sPageList=4,8",
-                                   f"-sOutputFile={path.stem}-%d.tif", "-f", path.name])
-        reference_plates = sorted(self.folder.glob("gray-*(Black).tif"))
-        explicit_plates = sorted(self.folder.glob("hotovo-*(Black).tif"))
-        self.assertEqual(len(reference_plates), 2)
-        for reference, result in zip(reference_plates, explicit_plates, strict=True):
-            with Image.open(reference) as a, Image.open(result) as b:
-                diff = ImageChops.difference(a, b)
-                self.assertLessEqual(diff.getextrema()[1], 1, result.name)
+        gray, explicit, profile = self.export_k_pair()
+        self.assert_same_k_plates(gray, explicit, (4, 8))
         with p.Pdf.open(explicit, attempt_recovery=False) as pdf, pdfium.PdfDocument(explicit) as reader:
             self.assertEqual(pdf.check_pdf_syntax(), [])
             self.assertEqual(pdf.Root.OutputIntents[0].DestOutputProfile.read_bytes(), profile.read_bytes())
@@ -192,6 +199,40 @@ class KExportQualityTests(unittest.TestCase):
                         tones = bitmap.to_pil().convert("L")
                         lighter_x = 35 if kind == 2 else 100
                         self.assertGreater(tones.getpixel((lighter_x, 105)) - tones.getpixel((175, 105)), 30)
+
+    def test_masked_photos_keep_their_transparency_in_explicit_k(self):
+        with p.Pdf.open(self.source) as pdf, Image.new("RGB", (12, 8), (140, 50, 80)) as rgb, BytesIO() as jpeg:
+            rgb.save(jpeg, "JPEG", quality=94)
+            hard = pdf.make_stream(bytes([0x42, 0xF0]) * 8, Type=p.Name.XObject, Subtype=p.Name.Image,
+                                   Width=12, Height=8, ImageMask=True, BitsPerComponent=1, Decode=p.Array([1, 0]))
+            masked = pdf.make_stream(jpeg.getvalue(), Type=p.Name.XObject, Subtype=p.Name.Image,
+                                     ColorSpace=p.Name.DeviceRGB, Width=12, Height=8, BitsPerComponent=8,
+                                     Filter=p.Name.DCTDecode, Mask=hard)
+            keyed = pdf.make_stream(bytes([32, 90, 160, 224] * 24), Type=p.Name.XObject, Subtype=p.Name.Image,
+                                    ColorSpace=p.Name.DeviceGray, Width=12, Height=8, BitsPerComponent=8,
+                                    Mask=p.Array([90, 160]), Decode=p.Array([.4, .4]))
+            for page_index, photo in ((3, masked), (7, keyed)):
+                page = pdf.pages[page_index]
+                page.Resources.XObject = p.Dictionary(MaskedPhoto=photo)
+                page.contents_add(b"q .87 g 20 32 180 100 re f 180 0 0 100 20 32 cm /MaskedPhoto Do Q\n")
+            self.source = self.folder / "masked-photos.pdf"
+            pdf.save(self.source)
+
+        gray, explicit, _ = self.export_k_pair()
+        self.assert_same_k_plates(gray, explicit, (4, 8))
+        with p.Pdf.open(explicit, attempt_recovery=False) as pdf, pdfium.PdfDocument(explicit) as reader:
+            self.assertEqual(pdf.check_pdf_syntax(), [])
+            for index in (3, 7):
+                images = [image for image in pdf.pages[index].Resources.XObject.values()
+                          if image.get("/Subtype") == p.Name.Image and image.get("/ColorSpace") == p.Name.DeviceCMYK]
+                self.assertEqual(len(images), 1)
+                self.assertIsInstance(images[0].Mask, p.Stream)
+                self.assertTrue(images[0].Mask.ImageMask)
+                with closing(reader[index]) as page, closing(page.get_textpage()) as text:
+                    self.assertIn(f"Mixed page {index + 1}", text.get_text_bounded())
+            with closing(reader[7]) as page, closing(page.render(scale=1, grayscale=True)) as bitmap:
+                tones = bitmap.to_pil().convert("L")
+                self.assertGreater(tones.getpixel((42, 110)) - tones.getpixel((26, 110)), 30)
 
     def test_remaining_ink_prevents_publication(self):
         output = self.folder / "blocked.pdf"
