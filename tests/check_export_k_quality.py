@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import pikepdf as p
 import pypdfium2 as pdfium
-from PIL import Image
+from PIL import Image, ImageChops
 
 import engine
 from export_target_probe import probe_export_transaction
@@ -134,6 +134,64 @@ class KExportQualityTests(unittest.TestCase):
             self.assertTrue(any("/Group" in obj and obj.Group.CS == p.Name.DeviceCMYK for obj in forms))
             self.assertTrue(any(isinstance(obj, p.Stream) and obj.get("/Subtype") == p.Name.Image and
                                 "/SMask" in obj for obj in pdf.objects))
+
+    def test_linear_and_radial_shadings_print_only_on_k_and_stay_vector(self):
+        with p.Pdf.open(self.source) as pdf:
+            domain = p.Array([0, 1])
+            functions = [p.Dictionary(FunctionType=2, Domain=domain, N=1, C0=p.Array([.85]), C1=p.Array([.1])),
+                         pdf.make_stream(bytes([228, 205, 132, 63, 24]), FunctionType=0, Domain=domain,
+                                         Range=domain, BitsPerSample=8, Size=p.Array([5]))]
+            for page_index, kind, coords, function in zip((3, 7), (2, 3),
+                    ([20, 0, 190, 0], [100, 73, 0, 101, 74, 82]), functions):
+                page = pdf.pages[page_index]
+                page.Resources.Shading = p.Dictionary(Fade=p.Dictionary(ShadingType=kind, ColorSpace=p.Name.DeviceGray,
+                                                                        Coords=p.Array(coords), Function=function,
+                                                                        Extend=p.Array([True, True])))
+                page.contents_add(b"q 20 18 174 112 re W n /Fade sh Q\n")
+            self.source = self.folder / "shadings.pdf"
+            pdf.save(self.source)
+        original = self.source.read_bytes()
+        profile = Path(self.gs).parent.parent / "iccprofiles" / "default_cmyk.icc"
+        gray, explicit = self.folder / "gray.pdf", self.folder / "hotovo.pdf"
+        for path, opts in ((gray, dict(color_mode="gray")),
+                           (explicit, dict(color_mode="k_cmyk", k_profile="custom", custom_icc=str(profile)))):
+            encoded, _ = engine.respond(json.dumps(self.request(path, **opts)))
+            final = json.loads(encoded)
+            self.assertEqual(final["status"], "ok", final)
+        self.assertEqual(self.source.read_bytes(), original)
+        engine.verify_plates(self.gs, self.folder, 12)
+        for path in (gray, explicit):
+            engine.run_ghostscript(self.gs, self.folder, ["-q", "-sDEVICE=tiffsep", "-r150",
+                                   "-dDeviceGrayToK=true", "-sPageList=4,8",
+                                   f"-sOutputFile={path.stem}-%d.tif", "-f", path.name])
+        reference_plates = sorted(self.folder.glob("gray-*(Black).tif"))
+        explicit_plates = sorted(self.folder.glob("hotovo-*(Black).tif"))
+        self.assertEqual(len(reference_plates), 2)
+        for reference, result in zip(reference_plates, explicit_plates, strict=True):
+            with Image.open(reference) as a, Image.open(result) as b:
+                diff = ImageChops.difference(a, b)
+                self.assertLessEqual(diff.getextrema()[1], 1, result.name)
+        with p.Pdf.open(explicit, attempt_recovery=False) as pdf, pdfium.PdfDocument(explicit) as reader:
+            self.assertEqual(pdf.check_pdf_syntax(), [])
+            self.assertEqual(pdf.Root.OutputIntents[0].DestOutputProfile.read_bytes(), profile.read_bytes())
+            for page_index, kind in ((3, 2), (7, 3)):
+                page = pdf.pages[page_index]
+                active = []
+                for args, op in p.parse_content_stream(page):
+                    if str(op) == "sh":
+                        active.append(page.Resources.Shading[str(args[0])])
+                    if str(op) in ("scn", "SCN") and len(args) == 1:
+                        pattern = page.Resources.get("/Pattern", {}).get(str(args[0]))
+                        if isinstance(pattern, p.Dictionary) and pattern.get("/PatternType") == 2:
+                            active.append(pattern.Shading)
+                self.assertEqual([shade.ShadingType for shade in active], [kind])
+                self.assertEqual(active[0].ColorSpace, p.Name.DeviceCMYK)
+                with closing(reader[page_index]) as rendered, closing(rendered.get_textpage()) as text:
+                    self.assertIn(f"Mixed page {page_index + 1}", text.get_text_bounded())
+                    with closing(rendered.render(scale=1, grayscale=True)) as bitmap:
+                        tones = bitmap.to_pil().convert("L")
+                        lighter_x = 35 if kind == 2 else 100
+                        self.assertGreater(tones.getpixel((lighter_x, 105)) - tones.getpixel((175, 105)), 30)
 
     def test_remaining_ink_prevents_publication(self):
         output = self.folder / "blocked.pdf"

@@ -6,6 +6,7 @@ instead of silently producing a false 'CMYK K only' claim.
 import datetime
 import math
 import struct
+from decimal import Decimal
 from pathlib import Path
 from zlib import compress
 
@@ -71,8 +72,21 @@ def _colored_tile(obj):
     return isinstance(obj, pikepdf.Stream) and obj.get("/PatternType") == 1 and obj.get("/PaintType") == 1
 
 
-def _walk_streams(pdf, *, colored_tiles=False):
-    """Yield page and Form XObject content streams, each only once."""
+def _soft_mask_roots(obj):
+    resources = obj.get("/Resources", {})
+    states = list(resources.get("/ExtGState", {}).values())
+    for pattern in resources.get("/Pattern", {}).values():
+        if isinstance(pattern, pikepdf.Dictionary) and pattern.get("/PatternType") == 2:
+            states.append(pattern.get("/ExtGState"))
+    for state in states:
+        if not isinstance(state, pikepdf.Dictionary):
+            continue
+        mask = state.get("/SMask")
+        if isinstance(mask, pikepdf.Dictionary) and isinstance(group := mask.get("/G"), pikepdf.Stream):
+            yield group
+
+
+def _walk_content_roots(roots, *, colored_tiles=False, soft_masks=False):
     seen = set()
 
     def walk(obj):
@@ -90,9 +104,17 @@ def _walk_streams(pdf, *, colored_tiles=False):
             for pat in resources.get("/Pattern", {}).values():
                 if _colored_tile(pat):
                     yield from walk(pat)
+        if soft_masks:
+            for group in _soft_mask_roots(obj):
+                yield from walk(group)
 
-    for page in pdf.pages:
-        yield from walk(page.obj)
+    for obj in roots:
+        yield from walk(obj)
+
+
+def _walk_streams(pdf, *, colored_tiles=False):
+    """Yield page and Form XObject content streams, each only once."""
+    return _walk_content_roots((page.obj for page in pdf.pages), colored_tiles=colored_tiles)
 
 
 def _k_blending_group(obj):
@@ -218,11 +240,90 @@ def preserve_solid_black_for_gray(pdf):
     return sum(_replace_instructions(pdf, obj, replacement) for obj in _walk_streams(pdf))
 
 
+def _shading_error(reason):
+    return ColorConversionError(f"Vektorový přechod nelze převést do explicitního CMYK pouze s K. {reason} Zvolte DeviceGray.")
+
+
+def _shading_values(values, length):
+    if (not isinstance(values, (pikepdf.Array, tuple)) or len(values) != length
+            or any(type(value) not in (int, float, Decimal) or not math.isfinite(value) for value in values)):
+        raise _shading_error("Přechod má neplatnou šedou funkci nebo barvu pozadí.")
+    return tuple(values)
+
+
+def _gray_function_to_k(pdf, function, converted):
+    if not isinstance(function, (pikepdf.Stream, pikepdf.Dictionary)):
+        raise _shading_error("Chybí funkce přechodu.")
+    key = function.objgen if function.is_indirect else None
+    if key is not None:
+        if key in converted:
+            if converted[key] is None:
+                raise _shading_error("Funkce přechodu odkazuje sama na sebe.")
+            return converted[key]
+        converted[key] = None
+
+    entries = {name: value for name, value in function.items() if name != "/Length"}
+    _shading_values(function.get("/Domain"), 2)
+    function_type = function.get("/FunctionType")
+    if "/Range" in function:
+        lo, hi = _shading_values(function.Range, 2)
+        entries["/Range"] = pikepdf.Array([1 - hi, 1 - lo])
+    if function_type == 0 and isinstance(function, pikepdf.Stream):
+        # Reverse the sample-to-output mapping, keeping the compressed sample stream.
+        first, last = _shading_values(function.get("/Decode", function.get("/Range")), 2)
+        _shading_values(function.get("/Range"), 2)
+        entries["/Decode"] = pikepdf.Array([1 - first, 1 - last])
+        result = pdf.make_stream(function.read_raw_bytes(), pikepdf.Dictionary(entries))
+    elif function_type == 2 and isinstance(function, pikepdf.Dictionary):
+        first, = _shading_values(function.get("/C0", (0,)), 1)
+        last, = _shading_values(function.get("/C1", (1,)), 1)
+        entries["/C0"], entries["/C1"] = pikepdf.Array([1 - first]), pikepdf.Array([1 - last])
+        result = pikepdf.Dictionary(entries)
+    elif function_type == 3 and isinstance(function, pikepdf.Dictionary):
+        children = function.get("/Functions")
+        if not isinstance(children, pikepdf.Array) or not len(children):
+            raise _shading_error("Chybí dílčí funkce přechodu.")
+        entries["/Functions"] = pikepdf.Array(_gray_function_to_k(pdf, child, converted) for child in children)
+        result = pikepdf.Dictionary(entries)
+    else:
+        raise _shading_error("Typ funkce přechodu zatím není podporovaný.")
+    if key is not None:
+        converted[key] = result
+    return result
+
+
+def _gray_shading_to_k(pdf, shading):
+    if (not isinstance(shading, pikepdf.Dictionary) or shading.get("/ShadingType") not in (2, 3)
+            or shading.get("/ColorSpace") != pikepdf.Name.DeviceGray):
+        raise _shading_error("Podporované jsou šedé lineární a radiální přechody.")
+    function = shading.get("/Function")
+    if isinstance(function, pikepdf.Array):
+        if len(function) != 1:
+            raise _shading_error("Šedý přechod má více než jednu výstupní složku.")
+        function = function[0]
+    black = _gray_function_to_k(pdf, function, {})
+    zero = pdf.make_indirect(pikepdf.Dictionary(FunctionType=2, Domain=black.Domain, N=1,
+                                               C0=pikepdf.Array([0]), C1=pikepdf.Array([0])))
+    result = pikepdf.Dictionary(dict(shading.items()))
+    result.ColorSpace = pikepdf.Name.DeviceCMYK
+    # PDF allows a separate one-output function for each color component.
+    result.Function = pikepdf.Array([zero, zero, zero, black])
+    if "/Background" in shading:
+        gray, = _shading_values(shading.Background, 1)
+        result.Background = pikepdf.Array([0, 0, 0, 1 - gray])
+    return pdf.make_indirect(result)
+
+
+def _mask_content_refs(pdf):
+    roots = (group for obj in _walk_streams(pdf, colored_tiles=True) for group in _soft_mask_roots(obj))
+    return {obj.objgen for obj in _walk_content_roots(roots, colored_tiles=True, soft_masks=True)}
+
+
 def gray_to_explicit_k(pdf):
-    """Convert grayscale vector operators and 8-bit grayscale images to DeviceCMYK.
+    """Convert gray paint, axial/radial shadings and grayscale images to DeviceCMYK.
 
     Abort for unsupported painting operators or shadings. This prevents
-    advertising an explicit-CMYK output when some elements remain DeviceGray.
+    advertising an explicit-CMYK output when some painted elements remain DeviceGray.
     """
     def replacement(args, operator):
         if operator in ("g", "G") and len(args) == 1:
@@ -232,18 +333,56 @@ def gray_to_explicit_k(pdf):
 
     vector_count = image_count = 0
     images = {}
+    converted_shadings = {}
+    mask_refs = None
+
+    def k_shading(obj, shade):
+        nonlocal mask_refs
+        if obj.get("/Type") != pikepdf.Name.Page:
+            if mask_refs is None:
+                mask_refs = _mask_content_refs(pdf)
+            if obj.objgen in mask_refs:
+                raise _shading_error("Stejná kresba se používá také v masce průhlednosti.")
+        key = shade.objgen if isinstance(shade, pikepdf.Dictionary) and shade.is_indirect else None
+        converted = converted_shadings.get(key)
+        if converted is None:
+            converted = _gray_shading_to_k(pdf, shade)
+            if key is not None:
+                converted_shadings[key] = converted
+        return converted
+
     for obj in _walk_streams(pdf, colored_tiles=True):
         vector_count += _replace_instructions(pdf, obj, replacement)
         resources = obj.get("/Resources", {})
         xobjects = resources.get("/XObject", {})
         patterns = resources.get("/Pattern", {})
         color_spaces = resources.get("/ColorSpace", {})
+        shadings = resources.get("/Shading", {})
+        shading_updates, pattern_updates = {}, {}
         for args, op in pikepdf.parse_content_stream(obj):
             operator = str(op)
-            if operator in ("scn", "SCN") and len(args) == 1 and _colored_tile(patterns.get(str(args[0]))):
+            if operator in ("scn", "SCN") and len(args) == 1:
+                name = str(args[0])
+                pattern = patterns.get(name)
+                if _colored_tile(pattern):
+                    continue
+                if isinstance(pattern, pikepdf.Dictionary) and pattern.get("/PatternType") == 2:
+                    if name not in pattern_updates:
+                        updated = pikepdf.Dictionary(dict(pattern.items()))
+                        updated.Shading = k_shading(obj, pattern.get("/Shading"))
+                        pattern_updates[name] = pdf.make_indirect(updated)
+                    vector_count += 1
+                    continue
+            if operator == "sh":
+                if len(args) != 1:
+                    raise _shading_error("Chybí odkaz na zdroj přechodu.")
+                name = str(args[0])
+                if name not in shading_updates:
+                    shading_updates[name] = k_shading(obj, shadings.get(name))
+                vector_count += 1
                 continue
-            if operator in ("g", "G", "rg", "RG", "sc", "SC", "scn", "SCN", "sh"):
-                raise ColorConversionError("PDF obsahuje barvu nebo stínování, které nelze bezpečně převést do explicitního CMYK. Zvolte DeviceGray, nebo upravte problematický objekt.")
+            if operator in ("g", "G", "rg", "RG", "sc", "SC", "scn", "SCN"):
+                raise ColorConversionError("PDF obsahuje barvu, kterou nelze bezpečně převést do explicitního CMYK. Zvolte DeviceGray, nebo upravte problematický objekt.")
             if operator in ("k", "K") and (len(args) != 4 or any(abs(float(v)) > 0.000001 for v in args[:3])):
                 raise ColorConversionError("V převedeném PDF zůstala nenulová složka CMY.")
             if operator in ("cs", "CS") and len(args) == 1:
@@ -259,6 +398,14 @@ def gray_to_explicit_k(pdf):
                 image = xobjects.get(str(args[0]))
                 if image is not None and image.get("/Subtype") == pikepdf.Name.Image:
                     images[image.objgen] = image
+        if shading_updates or pattern_updates:
+            # Keep shared sources and their original functions for masks and other uses.
+            updated = pikepdf.Dictionary(dict(resources.items()))
+            for key, originals, replacements in (("/Shading", shadings, shading_updates),
+                                                  ("/Pattern", patterns, pattern_updates)):
+                if replacements:
+                    updated[key] = pikepdf.Dictionary(dict(originals.items()) | replacements)
+            obj.Resources = updated
 
     masks = {mask.objgen for img in images.values() if isinstance(mask := img.get("/SMask"), pikepdf.Stream)}
     inverted = bytes(range(255, -1, -1))

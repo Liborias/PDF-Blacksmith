@@ -136,6 +136,88 @@ class ColorConversionTests(unittest.TestCase):
                 self.assertEqual(page.Resources.XObject.MaskSource.objgen, unchanged_child.objgen)
             self.assertEqual(pdf.check_pdf_syntax(), [])
 
+    def test_shading_replaces_only_the_painted_resource(self):
+        name, dictionary, array = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+        with document(b"/Fade sh q /Mask gs .6 g 0 0 80 80 re f Q") as pdf:
+            shade = pdf.make_indirect(dictionary(ShadingType=2, ColorSpace=name.DeviceGray,
+                                                 Coords=array([2, 10, 90, 12]), Extend=array([False, True]),
+                                                 BBox=array([0, 0, 110, 110]), Background=array([.3]),
+                                                 Function=dictionary(FunctionType=2, Domain=array([0, 1]),
+                                                                     C0=array([.2]), C1=array([.8]), N=2)))
+            resources = pdf.make_indirect(dictionary(Shading=dictionary(Fade=shade)))
+            mask = pdf.make_stream(b"/Fade sh", Type=name.XObject, Subtype=name.Form,
+                                   BBox=array([0, 0, 120, 120]), Resources=resources,
+                                   Group=dictionary(S=name.Transparency, CS=name.DeviceGray, I=True))
+            resources.ExtGState = dictionary(Mask=dictionary(SMask=dictionary(S=name.Luminosity, G=mask)))
+            page = pdf.pages[0]
+            page.Resources = resources
+            self.assertEqual(gray_to_explicit_k(pdf), (2, 0))
+
+            saved = BytesIO()
+            pdf.save(saved, min_version="1.4")
+        with pikepdf.Pdf.open(saved) as pdf:
+            page = pdf.pages[0]
+            converted = page.Resources.Shading.Fade
+            original = page.Resources.ExtGState.Mask.SMask.G.Resources.Shading.Fade
+            self.assertEqual(original.ColorSpace, name.DeviceGray)
+            self.assertEqual(original.Function.C0, array([.2]))
+            self.assertEqual(converted.ColorSpace, name.DeviceCMYK)
+            self.assertEqual(converted.Background, array([0, 0, 0, .7]))
+            for geometry in ("/Coords", "/BBox", "/Extend"):
+                self.assertEqual(converted[geometry], original[geometry])
+            self.assertEqual([list(function.C0) for function in list(converted.Function)[:3]], [[0]] * 3)
+            self.assertEqual(converted.Function[3].C0, array([.8]))
+            self.assertEqual(converted.Function[3].C1, array([.2]))
+            self.assertIn(([name.Fade], "sh"), operations(pdf))
+            self.assertEqual(pdf.check_pdf_syntax(), [])
+
+    def test_sampled_stitched_shading_preserves_bounds_and_sample_stream(self):
+        name, dictionary, array = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+        domain = array([0, 1])
+        raw_samples = compress(bytes([25, 82, 91, 220]))
+        with document(b"/Pattern cs /Fade scn 10 10 80 80 re f") as pdf:
+            sampled = pdf.make_stream(raw_samples, Filter=name.FlateDecode, FunctionType=0,
+                                      Domain=domain, Range=array([.15, .55]), Decode=array([.27, .66]),
+                                      Size=array([4]), BitsPerSample=8)
+            exponential = dictionary(FunctionType=2, Domain=domain, N=2)
+            stitched = dictionary(FunctionType=3, Domain=domain, Range=array([.05, .91]),
+                                  Bounds=array([.35]), Encode=array([0, 1, 1, 0]),
+                                  Functions=array([sampled, exponential]))
+            shade = dictionary(ShadingType=3, ColorSpace=name.DeviceGray, Function=array([stitched]),
+                               Coords=array([40, 35, 0, 45, 50, 38]))
+            matrix = array([.5, 0, 0, .5, 16, 20])
+            pattern = dictionary(Type=name.Pattern, PatternType=2, Shading=shade, Matrix=matrix)
+            page = pdf.pages[0]
+            page.Resources = dictionary(Pattern=dictionary(Fade=pattern))
+            self.assertEqual(gray_to_explicit_k(pdf), (1, 0))
+            saved = page.Resources.Pattern.Fade
+            self.assertEqual(saved.Matrix, matrix)
+            self.assertEqual(saved.Shading.ColorSpace, name.DeviceCMYK)
+            self.assertEqual(saved.Shading.Coords, shade.Coords)
+            black = saved.Shading.Function[3]
+            self.assertEqual(black.Bounds, stitched.Bounds)
+            self.assertEqual(black.Encode, stitched.Encode)
+            self.assertEqual(black.Range, array([.09, .95]))
+            self.assertEqual(black.Functions[0].read_raw_bytes(), raw_samples)
+            self.assertEqual(black.Functions[0].Decode, array([.73, .34]))
+            self.assertEqual(black.Functions[0].Range, array([.45, .85]))
+            self.assertEqual(black.Functions[1].C0, array([1]))
+            self.assertEqual(black.Functions[1].C1, array([0]))
+
+    def test_shading_in_a_form_also_used_as_a_soft_mask_is_rejected(self):
+        name, dictionary, array = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+        with document(b"/Form Do /Mask gs 10 10 35 35 re f") as pdf:
+            shade = dictionary(ShadingType=2, ColorSpace=name.DeviceGray, Coords=array([0, 0, 100, 0]),
+                               Function=dictionary(FunctionType=2, Domain=array([0, 1]), N=1))
+            form = pdf.make_stream(b"/Fade sh", Type=name.XObject, Subtype=name.Form,
+                                   BBox=array([0, 0, 120, 120]), Resources=dictionary(Shading=dictionary(Fade=shade)),
+                                   Group=dictionary(S=name.Transparency, I=True, CS=name.DeviceGray))
+            pdf.pages[0].Resources = dictionary(XObject=dictionary(Form=form),
+                                                ExtGState=dictionary(Mask=dictionary(SMask=dictionary(S=name.Luminosity, G=form))))
+            with self.assertRaisesRegex(ColorConversionError, "také v masce průhlednosti"):
+                gray_to_explicit_k(pdf)
+            self.assertEqual(form.Resources.Shading.Fade.ColorSpace, name.DeviceGray)
+
     def test_non_gray_paint_is_refused(self):
         with document(b"0.5 0 0 rg") as pdf:
             self.assertRaises(ColorConversionError, gray_to_explicit_k, pdf)
