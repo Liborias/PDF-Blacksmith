@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Vektorové přechody v CMYK pouze s K
+
+Explicitní export C0 M0 Y0 Kx převádí lineární a radiální přechody z DeviceGray. Podporuje přímou kresbu `sh` i vektorový přechod ve vzoru `/PatternType 2`, který zapisuje Ghostscript. Odstín K je doplněk šedi. Převod zachová souřadnice, ořez, rozsah přechodu i vzorky původní funkce. Převod pracuje se vzorkovanými, exponenciálními a složenými funkcemi PDF.
+
+Upravené zdroje kresby se zapisují samostatně, aby původní přechod mohl dál sloužit v masce průhlednosti. Pokud je stejný vložený objekt současně kresbou i maskou, explicitní režim zobrazí důvod a odkáže na DeviceGray. Výsledný soubor nadále podléhá kontrole desek před zveřejněním.
+
+Na 12stránkové předloze prošel export i zobrazení přechodů v PDFiu. Desky C, M a Y byly prázdné a porovnání desky K s DeviceGray dalo rozdíl nejvýše jeden stupeň z 256. Na Windows prošla kompilace a všech 132 testů s Ghostscriptem 10.08.0. Na Linuxu prošly také oba režimy K na čtyřech dříve dodaných stranách. Explicitní výstup měl vložený FOGRA51. [Zdrojová změna](https://github.com/Liborias/PDF-Blacksmith/commit/b89f3363e94a35d8c2cbac5b718a0ccfb4a4f905) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49299908283)
+
+Při regresním ověření lze samostatně zopakovat odmítnutí fotografie se samostatnou jednobitovou maskou `/Mask` v explicitním režimu. Při případném doplnění je třeba zachovat stávající masku obrazu a rozlišit ji od barevného klíče, jehož hodnoty závisejí na vzorcích obrazu. Vektorové přechody jsou třetí dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
 ## 14. prosince 2026 · Průhlednost uvnitř vložené grafiky při převodu na K
 
 Zbytkové CMY se podařilo zopakovat na stránce, kde průhlednost patří do vloženého objektu PDF. Po kontrole a případné opravě prolínání celé strany aplikace projde na dosud nevyhovujících stranách také skutečně vykreslované objekty Form XObject. Podporuje vnořené výskyty a změněnou větev kopíruje včetně jejího slovníku zdrojů. Tím chrání další výskyty stejné kresby i její použití v maskách průhlednosti. Zachovává instrukce kresby, transformace a obrazová data.
