@@ -1,5 +1,22 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Hromadná kontrola limitu TAC
+
+V panelu **Separace** lze zkontrolovat proti zadanému limitu TAC celý dokument i výběr miniatur. Výpis uvádí počet zkontrolovaných stran, použitou tiskovou oblast a simulační profil. U stránek nad limitem uvádí maximum krytí CMYK a číslo podle aktuálního pořadí v dokumentu. Souhrn rozlišuje stránky nad limitem od výsledku, ve kterém jsou všechny kontrolované strany v limitu. S prázdným polem zůstává k dispozici výpis použitých desek.
+
+Kontrola používá stejné desky Ghostscriptu jako soupis barev. Maximum se počítá pro každou stranu v jednom průchodu, před zaokrouhlením. Započítává C, M, Y a K, včetně procesních desek skrytých v náhledu. Přímé barvy mají vlastní řádky v soupisu.
+
+Šestistránková předloha při limitu 300 % potvrdila dvě překročení v celém dokumentu a jedno při kontrole výběru. Testy pokryly rovnost limitu, desku přímé barvy, nulový limit, číslování podle změněného pořadí a shodu zdrojového PDF po bajtech. Ve Win32 pod Wine s Ghostscriptem 10.08.0 prošel celý dokument i výběr více miniatur, čistý formát, změna na profil FOGRA39, vypnutí limitu a kontrola syntaxe PDF. Na Linuxu i Windows prošly Go kontroly a všech 140 PDF testů. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/01c4c12efa13cfc52df0475a74060170991caa0c) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49354157389)
+
+Tím je blok kontroly TAC ucelený a čítač dosáhl **8/8** od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
+### Rozsah společné integrace ke schválení
+
+- Obnovitelným výchozím bodem je ověřené sestavení `d3fc9abf8a0f4a61a0698144c99f986d1280398f`. Navazující stav `c7fbdde2bbca5a50ce9c4e257064d9c58c5cf0e3` doplňuje oba předávací dokumenty. Navržená samostatná větev je `integration/exe-prepress-tac`. [Ověřené sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017) · [Výchozí stav integrace](https://github.com/Liborias/PDF-Blacksmith/commit/c7fbdde2bbca5a50ce9c4e257064d9c58c5cf0e3)
+- Codex `01c4c12efa13cfc52df0475a74060170991caa0c` přináší opravy převodu smíšených PDF na desku K, odečet desek pod kurzorem a kontrolu TAC na stránce i ve výběru. ChatGPT `28bf10f7e830fef2efa304315de4975972f03be4` má od dříve zahrnutého `eebdbb4371d891a125d9cf6c290c4bb3997fa2ba` 70 commitů. K převzetí patří dokončené ověřené jednotky rozměrů papíru a mezer N-up, adaptivní mřížka a dělení pravítek, diagnostika převodu a nativní regrese. Společný předek pracovních větví je `5bfa563a42ec6340253be85bccd13ce04aa69464`. [Předání ChatGPT](https://github.com/Liborias/PDF-Blacksmith/blob/28bf10f7e830fef2efa304315de4975972f03be4/docs/pracovni/chatgpt/HANDOFF.md) · [Jednotky a tisk](https://github.com/Liborias/PDF-Blacksmith/actions/runs/48093688578) · [Nativní převody](https://github.com/Liborias/PDF-Blacksmith/actions/runs/48169115893)
+- Zkušební výpočet sloučení s výchozím stavem našel překryvy v `viewer_windows.go`, `main_windows.go`, `comparison_windows.go`, katalogu JSON/CSV a jeho testu, výstupním workflow, nativním testu EXE a předávacích dokumentech. Při spojení je potřeba zachovat obě funkční cesty a ověřit i překryv v převodu a obsluze uložení. Ve starší místní kopii na `5bfa563` je 24 rozpracovaných souborů. Kandidáty společného sestavení jsou ověřené commity na GitHubu.
+- Společné zkoušky mají zahrnout skládání a přesun skupin, tažení vodítek, jednotky tisku a N-up, všechny tři režimy převodu, integritu PDF a hromadnou kontrolu TAC. ChatGPT eviduje otevřenou regresi tažení vodítek a neúspěšný převod původního 16stránkového katalogu na starším testovacím EXE. U Codexu jsou doložené syntetické regrese a čtyři samostatné strany od uživatele. Rozsah integrace a následného sestavení podléhá samostatnému schválení podle [koordinace sestavení](https://github.com/Liborias/PDF-Blacksmith/blob/28bf10f7e830fef2efa304315de4975972f03be4/docs/pracovni/chatgpt/BUILD_COORDINATION.md).
+
 ## 14. prosince 2026 · Nastavitelný limit TAC v separačním náhledu
 
 Panel **Separace** porovnává skutečné maximum celkového krytí CMYK na zobrazené straně se zadaným **Limitem TAC (%)**. Bere v úvahu zvolenou tiskovou oblast a simulační profil. Změna limitu pracuje s hotovým měřením a přepočítá pouze stav kontroly. Přímé barvy se vykazují na vlastních deskách a nesčítají se do procesního TAC.
