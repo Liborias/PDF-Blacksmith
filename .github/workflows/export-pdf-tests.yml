@@ -144,10 +144,10 @@ jobs:
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
           go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
-      - name: Install pinned PDF dependency
+      - name: Install pinned PDF dependencies
         run: |
           set -euo pipefail
-          python -m pip install --only-binary=:all: "$(grep '^pikepdf==' requirements-win.txt | tr -d '\r')" "$(grep '^pillow==' requirements-win.txt | tr -d '\r')"
+          python -m pip install --only-binary=:all: "$(grep '^pikepdf==' requirements-win.txt | tr -d '\r')" "$(grep '^pillow==' requirements-win.txt | tr -d '\r')" "$(grep '^pypdfium2==' requirements-win.txt | tr -d '\r')"
           python -c "import sys, pikepdf; print(sys.version); print('pikepdf:', pikepdf.__version__)"
       - name: Extract the same pinned Ghostscript as the review build
         shell: pwsh
