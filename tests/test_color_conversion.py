@@ -66,6 +66,23 @@ class ColorConversionTests(unittest.TestCase):
             self.assertEqual(ops[-2], ([0, 0, 0, 1], "k"))
             self.assertEqual(ops[-1], ([0, 0, 0, 0.5], "K"))
 
+    def test_sampled_device_n_vector_tints_keep_fill_and_stroke_state(self):
+        from color_conversion import convert_spot_vectors
+
+        body = b"/Inks cs .25 .5 scn /Inks CS .25 .5 SCN q .1 g Q .5 .25 scn 5 5 80 80 re B"
+        with document(body) as pdf:
+            array, name, dictionary = pikepdf.Array, pikepdf.Name, pikepdf.Dictionary
+            tint = pdf.make_stream(b"\x0f\x48", FunctionType=0, BitsPerSample=4,
+                                   Size=array([2, 2]), Domain=array([0, 1, 0, 1]),
+                                   Encode=array([1, 0, 0, 1]), Decode=array([.2, .8]), Range=array([0, 1]))
+            space = array([name.DeviceN, array([name("/SpotA"), name("/SpotB")]), name.DeviceGray, tint])
+            pdf.pages[0].Resources = dictionary(ColorSpace=dictionary(Inks=space))
+            self.assertTrue(convert_spot_vectors(pdf))
+            self.assertEqual([(op, float(args[0])) for args, op in operations(pdf) if op in ("g", "G")],
+                             [("g", .36), ("g", .565), ("G", .36), ("G", .565), ("g", .1), ("g", .485)])
+            self.assertEqual(operations(pdf)[-2:], [([5, 5, 80, 80], "re"), ([], "B")])
+            self.assertFalse(convert_spot_vectors(pdf))
+
     def test_colored_pattern_with_masked_photo_keeps_alpha_and_valid_k_samples(self):
         name, dictionary = pikepdf.Name, pikepdf.Dictionary
         with document(b"/TileSpace cs /Tile scn 10 10 80 80 re f") as pdf:

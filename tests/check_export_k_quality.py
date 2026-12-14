@@ -110,6 +110,48 @@ class KExportQualityTests(unittest.TestCase):
                 with Image.open(plate) as image:
                     self.assertEqual(image.getextrema()[0] == 255, color != "Black", plate)
 
+    def test_device_n_vector_colours_print_only_on_k(self):
+        with p.Pdf.new() as pdf:
+            tint = pdf.make_stream(b"{ 0 0 }", FunctionType=4, Domain=p.Array([0, 1, 0, 1]),
+                                   Range=p.Array([0, 1] * 4))
+            inks = p.Array([p.Name("/PANTONE 300 C"), p.Name("/Print purple")])
+            space = p.Array([p.Name.DeviceN, inks, p.Name.DeviceCMYK, tint])
+            page = pdf.add_blank_page(page_size=(120, 100))
+            page.Resources = p.Dictionary(ColorSpace=p.Dictionary(Inks=space))
+            page.Contents = pdf.make_stream(
+                b"/Inks cs .8 .6 scn 10 5 40 90 re f .1 .25 scn 70 5 40 90 re f")
+            pdf.save(self.source)
+        original = self.source.read_bytes()
+        tones = []
+        for mode, paint in (("gray", "g"), ("k_cmyk", "k")):
+            output = self.folder / (mode + "-spot.pdf")
+            request = self.request(output, color_mode=mode)
+            if mode == "k_cmyk":
+                profile = Path(self.gs).parent.parent / "iccprofiles" / "default_cmyk.icc"
+                request.update(k_profile="custom", custom_icc=str(profile))
+            encoded, _ = engine.respond(json.dumps(request))
+            reply = json.loads(encoded)
+            self.assertEqual(reply["status"], "ok", reply)
+            with p.Pdf.open(output, attempt_recovery=False) as pdf:
+                page = pdf.pages[0]
+                self.assertEqual(len(pdf.pages), 1)
+                self.assertEqual(pdf.check_pdf_syntax(), [])
+                ops = [(list(args), str(op)) for args, op in p.parse_content_stream(page)]
+                self.assertEqual(sum(op == "re" for _, op in ops), 2)
+                self.assertFalse(any(op == "Do" for _, op in ops), ops)
+                paints = [args for args, op in ops if op == paint][-2:]
+                if mode == "k_cmyk":
+                    self.assertTrue(all(args[:3] == [0, 0, 0] for args in paints), paints)
+                tones.append([1 - float(args[0]) if mode == "gray" else float(args[3]) for args in paints])
+            plates = engine.dispatch(dict(action="scan", input=str(output), ghostscript=self.gs,
+                                          view={"tac_limit": 100}))
+            self.assertEqual(plates["used_plates"], [{"name": "Black", "pages": [1]}])
+            self.assertFalse(plates["tac_check"]["over_limit"])
+        self.assertGreater(tones[0][0], tones[0][1] + .1)
+        for gray, explicit in zip(*tones, strict=True):
+            self.assertAlmostEqual(gray, explicit, places=7)
+        self.assertEqual(self.source.read_bytes(), original)
+
     def test_transparency_inside_a_painted_form_stays_vector(self):
         mixed_pdf(self.source, form_blending=True)
         original = self.source.read_bytes()
