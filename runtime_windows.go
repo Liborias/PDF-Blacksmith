@@ -127,6 +127,7 @@ type viewResponse struct {
 	MemberGroupPath string              `json:"member_group_path,omitempty"`
 	DPI          int                     `json:"dpi"`
 	MaximumTAC   *float64                `json:"maximum_tac,omitempty"`
+	PlateTones   *proofToneRaster         `json:"plate_tones,omitempty"`
 	OutputIntent string                  `json:"output_intent"`
 	Simulation   string                  `json:"simulation"`
 	Image        []byte                  `json:"image"`

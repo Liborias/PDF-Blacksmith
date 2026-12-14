@@ -30,6 +30,10 @@ on:
       - 'engine.py'
       - 'color_conversion.py'
       - 'proof.py'
+      - 'proof_tones.go'
+      - 'proof_tones_test.go'
+      - 'proof_tones_windows.go'
+      - 'reader_cache_windows.go'
       - 'viewer_windows.go'
       - 'ui_properties_text.go'
       - 'tests/check_proof_tac.py'
@@ -147,7 +151,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
+          go test -run 'Test(HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutRuler|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization|ProofTone)' ./...
       - name: Install pinned PDF dependencies
         run: |
           set -euo pipefail

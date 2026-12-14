@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1288 {
-		t.Fatalf("got %d canonical entries, want 1288", len(uiTranslations))
+	if len(uiTranslations) != 1291 {
+		t.Fatalf("got %d canonical entries, want 1291", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -19,6 +19,8 @@ func TestUICatalogMessages(t *testing.T) {
 	}{
 		{uiFile, "Soubor", "File"},
 		{uiProofMaximumTAC, "Max. pokrytí CMYK (TAC) · %.1f %%", "Max. CMYK coverage (TAC) · %.1f %%"},
+		{uiProofCursorPage, "Pod kurzorem · str. %d", "Under the pointer · page %d"},
+		{uiProofCursorLast, "Poslední vzorek · str. %d", "Last sample · page %d"},
 		{uiFitWidth, "Přizpůsobit šířce", "Fit width"},
 		{uiInterfaceLanguage, "Jazyk rozhraní", "Interface language"},
 		{uiOpenFile, "Otevřít soubor", "Open file"},

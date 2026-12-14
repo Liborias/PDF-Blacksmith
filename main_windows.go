@@ -451,6 +451,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 1
 	case 0x0006: // WM_ACTIVATE
 		if wParam&0xffff == 0 {
+			if a.view != nil && a.view.proofMode() {
+				a.view.leaveProofCursor()
+			}
 			a.hideViewHover()
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)

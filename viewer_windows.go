@@ -273,6 +273,17 @@ type readerFrame struct {
 	scale float64
 }
 
+func (f readerFrame) bytes() int64 {
+	var cost int64
+	if f.image != nil {
+		cost = int64(len(f.image.pixels))
+	}
+	if f.proof != nil {
+		cost += f.proof.PlateTones.storedBytes()
+	}
+	return cost
+}
+
 type readerTask struct {
 	generation   int
 	page, pixels int
@@ -386,6 +397,8 @@ type documentView struct {
 	footerSelection uintptr
 	flow, screenBox, proofBox, proof, list, pageList, documentInfo             uintptr
 	outputInfo, sample, maximumTAC, scanReport, all, none                                  uintptr
+	proofCursorField                                                           uintptr
+	proofCursor                                                                proofCursorState
 	proofDisplayCombo, isolatePlate uintptr
 	proofDisplayHelp, proofCoverageHelp uintptr
 	proofRowMouse bool
@@ -488,40 +501,42 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
 	a.setTooltip(v.list,a.uiText(uiMessage("win32.properties.ProofRowHelp")))
 	v.sample = a.label("", 16, 665, 298, false)
 	v.maximumTAC = a.label("", 16, 693, 298, false)
-	a.scanButton = a.uiTextIconButton(uiCheckDocument, idReaderScan, 16, 745, 34)
-	v.scanSelection = a.uiTextIconButton(uiCheckSelected, idReaderScanSelection, 56, 745, 34)
-	a.addPropertyIconHelpRow(783, uiIconHelpProofScanDefault, []propertyIconHelpItem{
+	v.proofCursorField = a.readout(16, 719, 298, 77)
+	v.syncProofCursorText()
+	a.scanButton = a.uiTextIconButton(uiCheckDocument, idReaderScan, 16, 817, 34)
+	v.scanSelection = a.uiTextIconButton(uiCheckSelected, idReaderScanSelection, 56, 817, 34)
+	a.addPropertyIconHelpRow(855, uiIconHelpProofScanDefault, []propertyIconHelpItem{
 		{a.scanButton, "i-search", uiIconHelpProofScanAll},
 		{v.scanSelection, "i-nav_thumbnails", uiIconHelpProofScanSelected},
 	})
-	v.scanReport = a.readout(16, 837, 298, 133)
-    a.beginPropertySection(uiConvertDocumentColors, 998, uiConvertDocumentColorsHelp)
-    v.convertMode = a.uiCombo(idProofColorMode, 16, 1024, 298, []uiMessage{
+	v.scanReport = a.readout(16, 909, 298, 133)
+    a.beginPropertySection(uiConvertDocumentColors, 1070, uiConvertDocumentColorsHelp)
+    v.convertMode = a.uiCombo(idProofColorMode, 16, 1096, 298, []uiMessage{
         uiGrayDevice, uiRichBlackK, uiBlackOnlyCMYK,
     })
     chooseCombo(v.convertMode, defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 1064, 298, false)
-    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 1087, 298, []uiMessage{
+    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 1136, 298, false)
+    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 1159, 298, []uiMessage{
         uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
     })
     chooseCombo(v.convertGrayProfile, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    v.convertGrayICC = a.edit(16, 1121, 258, false)
-    v.convertGrayBrowse = a.uiTextIconButton(uiBrowseICC, idProofGrayICC, 280, 1118, 34)
+    v.convertGrayICC = a.edit(16, 1193, 258, false)
+    v.convertGrayBrowse = a.uiTextIconButton(uiBrowseICC, idProofGrayICC, 280, 1190, 34)
     // The path input remains visible and editable; only its browse action changes.
     a.bindUIHelp(v.convertGrayICC, uiBrowseICC)
-    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 1160, 298, false)
+    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 1232, 298, false)
     cmykNames := make([]string, 0, len(catalog))
     for _, profile := range catalog { cmykNames = append(cmykNames, profile.Name) }
-    v.convertKProfile = a.combo(idProofKProfile, 16, 1183, 298, cmykNames)
+    v.convertKProfile = a.combo(idProofKProfile, 16, 1255, 298, cmykNames)
     index := slices.IndexFunc(catalog, func(p profileChoice) bool { return p.Key == a.export.KProfile })
     chooseCombo(v.convertKProfile, max(index, 0))
-    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1235, 298)
+    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1307, 298)
     a.primaryButtons[a.proofApply] = true
-    a.addPropertyIconHelpRow(1273, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
+    a.addPropertyIconHelpRow(1345, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
         {a.proofApply, "i-export", uiIconHelpProofConvert},
         {v.convertGrayBrowse, "i-open_folder", uiIconHelpProofBrowse},
     })
-    v.convertReport = a.readout(16, 1327, 298, 112)
+    v.convertReport = a.readout(16, 1399, 298, 112)
 }
 
 func (v *documentView) ready() bool { return len(v.order) > 0 && !v.invalidSource }
@@ -568,6 +583,7 @@ func (v *documentView) sourceUnchanged() bool {
 }
 
 func (v *documentView) resetRendering() {
+	v.clearProofCursor()
 	v.selectionHistory = canvasSelectionHistory{}
 	v.cancelCanvasContentMove()
 	v.clearCanvasContent()
@@ -723,6 +739,7 @@ func (v *documentView) request(action string) request {
 }
 
 func (v *documentView) clearPlateView() {
+	v.clearProofCursor()
 	oldCount := len(v.plates)
 	v.proofPage = -1
 	v.plates = nil
@@ -1151,6 +1168,7 @@ func (v *documentView) changedViewport() {
 		v.syncPageListSelection()
 	} else {
 		v.syncProofPanel()
+		v.refreshProofCursor()
 		v.updateActions()
 		v.app.layoutInlineEditor()
 	}

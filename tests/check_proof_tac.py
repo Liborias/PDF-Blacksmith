@@ -1,17 +1,19 @@
-"""Check maximum process ink against the actual proof separation rasters."""
+"""Check maximum process ink and point measurements on actual proof plates."""
 
+from base64 import b64decode
 from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import zlib
 
 import pikepdf as p
 from PIL import Image
 
 import engine
-from proof import maximum_process_ink, plate_metrics
+from proof import TONE_BAND_ROWS, maximum_process_ink, plate_metrics
 
 
 class ProcessInkTests(unittest.TestCase):
@@ -34,7 +36,7 @@ class ProcessInkTests(unittest.TestCase):
                 with Image.new("L", (1, 1), 0 if name in ("Cyan", "Varnish") else 255) as image:
                     image.save(path)
                 paths[name] = path
-            plates, coverage = plate_metrics(paths, list(paths))
+            plates, coverage, _ = plate_metrics(paths, list(paths))
             self.assertEqual(coverage, 100)
             self.assertTrue(next(plate for plate in plates if plate["name"] == "Varnish")["active"])
 
@@ -58,6 +60,61 @@ class ProcessInkTests(unittest.TestCase):
             self.assertAlmostEqual(preview("media"), 200, delta=1)
             self.assertAlmostEqual(preview("trim"), 100, delta=1)
             self.assertAlmostEqual(preview("media", plates=[], rotation=90), 200, delta=1)
+            self.assertEqual(source.read_bytes(), original)
+
+    def test_ghostscript_proof_exposes_exact_process_and_spot_tones(self):
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "spot.pdf"
+            with p.Pdf.new() as pdf:
+                page = pdf.add_blank_page(page_size=(120, 100))
+                page.TrimBox = p.Array([55, 10, 110, 95])
+                alternate = p.Dictionary(FunctionType=2, Domain=[0, 1], C0=[0, 0, 0, 0],
+                                         C1=[0, 0, 0, 1], N=1)
+                page.Resources = p.Dictionary(ColorSpace=p.Dictionary(
+                    V=p.Array([p.Name.Separation, p.Name.Varnish, p.Name.DeviceCMYK, alternate])))
+                page.Contents = pdf.make_stream(
+                    b".25 .5 .75 1 k 0 0 48 100 re f /V cs .6 scn 55 0 65 100 re f")
+                pdf.save(source)
+            original = source.read_bytes()
+            request = dict(action="preview", input=str(source), ghostscript=os.environ["BLACKSMITH_TEST_GS"])
+
+            def preview(**options):
+                encoded, _ = engine.respond(json.dumps(dict(request, view=dict(page=1, **options))))
+                reply = json.loads(encoded)
+                self.assertEqual(reply["status"], "ok", reply)
+                return reply["view"]
+
+            def sample(result, x_fraction, y_fraction):
+                raster = result["plate_tones"]
+                width, height = raster["width"], raster["height"]
+                x, y = int(width * x_fraction), int(height * y_fraction)
+                band, row = divmod(y, TONE_BAND_ROWS)
+                size = width * min(TONE_BAND_ROWS, height - band * TONE_BAND_ROWS)
+                values = {}
+                for plate, codes in zip(result["plates"], raster["bands"], strict=True):
+                    data = b64decode(codes[0] if len(codes) == 1 else codes[band])
+                    if len(data) == 1:
+                        gray = data[0]
+                    else:
+                        if len(data) != size:
+                            data = zlib.decompress(data)
+                        self.assertEqual(len(data), size)
+                        gray = data[row * width + x]
+                    values[plate["name"]] = (255 - gray) * 100 / 255
+                return values
+
+            full = preview(box="media")
+            left = sample(full, .2, .4)
+            self.assertEqual(list(left), ["Cyan", "Magenta", "Yellow", "Black", "Varnish"])
+            for name, tint in zip(left, (25, 50, 75, 100, 0), strict=True):
+                self.assertAlmostEqual(left[name], tint, delta=.5, msg=name)
+            spot = sample(full, .75, .4)
+            self.assertEqual([spot[name] for name in ("Cyan", "Magenta", "Yellow", "Black")], [0]*4)
+            self.assertAlmostEqual(spot["Varnish"], 60, delta=.5)
+            hidden = preview(box="media", rotation=90, proof_display="gray", hide_plates=list(left))
+            self.assertEqual(hidden["plate_tones"], full["plate_tones"])
+            trim = preview(box="trim", rotation=270)
+            self.assertEqual(sample(trim, .2, .4), spot)
             self.assertEqual(source.read_bytes(), original)
 
 

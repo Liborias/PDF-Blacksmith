@@ -238,7 +238,8 @@ func (a *app) visiblePropertyItems(tab int) []panelItem {
 		if !shown {
 			continue
 		}
-		if a.readOnlyFields[item.handle] {
+		fixedProofReadout := tab == idProofTab && a.view != nil && item.handle == a.view.proofCursorField
+		if a.readOnlyFields[item.handle] && !fixedProofReadout {
 			// Reports remain outside folding.
 			value := getText(item.handle)
 			if value == "" {

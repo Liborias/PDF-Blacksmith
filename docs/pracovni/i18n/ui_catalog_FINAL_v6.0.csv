@@ -1345,3 +1345,6 @@ K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer 
 "win32.ExportProgress.TargetStale","Dokument nebo cílový soubor se změnil. Zvolte export znovu.","The document or destination has changed. Start the export again.","export progress","native-ui"
 "win32.ExportProgress.OutputMissing","Výsledné PDF po uložení není v cílovém umístění dostupné.","The saved PDF is unavailable at the destination.","export progress","native-ui"
 "win32.properties.ProofMaximumTAC","Max. pokrytí CMYK (TAC) · %.1f %%","Max. CMYK coverage (TAC) · %.1f %%","separation proof","native-ui"
+"win32.properties.ProofCursorHint","Najeďte kurzorem na stránku pro odečet desek.","Point at the page to read the plate values.","separation proof","native-ui"
+"win32.properties.ProofCursorPage","Pod kurzorem · str. %d","Under the pointer · page %d","separation proof","native-ui"
+"win32.properties.ProofCursorLast","Poslední vzorek · str. %d","Last sample · page %d","separation proof","native-ui"

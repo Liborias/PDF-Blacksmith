@@ -2,13 +2,14 @@
 
 from base64 import b64encode
 from collections import OrderedDict
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from io import BytesIO
 import math
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+import zlib
 
 from PIL import Image, ImageChops, ImageCms, ImageMath
 
@@ -17,6 +18,7 @@ from print_profiles import get_profile, source_cmyk
 
 PROCESS = ("Cyan", "Magenta", "Yellow", "Black")
 PLATE_ORDER = {name: n for n, name in enumerate(PROCESS)}
+TONE_BAND_ROWS = 32
 BOXES = {"media": ("mediabox", None), "crop": ("cropbox", "-dUseCropBox"),
          "trim": ("trimbox", "-dUseTrimBox"), "bleed": ("bleedbox", "-dUseBleedBox")}
 
@@ -373,17 +375,42 @@ def maximum_process_ink(channels):
     return 100 * (full_white - minimum) / 255
 
 
+def tone_bands(image):
+    """Lossless, independently readable bands of the original 8-bit plate."""
+    low, high = image.getextrema()
+    if low == high:
+        return [b64encode(bytes((low,))).decode("ascii")]
+    bands = []
+    for top in range(0, image.height, TONE_BAND_ROWS):
+        bounds = (0, top, image.width, min(image.height, top + TONE_BAND_ROWS))
+        with image.crop(bounds) as band:
+            low, high = band.getextrema()
+            if low == high:
+                data = bytes((low,))
+            else:
+                data = band.tobytes()
+                compressed = zlib.compress(data, level=1)
+                if len(compressed) < len(data):
+                    data = compressed
+        bands.append(b64encode(data).decode("ascii"))
+    return bands
+
+
 def plate_metrics(group, names):
     with ExitStack() as stack:
         process = {name: stack.enter_context(Image.open(group[name])) for name in PROCESS}
+        width, height = process[PROCESS[0]].size
+        bands = []
         plates = []
         for name in names:
-            if name in process:
-                plates.append(plate_stat(process[name], name))
-            else:
-                with Image.open(group[name]) as spot:
-                    plates.append(plate_stat(spot, name))
-        return plates, maximum_process_ink(tuple(process.values()))
+            raster = nullcontext(process[name]) if name in process else Image.open(group[name])
+            with raster as image:
+                if image.size != (width, height):
+                    raise ProofError("Tiskové desky nemají shodný rozměr nebo formát.")
+                plates.append(plate_stat(image, name))
+                bands.append(tone_bands(image))
+        coverage = maximum_process_ink(tuple(process.values()))
+        return plates, coverage, dict(width=width, height=height, bands=bands)
 
 
 def proof_image(raw, profile):
@@ -502,14 +529,15 @@ def page_proof(pdf, src, req, exe, gs, stage):
         spot_colors = {}
         group = render(exe, folder, gs, source, [page], dpi, args+box_args, "plate", spot_colors)[0]
         names = sorted((name for name in group if name is not None), key=plate_order)
-        plates, maximum_tac = plate_metrics(group, names)
+        plates, maximum_tac, tones = plate_metrics(group, names)
         overview = dict(pages=len(pdf.pages), dpi=dpi, plates=plates, maximum_tac=maximum_tac,
-                        output_intent=output_intent(pdf), simulation=label)
+                        plate_tones=tones, output_intent=output_intent(pdf), simulation=label)
         for plate in overview["plates"]:
             weights = spot_colors.get(plate["name"])
             if weights is not None and len(weights) == 4:
                 plate["preview_cmyk"] = list(weights)
-        cost = sum(path.stat().st_size for path in group.values()) + len(profile or b"")
+        cost = (sum(path.stat().st_size for path in group.values()) + len(profile or b"")
+                + sum(len(band) for plate in tones["bands"] for band in plate))
         if cost <= PROOF_CACHE_LIMIT:
             while len(_proof_cache) >= 2 or sum(entry[1] for entry in _proof_cache.values()) + cost > PROOF_CACHE_LIMIT:
                 _proof_cache.popitem(last=False)
