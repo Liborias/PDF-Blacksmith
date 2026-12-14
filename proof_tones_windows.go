@@ -59,6 +59,7 @@ func (v *documentView) clearProofCursor() {
 func (v *documentView) refreshProofCursor() {
 	cursor := &v.proofCursor
 	if !v.proofMode() || !v.ready() || v.overview || v.app.full || v.app.busy {
+		cursor.tracking = false
 		v.clearProofCursor()
 		return
 	}
