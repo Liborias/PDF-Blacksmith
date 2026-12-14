@@ -454,7 +454,13 @@ def check_moved_form_instance(folder):
     assert selected["text"] == "A" and following["text"] == "B"
     assert moved["text_tokens"] == [selected["block_token"]]
     assert abs(selected["glyphs"][0]["origin"][0]-second["glyphs"][0]["origin"][0]-1) < .001
-    assert following["glyphs"] == second["glyphs"][1:]
+    before, = second["glyphs"][1:]
+    after, = following["glyphs"]
+    assert after["text"] == before["text"]
+    # Splitting the show operation can round PDFium's advances differently.
+    for field in ("origin", "bounds"):
+        assert all(abs(actual-expected) < .001 for actual, expected in
+                   zip(after[field], before[field], strict=True)), (field, before[field], after[field])
 
 
 def check_coincident_moved_object(folder):

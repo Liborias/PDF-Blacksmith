@@ -18,3 +18,5 @@ Společná integrace 13d275873f7d9a5ee52544a6174e44321f83eeed vychází z c7fbdd
 Codex 34678004108f27253ab13a93295da2509bc5a84c. ChatGPT 28bf10f7e830fef2efa304315de4975972f03be4.
 Společné testy na Windows v běhu 49357839700 ověřily ochranu výstupu tisku a 147 PDF případů. Ve Win32 pod Wine prošla vodítka a kontrola TAC. Čtyři dodané strany prošly oběma režimy K.
 Sestavit pomocí build.sh a ověřit přesný artefakt včetně všech tří režimů převodu a nativního výběru složky.
+
+Opakování ověření téhož milníku po pádu testu pozice znaku ve vloženém Form XObject na Windows. Regrese porovnává text přesně a souřadnice s dosavadní tolerancí 0,001 pt. Sestavovaný zdroj aplikace je totožný s prvním pokusem 0084aa39c2a761e0f4d68fabe36e361245e9ddd1.
