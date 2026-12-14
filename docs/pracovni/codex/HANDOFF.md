@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Nastavitelný limit TAC v separačním náhledu
+
+Panel **Separace** porovnává skutečné maximum celkového krytí CMYK na zobrazené straně se zadaným **Limitem TAC (%)**. Bere v úvahu zvolenou tiskovou oblast a simulační profil. Změna limitu pracuje s hotovým měřením a přepočítá pouze stav kontroly. Přímé barvy se vykazují na vlastních deskách a nesčítají se do procesního TAC.
+
+Výchozí hranice je 300 %. Pole v aktuální relaci přijímá hodnoty od 0 do 400 % s desetinnou čárkou nebo tečkou. Prázdné pole vypne kontrolu. Aplikace porovnává hodnotu měření před zaokrouhlením a samostatně hlásí neplatný limit nebo chybějící odečet.
+
+Ve Win32 pod Wine s Ghostscriptem 10.08.0 prošel při limitu 150,5 % čistý formát s TAC 100 % a celý arch s TAC 400 % vyvolal upozornění. Na další straně změnila simulace FOGRA39 (ISO Coated v2 300 %) naměřené TAC z 291,0 % na 279,2 %. Návrat k profilu PDF změnil výsledek kontroly při stejné zadané hranici. Prošlo zadání limitu, skrytí desek, přechod na jinou stranu, kontrola syntaxe a porovnání zdrojového PDF po bajtech. Na Linuxu prošly Go testy a 139 PDF testů. Na Windows prošla kompilace, Go regrese limitu a všech 139 PDF testů. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/2ab53ffcbacc0559988219a67a42b8dedcf34dbf) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49327278458)
+
+Jde o sedmý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017). Další krok k odsouhlasení je vypsat strany nad limitem TAC v kontrole celého dokumentu nebo vybraných stran.
+
 ## 14. prosince 2026 · Hodnoty tiskových desek pod kurzorem
 
 Panel **Separace** při pohybu kurzoru přes stránku ukazuje procentní krytí C, M, Y, K a pojmenovaných přímých barev ve zvoleném bodě tiskového náhledu. Používá osmibitové vzorky jednotlivých desek Ghostscriptu pro aktuální tiskovou oblast a simulační profil. Zahrnuje i hodnoty desek skrytých v náhledu. Po odjetí ze stránky se údaj označí jako poslední vzorek, aby se dal přečíst nebo posunout posuvníkem.
