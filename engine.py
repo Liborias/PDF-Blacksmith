@@ -20,7 +20,7 @@ from print_profiles import ProfileError, attach_intent, attach_srgb, clear_pdfx_
 from export_settings import export_preset, export_settings, pdfwrite_settings
 from color_conversion import (ColorConversionError, resolve_gray_icc, convert_rich_black,
                               gray_to_explicit_k, attach_gray_output_intent, preserve_solid_black_for_gray,
-                              convert_spot_vectors)
+                              convert_spot_vectors, use_k_page_blending, use_k_form_blending)
 from pdfx import PDFXError, check_profile, finish_pdfx, pdfx_prefix
 from page_transfer import convert_inserted_artwork, transfer_color_plan
 from proof import ProofError, box_options, describe, page_box, page_proof, scan_plates, screen_page
@@ -334,25 +334,13 @@ def verify_plates(exe, folder, pages, dpi=150, *, selection=None, on_batch=None)
         raise PlateError(hits)
 
 
-def fix_gray_page_blending(folder, hits):
-    """Use subtractive blending for affected outer page transparency groups."""
-    fixed = []
+def fix_gray_blending(folder, hits, repair):
+    candidates = sorted(page for page, plates in hits.items() if plates <= {"Cyan", "Magenta", "Yellow"})
+    if not candidates:
+        return []
     prepared = folder / "hotovo.pdf"
     with pikepdf.Pdf.open(prepared) as pdf:
-        for number, plates in sorted(hits.items()):
-            if not plates <= {"Cyan", "Magenta", "Yellow"}:
-                continue
-            page = pdf.pages[number - 1].obj
-            group = page.get("/Group")
-            if (not isinstance(group, pikepdf.Dictionary) or group.get("/S") != pikepdf.Name.Transparency
-                    or group.get("/CS") not in (pikepdf.Name.DeviceGray, pikepdf.Name.DeviceRGB)):
-                continue
-            # A Gray/RGB blending group can feed neutral output through the CMYK
-            # ICC transform and generate CMY instead of K. Keep the group, its
-            # flags, content and masks. Copy the dictionary in case it is shared.
-            page.Group = pikepdf.Dictionary(dict(group.items()))
-            page.Group.CS = pikepdf.Name.DeviceCMYK
-            fixed.append(number)
+        fixed = repair(pdf, candidates)
         if fixed:
             pdf.save(folder / "prolinani.pdf", fix_metadata_version=False)
     if fixed:
@@ -371,16 +359,20 @@ def verify_k_output(exe, folder, pages, proof_dpi, repair_dpi, request, progress
     else:
         return [], []
 
-    progress("blend")
-    fixed = fix_gray_page_blending(folder, hits)
-    if fixed:
+    repaired = set()
+    for repair in (use_k_page_blending, use_k_form_blending):
+        progress("blend")
+        fixed = fix_gray_blending(folder, hits, repair)
+        if not fixed:
+            continue
+        repaired.update(fixed)
         hits = {page: plates for page, plates in hits.items() if page not in fixed}
         try:
             verify_plates(exe, folder, pages, proof_dpi, selection=fixed, on_batch=checked("verify_retry"))
         except PlateError as exc:
             hits.update(exc.hits)
-    if not hits:
-        return fixed, []
+        if not hits:
+            return sorted(repaired), []
 
     error = PlateError(hits)
     if request.get("outline"):
@@ -390,7 +382,7 @@ def verify_k_output(exe, folder, pages, proof_dpi, repair_dpi, request, progress
     progress("raster")
     repair_k_pages(exe, folder, error.pages, repair_dpi, explicit_k=request.get("color_mode") == "k_cmyk")
     verify_plates(exe, folder, pages, proof_dpi, on_batch=checked("verify_retry"))
-    return [page for page in fixed if page not in hits], error.pages
+    return sorted(repaired - hits.keys()), error.pages
 
 
 def repair_k_pages(exe, folder, pages, dpi=600, *, explicit_k=False):

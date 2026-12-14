@@ -19,7 +19,7 @@ import engine
 from export_target_probe import probe_export_transaction
 
 
-def mixed_pdf(target):
+def mixed_pdf(target, *, form_blending=False):
     with p.Pdf.new() as pdf, Image.new("RGB", (18, 12)) as rgb, BytesIO() as jpeg:
         rgb.putdata([(x * 14, y * 22, (x * 7 + y * 12) % 256) for y in range(12) for x in range(18)])
         rgb.save(jpeg, "JPEG", quality=92)
@@ -31,15 +31,27 @@ def mixed_pdf(target):
                                 Filter=p.Name.DCTDecode, SMask=mask)
         font = pdf.make_indirect(p.Dictionary(Type=p.Name.Font, Subtype=p.Name.Type1, BaseFont=p.Name.Helvetica))
         group = pdf.make_indirect(p.Dictionary(Type=p.Name.Group, S=p.Name.Transparency, CS=p.Name.DeviceRGB, I=True))
+        alpha = p.Dictionary(Alpha=p.Dictionary(ca=.63, BM=p.Name.Multiply))
+        artwork = b"q /Alpha gs .82 .45 .23 rg 20 24 118 110 re f 140 0 0 100 48 30 cm /Photo Do Q\n"
+        if form_blending:
+            box = p.Array([0, 0, 220, 180])
+            layer = pdf.make_stream(artwork, Type=p.Name.XObject, Subtype=p.Name.Form, BBox=box, Group=group,
+                                    Resources=p.Dictionary(XObject=p.Dictionary(Photo=photo), ExtGState=alpha))
+            wrapper = pdf.make_stream(b"/Layer Do", Type=p.Name.XObject, Subtype=p.Name.Form, BBox=box,
+                                      Resources=p.Dictionary(XObject=p.Dictionary(Layer=layer)))
         for number in range(1, 13):
             page = pdf.add_blank_page(page_size=(220, 180))
             page.Resources = p.Dictionary(Font=p.Dictionary(F=font))
             content = (f".18 .53 .75 rg 6 6 208 168 re f BT /F 13 Tf 15 145 Td 0 g (Mixed page {number}) Tj ET\n").encode()
             if number in (1, 11):
-                page.Group = group
-                page.Resources.XObject = p.Dictionary(Photo=photo)
-                page.Resources.ExtGState = p.Dictionary(Alpha=p.Dictionary(ca=.63, BM=p.Name.Multiply))
-                content += b"q /Alpha gs .82 .45 .23 rg 20 24 118 110 re f 140 0 0 100 48 30 cm /Photo Do Q\n"
+                if form_blending:
+                    page.Resources.XObject = p.Dictionary(Wrapper=wrapper)
+                    content += b"/Wrapper Do\n"
+                else:
+                    page.Group = group
+                    page.Resources.XObject = p.Dictionary(Photo=photo)
+                    page.Resources.ExtGState = alpha
+                    content += artwork
             page.Contents = pdf.make_stream(content)
         pdf.save(target)
 
@@ -97,6 +109,31 @@ class KExportQualityTests(unittest.TestCase):
             for plate in plates:
                 with Image.open(plate) as image:
                     self.assertEqual(image.getextrema()[0] == 255, color != "Black", plate)
+
+    def test_transparency_inside_a_painted_form_stays_vector(self):
+        mixed_pdf(self.source, form_blending=True)
+        original = self.source.read_bytes()
+        output = self.folder / "hotovo.pdf"
+        steps = []
+        encoded, _ = engine.respond(json.dumps(self.request(output, color_mode="gray")),
+                                    progress=lambda *step: steps.append(step))
+        reply = json.loads(encoded)
+        self.assertEqual(reply["status"], "ok", reply)
+        self.assertIn(("verify_retry", 2, 2), steps)
+        self.assertFalse(any(step[0] == "raster" for step in steps))
+        self.assertEqual(self.source.read_bytes(), original)
+        engine.verify_plates(self.gs, self.folder, 12)
+        with p.Pdf.open(output, attempt_recovery=False) as pdf, pdfium.PdfDocument(output) as reader:
+            self.assertEqual(pdf.check_pdf_syntax(), [])
+            self.assertEqual(len(pdf.pages), 12)
+            for index in (0, 10):
+                self.assertNotIn("/Group", pdf.pages[index].obj)
+                with closing(reader[index]) as page, closing(page.get_textpage()) as text:
+                    self.assertIn(f"Mixed page {index+1}", text.get_text_bounded())
+            forms = [obj for obj in pdf.objects if isinstance(obj, p.Stream) and obj.get("/Subtype") == p.Name.Form]
+            self.assertTrue(any("/Group" in obj and obj.Group.CS == p.Name.DeviceCMYK for obj in forms))
+            self.assertTrue(any(isinstance(obj, p.Stream) and obj.get("/Subtype") == p.Name.Image and
+                                "/SMask" in obj for obj in pdf.objects))
 
     def test_remaining_ink_prevents_publication(self):
         output = self.folder / "blocked.pdf"

@@ -95,6 +95,83 @@ def _walk_streams(pdf, *, colored_tiles=False):
         yield from walk(page.obj)
 
 
+def _k_blending_group(obj):
+    group = obj.get("/Group")
+    if (not isinstance(group, pikepdf.Dictionary) or group.get("/S") != pikepdf.Name.Transparency
+            or group.get("/CS") not in (pikepdf.Name.DeviceGray, pikepdf.Name.DeviceRGB)):
+        return None
+    # A Gray/RGB blending group can feed neutral output through the CMYK
+    # ICC transform and generate CMY instead of K. Keep the existing flags.
+    replacement = pikepdf.Dictionary(dict(group.items()))
+    replacement.CS = pikepdf.Name.DeviceCMYK
+    return replacement
+
+
+def use_k_page_blending(pdf, page_numbers):
+    changed = []
+    for number in page_numbers:
+        page = pdf.pages[number - 1].obj
+        if (group := _k_blending_group(page)) is not None:
+            page.Group = group
+            changed.append(number)
+    return changed
+
+
+def use_k_form_blending(pdf, page_numbers):
+    """Repair the Forms painted on affected pages, copying only changed branches."""
+    forms = {}
+
+    def repair_resources(obj):
+        resources = obj.get("/Resources")
+        if not isinstance(resources, pikepdf.Dictionary):
+            return None
+        xobjects = resources.get("/XObject")
+        if not isinstance(xobjects, pikepdf.Dictionary) or not any(
+            isinstance(item, pikepdf.Stream) and item.get("/Subtype") == pikepdf.Name.Form
+            for item in xobjects.values()
+        ):
+            return None
+        replacements = {}
+        names = {str(args[0]) for args, _ in pikepdf.parse_content_stream(obj, "Do") if len(args) == 1}
+        for name in sorted(names):
+            form = xobjects.get(name)
+            if isinstance(form, pikepdf.Stream) and form.get("/Subtype") == pikepdf.Name.Form:
+                if (replacement := repair_form(form)) is not None:
+                    replacements[name] = replacement
+        if not replacements:
+            return None
+        updated = pikepdf.Dictionary(dict(resources.items()))
+        updated.XObject = pikepdf.Dictionary(dict(xobjects.items()) | replacements)
+        return updated
+
+    def repair_form(form):
+        if form.objgen in forms:
+            return forms[form.objgen]
+        forms[form.objgen] = None  # Break cyclic Form references.
+        resources = repair_resources(form)
+        group = _k_blending_group(form)
+        if group is None and resources is None:
+            return None
+        # Keep the original stream and resource dictionaries for every other
+        # use, including a reference from an ExtGState soft mask (/SMask /G).
+        entries = {key: value for key, value in form.items() if key != "/Length"}
+        if resources is not None:
+            entries["/Resources"] = resources
+        if group is not None:
+            entries["/Group"] = group
+        replacement = pdf.make_stream(form.read_raw_bytes(), pikepdf.Dictionary(entries))
+        forms[form.objgen] = replacement
+        return replacement
+
+    changed = []
+    for number in page_numbers:
+        page = pdf.pages[number - 1].obj
+        if (resources := repair_resources(page)) is not None:
+            page.Resources = resources
+            changed.append(number)
+    return changed
+
+
 def _replace_instructions(pdf, obj, conversion):
     instructions = pikepdf.parse_content_stream(obj)
     updated, replacements = [], 0

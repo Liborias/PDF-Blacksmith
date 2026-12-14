@@ -4,13 +4,14 @@ Run from repository root: python -m unittest discover -s tests -p 'test_color_co
 """
 import unittest
 from io import BytesIO
+from zlib import compress
 
 import pikepdf
 from PIL import ImageCms
 
 from color_conversion import (
     ColorConversionError, convert_rich_black, gray_gamma_icc,
-    gray_to_explicit_k, preserve_solid_black_for_gray, resolve_gray_icc,
+    gray_to_explicit_k, preserve_solid_black_for_gray, resolve_gray_icc, use_k_form_blending,
 )
 
 
@@ -91,6 +92,49 @@ class ColorConversionTests(unittest.TestCase):
                 self.assertEqual(saved.SMask.ColorSpace, name.DeviceGray)
                 self.assertEqual(saved.SMask.objgen, saved_tile.Resources.XObject.Alpha.objgen)
                 self.assertEqual(rendered.check_pdf_syntax(), [])
+
+    def test_form_blending_keeps_shared_and_mask_uses_of_original_form(self):
+        name, dictionary, array = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+        page_paint = b"q /Holder Do Q q /Mask gs .6 g 0 0 80 80 re f Q"
+        form_paint = b".65 g 0 0 75 75 re f"
+        with document(page_paint) as pdf:
+            form = pdf.make_stream(compress(form_paint), Filter=name.FlateDecode, Type=name.XObject,
+                                   Subtype=name.Form, BBox=array([0, 0, 75, 75]), Resources=dictionary(),
+                                   Group=dictionary(S=name.Transparency, CS=name.DeviceRGB, I=True, K=True))
+            holder = pdf.make_stream(b"/Child Do", Type=name.XObject, Subtype=name.Form,
+                                     BBox=array([0, 0, 90, 90]), Matrix=array([1, 0, 0, 1, 5, 6]),
+                                     Resources=dictionary(XObject=dictionary(Child=form)))
+            mask_state = dictionary(SMask=dictionary(S=name.Luminosity, G=form))
+            shared = pdf.make_indirect(dictionary(XObject=dictionary(Holder=holder, MaskSource=form),
+                                                   ExtGState=dictionary(Mask=mask_state)))
+            pdf.pages[0].Resources = shared
+            other = pdf.add_blank_page(page_size=(120, 120))
+            other.Resources = shared
+            other.Contents = pdf.make_stream(page_paint)
+            self.assertEqual(use_k_form_blending(pdf, [1]), [1])
+            self.assertEqual(use_k_form_blending(pdf, [1]), [])
+            result = BytesIO()
+            pdf.save(result)
+
+        with pikepdf.Pdf.open(result) as pdf:
+            first, second = pdf.pages
+            changed = first.Resources.XObject.Holder
+            original = second.Resources.XObject.Holder
+            self.assertNotEqual(changed.objgen, original.objgen)
+            self.assertEqual(changed.Matrix, original.Matrix)
+            self.assertEqual(changed.read_bytes(), original.read_bytes())
+            child = changed.Resources.XObject.Child
+            unchanged_child = original.Resources.XObject.Child
+            self.assertEqual(child.Group.CS, name.DeviceCMYK)
+            self.assertEqual(unchanged_child.Group.CS, name.DeviceRGB)
+            self.assertTrue(child.Group.I and child.Group.K)
+            self.assertEqual(child.read_bytes(), form_paint)
+            self.assertEqual(child.read_raw_bytes(), unchanged_child.read_raw_bytes())
+            for page in pdf.pages:
+                self.assertEqual(page.Contents.read_bytes(), page_paint)
+                self.assertEqual(page.Resources.ExtGState.Mask.SMask.G.objgen, unchanged_child.objgen)
+                self.assertEqual(page.Resources.XObject.MaskSource.objgen, unchanged_child.objgen)
+            self.assertEqual(pdf.check_pdf_syntax(), [])
 
     def test_non_gray_paint_is_refused(self):
         with document(b"0.5 0 0 rg") as pdf:
