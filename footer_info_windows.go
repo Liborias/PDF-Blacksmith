@@ -79,16 +79,18 @@ func (a *app) refreshFooterInfo() {
 
 func (a *app) layoutFooterInfo() {
 	p := &a.footerInfo
+	d := a.scale
+	x, y := d(12), a.height-d(33)
+	available := max(0, a.width-x-d(13))
+	idle := []uintptr{p.mode, p.dirty, p.tool, p.name, a.focusHelp, a.status}
 	if a.full {
-		for _, handle := range []uintptr{p.mode,p.dirty,p.tool,p.name,a.focusHelp,a.status} {
+		a.layoutExportProgress(x, y, available)
+		for _, handle := range idle {
 			showControl(handle,false)
 		}
 		return
 	}
 	a.refreshFooterInfo()
-	d := a.scale
-	x, y := d(12), a.height-d(33)
-	available := max(0,a.width-x-d(13))
 	if !a.comparisonVisible() && a.view.ready() && available>=d(415) {
 		v:=a.view
 		start:=a.width-d(13)-d(287)
@@ -97,6 +99,12 @@ func (a *app) layoutFooterInfo() {
 		}
 		available=max(0,available-d(295))
 		a.setComparisonLabel(v.footerSelection,a.pageSelectionCaption(v))
+	}
+	if a.layoutExportProgress(x, y, available) {
+		for _, handle := range idle {
+			showControl(handle, false)
+		}
+		return
 	}
 	measure := func(keys ...uiMessage) int {
 		width := 0

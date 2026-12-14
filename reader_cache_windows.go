@@ -66,8 +66,8 @@ func (c *pageCache) clear() {
 }
 
 func (c *pageCache) remove(number int) {
-	if previous := c.frames[number].image; previous != nil {
-		c.bytes -= int64(len(previous.pixels))
+	if previous, ok := c.frames[number]; ok {
+		c.bytes -= previous.bytes()
 		delete(c.frames, number)
 	}
 	delete(c.failed, number)
@@ -76,7 +76,7 @@ func (c *pageCache) remove(number int) {
 func (c *pageCache) store(number int, frame readerFrame) {
 	c.remove(number)
 	c.frames[number] = frame
-	c.bytes += int64(len(frame.image.pixels))
+	c.bytes += frame.bytes()
 }
 
 // The request action, not the current tool, determines raster ownership.

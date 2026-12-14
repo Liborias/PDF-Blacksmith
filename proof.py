@@ -2,12 +2,14 @@
 
 from base64 import b64encode
 from collections import OrderedDict
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from io import BytesIO
 import math
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+import zlib
 
 from PIL import Image, ImageChops, ImageCms, ImageMath
 
@@ -16,6 +18,7 @@ from print_profiles import get_profile, source_cmyk
 
 PROCESS = ("Cyan", "Magenta", "Yellow", "Black")
 PLATE_ORDER = {name: n for n, name in enumerate(PROCESS)}
+TONE_BAND_ROWS = 32
 BOXES = {"media": ("mediabox", None), "crop": ("cropbox", "-dUseCropBox"),
          "trim": ("trimbox", "-dUseTrimBox"), "bleed": ("bleedbox", "-dUseBleedBox")}
 
@@ -411,15 +414,73 @@ def screen_page(pdf, src, req, exe, gs, stage, *, printed=False, thumbnail=False
         return dict(image=b64encode(png.read_bytes()).decode("ascii"))
 
 
-def stat(path, name):
-    with Image.open(path) as image:
-        if image.mode != "L":
-            raise ProofError(f"Deska {name} má neočekávaný formát.")
-        histogram = image.histogram()
-        size = image.width * image.height
+def plate_stat(image, name):
+    if image.mode != "L":
+        raise ProofError(f"Deska {name} má neočekávaný formát.")
+    histogram = image.histogram()
+    size = image.width * image.height
     pixels = size - histogram[255]
     peak = 255 - next(index for index, count in enumerate(histogram) if count)
     return dict(name=name, active=pixels > 0, coverage=100 * pixels / size, maximum=100 * peak / 255)
+
+
+def maximum_process_ink(channels):
+    """Maximum sum of CMYK plate tones at the same raster pixel, as a percent."""
+    width, height = channels[0].size
+    if any(image.mode != "L" or image.size != (width, height) for image in channels):
+        raise ProofError("Tiskové desky nemají shodný rozměr nebo formát.")
+    # The TIFF samples represent paper white as 255. Sum using integer
+    # arithmetic in strips so the four-channel coverage never clips at 100%.
+    full_white = 4 * 255
+    minimum = full_white
+    for top in range(0, height, 128):
+        bounds = (0, top, width, min(height, top + 128))
+        with ExitStack() as stack:
+            c, m, y, k = (stack.enter_context(image.crop(bounds)) for image in channels)
+            with ImageMath.lambda_eval(lambda args: args["c"] + args["m"] + args["y"] + args["k"],
+                                       c=c, m=m, y=y, k=k) as combined:
+                minimum = min(minimum, combined.getextrema()[0])
+        if minimum == 0:
+            break
+    return 100 * (full_white - minimum) / 255
+
+
+def tone_bands(image):
+    """Lossless, independently readable bands of the original 8-bit plate."""
+    low, high = image.getextrema()
+    if low == high:
+        return [b64encode(bytes((low,))).decode("ascii")]
+    bands = []
+    for top in range(0, image.height, TONE_BAND_ROWS):
+        bounds = (0, top, image.width, min(image.height, top + TONE_BAND_ROWS))
+        with image.crop(bounds) as band:
+            low, high = band.getextrema()
+            if low == high:
+                data = bytes((low,))
+            else:
+                data = band.tobytes()
+                compressed = zlib.compress(data, level=1)
+                if len(compressed) < len(data):
+                    data = compressed
+        bands.append(b64encode(data).decode("ascii"))
+    return bands
+
+
+def plate_metrics(group, names):
+    with ExitStack() as stack:
+        process = {name: stack.enter_context(Image.open(group[name])) for name in PROCESS}
+        width, height = process[PROCESS[0]].size
+        bands = []
+        plates = []
+        for name in names:
+            raster = nullcontext(process[name]) if name in process else Image.open(group[name])
+            with raster as image:
+                if image.size != (width, height):
+                    raise ProofError("Tiskové desky nemají shodný rozměr nebo formát.")
+                plates.append(plate_stat(image, name))
+                bands.append(tone_bands(image))
+        coverage = maximum_process_ink(tuple(process.values()))
+        return plates, coverage, dict(width=width, height=height, bands=bands)
 
 
 def proof_image(raw, profile):
@@ -538,13 +599,15 @@ def page_proof(pdf, src, req, exe, gs, stage):
         spot_colors = {}
         group = render(exe, folder, gs, source, [page], dpi, args+box_args, "plate", spot_colors)[0]
         names = sorted((name for name in group if name is not None), key=plate_order)
-        overview = dict(pages=len(pdf.pages), dpi=dpi, plates=[stat(group[name], name) for name in names],
-                        output_intent=output_intent(pdf), simulation=label)
+        plates, maximum_tac, tones = plate_metrics(group, names)
+        overview = dict(pages=len(pdf.pages), dpi=dpi, plates=plates, maximum_tac=maximum_tac,
+                        plate_tones=tones, output_intent=output_intent(pdf), simulation=label)
         for plate in overview["plates"]:
             weights = spot_colors.get(plate["name"])
             if weights is not None and len(weights) == 4:
                 plate["preview_cmyk"] = list(weights)
-        cost = sum(path.stat().st_size for path in group.values()) + len(profile or b"")
+        cost = (sum(path.stat().st_size for path in group.values()) + len(profile or b"")
+                + sum(len(band) for plate in tones["bands"] for band in plate))
         if cost <= PROOF_CACHE_LIMIT:
             while len(_proof_cache) >= 2 or sum(entry[1] for entry in _proof_cache.values()) + cost > PROOF_CACHE_LIMIT:
                 _proof_cache.popitem(last=False)
@@ -555,9 +618,31 @@ def page_proof(pdf, src, req, exe, gs, stage):
         return render_proof_selection(snapshot, selected, hidden, rotation, display)
 
 
+def scan_page_plates(group, measure_tac):
+    with ExitStack() as stack:
+        process = ({ink: stack.enter_context(Image.open(group[ink])) for ink in PROCESS}
+                   if measure_tac else {})
+        used = []
+        for ink, path in group.items():
+            if ink is None:
+                continue
+            raster = nullcontext(process[ink]) if ink in process else Image.open(path)
+            with raster as image:
+                if image.mode != "L":
+                    raise ProofError(f"Deska {ink} má neočekávaný formát.")
+                if image.getextrema()[0] < 255:
+                    used.append(ink)
+        total = maximum_process_ink(tuple(process.values())) if measure_tac else None
+        return used, total
+
+
 def scan_plates(pdf, src, req, exe, gs, stage):
     pages = sorted(req.get("order") or range(1, len(pdf.pages) + 1))
+    limit = req.get("tac_limit")
+    if limit is not None and (type(limit) not in (int, float) or not 0 <= limit <= 400):
+        raise ProofError("Limit TAC musí být v rozsahu 0 až 400 %.")
     found = {}
+    over_limit = []
     with TemporaryDirectory(prefix="pdf-plates-") as name:
         folder = Path(name)
         stage(pdf, src, folder / "nahled.pdf")
@@ -572,14 +657,16 @@ def scan_plates(pdf, src, req, exe, gs, stage):
             lowest = min(lowest, dpi)
             frames = render(exe, folder, gs, "nahled.pdf", batch, dpi, args, "scan")
             for number, group in zip(batch, frames):
-                for ink, path in group.items():
-                    if ink is not None:
-                        with Image.open(path) as image:
-                            if image.mode != "L":
-                                raise ProofError(f"Deska {ink} má neočekávaný formát.")
-                            if image.getextrema()[0] < 255:
-                                found.setdefault(ink, []).append(number)
+                used, total = scan_page_plates(group, limit is not None)
+                for ink in used:
+                    found.setdefault(ink, []).append(number)
+                if total is not None and total > limit:
+                    over_limit.append(dict(page=number, maximum_tac=total))
+                for path in group.values():
                     path.unlink()
-        return dict(pages=len(pages), dpi=lowest, simulation=label,
-                    output_intent=output_intent(pdf),
-                    used_plates=[dict(name=name, pages=found[name]) for name in sorted(found, key=plate_order)])
+        result = dict(pages=len(pages), dpi=lowest, simulation=label,
+                      output_intent=output_intent(pdf),
+                      used_plates=[dict(name=name, pages=found[name]) for name in sorted(found, key=plate_order)])
+        if limit is not None:
+            result["tac_check"] = dict(limit=limit, over_limit=over_limit)
+        return result

@@ -43,9 +43,11 @@ def postflight_print_notes(output, expected):
                 raise NoteFilterError("print_postflight_geometry")
 
 @contextmanager
-def stage_print_notes(source, request, *, expected_digest, include_message=False):
+def stage_print_notes(source, request, *, expected_digest, include_message=False, progress=None):
     """engine.transform runs only on filtered private bytes."""
     from engine import transform
+
+    progress_options = {"progress": progress} if progress is not None else {}
     source = Path(source)
     if type(expected_digest) is not bytes or len(expected_digest)!=32:
         raise NoteFilterError("invalid_source_identity")
@@ -67,7 +69,7 @@ def stage_print_notes(source, request, *, expected_digest, include_message=False
             # Whitelist the effective print preset; no external output/options.
             message = transform(clean, {"action":"transform","preset":"print","input":str(clean),
                               "output":str(output),"overwrite":False,
-                              "ghostscript":request.get("ghostscript")})
+                              "ghostscript":request.get("ghostscript")}, **progress_options)
             try:
                 postflight_print_notes(output,expected)
             except (p.PdfError, OSError) as exc:

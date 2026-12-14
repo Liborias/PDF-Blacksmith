@@ -70,7 +70,10 @@ func (a *app) setUILanguage(locale uiLocale) {
 	}
 	a.localizeCommandBar()
 	a.localizeReaderHelp()
-	if a.view!=nil { a.view.localizeBookmarkPanel() }
+	if a.view != nil {
+		a.view.localizeBookmarkPanel()
+		a.view.syncProofCursorText()
+	}
 	a.localizeProperties()
 	a.syncGuidePanel()
 	a.rebuildLayerRows(true)

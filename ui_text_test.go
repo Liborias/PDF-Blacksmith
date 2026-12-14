@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1295 {
-		t.Fatalf("got %d canonical entries, want 1295", len(uiTranslations))
+	if len(uiTranslations) != 1324 {
+		t.Fatalf("got %d canonical entries, want 1324", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -33,6 +33,11 @@ func TestUICatalogMessages(t *testing.T) {
 		{"win32.GuideGroup.AddSelected", "Přidat označená do skupiny", "Add selected to group"},
 		{"win32.GuideGroup.NameHelp", "Zadejte název a potvrďte vytvoření nebo přejmenování skupiny.", "Enter a name and confirm creation or renaming of the group."},
 		{"win32.GuideGroup.AddHelp", "Označte vodítka jedné skupiny a volná vodítka. Poté přidejte volná vodítka do skupiny.", "Select members of one group and ungrouped guides. Then add the ungrouped guides to the group."},
+		{uiProofMaximumTAC, "Max. pokrytí CMYK (TAC) · %.1f %%", "Max. CMYK coverage (TAC) · %.1f %%"},
+		{uiProofTACLimit, "Limit TAC (%)", "TAC limit (%)"},
+		{uiProofTACExceeded, "Limit TAC překročen", "TAC limit exceeded"},
+		{uiProofCursorPage, "Pod kurzorem · str. %d", "Under the pointer · page %d"},
+		{uiProofCursorLast, "Poslední vzorek · str. %d", "Last sample · page %d"},
 		{uiFitWidth, "Přizpůsobit šířce", "Fit width"},
 		{uiInterfaceLanguage, "Jazyk rozhraní", "Interface language"},
 		{uiOpenFile, "Otevřít soubor", "Open file"},

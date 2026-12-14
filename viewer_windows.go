@@ -231,12 +231,19 @@ func pageRanges(pages []int) string {
 	return strings.Join(parts, ", ")
 }
 
-func (v *documentView) showScan(result *viewResponse) {
+func (v *documentView) showScan(result *viewResponse, box string) {
 	index := make(map[int]int, len(v.order))
 	for position, page := range v.order {
 		index[page] = position + 1
 	}
 	lines := []string{fmt.Sprintf("%d stran · nejméně %d dpi", result.Pages, result.DPI)}
+	areas := map[string]uiMessage{"media": uiMediaBox, "crop": uiCropBox, "trim": uiTrimBox, "bleed": uiBleedBox}
+	if area := areas[box]; area != "" {
+		lines = append(lines, v.app.uiText(area)+" · "+result.Simulation)
+	}
+	if check := result.TACCheck; check != nil {
+		lines = append(lines, check.reportLines(v.app.uiLocale, v.order, result.Pages)...)
+	}
 	if len(result.UsedPlates) == 0 {
 		lines = append(lines, "Ve vykreslené ploše nebyl nalezen tiskový bod.")
 	}
@@ -271,6 +278,17 @@ type readerFrame struct {
 	proof  *viewResponse
 	pixels int
 	scale float64
+}
+
+func (f readerFrame) bytes() int64 {
+	var cost int64
+	if f.image != nil {
+		cost = int64(len(f.image.pixels))
+	}
+	if f.proof != nil {
+		cost += f.proof.PlateTones.storedBytes()
+	}
+	return cost
 }
 
 type readerTask struct {
@@ -390,7 +408,10 @@ type documentView struct {
 	previous, next, jump, pageInput, location, zoomOut, zoomIn, zoomLabel, fit uintptr
 	footerSelection uintptr
 	flow, screenBox, proofBox, proof, list, pageList, documentInfo             uintptr
-	outputInfo, sample, scanReport, all, none                                  uintptr
+	outputInfo, sample, maximumTAC, scanReport, all, none                                  uintptr
+	proofTACLimit, proofTACStatus uintptr
+	proofCursorField                                                           uintptr
+	proofCursor                                                                proofCursorState
 	proofDisplayCombo, isolatePlate uintptr
 	proofDisplayHelp, proofCoverageHelp uintptr
 	proofRowMouse bool
@@ -492,40 +513,49 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
 	a.addScrollPane(v.list, rowHeight, true)
 	a.setTooltip(v.list,a.uiText(uiMessage("win32.properties.ProofRowHelp")))
 	v.sample = a.label("", 16, 665, 298, false)
-	a.scanButton = a.uiTextIconButton(uiCheckDocument, idReaderScan, 16, 745, 34)
-	v.scanSelection = a.uiTextIconButton(uiCheckSelected, idReaderScanSelection, 56, 745, 34)
-	a.addPropertyIconHelpRow(783, uiIconHelpProofScanDefault, []propertyIconHelpItem{
+	v.maximumTAC = a.label("", 16, 693, 298, false)
+	a.uiLabel(uiProofTACLimit, 16, 722, 168, false)
+	v.proofTACLimit = a.edit(192, 719, 122, false)
+	v.proofTACStatus = a.label("", 16, 750, 298, true)
+	a.bindUIHelp(v.proofTACLimit, uiProofTACLimitHelp)
+	setText(v.proofTACLimit, strconv.Itoa(defaultProofTACLimit))
+	v.refreshProofTACLimit()
+	v.proofCursorField = a.readout(16, 779, 298, 77)
+	v.syncProofCursorText()
+	a.scanButton = a.uiTextIconButton(uiCheckDocument, idReaderScan, 16, 877, 34)
+	v.scanSelection = a.uiTextIconButton(uiCheckSelected, idReaderScanSelection, 56, 877, 34)
+	a.addPropertyIconHelpRow(915, uiIconHelpProofScanDefault, []propertyIconHelpItem{
 		{a.scanButton, "i-search", uiIconHelpProofScanAll},
 		{v.scanSelection, "i-nav_thumbnails", uiIconHelpProofScanSelected},
 	})
-	v.scanReport = a.readout(16, 837, 298, 133)
-    a.beginPropertySection(uiConvertDocumentColors, 998, uiConvertDocumentColorsHelp)
-    v.convertMode = a.uiCombo(idProofColorMode, 16, 1024, 298, []uiMessage{
+	v.scanReport = a.readout(16, 969, 298, 133)
+    a.beginPropertySection(uiConvertDocumentColors, 1130, uiConvertDocumentColorsHelp)
+    v.convertMode = a.uiCombo(idProofColorMode, 16, 1156, 298, []uiMessage{
         uiGrayDevice, uiRichBlackK, uiBlackOnlyCMYK,
     })
     chooseCombo(v.convertMode, defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 1064, 298, false)
-    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 1087, 298, []uiMessage{
+    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 1196, 298, false)
+    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 1219, 298, []uiMessage{
         uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
     })
     chooseCombo(v.convertGrayProfile, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    v.convertGrayICC = a.edit(16, 1121, 258, false)
-    v.convertGrayBrowse = a.uiTextIconButton(uiBrowseICC, idProofGrayICC, 280, 1118, 34)
+    v.convertGrayICC = a.edit(16, 1253, 258, false)
+    v.convertGrayBrowse = a.uiTextIconButton(uiBrowseICC, idProofGrayICC, 280, 1250, 34)
     // The path input remains visible and editable; only its browse action changes.
     a.bindUIHelp(v.convertGrayICC, uiBrowseICC)
-    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 1160, 298, false)
+    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 1292, 298, false)
     cmykNames := make([]string, 0, len(catalog))
     for _, profile := range catalog { cmykNames = append(cmykNames, profile.Name) }
-    v.convertKProfile = a.combo(idProofKProfile, 16, 1183, 298, cmykNames)
+    v.convertKProfile = a.combo(idProofKProfile, 16, 1315, 298, cmykNames)
     index := slices.IndexFunc(catalog, func(p profileChoice) bool { return p.Key == a.export.KProfile })
     chooseCombo(v.convertKProfile, max(index, 0))
-    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1235, 298)
+    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1367, 298)
     a.primaryButtons[a.proofApply] = true
-    a.addPropertyIconHelpRow(1273, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
+    a.addPropertyIconHelpRow(1405, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
         {a.proofApply, "i-export", uiIconHelpProofConvert},
         {v.convertGrayBrowse, "i-open_folder", uiIconHelpProofBrowse},
     })
-    v.convertReport = a.readout(16, 1327, 298, 112)
+    v.convertReport = a.readout(16, 1459, 298, 112)
 }
 
 func (v *documentView) ready() bool { return len(v.order) > 0 && !v.invalidSource }
@@ -572,9 +602,14 @@ func (v *documentView) sourceUnchanged() bool {
 }
 
 func (v *documentView) resetRendering() {
- if v.app.guideGesture.view==v{v.app.cancelNativeGuide()}
- if v.app.guideContextStrip.session.view==v{v.app.hideGuideContextStrip(false)}
- v.guideSelection.clear()
+	if v.app.guideGesture.view == v {
+		v.app.cancelNativeGuide()
+	}
+	if v.app.guideContextStrip.session.view == v {
+		v.app.hideGuideContextStrip(false)
+	}
+	v.guideSelection.clear()
+	v.clearProofCursor()
 	v.selectionHistory = canvasSelectionHistory{}
 	v.cancelCanvasContentMove()
 	v.clearCanvasContent()
@@ -730,6 +765,7 @@ func (v *documentView) request(action string) request {
 }
 
 func (v *documentView) clearPlateView() {
+	v.clearProofCursor()
 	oldCount := len(v.plates)
 	v.proofPage = -1
 	v.plates = nil
@@ -737,6 +773,8 @@ func (v *documentView) clearPlateView() {
 	sendMessage.Call(v.list, 0x0184, 0, 0)
 	v.app.scrollPanes[v.list].reflow()
 	setText(v.sample, "")
+	setText(v.maximumTAC, "")
+	v.refreshProofTACLimit()
 	setText(v.outputInfo, "")
 }
 
@@ -1165,6 +1203,7 @@ func (v *documentView) changedViewport() {
 		v.syncPageListSelection()
 	} else {
 		v.syncProofPanel()
+		v.refreshProofCursor()
 		v.updateActions()
 		v.app.layoutInlineEditor()
 	}
@@ -1598,9 +1637,26 @@ func (v *documentView) refreshProofDisplayHelp() {
 	v.app.setUIMessage(v.proofDisplayHelp,keys[max(0,min(v.proofDisplay,len(keys)-1))])
 }
 
+func (v *documentView) refreshProofTACLimit() {
+	if v.proofTACStatus == 0 {
+		return
+	}
+	var maximum *float64
+	if v.proofMode() && v.ready() && v.proofPage == v.order[v.page] {
+		if proof := v.printPreview.frames[v.proofPage].proof; proof != nil {
+			maximum = proof.MaximumTAC
+		}
+	}
+	v.app.setUIMessage(v.proofTACStatus, proofTACLimitMessage(getText(v.proofTACLimit), maximum))
+}
+
 func (v *documentView) syncProofPanel() {
 	v.refreshProofDisplayHelp()
-	if !v.proofMode() || !v.ready() {
+	if !v.proofMode() {
+		return
+	}
+	if !v.ready() {
+		v.refreshProofTACLimit()
 		return
 	}
 	number := v.order[v.page]
@@ -1610,9 +1666,11 @@ func (v *documentView) syncProofPanel() {
 	frame, exists := v.printPreview.frames[number]
 	oldCount := len(v.plates)
 	defer v.queueProofPlateLayout(oldCount)
+	defer v.refreshProofTACLimit()
 	v.plates = nil
 	sendMessage.Call(v.list, 0x0184, 0, 0)
 	setText(v.sample, "")
+	setText(v.maximumTAC, "")
 	if !exists || frame.proof == nil {
 		v.app.scrollPanes[v.list].reflow()
 		v.proofPage = -1
@@ -1632,6 +1690,9 @@ func (v *documentView) syncProofPanel() {
 	}
 	v.app.setUIMessage(v.outputInfo, uiProofInfo, intent, result.Simulation)
 	v.app.setUIMessage(v.sample, uiPageSample, v.page+1, result.DPI)
+	if result.MaximumTAC != nil {
+		v.app.setUIMessage(v.maximumTAC, uiProofMaximumTAC, *result.MaximumTAC)
+	}
 }
 
 func (v *documentView) syncPlateSelection() {
@@ -1902,7 +1963,13 @@ func (v *documentView) command(id, notification int) bool {
 		v.platesChanged()
 	case idReaderScan, idReaderScanSelection:
 		if !v.app.busy {
+			limit, valid := parseProofTACLimit(getText(v.proofTACLimit))
+			if !valid {
+				v.app.setUIMessage(v.scanReport, uiProofTACInvalid)
+				return true
+			}
 			req := v.request("scan")
+			req.View.TACLimit = limit
 			if id == idReaderScanSelection {
 				req.View.Order = v.selectedSourcePages()
 				if len(req.View.Order) == 0 {
@@ -1911,7 +1978,9 @@ func (v *documentView) command(id, notification int) bool {
 			} else {
 				req.View.Order = slices.Clone(v.order)
 			}
-			v.app.run(req)
+			if v.app.run(req) {
+				setText(v.scanReport, "")
+			}
 		}
 	case idReaderRotateLeft, idReaderRotateRight, idReaderMoveBack, idReaderMoveAhead, idReaderUndo, idReaderSave,
 		idReaderMoveTo, idReaderDeletePages:

@@ -1,5 +1,90 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Hromadná kontrola limitu TAC
+
+V panelu **Separace** lze zkontrolovat proti zadanému limitu TAC celý dokument i výběr miniatur. Výpis uvádí počet zkontrolovaných stran, použitou tiskovou oblast a simulační profil. U stránek nad limitem uvádí maximum krytí CMYK a číslo podle aktuálního pořadí v dokumentu. Souhrn rozlišuje stránky nad limitem od výsledku, ve kterém jsou všechny kontrolované strany v limitu. S prázdným polem zůstává k dispozici výpis použitých desek.
+
+Kontrola používá stejné desky Ghostscriptu jako soupis barev. Maximum se počítá pro každou stranu v jednom průchodu, před zaokrouhlením. Započítává C, M, Y a K, včetně procesních desek skrytých v náhledu. Přímé barvy mají vlastní řádky v soupisu.
+
+Šestistránková předloha při limitu 300 % potvrdila dvě překročení v celém dokumentu a jedno při kontrole výběru. Testy pokryly rovnost limitu, desku přímé barvy, nulový limit, číslování podle změněného pořadí a shodu zdrojového PDF po bajtech. Ve Win32 pod Wine s Ghostscriptem 10.08.0 prošel celý dokument i výběr více miniatur, čistý formát, změna na profil FOGRA39, vypnutí limitu a kontrola syntaxe PDF. Na Linuxu i Windows prošly Go kontroly a všech 140 PDF testů. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/01c4c12efa13cfc52df0475a74060170991caa0c) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49354157389)
+
+Tím je blok kontroly TAC ucelený a čítač dosáhl **8/8** od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
+### Rozsah společné integrace ke schválení
+
+- Obnovitelným výchozím bodem je ověřené sestavení `d3fc9abf8a0f4a61a0698144c99f986d1280398f`. Navazující stav `c7fbdde2bbca5a50ce9c4e257064d9c58c5cf0e3` doplňuje oba předávací dokumenty. Navržená samostatná větev je `integration/exe-prepress-tac`. [Ověřené sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017) · [Výchozí stav integrace](https://github.com/Liborias/PDF-Blacksmith/commit/c7fbdde2bbca5a50ce9c4e257064d9c58c5cf0e3)
+- Codex `01c4c12efa13cfc52df0475a74060170991caa0c` přináší opravy převodu smíšených PDF na desku K, odečet desek pod kurzorem a kontrolu TAC na stránce i ve výběru. ChatGPT `28bf10f7e830fef2efa304315de4975972f03be4` má od dříve zahrnutého `eebdbb4371d891a125d9cf6c290c4bb3997fa2ba` 70 commitů. K převzetí patří dokončené ověřené jednotky rozměrů papíru a mezer N-up, adaptivní mřížka a dělení pravítek, diagnostika převodu a nativní regrese. Společný předek pracovních větví je `5bfa563a42ec6340253be85bccd13ce04aa69464`. [Předání ChatGPT](https://github.com/Liborias/PDF-Blacksmith/blob/28bf10f7e830fef2efa304315de4975972f03be4/docs/pracovni/chatgpt/HANDOFF.md) · [Jednotky a tisk](https://github.com/Liborias/PDF-Blacksmith/actions/runs/48093688578) · [Nativní převody](https://github.com/Liborias/PDF-Blacksmith/actions/runs/48169115893)
+- Zkušební výpočet sloučení s výchozím stavem našel překryvy v `viewer_windows.go`, `main_windows.go`, `comparison_windows.go`, katalogu JSON/CSV a jeho testu, výstupním workflow, nativním testu EXE a předávacích dokumentech. Při spojení je potřeba zachovat obě funkční cesty a ověřit i překryv v převodu a obsluze uložení. Ve starší místní kopii na `5bfa563` je 24 rozpracovaných souborů. Kandidáty společného sestavení jsou ověřené commity na GitHubu.
+- Společné zkoušky mají zahrnout skládání a přesun skupin, tažení vodítek, jednotky tisku a N-up, všechny tři režimy převodu, integritu PDF a hromadnou kontrolu TAC. ChatGPT eviduje otevřenou regresi tažení vodítek a neúspěšný převod původního 16stránkového katalogu na starším testovacím EXE. U Codexu jsou doložené syntetické regrese a čtyři samostatné strany od uživatele. Rozsah integrace a následného sestavení podléhá samostatnému schválení podle [koordinace sestavení](https://github.com/Liborias/PDF-Blacksmith/blob/28bf10f7e830fef2efa304315de4975972f03be4/docs/pracovni/chatgpt/BUILD_COORDINATION.md).
+
+## 14. prosince 2026 · Nastavitelný limit TAC v separačním náhledu
+
+Panel **Separace** porovnává skutečné maximum celkového krytí CMYK na zobrazené straně se zadaným **Limitem TAC (%)**. Bere v úvahu zvolenou tiskovou oblast a simulační profil. Změna limitu pracuje s hotovým měřením a přepočítá pouze stav kontroly. Přímé barvy se vykazují na vlastních deskách a nesčítají se do procesního TAC.
+
+Výchozí hranice je 300 %. Pole v aktuální relaci přijímá hodnoty od 0 do 400 % s desetinnou čárkou nebo tečkou. Prázdné pole vypne kontrolu. Aplikace porovnává hodnotu měření před zaokrouhlením a samostatně hlásí neplatný limit nebo chybějící odečet.
+
+Ve Win32 pod Wine s Ghostscriptem 10.08.0 prošel při limitu 150,5 % čistý formát s TAC 100 % a celý arch s TAC 400 % vyvolal upozornění. Na další straně změnila simulace FOGRA39 (ISO Coated v2 300 %) naměřené TAC z 291,0 % na 279,2 %. Návrat k profilu PDF změnil výsledek kontroly při stejné zadané hranici. Prošlo zadání limitu, skrytí desek, přechod na jinou stranu, kontrola syntaxe a porovnání zdrojového PDF po bajtech. Na Linuxu prošly Go testy a 139 PDF testů. Na Windows prošla kompilace, Go regrese limitu a všech 139 PDF testů. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/2ab53ffcbacc0559988219a67a42b8dedcf34dbf) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49327278458)
+
+Jde o sedmý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017). Další krok k odsouhlasení je vypsat strany nad limitem TAC v kontrole celého dokumentu nebo vybraných stran.
+
+## 14. prosince 2026 · Hodnoty tiskových desek pod kurzorem
+
+Panel **Separace** při pohybu kurzoru přes stránku ukazuje procentní krytí C, M, Y, K a pojmenovaných přímých barev ve zvoleném bodě tiskového náhledu. Používá osmibitové vzorky jednotlivých desek Ghostscriptu pro aktuální tiskovou oblast a simulační profil. Zahrnuje i hodnoty desek skrytých v náhledu. Po odjetí ze stránky se údaj označí jako poslední vzorek, aby se dal přečíst nebo posunout posuvníkem.
+
+Vzorky jsou v mezipaměti náhledu uloženy bezztrátově po pásech. Při pohybu kurzoru se čte jen potřebný pás a obnovuje text odečtu. Velikost dat se započítává do mezipaměti čtečky. Zobrazení nemění PDF a funguje při změně měřítka i otočení náhledu.
+
+Kontrolní PDF ověřilo očekávané procesní hodnoty 25, 50, 75 a 100 % a přímou desku Varnish s 60 %. Ve Win32 rozhraní pod Wine s Ghostscriptem 10.08.0 prošel živý odečet, Ctrl+kolečko, skrytí všech desek, otočení, přechod na jinou stranu a návrat do nástroje. Kontrola ověřila shodu zdrojového PDF po bajtech i jeho syntaxi. Na Linuxu prošly Go testy a všech 139 PDF testů. Na Windows prošla kompilace rozhraní, Go testy odečtu a všech 139 PDF testů. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/e80dc04014f4cfbabe6102a674065b657fcd0a5a) · [Obnovení stavu při přepnutí nástroje](https://github.com/Liborias/PDF-Blacksmith/commit/97cbf633e7aaecd5b7a23f1f1930bd6a4f4223a3) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49324902838)
+
+Odečet pod kurzorem je šestý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017). Další krok k odsouhlasení je nastavitelná kontrola limitu TAC v aktivní tiskové oblasti.
+
+## 14. prosince 2026 · Maximální pokrytí CMYK v separačním náhledu
+
+Panel **Separace** ukazuje položku **Max. pokrytí CMYK (TAC)** pro otevřenou stranu v nastavené tiskové oblasti a simulaci. Aplikace sečte pokrytí C, M, Y a K v každém bodě rastrových dat tiskových desek a zobrazí nejvyšší součet. Přímé barvy se vykazují ve vlastních deskách. Údaj se ukládá do mezipaměti náhledu, takže pouhé skrytí desky nebo otočení zobrazení výsledek nemění.
+
+V testu s Ghostscriptem vyšel TAC 200 % pro celý arch a 100 % pro čistý formát (`TrimBox`). Další regrese pokrývají čtyři plně kryté desky ve stejném bodě (400 %), oddělené maximum různých desek (100 %) a přímé barvy. Na Linuxu prošly Go testy. Na Windows prošla kompilace rozhraní a všech 138 testů s Ghostscriptem 10.08.0. [Zdrojová změna](https://github.com/Liborias/PDF-Blacksmith/commit/752b0bfb95440866fc5b9c95b57db9ef3fd8beef) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49319416221)
+
+Měření TAC je pátý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017). V plánu C5 navazují hodnoty jednotlivých desek pod kurzorem.
+
+## 14. prosince 2026 · Masky fotografií v CMYK pouze s K
+
+Explicitní export C0 M0 Y0 Kx zachovává samostatnou jednobitovou masku fotografie. Pokud průhlednost určuje barevný klíč, převod přepočítá hranice klíče pro přesně převoditelné vzorky. U jiného mapování, například při konstantním `Decode`, vytvoří masku podle původních vzorků. Test s interpolací na hraně pokrývá také obrácený rozsah `Decode`.
+
+Na 12stránkové předloze prošla kontrola syntaxe PDF, čitelnosti editovatelného textu a průhlednosti fotografií. Desky C, M a Y zůstaly prázdné. Rozdíl pokrytí desky K proti DeviceGray byl nejvýše jeden krok osmibitové stupnice. Na čtyřech dříve dodaných stranách na Linuxu prošly oba režimy K včetně explicitního výstupu s FOGRA51. [Zachování masek](https://github.com/Liborias/PDF-Blacksmith/commit/89a4cbc822d746f9b0138f1a051cb49239c3c507) · [Převod barevného klíče](https://github.com/Liborias/PDF-Blacksmith/commit/0c3eeb72026efaad7d652137f17a7467de0ac532) · [Společné testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49319416221)
+
+Masky fotografií jsou čtvrtý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
+## 14. prosince 2026 · Vektorové přechody v CMYK pouze s K
+
+Explicitní export C0 M0 Y0 Kx převádí lineární a radiální přechody z DeviceGray. Podporuje přímou kresbu `sh` i vektorový přechod ve vzoru `/PatternType 2`, který zapisuje Ghostscript. Odstín K je doplněk šedi. Převod zachová souřadnice, ořez, rozsah přechodu i vzorky původní funkce. Převod pracuje se vzorkovanými, exponenciálními a složenými funkcemi PDF.
+
+Upravené zdroje kresby se zapisují samostatně, aby původní přechod mohl dál sloužit v masce průhlednosti. Pokud je stejný vložený objekt současně kresbou i maskou, explicitní režim zobrazí důvod a odkáže na DeviceGray. Výsledný soubor nadále podléhá kontrole desek před zveřejněním.
+
+Na 12stránkové předloze prošel export i zobrazení přechodů v PDFiu. Desky C, M a Y byly prázdné a porovnání desky K s DeviceGray dalo rozdíl nejvýše jeden stupeň z 256. Na Windows prošla kompilace a všech 132 testů s Ghostscriptem 10.08.0. Na Linuxu prošly také oba režimy K na čtyřech dříve dodaných stranách. Explicitní výstup měl vložený FOGRA51. [Zdrojová změna](https://github.com/Liborias/PDF-Blacksmith/commit/b89f3363e94a35d8c2cbac5b718a0ccfb4a4f905) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49299908283)
+
+Při regresním ověření lze samostatně zopakovat odmítnutí fotografie se samostatnou jednobitovou maskou `/Mask` v explicitním režimu. Při případném doplnění je třeba zachovat stávající masku obrazu a rozlišit ji od barevného klíče, jehož hodnoty závisejí na vzorcích obrazu. Vektorové přechody jsou třetí dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
+## 14. prosince 2026 · Průhlednost uvnitř vložené grafiky při převodu na K
+
+Zbytkové CMY se podařilo zopakovat na stránce, kde průhlednost patří do vloženého objektu PDF. Po kontrole a případné opravě prolínání celé strany aplikace projde na dosud nevyhovujících stranách také skutečně vykreslované objekty Form XObject. Podporuje vnořené výskyty a změněnou větev kopíruje včetně jejího slovníku zdrojů. Tím chrání další výskyty stejné kresby i její použití v maskách průhlednosti. Zachovává instrukce kresby, transformace a obrazová data.
+
+Upravené strany se znovu zkontrolují před zveřejněním PDF. Kontrola zahrnuje procesní i přímé desky a rastrová oprava zůstává pod dosavadní výslovnou volbou.
+
+Na Linuxu prošly DeviceGray i explicitní CMYK pouze s K s profilem FOGRA51 na zkušebním dokumentu s vloženou průhledností. Na Windows prošla kompilace a všech 128 PDF testů s Ghostscriptem 10.08.0. Nové regrese ověřují editovatelný text a fotografie v 12stránkovém PDF, prázdné desky mimo K, sdílenou masku, ostatní výskyty objektu a integritu PDF. Stávající ověření exportu v GitHub Actions se nyní spouští i na větvi Codexu. [Zdrojová změna](https://github.com/Liborias/PDF-Blacksmith/commit/a4f3c3321f87e788f639308ce56780c6987f6ea0) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49268569485)
+
+Při ověřování se podařilo samostatně zopakovat odmítnutí explicitního CMYK u přímého axiálního a radiálního stínování, které Ghostscript ponechá v PDF. Tato reprodukce je podkladem pro další dílčí krok v převodu na K. Tato oprava je druhý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
+## 14. prosince 2026 · Převod smíšených PDF na desku K
+
+Při výchozím převodu DeviceGray i při explicitním zápisu CMYK C0 M0 Y0 Kx může Ghostscript na stranách s průhledností vytvořit procesní desky CMY. Pokud to prokáže kontrola separací, aplikace upraví barevný prostor prolínání ve vnější skupině dotčených stran a znovu zkontroluje jejich desky. Vlastní skupiny, text, grafické příkazy a masky zůstanou v PDF. Kontrola zahrnuje i případné přímé barvy. Volitelná rastrová oprava se provede jen s předem povolenou volbou. Selhání kontroly zabrání zveřejnění výstupu.
+
+Explicitní režim převádí vzorky fotografií do kanálu K při zachování samostatných masek průhlednosti a podporuje barevné dlaždicové vzory s takto převedeným obsahem. Zachovává i výstupní profil CMYK. Nepodporované kombinace, například stínování, které Ghostscript ponechá v explicitním režimu jako samostatnou malbu, dostanou konkrétní chybovou hlášku.
+
+Zápatí ukazuje ověření cíle, převod a kontrolu desek s počtem zpracovaných stran a ukládání výsledku. Chybový dialog při selhání uvádí důvod a cílovou cestu. Výstup se zveřejňuje po kontrole prostřednictvím dosavadní výstupní transakce.
+
+Na 12stránkové testovací předloze a třech dodaných stranách katalogu prošly DeviceGray i explicitní CMYK s profilem FOGRA51. Balený Ghostscript 10.08.0 ve Wine ověřil prázdné desky mimo K, pikepdf syntaxi výsledku a PDFium čitelnost textu na testovací předloze. Prošlo 126 testů převodu, separací, profilů a výstupních transakcí i Go testy pro Linux a Windows x64 ve Wine. Ve Win32 rozhraní jsme ověřili průběh převodu a kontroly 60stránkového PDF, otevření výsledku i chybový dialog při zápisu do zamčeného cíle. Původní cílový soubor byl po chybě shodný po bajtech a nástroje zdrojové karty zůstaly dostupné. Předlohy od uživatele byly použity pouze v izolované kopii.
+
+Změny patří do větve `codex/ui-palette-v6`. Jde o první dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
 ## 14. prosince 2026 · Ověřené společné EXE se správou skupin
 
 Větev `integration/exe-object-groups` vychází z předchozího společného stavu `9d99e31a134ad79b129d397bd49202909b615efc` a spojuje Codex `5e65a27fc76ca70479429c20c3f7150275b4578d` a ChatGPT `eebdbb4371d891a125d9cf6c290c4bb3997fa2ba`. Společný integrační commit je `edfe4e079817d53bc665279ecbcb32b111714728` a konkrétní sestavovací commit `d3fc9abf8a0f4a61a0698144c99f986d1280398f`. Při integraci byly spojeny oba předávací dokumenty a test společného katalogu s 1 295 shodnými překlady v JSON a CSV. Novější commity ChatGPT přidaly dokumentaci plánu. Kontrolní součet starších místních úprav odpovídá původnímu bodu obnovení.
