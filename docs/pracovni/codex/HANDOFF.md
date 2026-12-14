@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Hodnoty tiskových desek pod kurzorem
+
+Panel **Separace** při pohybu kurzoru přes stránku ukazuje procentní krytí C, M, Y, K a pojmenovaných přímých barev ve zvoleném bodě tiskového náhledu. Používá osmibitové vzorky jednotlivých desek Ghostscriptu pro aktuální tiskovou oblast a simulační profil. Zahrnuje i hodnoty desek skrytých v náhledu. Po odjetí ze stránky se údaj označí jako poslední vzorek, aby se dal přečíst nebo posunout posuvníkem.
+
+Vzorky jsou v mezipaměti náhledu uloženy bezztrátově po pásech. Při pohybu kurzoru se čte jen potřebný pás a obnovuje text odečtu. Velikost dat se započítává do mezipaměti čtečky. Zobrazení nemění PDF a funguje při změně měřítka i otočení náhledu.
+
+Kontrolní PDF ověřilo očekávané procesní hodnoty 25, 50, 75 a 100 % a přímou desku Varnish s 60 %. Ve Win32 rozhraní pod Wine s Ghostscriptem 10.08.0 prošel živý odečet, Ctrl+kolečko, skrytí všech desek, otočení, přechod na jinou stranu a návrat do nástroje. Kontrola ověřila shodu zdrojového PDF po bajtech i jeho syntaxi. Na Linuxu prošly Go testy a všech 139 PDF testů. Na Windows prošla kompilace rozhraní, Go testy odečtu a všech 139 PDF testů. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/e80dc04014f4cfbabe6102a674065b657fcd0a5a) · [Obnovení stavu při přepnutí nástroje](https://github.com/Liborias/PDF-Blacksmith/commit/97cbf633e7aaecd5b7a23f1f1930bd6a4f4223a3) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49324902838)
+
+Odečet pod kurzorem je šestý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017). Další krok k odsouhlasení je nastavitelná kontrola limitu TAC v aktivní tiskové oblasti.
+
 ## 14. prosince 2026 · Maximální pokrytí CMYK v separačním náhledu
 
 Panel **Separace** ukazuje položku **Max. pokrytí CMYK (TAC)** pro otevřenou stranu v nastavené tiskové oblasti a simulaci. Aplikace sečte pokrytí C, M, Y a K v každém bodě rastrových dat tiskových desek a zobrazí nejvyšší součet. Přímé barvy se vykazují ve vlastních deskách. Údaj se ukládá do mezipaměti náhledu, takže pouhé skrytí desky nebo otočení zobrazení výsledek nemění.
