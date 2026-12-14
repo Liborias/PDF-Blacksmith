@@ -900,6 +900,10 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 		if notification == 0x0300 {
+			if a.view != nil && lParam != 0 && lParam == a.view.proofTACLimit {
+				a.view.refreshProofTACLimit()
+				return 0
+			}
 			if a.searchInputChanged(lParam) {
 				return 0
 			}
