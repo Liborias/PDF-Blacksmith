@@ -182,3 +182,23 @@ func TestLayoutRulerMetricLattice(t *testing.T){
  }
  t.Fatal("missing unlabelled centimetre")
 }
+
+func TestLayoutRulerMetricFineGrid(t *testing.T){
+ mm:=rulerMillimetre.pointsPerUnit()
+ p,ok:=newLayoutRulerPage(searchRect{0,0,1000,1000},searchRect{0,0,10*mm,10*mm},0)
+ if !ok{t.Fatal("page")}
+ ticks:=p.ticks(rulerHorizontal,rulerMillimetre,0,1000,45,5)
+ if len(ticks)<2||!rulerNear(ticks[1].value,.2){t.Fatal("missing fine metric tick")}
+}
+
+func TestLayoutRulerNonmetricFineGrid(t *testing.T){
+ for _,unit:=range []layoutRulerUnit{rulerInch,rulerPoint,rulerPica,rulerPixel}{
+  d:=layoutGridDivisions(unit)
+  // Ensure the finest division is at least 10 screen pixels.
+  extent:=d[3]*unit.pointsPerUnit()*200
+  p,ok:=newLayoutRulerPage(searchRect{0,0,2000,2000},searchRect{0,0,extent,extent},0)
+  if !ok{t.Fatal(unit)}
+  ticks:=p.ticks(rulerHorizontal,unit,0,2000,45,5)
+  if len(ticks)<2||!rulerNear(ticks[1].value,d[3]){t.Fatal(unit,"fine subdivision missing")}
+ }
+}

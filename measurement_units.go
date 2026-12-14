@@ -208,3 +208,12 @@ func parseMeasurementPoints(raw string, u measurementUnit) (float64, bool) {
 	}
 	return u.toPoints(value)
 }
+
+// Physical paper labels are display-only; printer tickets and raster metrics remain unchanged.
+func formatPrintPaperDimensions(widthPoints,heightPoints float64,u measurementUnit,comma bool)(string,bool){
+ if widthPoints<=0||heightPoints<=0{return "",false}
+ w,okW:=formatMeasurementPoints(widthPoints,u,comma)
+ h,okH:=formatMeasurementPoints(heightPoints,u,comma)
+ if !okW||!okH{return "",false}
+ return w+" × "+h+" "+u.symbol(),true
+}

@@ -600,7 +600,8 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
   if d.failed{status+=a.uiText(uiMessage("win32.PrintDialog.PreviewFailed"))}
  }
  if !printPreviewRenderable(m,d.previewCanvasRect(),float64(a.scale(12))){status=a.uiText(uiMessage("win32.PrintDialog.NotEnoughRoomForThePreview"))}
- paper:=fmt.Sprintf("%s · %.1f × %.1f mm",a.uiText(uiMessage("win32.PrintDialog.Paper")),float64(m.paperW)*25.4/float64(m.dpiX),float64(m.paperH)*25.4/float64(m.dpiY))
+ paper:=a.uiText(uiMessage("win32.PrintDialog.Paper"))
+ if m.dpiX>0&&m.dpiY>0{if size,ok:=formatPrintPaperDimensions(float64(m.paperW)*72/float64(m.dpiX),float64(m.paperH)*72/float64(m.dpiY),a.measurementUnit,a.uiLocale==uiCzech);ok{paper+=" · "+size}}
  label:=a.uiText(uiMessage("win32.PrintDialog.Page"))
  if single{paper+=fmt.Sprintf(" · %.1f %%",p.scale*100)}else{
   label=a.uiText(uiMessage("win32.PrintDialog.PrintedSide"))

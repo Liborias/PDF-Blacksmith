@@ -11,7 +11,7 @@ from PIL import ImageCms
 
 from color_conversion import (
     ColorConversionError, convert_rich_black, gray_gamma_icc,
-    gray_to_explicit_k, preserve_solid_black_for_gray, resolve_gray_icc, use_k_form_blending,
+    gray_to_explicit_k, preserve_solid_black_for_gray, resolve_gray_icc, use_k_form_blending, use_k_page_blending,
 )
 
 
@@ -255,6 +255,59 @@ class ColorConversionTests(unittest.TestCase):
                 self.assertTrue(photo.Mask.ImageMask and photo.Mask.Interpolate)
                 self.assertEqual(photo.Mask.BitsPerComponent, 1)
                 self.assertEqual(photo.Mask.read_bytes(), b"\x60")
+
+    def test_gray_transparency_shared_group_and_soft_mask(self):
+        with document(b"0.5 g 0 0 50 50 re f") as pdf:
+            group = pdf.make_indirect(pikepdf.Dictionary(
+                S=pikepdf.Name.Transparency, CS=pikepdf.Name.DeviceRGB, I=True))
+            page = pdf.pages[0].obj
+            page.Group = group
+            second = pdf.add_blank_page(page_size=(120, 120)).obj
+            second.Group = group
+            mask = pdf.make_stream(b"0.5 g 0 0 50 50 re f",
+                Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form,
+                BBox=pikepdf.Array([0, 0, 50, 50]), Group=group)
+            page.Resources = pikepdf.Dictionary(
+                XObject=pikepdf.Dictionary(MaskForm=mask),
+                ExtGState=pikepdf.Dictionary(GS=pikepdf.Dictionary(
+                    SMask=pikepdf.Dictionary(S=pikepdf.Name.Luminosity, G=mask))))
+            self.assertEqual(use_k_page_blending(pdf, [1]), [1])
+            self.assertEqual(page.Group.CS, pikepdf.Name.DeviceCMYK)
+            self.assertTrue(page.Group.I)
+            self.assertEqual(second.Group.CS, pikepdf.Name.DeviceRGB)
+            self.assertEqual(use_k_form_blending(pdf, [1]), [])
+            self.assertEqual(mask.Group.CS, pikepdf.Name.DeviceRGB)
+            self.assertEqual(group.CS, pikepdf.Name.DeviceRGB)
+            self.assertEqual(use_k_page_blending(pdf, [1]), [])
+
+    def test_catalogue_like_serialized_shared_page_groups(self):
+        # Synthetic 16-page reproduction: no catalogue content or metadata.
+        buffer = BytesIO()
+        with pikepdf.Pdf.new() as pdf:
+            group = pdf.make_indirect(pikepdf.Dictionary(
+                S=pikepdf.Name.Transparency, CS=pikepdf.Name.DeviceRGB))
+            for index in range(16):
+                page = pdf.add_blank_page(page_size=(120, 120)).obj
+                page.Contents = pdf.make_stream(b"0.5 g 10 10 80 80 re f")
+                if index in (0, 1, 15):
+                    page.Group = group
+            pdf.save(buffer)
+        buffer.seek(0)
+        output = BytesIO()
+        with pikepdf.Pdf.open(buffer) as pdf:
+            before = [page.obj.Contents.read_bytes() for page in pdf.pages]
+            self.assertEqual(use_k_page_blending(pdf, [1, 2, 16]), [1, 2, 16])
+            self.assertEqual(use_k_page_blending(pdf, [1, 2, 16]), [])
+            pdf.save(output)
+        output.seek(0)
+        with pikepdf.Pdf.open(output) as pdf:
+            self.assertEqual(len(pdf.pages), 16)
+            for index, page in enumerate(pdf.pages):
+                self.assertEqual(page.obj.Contents.read_bytes(), before[index])
+                if index in (0, 1, 15):
+                    self.assertEqual(page.obj.Group.CS, pikepdf.Name.DeviceCMYK)
+                else:
+                    self.assertNotIn("/Group", page.obj)
 
     def test_non_gray_paint_is_refused(self):
         with document(b"0.5 0 0 rg") as pdf:

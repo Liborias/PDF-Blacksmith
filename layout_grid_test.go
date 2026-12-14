@@ -47,13 +47,13 @@ func TestLayoutGridMeasurementHelp(t *testing.T) {
   unit measurementUnit
   major, minor string
  }{
-  {measureMillimetre, "5 mm", "1 mm"},
-  {measureCentimetre, "0.5 cm", "0.1 cm"},
-  {measureInch, "≈ 0.1969 in", "≈ 0.0394 in"},
-  {measurePoint, "≈ 14.173 pt", "≈ 2.835 pt"},
-  {measurePica, "≈ 1.1811 pc", "≈ 0.2362 pc"},
-  {measurePixel, "≈ 18.898 px", "≈ 3.78 px"},
-  {measurementUnit(255), "5 mm", "1 mm"},
+  {measureMillimetre, "10 mm", "0.2 mm"},
+  {measureCentimetre, "1 cm", "0.02 cm"},
+  {measureInch, "1 in", "≈ 0.0312 in"},
+  {measurePoint, "72 pt", "0.2 pt"},
+  {measurePica, "6 pc", "≈ 0.1667 pc"},
+  {measurePixel, "100 px", "1 px"},
+  {measurementUnit(255), "10 mm", "0.2 mm"},
  } {
   for _, locale := range []uiLocale{uiEnglish, uiCzech} {
    major, minor := tc.major, tc.minor
@@ -78,22 +78,18 @@ func TestLayoutGridMeasurementHelp(t *testing.T) {
  }
 }
 
-// The unit labels are not an input to line placement or density selection.
-func TestLayoutGridMeasurementLabelsKeepLattice(t *testing.T) {
- type line struct { position int32; major bool }
- for _, extent := range []float64{2*layoutGridMajorPoints, 20*layoutGridMajorPoints} {
-  lines := func() []line {
-   var out []line
-   visitLayoutGridLines(-20, 150, 5, 124, extent, 5, func(p int32, m bool) {
-    out = append(out, line{p,m})
-   })
-   return out
-  }
-  original := lines()
-  if len(original) == 0 { t.Fatal("empty lattice") }
-  for _, unit := range measurementUnitChoices() {
-   layoutGridSpacingLabels(unit, uiCzech)
-   if !slices.Equal(original, lines()) { t.Fatal("grid moved after unit switch", unit) }
-  }
+func TestLayoutGridAdaptiveFineSpacing(t *testing.T){
+ for _,unit:=range measurementUnitChoices(){
+  d:=layoutGridDivisions(unit)
+  points,_:=unit.toPoints(d[3]*20)
+  var got []int32
+  visitAdaptiveLayoutGridLines(10,210,25,90,points,5,unit,func(p int32,_ layoutGridTier){got=append(got,p)})
+  if !slices.Equal(got,[]int32{30,40,50,60,70,80}){t.Fatalf("unit %v: %v",unit,got)}
  }
+}
+
+func TestLayoutGridAdaptiveTiers(t *testing.T){
+ var got []layoutGridTier
+ visitAdaptiveLayoutGridLines(0,600,0,600,60*measureMillimetre.pointsPerUnit(),5,measureMillimetre,func(p int32,tier layoutGridTier){if p==10||p==50||p==100{got=append(got,tier)}})
+ if !slices.Equal(got,[]layoutGridTier{gridFine,gridSecondary,gridPrimary}){t.Fatal(got)}
 }

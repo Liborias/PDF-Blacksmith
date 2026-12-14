@@ -19,3 +19,13 @@ func TestPrintNUpGapDraft(t *testing.T){
  g:=printNUpGaps{4,5}
  if effectivePrintNUpGaps(1,g)!=(printNUpGaps{})||effectivePrintNUpGaps(4,g)!=g{t.Fatal("remembered gap")}
 }
+
+func TestPrintNUpGapUnits(t *testing.T){
+ for _,u:=range measurementUnitChoices(){
+  raw:=printGapUnitText(25.4,u,true)
+  if v,ok:=parsePrintGapUnit(raw,u);!ok||v<25.399999||v>25.400001{t.Fatal(u,raw,v,ok)}
+  mm:=1.23456789
+  if v,ok:=printGapUnitDraft(printGapUnitText(mm,u,true),mm,u,true);!ok||v!=mm{t.Fatal(u,v,ok)}
+ }
+ if _,ok:=parsePrintGapUnit("-1",measureInch);ok{t.Fatal("negative")}
+}

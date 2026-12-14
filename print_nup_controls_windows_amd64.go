@@ -208,7 +208,7 @@ func (a *app) buildPrintNUpGapControls(d *printPreviewDialog,top,width int)(int,
  a.label(a.uiText(uiMessage("win32.PrintDialog.NUpGapHeading")),12,top,width,true)
  top+=26
  for i,key:=range []uiMessage{"win32.PrintDialog.NUpGapX","win32.PrintDialog.NUpGapY"}{
-  a.label(a.uiText(key),12,top,width,false)
+  a.label(a.uiText(key)+" ("+a.measurementUnit.symbol()+")",12,top,width,false)
   c.gapEdit[i]=a.add("EDIT","0",previewPrintGapX+i,12,top+22,width-68,28,wsTabstop|esAutoHscroll,wsExEdge,a.normalFont)
   c.gapUp[i]=a.add("BUTTON","▲",previewPrintGapXUp+i,12+width-64,top+22,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
   c.gapDown[i]=a.add("BUTTON","▼",previewPrintGapXDown+i,12+width-30,top+22,30,28,wsTabstop|bsOwnerDraw,0,a.normalFont)
@@ -243,15 +243,16 @@ func (a *app) refreshPrintNUpGapControls(d *printPreviewDialog){
 func (a *app) restoreConfirmedPrintGapText(d *printPreviewDialog){
  c:=&d.nupControls
  c.gapUpdating=true
- setText(c.gapEdit[0],printNUpGapText(c.gaps.xMM,a.uiLocale!=uiEnglish))
- setText(c.gapEdit[1],printNUpGapText(c.gaps.yMM,a.uiLocale!=uiEnglish))
+ setText(c.gapEdit[0],printGapUnitText(c.gaps.xMM,a.measurementUnit,a.uiLocale==uiCzech))
+ setText(c.gapEdit[1],printGapUnitText(c.gaps.yMM,a.measurementUnit,a.uiLocale==uiCzech))
  c.gapUpdating=false;c.gapInvalid=false
  if c.gaps.xMM!=c.gaps.yMM{c.linked=false}
 }
 func (a *app) applyPrintGapDraft(d *printPreviewDialog){
  c:=&d.nupControls
- x,okX:=parsePrintNUpGap(getText(c.gapEdit[0]))
- y,okY:=parsePrintNUpGap(getText(c.gapEdit[1]))
+ x,okX:=printGapUnitDraft(getText(c.gapEdit[0]),c.gaps.xMM,a.measurementUnit,a.uiLocale==uiCzech)
+ y,okY:=printGapUnitDraft(getText(c.gapEdit[1]),c.gaps.yMM,a.measurementUnit,a.uiLocale==uiCzech)
+ if c.linked&&okX&&okY&&getText(c.gapEdit[0])==getText(c.gapEdit[1]){y=x}
  g:=printNUpGaps{x,y}
  c.gapInvalid=true
  if okX&&okY&&(!c.linked||x==y)&&unchanged(d.session.req.Input,d.session.original){
@@ -292,7 +293,7 @@ func (a *app) handlePrintGapCommand(d *printPreviewDialog,id int,code uintptr)bo
   step:=1;if id>=previewPrintGapXDown{step=-1}
   confirmed:=c.gaps.xMM;if axis==1{confirmed=c.gaps.yMM}
   c.gapUpdating=true
-  setText(c.gapEdit[axis],printNUpGapStep(getText(c.gapEdit[axis]),confirmed,step,a.uiLocale!=uiEnglish))
+  setText(c.gapEdit[axis],printGapUnitStep(getText(c.gapEdit[axis]),confirmed,a.measurementUnit,step,a.uiLocale==uiCzech))
   c.gapUpdating=false
  case id==previewPrintGapLink&&code==0:
   c.linked=!c.linked

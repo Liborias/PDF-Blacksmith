@@ -1,4 +1,4 @@
-"""Verify the exact review executable and the native folder picker on Windows."""
+"""Verify the exact review executable and exercise splitting and separations on Windows."""
 
 from base64 import b64encode
 import ctypes as c
@@ -29,7 +29,18 @@ def unpack_runtime(artifact, sha, run):
     start = directory - size - offset
     with ZipFile(BytesIO(data[start:directory + 22 + comment])) as runtime:
         assert runtime.testzip() is None
-        for module in ("engine.py", "object_group.py", "object_placement.py", "page_inventory.py", "split_name_import.py"):
+        for module in (
+            "engine.py",
+            "object_group.py",
+            "object_placement.py",
+            "page_inventory.py",
+            "split_name_import.py",
+            "color_conversion.py",
+            "proof.py",
+            "export_target_guard.py",
+            "export_target_protocol.py",
+            "export_target_probe.py",
+        ):
             # Compare against the committed bytes. Windows may check text out with CRLF.
             assert runtime.read(module) == subprocess.check_output(["git", "show", f"{sha}:{module}"]), module
         runtime.extractall("verified-runtime")
@@ -88,8 +99,8 @@ exit 3
     return result.returncode == 0
 
 
-def check_native_split(exe):
-    from pikepdf import Pdf
+def check_native_split(exe, separation=False):
+    from pikepdf import Pdf, parse_content_stream
 
     user = c.WinDLL("user32", use_last_error=True)
     callback = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -168,9 +179,92 @@ def check_native_split(exe):
         destination = root / "output"
         destination.mkdir()
         files = [destination / f"strany-strana-{index:03d}.pdf" for index in (1, 2, 3)]
+        if separation:
+            with Pdf.new() as pdf:
+                from pikepdf import Dictionary, Name
+                group = pdf.make_indirect(Dictionary(S=Name.Transparency, CS=Name.DeviceRGB))
+                for index in range(16):
+                    page = pdf.add_blank_page(page_size=(300, 500))
+                    page.obj.Contents = pdf.make_stream(b"0.4 0.3 0.2 1 k 10 10 30 30 re f")
+                    if index in (0, 1, 15):
+                        page.obj.Group = group
+                pdf.save(source)
+            original = source.read_bytes()
         proc = subprocess.Popen([str(exe.resolve()), str(source)])
         try:
             window = wait_for(lambda: owned("PDFBlaksmithWindow", proc.pid), "application window")
+            if separation:
+                wait_for(lambda: caption(window).startswith(source.name + " ·"), "source document loaded")
+                for index, suffix in enumerate(("gray", "rich_black", "k_cmyk")):
+                    click(window, 106)
+                    combo = wait_for(lambda: control(window, 2006), "visible separation choice")
+                    before = caption(combo)
+                    if index != 0 or "DeviceGray" not in before:
+                        click(window, 2006)
+                        popup = wait_for(lambda: owned("#32768", proc.pid), "native choice popup")
+                        # Click the actual owner-drawn menu row using its screen bounds.
+                        user.GetWindowRect.argtypes = [w.HWND, c.POINTER(w.RECT)]
+                        bounds = w.RECT()
+                        assert user.GetWindowRect(popup, c.byref(bounds))
+                        x = (bounds.left + bounds.right) // 2
+                        y = bounds.top + int((bounds.bottom - bounds.top) * (index + .5) / 3)
+                        user.SetCursorPos.argtypes = [c.c_int, c.c_int]
+                        assert user.SetCursorPos(x, y)
+                        sleep(.2)
+                        user.mouse_event(0x0002, 0, 0, 0, 0)
+                        user.mouse_event(0x0004, 0, 0, 0, 0)
+                        wait_for(lambda: not owned("#32768", proc.pid), "choice popup closed")
+                        wait_for(lambda: caption(combo) != before, "choice caption changed")
+                    print("Selected color mode:", caption(combo), flush=True)
+                    value = c.c_size_t()
+                    click(window, 142)
+                    dialog = wait_for(lambda: owned("#32770", proc.pid), "save PDF dialog")
+                    destination = root / (suffix + ".pdf")
+                    print("Save dialog:", caption(dialog), [(user.GetDlgCtrlID(hwnd), class_name(hwnd), caption(hwnd)) for hwnd in windows(dialog)], flush=True)
+                    edit = wait_for(lambda: next((hwnd for hwnd in windows(dialog)
+                        if class_name(hwnd).lower() == "edit" and user.GetDlgCtrlID(hwnd) == 1001), None),
+                        "native save filename edit")
+                    accept = wait_for(lambda: user.GetDlgItem(dialog, 1), "save button")
+                    path = c.create_unicode_buffer(str(destination))
+                    # Replace the filename using real keyboard input, not WM_SETTEXT.
+                    user.SetForegroundWindow.argtypes = [w.HWND]
+                    user.SetForegroundWindow(dialog)
+                    user.SendMessageTimeoutW(edit, 0x00B1, 0, -1, 2, 1500, c.byref(value))
+                    for char in str(destination):
+                        assert user.SendMessageTimeoutW(edit, 0x0102, ord(char), 1, 2, 1500, c.byref(value))
+                    assert caption(edit) == str(destination), caption(edit)
+                    assert user.PostMessageW(accept, 0x00F5, 0, 0)
+                    try:
+                        wait_for(lambda: not owned("#32770", proc.pid), "save dialog closed")
+                        wait_for(lambda: destination.is_file(), "converted PDF exists: " + suffix)
+                        wait_for(lambda: caption(window).startswith(destination.name + " ·"), "active output tab: " + suffix)
+                    except AssertionError:
+                        print("Destination exists:", destination.is_file(), "files:", list(root.iterdir()), flush=True)
+                        print("Main title:", caption(window), flush=True)
+                        for hwnd in windows():
+                            pid = w.DWORD()
+                            user.GetWindowThreadProcessId(hwnd, c.byref(pid))
+                            if pid.value == proc.pid:
+                                print("Owned window:", class_name(hwnd), caption(hwnd), [(user.GetDlgCtrlID(child), class_name(child), caption(child)) for child in windows(hwnd)], flush=True)
+                        raise
+                    with Pdf.open(destination) as output:
+                        assert len(output.pages) == 16
+                        assert not output.check_pdf_syntax()
+                        ops = [(list(args), str(op)) for args, op in parse_content_stream(output.pages[0])]
+                        if suffix == "rich_black":
+                            assert ([0, 0, 0, 1], "k") in ops, ops
+                        elif suffix == "k_cmyk":
+                            assert any(op == "k" for _, op in ops), ops
+                            assert all(args[:3] == [0, 0, 0] for args, op in ops if op in ("k", "K")), ops
+                        else:
+                            assert any(op in ("g", "G") for _, op in ops), ops
+                    assert source.read_bytes() == original
+                    tab = wait_for(lambda: next((hwnd for hwnd in windows(window)
+                        if user.GetDlgCtrlID(hwnd) == 450 and caption(hwnd) == source.name), None), "original tab")
+                    assert user.PostMessageW(window, 0x0111, 450, tab)
+                    wait_for(lambda: caption(window).startswith(source.name + " ·"), "original tab activation")
+                    print("Native separation copy verified:", suffix, flush=True)
+                return
             click(window, 135)  # Rozdělit PDF.
             wait_for(lambda: control(window, 137), "split panel")
             assert any(caption(hwnd) in ("Všechny strany", "All pages") for hwnd in windows(window)
@@ -184,6 +278,8 @@ def check_native_split(exe):
             accept = wait_for(lambda: user.GetDlgItem(dialog, 1), "confirm folder button")
             if os.environ.get("RUNNER_OS") == "Windows":
                 if not select_folder_on_windows(dialog, edit, destination):
+                    assert user.IsWindowEnabled(accept) and user.IsWindowVisible(accept)
+                    assert user.GetDlgCtrlID(accept) == 1
                     assert user.PostMessageW(accept, 0x00F5, 0, 0)  # BM_CLICK.
             else:
                 path = c.create_unicode_buffer(str(destination))
@@ -213,9 +309,13 @@ def check_native_split(exe):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     if sys.argv[1] == "unpack":
         unpack_runtime(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
     elif sys.argv[1] == "split":
         check_native_split(Path(sys.argv[2]))
+    elif sys.argv[1] == "separation":
+        check_native_split(Path(sys.argv[2]), separation=True)
     else:
-        raise SystemExit("Expected unpack or split")
+        raise SystemExit("Expected unpack, split or separation")

@@ -193,19 +193,17 @@ func (v *documentView) paintLayoutGrid(dc uintptr, page rect, size pageSize) {
 	defer gdiSelect.Call(mask, old)
 	fillColor(mask, rect{right: 1, bottom: 1}, paletteColor{83, 127, 153})
 
-	paint := func(x, y, width, height int32, major bool) {
+	paint := func(x, y, width, height int32, tier layoutGridTier) {
 		opacity := uintptr(62)
-		if major {
-			opacity = 119
-		}
+		switch tier {case gridPrimary: opacity=119;case gridSecondary: opacity=88}
 		alphaBlend.Call(dc, uintptr(x), uintptr(y), uintptr(width), uintptr(height), mask, 0, 0, 1, 1, opacity<<16)
 	}
 	gap := float64(v.app.scale(5))
-	visitLayoutGridLines(page.left, page.right, visible.left, visible.right, size.width, gap, func(x int32, major bool) {
-		paint(x, visible.top, 1, visible.bottom-visible.top, major)
+	visitAdaptiveLayoutGridLines(page.left, page.right, visible.left, visible.right, size.width, gap, v.app.measurementUnit, func(x int32, tier layoutGridTier) {
+		paint(x, visible.top, 1, visible.bottom-visible.top, tier)
 	})
-	visitLayoutGridLines(page.top, page.bottom, visible.top, visible.bottom, size.height, gap, func(y int32, major bool) {
-		paint(visible.left, y, visible.right-visible.left, 1, major)
+	visitAdaptiveLayoutGridLines(page.top, page.bottom, visible.top, visible.bottom, size.height, gap, v.app.measurementUnit, func(y int32, tier layoutGridTier) {
+		paint(visible.left, y, visible.right-visible.left, 1, tier)
 	})
 }
 

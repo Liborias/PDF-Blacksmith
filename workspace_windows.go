@@ -1725,6 +1725,14 @@ func (a *app) finish(result response) {
 		}
 	} else if result.Status == "ok" && req.OpenResult {
 		a.openDocument(req.Output, a.lastPassword)
+		if req.Action == "transform" {
+			info, err := os.Stat(req.Output)
+			if err != nil || !info.Mode().IsRegular() {
+				result = operationError(a.uiText(exportOutputMissing))
+			} else if tab := a.openedFile(req.Output, info); tab == nil || a.activeTab != tab {
+				result = operationError("PDF bylo uloženo. Jeho kartu se nepodařilo otevřít.")
+			}
+		}
 	}
 	if result.Status == "ok" && req.Action == "scan" && result.View != nil {
 		a.view.showScan(result.View, req.View.Box)

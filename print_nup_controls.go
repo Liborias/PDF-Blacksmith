@@ -35,3 +35,25 @@ func effectivePrintNUpGaps(n int,g printNUpGaps)printNUpGaps{
  if n<=1{return printNUpGaps{}}
  return g
 }
+
+func printGapUnitText(mm float64,u measurementUnit,comma bool)string{
+ v,ok:=u.fromPoints(mm*measurementPointsPerInch/measurementMMPerInch)
+ if !ok{return ""}
+ s,ok:=formatMeasurementPoints(mm*measurementPointsPerInch/measurementMMPerInch,u,comma);if !ok{return ""};_ = v;return s
+}
+func parsePrintGapUnit(raw string,u measurementUnit)(float64,bool){
+ v,ok:=parsePrintNUpGap(raw);if !ok{return 0,false}
+ p,ok:=u.toPoints(v);if !ok{return 0,false}
+ mm:=p*measurementMMPerInch/measurementPointsPerInch
+ return mm,measurementFinite(mm)
+}
+func printGapUnitDraft(raw string,confirmed float64,u measurementUnit,comma bool)(float64,bool){
+ if raw==printGapUnitText(confirmed,u,comma){return confirmed,true}
+ return parsePrintGapUnit(raw,u)
+}
+func printGapUnitStep(raw string,confirmed float64,u measurementUnit,step int,comma bool)string{
+ v,ok:=parsePrintNUpGap(raw);if !ok{v,_=u.fromPoints(confirmed*measurementPointsPerInch/measurementMMPerInch)}
+ delta:=1.0
+ switch u{case measureCentimetre,measureInch:delta=0.1;case measurePica:delta=0.5}
+ return printNUpGapText(math.Max(0,math.Round((v+float64(step)*delta)*1000000)/1000000),comma)
+}

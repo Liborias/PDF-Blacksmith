@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +26,37 @@ class ExportTransactionTests(unittest.TestCase):
                 "preset": "export", "overwrite": snapshot["state"] is not None,
                 "export_target": snapshot, "replace_document": str(self.src),
                 "export_sources": capture_source_approval(str(self.src), str(self.src))}
+
+    def test_separation_copy_all_color_modes(self):
+        with pikepdf.Pdf.new() as pdf:
+            page = pdf.add_blank_page(page_size=(120, 120))
+            page.obj.Contents = pdf.make_stream(b"0.4 0.3 0.2 1 k 10 10 30 30 re f")
+            pdf.save(self.src)
+        before = self.src.read_bytes()
+        for mode in ("gray", "rich_black", "k_cmyk"):
+            with self.subTest(mode=mode):
+                self.dst = self.root / (mode + ".pdf")
+                approval = engine.dispatch({"action": "export_target_probe",
+                    "input": str(self.src), "output": str(self.dst),
+                    "replace_document": str(self.src)})
+                engine.dispatch({"action": "transform", "input": str(self.src),
+                    "output": str(self.dst), "replace_document": str(self.src),
+                    "color_mode": mode, "gray": mode == "gray",
+                    "gray_profile": "automatic", "ghostscript": os.environ["BLACKSMITH_TEST_GS"],
+                    **approval})
+                with pikepdf.Pdf.open(self.dst) as pdf:
+                    self.assertEqual(len(pdf.pages), 1)
+                    ops = [(list(args), str(op)) for args, op in
+                           pikepdf.parse_content_stream(pdf.pages[0])]
+                    if mode == "rich_black":
+                        self.assertIn(([0, 0, 0, 1], "k"), ops)
+                    elif mode == "k_cmyk":
+                        self.assertTrue(any(op == "k" for _, op in ops))
+                        self.assertTrue(all(list(args[:3]) == [0, 0, 0]
+                            for args, op in ops if op in ("k", "K")))
+                    else:
+                        self.assertTrue(any(op in ("g", "G") for _, op in ops))
+                self.assertEqual(self.src.read_bytes(), before)
 
     def test_real_copy_new_and_existing(self):
         for existing in (False, True):

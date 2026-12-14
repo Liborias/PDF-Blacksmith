@@ -75,7 +75,9 @@ func (a *app) setMeasurementUnit(unit measurementUnit){
  if unit.symbol()==""||a.measurementUnit==unit{return}
  a.measurementUnit=unit
  for _,v:=range []*documentView{a.view,a.comparison.view}{
-  if v==nil||!v.rulerStrips.visible{continue}
+  if v==nil{continue}
+  if v.ready()&&v.layoutGridVisible(){v.invalidateCanvas()}
+  if !v.rulerStrips.visible{continue}
   for _,b:=range []searchRect{v.rulerStrips.horizontal,v.rulerStrips.vertical,v.rulerStrips.corner}{
    v.invalidateOverlay(nativeRulerRect(b))
   }
