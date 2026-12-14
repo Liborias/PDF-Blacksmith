@@ -1,5 +1,9 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Předání pro ChatGPT ke společnému výstupu do PDF
+
+Autor požaduje společné volby a převodní engine Separací také v Exportu a Uložit jako při výstupu do PDF. Do Tisku přibude aplikační cíl **Tisk do PDF (PDF Blacksmith)**. Doporučený první krok na `chatgpt/ui-review` je inventura nastavení a návrh společného napojení podle aktualizovaného plánu. Rozvoj společného jádra spadá pod Codex C5. [Rozsah a zkoušky](../CODEX_IMPLEMENTACNI_PLAN_v6.0.md#společný-převod-při-výstupu-do-pdf-14-12-2026)
+
 ## 14. prosince 2026 · Vektorové přímé barvy DeviceN při převodu na K
 
 Ghostscript 10.08.0 po převodu na šedou v ověřeném případě ponechal vektorům dvě přímé barvy v prostoru DeviceN. PDF Blacksmith nyní vyhodnotí lineární vzorkovanou transformační funkci s alternativním DeviceGray, kterou vytvořil Ghostscript. Použije její šedou hodnotu pro vektorovou výplň či tah a zachová grafické příkazy a stav. Oba režimy K procházejí dosavadní kontrolou separací před zveřejněním souboru. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/62f5f961a50c6f6dac589c7daea6557d48cacee9) · [Barevné převody pdfwrite](https://ghostscript.readthedocs.io/en/gs10.08.0/VectorDevices.html#color-conversion-and-management)
