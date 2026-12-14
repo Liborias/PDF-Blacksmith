@@ -1,5 +1,17 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Převod smíšených PDF na desku K
+
+Při výchozím převodu DeviceGray i při explicitním zápisu CMYK C0 M0 Y0 Kx může Ghostscript na stranách s průhledností vytvořit procesní desky CMY. Pokud to prokáže kontrola separací, aplikace upraví barevný prostor prolínání ve vnější skupině dotčených stran a znovu zkontroluje jejich desky. Vlastní skupiny, text, grafické příkazy a masky zůstanou v PDF. Kontrola zahrnuje i případné přímé barvy. Volitelná rastrová oprava se provede jen s předem povolenou volbou. Selhání kontroly zabrání zveřejnění výstupu.
+
+Explicitní režim převádí vzorky fotografií do kanálu K při zachování samostatných masek průhlednosti a podporuje barevné dlaždicové vzory s takto převedeným obsahem. Zachovává i výstupní profil CMYK. Nepodporované kombinace, například stínování, které Ghostscript ponechá v explicitním režimu jako samostatnou malbu, dostanou konkrétní chybovou hlášku.
+
+Zápatí ukazuje ověření cíle, převod a kontrolu desek s počtem zpracovaných stran a ukládání výsledku. Chybový dialog při selhání uvádí důvod a cílovou cestu. Výstup se zveřejňuje po kontrole prostřednictvím dosavadní výstupní transakce.
+
+Na 12stránkové testovací předloze a třech dodaných stranách katalogu prošly DeviceGray i explicitní CMYK s profilem FOGRA51. Balený Ghostscript 10.08.0 ve Wine ověřil prázdné desky mimo K, pikepdf syntaxi výsledku a PDFium čitelnost textu na testovací předloze. Prošlo 126 testů převodu, separací, profilů a výstupních transakcí i Go testy pro Linux a Windows x64 ve Wine. Ve Win32 rozhraní jsme ověřili průběh převodu a kontroly 60stránkového PDF, otevření výsledku i chybový dialog při zápisu do zamčeného cíle. Původní cílový soubor byl po chybě shodný po bajtech a nástroje zdrojové karty zůstaly dostupné. Předlohy od uživatele byly použity pouze v izolované kopii.
+
+Změny patří do větve `codex/ui-palette-v6`. Jde o první dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
 ## 8. prosince 2026 · C2.17 Přetažení výběru více objektů
 
 V panelu **Vrstvy a objekty** lze pomocí Shift přidat grafické objekty na stejné úrovni stromu. Souvislý výběr se tažením za kterýkoli označený řádek vloží na střed záhlaví sousední skupiny vytvořené v PDF Blacksmithu. Tažením na horní nebo dolní okraj záhlaví vlastní skupiny se výběr vyjme o jednu úroveň výše. Náhled u kurzoru ukazuje počet dalších objektů. Ctrl přepíná položku a Shift+Ctrl ji odebírá. Označení lze upravit také ve vnořené skupině.

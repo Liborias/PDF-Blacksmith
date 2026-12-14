@@ -188,6 +188,7 @@ func (a *app) setupWorkspace() bool {
 	a.status = a.add("STATIC", "", 0, 0, 0, 160, 22, 0x4000, 0, a.normalFont)
 	a.focusHelp = a.add("STATIC", "", 0, 0, 0, 1, 22, 0x400c, 0, a.normalFont)
 	a.buildFooterInfo()
+	a.buildExportProgress()
 	for _, tab := range workspaceTabs {
 		handle := a.shellButton(tab.name, tab.id, 1, 0x04000000) // WS_CLIPSIBLINGS
 		watchNavigationHover(handle)
@@ -1525,6 +1526,9 @@ func (a *app) run(req request) bool {
 		if req.Action == "split" {
 			a.waitingSplit = true
 			a.startSplit()
+		} else if req.Action == "transform" {
+			progress := a.startExportProgress("prepare")
+			a.launchJob(func() response { return runOperationWithProgress(context.Background(), req, progress.publish) })
 		} else if req.Action == "text_edit" {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			a.cancelTextJob = cancel
@@ -1542,7 +1546,12 @@ func (a *app) beginJob(req request, status string) bool {
 		return false
 	}
 	if req.Action != "merge" && req.Action != "merge_probe" && !a.view.sourceUnchanged() {
-		a.report("Vstupní PDF se změnilo. Otevřete je znovu.")
+		message := "Vstupní PDF se změnilo. Otevřete je znovu."
+		if req.Action == "transform" || req.Action == "export_target_probe" {
+			a.reportExportFailure(req.Output, message)
+		} else {
+			a.report(message)
+		}
 		return false
 	}
 	a.pending, a.busy = req, true
@@ -1580,6 +1589,9 @@ func (a *app) finish(result response) {
 	if req.Action == "export_target_probe" && a.exportProbe != nil {
 		a.finishExportSelection(result)
 		return
+	}
+	if req.Action == "transform" {
+		a.stopExportProgress()
 	}
 	if a.cancelTextJob != nil {
 		a.cancelTextJob()
@@ -1676,6 +1688,12 @@ func (a *app) finish(result response) {
 			a.view.restoreEditedCanvasSelection(result.View.MovedSelection, queued)
 		}
     }
+	if result.Status == "ok" && req.Action == "transform" {
+		info, err := os.Stat(req.Output)
+		if err != nil || !info.Mode().IsRegular() {
+			result = operationError(a.uiText(exportOutputMissing))
+		}
+	}
 	if result.Status == "ok" && req.Output != "" && !req.ReplaceSource && !draft {
 		a.lastOutput, a.lastPassword = req.Output, ""
 		if req.Action == "save_document" ||
@@ -1726,6 +1744,9 @@ func (a *app) finish(result response) {
 	}
 	if req.Action == "sign" {
 		setText(a.certPass, "")
+	}
+	if result.Status == "error" && req.Action == "transform" {
+		a.showExportFailure(req.Output, result.Message)
 	}
 	if result.Status == "error" && (req.Action == "save_document" || req.Action == "print_page" || req.Action == "insert_pages" || req.Action == "object_edit") {
 		notice(a.window, result.Message, 0x10)

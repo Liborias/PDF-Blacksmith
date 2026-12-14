@@ -7,9 +7,9 @@ import datetime
 import math
 import struct
 from pathlib import Path
+from zlib import compress
 
 import pikepdf
-from PIL import Image
 
 
 class ColorConversionError(ValueError):
@@ -67,7 +67,11 @@ def resolve_gray_icc(key, custom=""):
     raise ColorConversionError("Neznámý šedý ICC profil.")
 
 
-def _walk_streams(pdf):
+def _colored_tile(obj):
+    return isinstance(obj, pikepdf.Stream) and obj.get("/PatternType") == 1 and obj.get("/PaintType") == 1
+
+
+def _walk_streams(pdf, *, colored_tiles=False):
     """Yield page and Form XObject content streams, each only once."""
     seen = set()
 
@@ -82,6 +86,10 @@ def _walk_streams(pdf):
         for sub in xobjects.values():
             if sub.get("/Subtype") == pikepdf.Name.Form:
                 yield from walk(sub)
+        if colored_tiles:
+            for pat in resources.get("/Pattern", {}).values():
+                if _colored_tile(pat):
+                    yield from walk(pat)
 
     for page in pdf.pages:
         yield from walk(page.obj)
@@ -139,52 +147,65 @@ def gray_to_explicit_k(pdf):
     Abort for unsupported painting operators or shadings. This prevents
     advertising an explicit-CMYK output when some elements remain DeviceGray.
     """
-    vector_count = image_count = 0
-    for obj in _walk_streams(pdf):
-        def replacement(args, operator):
-            if operator in ("g", "G") and len(args) == 1:
-                gray = min(1, max(0, float(args[0])))
-                return ([0, 0, 0, round(1-gray, 8)], pikepdf.Operator("k" if operator == "g" else "K"))
-            return None
+    def replacement(args, operator):
+        if operator in ("g", "G") and len(args) == 1:
+            gray = min(1, max(0, float(args[0])))
+            return ([0, 0, 0, round(1-gray, 8)], pikepdf.Operator("k" if operator == "g" else "K"))
+        return None
 
+    vector_count = image_count = 0
+    images = {}
+    for obj in _walk_streams(pdf, colored_tiles=True):
         vector_count += _replace_instructions(pdf, obj, replacement)
+        resources = obj.get("/Resources", {})
+        xobjects = resources.get("/XObject", {})
+        patterns = resources.get("/Pattern", {})
+        color_spaces = resources.get("/ColorSpace", {})
         for args, op in pikepdf.parse_content_stream(obj):
             operator = str(op)
+            if operator in ("scn", "SCN") and len(args) == 1 and _colored_tile(patterns.get(str(args[0]))):
+                continue
             if operator in ("g", "G", "rg", "RG", "sc", "SC", "scn", "SCN", "sh"):
                 raise ColorConversionError("PDF obsahuje barvu nebo stínování, které nelze bezpečně převést do explicitního CMYK. Zvolte DeviceGray, nebo upravte problematický objekt.")
             if operator in ("k", "K") and (len(args) != 4 or any(abs(float(v)) > 0.000001 for v in args[:3])):
                 raise ColorConversionError("V převedeném PDF zůstala nenulová složka CMY.")
-            if operator in ("cs", "CS") and len(args) == 1 and args[0] != pikepdf.Name.DeviceCMYK:
-                raise ColorConversionError("V PDF zůstal výběr jiného barevného prostoru než CMYK.")
+            if operator in ("cs", "CS") and len(args) == 1:
+                space = color_spaces.get(str(args[0]), args[0])
+                if isinstance(space, pikepdf.Array) and len(space) == 1 and space[0] == pikepdf.Name.Pattern:
+                    space = pikepdf.Name.Pattern
+                if space not in (pikepdf.Name.DeviceCMYK, pikepdf.Name.Pattern):
+                    raise ColorConversionError("V PDF zůstal výběr jiného barevného prostoru než CMYK.")
 
-    seen_images = set()
-    for obj in _walk_streams(pdf):
-        resources = obj.get("/Resources", {})
-        for img in resources.get("/XObject", {}).values():
-            if img.get("/Subtype") != pikepdf.Name.Image:
-                continue
-            ident = img.objgen if img.is_indirect else id(img)
-            if ident in seen_images:
-                continue
-            seen_images.add(ident)
-            if img.get("/ImageMask", False):
-                continue
-            if img.get("/ColorSpace") != pikepdf.Name.DeviceGray:
-                raise ColorConversionError("Výstup obsahuje obrázek mimo prostor DeviceGray; přímý převod do K nebyl proveden.")
-            if int(img.get("/BitsPerComponent", 8)) > 8 or "/Mask" in img:
-                raise ColorConversionError("Obrázek používá masku nebo více než 8 bitů na vzorek; bezpečný převod do K není podporován.")
-            gray = pikepdf.PdfImage(img).as_pil_image().convert("L")
+            if operator == "INLINE IMAGE":
+                raise ColorConversionError("V PDF zůstal vložený obrázek, který nelze bezpečně převést do explicitního CMYK.")
+            if operator == "Do" and len(args) == 1:
+                image = xobjects.get(str(args[0]))
+                if image is not None and image.get("/Subtype") == pikepdf.Name.Image:
+                    images[image.objgen] = image
+
+    masks = {mask.objgen for img in images.values() if isinstance(mask := img.get("/SMask"), pikepdf.Stream)}
+    inverted = bytes(range(255, -1, -1))
+    for ident, img in images.items():
+        if img.get("/ImageMask", False):
+            continue
+        if img.get("/ColorSpace") != pikepdf.Name.DeviceGray:
+            raise ColorConversionError("Výstup obsahuje obrázek mimo prostor DeviceGray; přímý převod do K nebyl proveden.")
+        mask = img.get("/SMask")
+        if (int(img.get("/BitsPerComponent", 8)) > 8 or "/Mask" in img or ident in masks
+                or (isinstance(mask, pikepdf.Stream) and "/Matte" in mask)):
+            raise ColorConversionError("Obrázek používá nepodporovanou masku nebo více než 8 bitů na vzorek. Zvolte DeviceGray.")
+        # Alpha belongs in the untouched SMask. FlateDecode requires already
+        # compressed samples; retaining compressed streams also saves memory.
+        with pikepdf.PdfImage(img).as_pil_image(apply_mask=False) as base, base.convert("L") as gray:
             values = gray.tobytes()
-            cmyk = bytearray(len(values)*4)
-            cmyk[3::4] = bytes(255-value for value in values)
-            img.write(bytes(cmyk), filter=pikepdf.Name.FlateDecode)
-            img.ColorSpace = pikepdf.Name.DeviceCMYK
-            img.BitsPerComponent = 8
-            if "/Decode" in img:
-                del img["/Decode"]
-            if "/DecodeParms" in img:
-                del img["/DecodeParms"]
-            image_count += 1
+        cmyk = bytearray(len(values) * 4)
+        cmyk[3::4] = values.translate(inverted)
+        img.write(compress(cmyk), filter=pikepdf.Name.FlateDecode)
+        img.ColorSpace = pikepdf.Name.DeviceCMYK
+        img.BitsPerComponent = 8
+        if "/Decode" in img:
+            del img["/Decode"]
+        image_count += 1
     # PDF's implicit initial paint is DeviceGray black. Set both defaults
     # explicitly on each page so black text without a paint operator is CMYK.
     # Form XObjects intentionally inherit the (now explicit) caller state.

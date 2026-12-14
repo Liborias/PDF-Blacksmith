@@ -165,8 +165,10 @@ def postflight_rgb_notes(output, expected):
 
 
 @contextmanager
-def stage_rgb_notes(source, request, *, expected_digest, include_message=False):
+def stage_rgb_notes(source, request, *, expected_digest, include_message=False, progress=None):
     from engine import transform
+
+    progress_options = {"progress": progress} if progress is not None else {}
     source = Path(source)
     if type(expected_digest) is not bytes or len(expected_digest) != 32:
         raise NoteFilterError("invalid_source_identity")
@@ -193,7 +195,7 @@ def stage_rgb_notes(source, request, *, expected_digest, include_message=False):
             output = folder / "converted.pdf"
             message = transform(clean, {"action": "transform", "preset": request["preset"],
                               "input": str(clean), "output": str(output), "overwrite": False,
-                              "ghostscript": request.get("ghostscript")})
+                              "ghostscript": request.get("ghostscript")}, **progress_options)
             try:
                 postflight_rgb_notes(output, expected)
             except (p.PdfError, OSError) as exc:

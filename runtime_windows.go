@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 )
@@ -255,7 +256,15 @@ func runOperation(req request) response {
 }
 
 func runOperationContext(ctx context.Context, req request) response {
-	cmd, err := engineCommandContext(ctx)
+	return runOperationWithProgress(ctx, req, nil)
+}
+
+func runOperationWithProgress(ctx context.Context, req request, report func(exportProgressEvent)) response {
+	var args []string
+	if report != nil {
+		args = append(args, "--export-progress")
+	}
+	cmd, err := engineCommandContext(ctx, args...)
 	if err != nil {
 		return operationError(err.Error())
 	}
@@ -264,6 +273,11 @@ func runOperationContext(ctx context.Context, req request) response {
 		return operationError(err.Error())
 	}
 	cmd.Stdin = bytes.NewReader(payload)
+	var progress *exportProgressWriter
+	if report != nil {
+		progress = &exportProgressWriter{report: report}
+		cmd.Stderr = progress
+	}
 	output, err := cmd.Output()
 	if ctx.Err() == context.Canceled {
 		return operationError("Úprava textu byla přerušena. Rozpracovaný text zůstal v otevřené kartě.")
@@ -272,7 +286,17 @@ func runOperationContext(ctx context.Context, req request) response {
 		return operationError("Úprava textu trvala příliš dlouho. Rozpracovaný text zůstal v otevřené kartě.")
 	}
 	if err != nil {
-		return operationError(fmt.Sprintf("Zpracování PDF se nepodařilo spustit.\n%v", err))
+		if progress == nil {
+			return operationError(fmt.Sprintf("Zpracování PDF se nepodařilo spustit.\n%v", err))
+		}
+		message := fmt.Sprintf("Zpracování PDF skončilo chybou.\n%v", err)
+		if !progress.overflow && !bytes.HasPrefix(progress.line, []byte(exportProgressPrefix)) {
+			progress.diagnostics = append(progress.diagnostics, progress.line...)
+		}
+		if diagnostic := strings.TrimSpace(string(progress.diagnostics)); diagnostic != "" {
+			message += "\n" + diagnostic
+		}
+		return operationError(message)
 	}
 	var result response
 	if err := json.Unmarshal(output, &result); err != nil {

@@ -184,6 +184,7 @@ type app struct {
 	view                                                           *documentView
 	toolsToggle, detailsToggle, sidebarTitle, status               uintptr
 	footerInfo                                                     footerInfoControls
+	exportProgress                                                 exportProgressControls
 	thumbnailsToggle, bookmarksToggle, railFont                    uintptr
 	resultsToggle                                                  uintptr
 	leftPanelsToggle, rightPanelsToggle                            uintptr
@@ -534,6 +535,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		a.propertyLayoutQueued = false
 		a.layoutPanel()
 		return 0
+	case wmExportProgress:
+		a.receiveExportProgress(wParam)
+		return 0
 	case wmJobFinished:
 		a.finish(<-a.results)
 		return 0
@@ -560,6 +564,12 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		v.schedule()
 		return 0
 	case 0x0113: // WM_TIMER
+		if wParam == exportProgressTimer {
+			if a.exportProgress.moving {
+				invalidate(a.exportProgress.bar)
+			}
+			return 0
+		}
 		if wParam == fileMenuHoverTimer {
 			if a.viewHover.open {
 				a.tickViewHover()
@@ -614,7 +624,7 @@ func (a *app) drawControl(param uintptr) bool {
 	}
 	var item buttonDraw
 	copyDrawItem.Call(uintptr(unsafe.Pointer(&item)), param, unsafe.Sizeof(item))
-	return a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
+	return a.drawExportProgress(&item) || a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
 		a.drawLayerRow(&item) || a.drawHistoryRow(&item) ||
 		(a.view != nil && (a.view.drawSearchRow(&item) || a.view.drawListRow(&item))) ||
 		(a.comparison.view != nil && a.comparison.view.drawListRow(&item))

@@ -51,52 +51,98 @@ func (a *app) startExportSelection(req request,suffix string) {
  if req.IncludeNotes==nil&&a.view.changed(){a.view.includeEdits(&req)}
  a.exportProbeSerial++
  key:=exportProbeKey{Generation:a.exportProbeSerial,Document:base,Revision:uint64(a.view.generation),Source:req.Input,Original:base,Destination:req.Output}
- ctx,cancel:=context.WithCancel(context.Background())
- probe:=request{Action:"export_target_probe",Input:key.Source,Output:key.Destination,ReplaceDocument:key.Original}
- if !a.beginJob(probe,"Ověřuji cílový soubor… (Esc: zrušit)"){cancel();return}
- a.exportProbe=&pendingExportProbe{request:req,key:key,tab:a.activeTab,view:a.view,cancel:cancel,ctx:ctx}
- a.launchJob(func()response{
-  var sources json.RawMessage
-  result:=<-startExportTargetProbe(ctx,key,func(ctx context.Context,k exportProbeKey)(json.RawMessage,error){
-   reply:=runOperationContext(ctx,probe)
-   if reply.Status!="ok"||reply.View==nil{return nil,errors.New("Cílový soubor nelze bezpečně ověřit.")}
-   if len(reply.View.ExportSources)==0{return nil,errors.New("Chybí identita zdrojového PDF.")}
-   sources=append(json.RawMessage(nil),reply.View.ExportSources...)
-   return reply.View.ExportTarget,nil
-  })
-  approval,err:=result.approvalFor(key)
-  if err!=nil{return operationError(err.Error())}
-  return response{Status:"ok",View:&viewResponse{ExportTarget:approval.Snapshot,ExportSources:sources}}
- })
+	ctx, cancel := context.WithCancel(context.Background())
+	probe := request{Action: "export_target_probe", Input: key.Source, Output: key.Destination, ReplaceDocument: key.Original}
+	if !a.beginJob(probe, a.uiText(exportCheckingTarget)) {
+		cancel()
+		return
+	}
+	a.startExportProgress("target")
+	a.exportProbe = &pendingExportProbe{request: req, key: key, tab: a.activeTab, view: a.view, cancel: cancel, ctx: ctx}
+	targetUnavailable := a.uiText(exportTargetUnavailable)
+	a.launchJob(func() response {
+		var sources json.RawMessage
+		result := <-startExportTargetProbe(ctx, key, func(ctx context.Context, k exportProbeKey) (json.RawMessage, error) {
+			reply := runOperationContext(ctx, probe)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if reply.Status != "ok" || reply.View == nil {
+				if strings.TrimSpace(reply.Message) == "" {
+					return nil, errors.New(targetUnavailable)
+				}
+				return nil, errors.New(reply.Message)
+			}
+			if len(reply.View.ExportSources) == 0 {
+				return nil, errors.New("Chybí identita zdrojového PDF.")
+			}
+			sources = append(json.RawMessage(nil), reply.View.ExportSources...)
+			return reply.View.ExportTarget, nil
+		})
+		approval, err := result.approvalFor(key)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return operationError(targetUnavailable)
+		}
+		if err != nil {
+			return operationError(err.Error())
+		}
+		return response{Status: "ok", View: &viewResponse{ExportTarget: approval.Snapshot, ExportSources: sources}}
+	})
 }
 
 func (a *app) finishExportSelection(reply response) {
- p:=a.exportProbe
- a.exportProbe=nil
- defer p.cancel()
- defer func(){a.updateActions();a.view.schedule()}()
- a.busy=false
- a.pending=request{}
- valid:=func()bool{
-  if p.ctx.Err()!=nil||a.activeTab!=p.tab||a.view!=p.view||a.exportProbeSerial!=p.key.Generation||
-   uint64(a.view.generation)!=p.key.Revision||a.view.path!=p.key.Original||!a.view.sourceUnchanged(){return false}
-  if p.request.IncludeNotes!=nil&&!a.validNoteExportRequest(p.request){return false}
-  source,_:=a.view.readSource()
-  info,_:=os.Stat(p.key.Destination)
-  return source==p.key.Source&&a.openedFile(p.key.Destination,info)==nil
- }
- if !valid(){a.reportStatus("Kontrola cílového souboru zrušena nebo se dokument změnil.");return}
- if reply.Status!="ok"||reply.View==nil{a.reportStatus(reply.Message);return}
- approval,err:=newExportTargetApproval(reply.View.ExportTarget)
- if err!=nil{a.reportStatus("Cílový soubor nelze bezpečně ověřit.");return}
- if approval.Overwrite&&notice(a.window,"Chcete přepsat tento výstupní soubor?\n\n"+p.request.Output,0x134)!=6{
-  a.reportStatus("Export zrušen.");return
- }
- if !valid(){a.reportStatus("Dokument nebo cíl se změnil. Zvolte export znovu.");return}
- // Preserve the approved public target and original document across retries.
- p.request.ReplaceDocument=p.key.Original
- p.request.ExportTarget=approval.Snapshot
- p.request.ExportSources=reply.View.ExportSources
- p.request.Overwrite=approval.Overwrite
- a.run(p.request)
+	p := a.exportProbe
+	a.exportProbe = nil
+	a.stopExportProgress()
+	defer p.cancel()
+	defer func() { a.updateActions(); a.view.schedule() }()
+	a.busy = false
+	a.pending = request{}
+	valid := func() bool {
+		if p.ctx.Err() != nil || a.activeTab != p.tab || a.view != p.view || a.exportProbeSerial != p.key.Generation ||
+			uint64(a.view.generation) != p.key.Revision || a.view.path != p.key.Original || !a.view.sourceUnchanged() {
+			return false
+		}
+		if p.request.IncludeNotes != nil && !a.validNoteExportRequest(p.request) {
+			return false
+		}
+		source, _ := a.view.readSource()
+		info, _ := os.Stat(p.key.Destination)
+		return source == p.key.Source && a.openedFile(p.key.Destination, info) == nil
+	}
+	if p.ctx.Err() != nil {
+		a.reportStatus(a.uiText(exportTargetCanceled))
+		return
+	}
+	if !valid() {
+		a.reportExportFailure(p.request.Output, a.uiText(exportTargetStale))
+		return
+	}
+	if reply.Status != "ok" || reply.View == nil {
+		detail := reply.Message
+		if strings.TrimSpace(detail) == "" {
+			detail = a.uiText(exportTargetUnavailable)
+		}
+		a.reportExportFailure(p.request.Output, detail)
+		return
+	}
+	approval, err := newExportTargetApproval(reply.View.ExportTarget)
+	if err != nil {
+		a.reportExportFailure(p.request.Output, a.uiText(exportTargetUnavailable))
+		return
+	}
+	if approval.Overwrite && notice(a.window, "Chcete přepsat tento výstupní soubor?\n\n"+p.request.Output, 0x134) != 6 {
+		a.reportStatus("Export zrušen.")
+		return
+	}
+	if !valid() {
+		a.reportExportFailure(p.request.Output, a.uiText(exportTargetStale))
+		return
+	}
+	// Preserve the approved public target and original document across retries.
+	p.request.ReplaceDocument = p.key.Original
+	p.request.ExportTarget = approval.Snapshot
+	p.request.ExportSources = reply.View.ExportSources
+	p.request.Overwrite = approval.Overwrite
+	a.run(p.request)
 }

@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import unicodedata
 
 import pikepdf
@@ -40,6 +41,7 @@ class MergeEncryption(UserError):
 
 class PlateError(UserError):
     def __init__(self, hits):
+        self.hits = hits
         self.pages = sorted(hits)
         details = "; ".join(f"{page}: {', '.join(sorted(hits[page]))}" for page in self.pages[:12])
         more = f"; dalších stran {len(self.pages) - 12}" if len(self.pages) > 12 else ""
@@ -182,7 +184,31 @@ def stage_flatten_source(pdf, destination):
                 page.obj.CropBox = crop
 
 
-def run_ghostscript(exe, folder, args, *, extra_env=None):
+def _ghostscript_output(process, page_started):
+    if page_started is None:
+        return process.communicate(timeout=900)[0]
+
+    lines = []
+
+    def read_output():
+        for line in process.stdout:
+            lines.append(line)
+            if line.startswith(b"Page ") and (number := line[5:].strip()).isdigit():
+                page_started(int(number))
+
+    reader = Thread(target=read_output)
+    reader.start()
+    try:
+        process.wait(timeout=900)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        raise
+    finally:
+        reader.join()
+    return b"".join(lines)
+
+
+def run_ghostscript(exe, folder, args, *, extra_env=None, page_started=None):
     env = os.environ.copy()
     # Ghostscript otherwise loads additional options and resources from these variables.
     for name in list(env):
@@ -191,23 +217,27 @@ def run_ghostscript(exe, folder, args, *, extra_env=None):
     if extra_env:
         env.update(extra_env)
     try:
-        result = subprocess.run(
+        with subprocess.Popen(
             [exe, "-P-", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-dPDFSTOPONERROR", *args],
             cwd=folder,
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            timeout=900,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            check=False,
-        )
+        ) as process:
+            try:
+                output = _ghostscript_output(process, page_started)
+            except subprocess.TimeoutExpired:
+                if process.poll() is None:
+                    process.kill()
+                raise
     except subprocess.TimeoutExpired as exc:
         raise UserError("Zpracování v Ghostscriptu překročilo časový limit 15 minut.") from exc
-    if result.returncode:
-        detail = result.stdout.decode("utf-8", errors="replace").strip()[-2200:]
-        raise UserError(f"Ghostscript skončil s chybou {result.returncode}.\n{detail}")
-    return result.stdout.decode("utf-8", errors="replace")
+    log = output.decode("utf-8", errors="replace")
+    if process.returncode:
+        raise UserError(f"Ghostscript skončil s chybou {process.returncode}.\n{log.strip()[-2200:]}")
+    return log
 
 
 def srgb_conversion(pdf, folder):
@@ -260,19 +290,23 @@ def restore_raster_geometry(source, rendered, dpi):
                 raster.obj[key] = page.obj[key]
 
 
-def verify_plates(exe, folder, pages, dpi=150):
+def verify_plates(exe, folder, pages, dpi=150, *, selection=None, on_batch=None):
     from PIL import Image
 
+    page_numbers = range(1, pages + 1) if selection is None else selection
     plate_names = {"Cyan", "Magenta", "Yellow", "Black"}
     hits = {}
     # Render in bounded groups so large jobs do not accumulate plate TIFFs.
     batch = 4 if dpi > 150 else 10
-    for first in range(1, pages + 1, batch):
-        last = min(first + batch - 1, pages)
+    if on_batch:
+        on_batch(0, len(page_numbers))
+    for start in range(0, len(page_numbers), batch):
+        numbers = page_numbers[start:start + batch]
+        limits = ([f"-dFirstPage={numbers[0]}", f"-dLastPage={numbers[-1]}"] if selection is None
+                  else ["-sPageList=" + ",".join(map(str, numbers))])
         run_ghostscript(exe, folder, [
             "-q", "-sDEVICE=tiffsep", f"-r{dpi}", "-sCompression=lzw", "-dDeviceGrayToK=true",
-            f"-dFirstPage={first}", f"-dLastPage={last}",
-            "-sOutputFile=separace-%d.tif", "-f", "hotovo.pdf",
+            *limits, "-sOutputFile=separace-%d.tif", "-f", "hotovo.pdf",
         ])
         plates = {}
         painted = {}
@@ -289,18 +323,77 @@ def verify_plates(exe, folder, pages, dpi=150):
                         if image.getextrema()[0] < 255:
                             painted.setdefault(number, set()).add(plate)
             path.unlink()
-        if len(plates) != last - first + 1 or any(
-            not plate_names.issubset(names) for names in plates.values()
-        ):
+        if len(plates) != len(numbers) or any(not plate_names.issubset(names) for names in plates.values()):
             raise UserError("Ghostscript nevytvořil všechny očekávané tiskové separace.")
-        for page, number in enumerate(sorted(plates), first):
+        for page, number in zip(numbers, sorted(plates)):
             if number in painted:
                 hits[page] = painted[number]
+        if on_batch:
+            on_batch(start + len(numbers), len(page_numbers))
     if hits:
         raise PlateError(hits)
 
 
-def repair_k_pages(exe, folder, pages, dpi=600):
+def fix_gray_page_blending(folder, hits):
+    """Use subtractive blending for affected outer page transparency groups."""
+    fixed = []
+    prepared = folder / "hotovo.pdf"
+    with pikepdf.Pdf.open(prepared) as pdf:
+        for number, plates in sorted(hits.items()):
+            if not plates <= {"Cyan", "Magenta", "Yellow"}:
+                continue
+            page = pdf.pages[number - 1].obj
+            group = page.get("/Group")
+            if (not isinstance(group, pikepdf.Dictionary) or group.get("/S") != pikepdf.Name.Transparency
+                    or group.get("/CS") not in (pikepdf.Name.DeviceGray, pikepdf.Name.DeviceRGB)):
+                continue
+            # A Gray/RGB blending group can feed neutral output through the CMYK
+            # ICC transform and generate CMY instead of K. Keep the group, its
+            # flags, content and masks. Copy the dictionary in case it is shared.
+            page.Group = pikepdf.Dictionary(dict(group.items()))
+            page.Group.CS = pikepdf.Name.DeviceCMYK
+            fixed.append(number)
+        if fixed:
+            pdf.save(folder / "prolinani.pdf", fix_metadata_version=False)
+    if fixed:
+        os.replace(folder / "prolinani.pdf", prepared)
+    return fixed
+
+
+def verify_k_output(exe, folder, pages, proof_dpi, repair_dpi, request, progress):
+    def checked(stage):
+        return lambda done, total: progress(stage, done, total)
+
+    try:
+        verify_plates(exe, folder, pages, proof_dpi, on_batch=checked("verify"))
+    except PlateError as exc:
+        hits = exc.hits
+    else:
+        return [], []
+
+    progress("blend")
+    fixed = fix_gray_page_blending(folder, hits)
+    if fixed:
+        hits = {page: plates for page, plates in hits.items() if page not in fixed}
+        try:
+            verify_plates(exe, folder, pages, proof_dpi, selection=fixed, on_batch=checked("verify_retry"))
+        except PlateError as exc:
+            hits.update(exc.hits)
+    if not hits:
+        return fixed, []
+
+    error = PlateError(hits)
+    if request.get("outline"):
+        raise UserError(f"{error}\nVýstup se neuložil. Rastrovou opravu K lze použít při převodu bez křivek.") from error
+    if not request.get("allow_raster"):
+        raise UserError(f"{error}\nVýstup se neuložil. Pro tyto strany lze povolit rastrovou opravu K ({repair_dpi} dpi).") from error
+    progress("raster")
+    repair_k_pages(exe, folder, error.pages, repair_dpi, explicit_k=request.get("color_mode") == "k_cmyk")
+    verify_plates(exe, folder, pages, proof_dpi, on_batch=checked("verify_retry"))
+    return [page for page in fixed if page not in hits], error.pages
+
+
+def repair_k_pages(exe, folder, pages, dpi=600, *, explicit_k=False):
     page_list = ",".join(map(str, pages))
     run_ghostscript(exe, folder, [
         "-sDEVICE=pdfimage8", f"-r{dpi}", "-sCompression=Flate", f"-sPageList={page_list}",
@@ -309,6 +402,8 @@ def repair_k_pages(exe, folder, pages, dpi=600):
     with pikepdf.Pdf.open(folder / "hotovo.pdf") as pdf, pikepdf.Pdf.open(folder / "oprava.pdf") as raster:
         if len(raster.pages) != len(pages):
             raise UserError("Rastrová oprava vrátila jiný počet stran.")
+        if explicit_k:
+            gray_to_explicit_k(raster)
         for number, replacement in zip(pages, raster.pages):
             page = pdf.pages[number - 1]
             if (any(abs(float(a) - float(b)) > 72 / dpi + 0.01 for a, b in zip(page.mediabox, replacement.mediabox))
@@ -322,7 +417,12 @@ def repair_k_pages(exe, folder, pages, dpi=600):
     os.replace(folder / "opravene.pdf", folder / "hotovo.pdf")
 
 
-def transform(src, request):
+def _no_progress(stage, done=0, total=0):
+    pass
+
+
+def transform(src, request, *, progress=None):
+    report = progress or _no_progress
     color_mode = request.get("color_mode") or ("gray" if request.get("gray") else "unchanged")
     if color_mode not in ("unchanged", "gray", "rich_black", "k_cmyk"):
         raise UserError("Neznámý režim barevného převodu.")
@@ -358,6 +458,7 @@ def transform(src, request):
         source_pages = len(pdf.pages)
         selection = selected_pages(view, source_pages)
         if mode == "copy" and (selection is None or len(selection) == source_pages):
+            report("save")
             with output_file(src, request) as pending:
                 shutil.copyfile(src, pending)
             return f"Uložena kopie PDF. Počet stran {source_pages}."
@@ -368,7 +469,9 @@ def transform(src, request):
             modified = bool(preserve_solid_black_for_gray(pdf)) or modified
         pages = len(pdf.pages)
         if rich_black:
+            report("convert")
             changed = convert_rich_black(pdf)
+            report("save")
             with output_file(src, request) as pending:
                 pdf.save(pending, encryption=False, fix_metadata_version=False)
             return ("Uloženo PDF. Upravené operace složené černé: "
@@ -377,6 +480,7 @@ def transform(src, request):
             if decrypt and not pdf.is_encrypted:
                 raise UserError("Vstupní PDF už je bez šifrování a omezení heslem.")
             restricted_only = decrypt and pdf.user_password_matched and not request.get("pdf_password")
+            report("save")
             with output_file(src, request) as pending:
                 pdf.save(pending, encryption=pdf.is_encrypted and not decrypt, fix_metadata_version=False)
             if not decrypt:
@@ -387,7 +491,7 @@ def transform(src, request):
 
         if not pages:
             raise UserError("Vstupní PDF nemá žádné strany.")
-        repaired = []
+        fixed, repaired = [], []
         if explicit_k:
             profile_key = request.get("k_profile") or "fogra51"
         profile = get_profile(profile_key, request.get("custom_icc", "")) if profile_key else None
@@ -457,6 +561,8 @@ def transform(src, request):
                                  "-dPreserveDeviceN=false", "-dPreserveSeparation=false"])
             elif mode == "rewrite":
                 args.append("-sColorConversionStrategy=LeaveColorUnchanged")
+            if explicit_k:
+                args.append("-dMaxInlineImageSize=0")
             if outline:
                 args.append("-dNoOutputFonts=true")
             inputs = ["vstup.pdf"]
@@ -467,7 +573,15 @@ def transform(src, request):
                 inputs.insert(0, "pdfx.ps")
             if mode and not flatten:
                 args.extend(["-c", "<< /NeverEmbed [] >> setdistillerparams"])
-            log = run_ghostscript(exe, folder, [*args, "-f", *inputs])
+            report("convert", 0, pages)
+
+            def page_started(number):
+                if 1 < number <= pages:
+                    report("convert", number - 1, pages)
+
+            log = run_ghostscript(exe, folder, [*args, "-f", *inputs],
+                                  page_started=page_started if progress else None)
+            report("postprocess")
 
             with pikepdf.Pdf.open(folder / "hotovo.pdf") as finished:
                 if len(finished.pages) != pages:
@@ -507,16 +621,8 @@ def transform(src, request):
             if revised_pdf.exists():
                 os.replace(revised_pdf, folder / "hotovo.pdf")
             if gray:
-                try:
-                    verify_plates(exe, folder, pages, proof_dpi)
-                except PlateError as exc:
-                    if outline:
-                        raise UserError(f"{exc}\nVýstup se neuložil. Rastrovou opravu K lze použít při převodu bez křivek.") from exc
-                    if not request.get("allow_raster"):
-                        raise UserError(f"{exc}\nVýstup se neuložil. Pro tyto strany lze povolit rastrovou opravu K ({repair_dpi} dpi).") from exc
-                    repaired = exc.pages
-                    repair_k_pages(exe, folder, repaired, repair_dpi)
-                    verify_plates(exe, folder, pages, proof_dpi)
+                fixed, repaired = verify_k_output(exe, folder, pages, proof_dpi, repair_dpi, request, report)
+            report("save")
             with output_file(src, request) as pending:
                 shutil.copyfile(folder / "hotovo.pdf", pending)
     lines = [f"Uloženo PDF. Počet stran {pages}."]
@@ -527,6 +633,8 @@ def transform(src, request):
         if explicit_k:
             lines.append(f"Explicitní DeviceCMYK C0 M0 Y0 Kx. Operace: {converted_vectors}, obrázky: {converted_images}.")
         lines.append(f"Gray ICC pro přepočet: {gray_label}.")
+    if fixed:
+        lines.append(f"Opraveno prolínání průhlednosti na stranách: {len(fixed)}.")
     if repaired:
         lines.append(f"Rastrová oprava {repair_dpi} dpi na stranách " + ", ".join(map(str, repaired)) + ".")
     if profile:
@@ -1692,10 +1800,14 @@ def filtered_rotation_export(snapshot, pending, request, digest):
     return "Uložena otočená kopie PDF."
 
 
-def guarded_export(src, request):
+def guarded_export(src, request, *, progress=None):
     """Only the outer transaction receives public overwrite authorization."""
     from export_target_guard import TargetChanged, capture_target
     from export_target_protocol import verify_export_approval, approved_source_states
+
+    report = progress or _no_progress
+    report("prepare")
+    progress_options = {"progress": progress} if progress is not None else {}
     original = Path(request.get("replace_document") or src)
     protected = tuple(dict.fromkeys((src, original)))
     try:
@@ -1739,7 +1851,7 @@ def guarded_export(src, request):
                 raise UserError("Export pro tisk bez poznámek zatím podporuje jen celý nezměněný dokument.")
             try:
                 with stage_print_notes(snapshot, private, expected_digest=source_states[0].digest,
-                                       include_message=True) as (output, counts, message):
+                                       include_message=True, **progress_options) as (output, counts, message):
                     shutil.copyfile(output, pending)
                 result = message + f"\nOdstraněné poznámky: {counts['notes_removed']}."
             except (NoteFilterError, pikepdf.PdfError) as exc:
@@ -1751,12 +1863,13 @@ def guarded_export(src, request):
                 raise UserError("Digitální export bez poznámek zatím podporuje jen celý nezměněný dokument.")
             try:
                 with stage_rgb_notes(snapshot, private, expected_digest=source_states[0].digest,
-                                     include_message=True) as (output, counts, message):
+                                     include_message=True, **progress_options) as (output, counts, message):
                     shutil.copyfile(output, pending)
                 result = message + f"\nOdstraněné poznámky: {counts['notes_removed']}."
             except (NoteFilterError, pikepdf.PdfError) as exc:
                 raise UserError("Digitální PDF bez poznámek neprošlo bezpečnostní kontrolou. Výstup nebyl uložen.") from exc
         elif "include_notes" in request:
+            report("save")
             # Explicit opt-in only until the UI and other routes are ready.
             if (type(request["include_notes"]) is not bool or request.get("preset") != "export"
                     or "bookmarks" in view
@@ -1783,9 +1896,10 @@ def guarded_export(src, request):
             with tempfile.TemporaryDirectory(prefix="pdf-draft-") as draft_folder:
                 draft = Path(draft_folder) / "draft.pdf"
                 save_page_edits(snapshot, {**private, "output": str(draft)})
-                result = transform(draft, private)
+                result = transform(draft, private, **progress_options)
         else:
-            result = transform(snapshot, private)
+            result = transform(snapshot, private, **progress_options)
+        report("save")
         recheck()
         if request.get("overwrite"):
             os.replace(pending, dst)
@@ -1794,7 +1908,7 @@ def guarded_export(src, request):
     return result
 
 
-def dispatch(request, *, raster=False, reader=None):
+def dispatch(request, *, raster=False, reader=None, progress=None):
     if request.get("action") == "split_name_import":
         from split_name_import import SplitNameImportError, import_names
         try:
@@ -1844,7 +1958,7 @@ def dispatch(request, *, raster=False, reader=None):
         return inspect_document(src, request, raster=raster, reader=reader)
     view = request.get("view", {})
     if request["action"] == "transform":
-        return guarded_export(src, request)
+        return guarded_export(src, request, progress=progress)
     if request["action"] == "sign" and view.keys() & {"rotations", "bookmarks"}:
         # Keep draft edits in the same transaction as export or signing.
         with tempfile.TemporaryDirectory(prefix="pdf-draft-") as folder, output_file(src, request) as pending:
@@ -1854,10 +1968,10 @@ def dispatch(request, *, raster=False, reader=None):
     return operation(src, request)
 
 
-def respond(payload, *, raster=False, reader=None):
+def respond(payload, *, raster=False, reader=None, progress=None):
     pixels = ()
     try:
-        result = dispatch(json.loads(payload), raster=raster, reader=reader)
+        result = dispatch(json.loads(payload), raster=raster, reader=reader, progress=progress)
         if raster and isinstance(result, dict):
             if (frame := result.pop("raster", None)) is not None:
                 pixels = (frame,)
@@ -1902,6 +2016,11 @@ def search_responses(payload):
         yield dict(status="error", message=f"PDF se nepodařilo prohledat ({type(exc).__name__}).\n{str(exc)[:1200]}")
 
 
+def _report_export_progress(stage, done=0, total=0):
+    event = json.dumps({"stage": stage, "done": done, "total": total}, separators=(",", ":"))
+    print("export-progress " + event, file=sys.stderr, flush=True)
+
+
 def main():
     logging.disable(logging.CRITICAL)
     args = sys.argv[1:]
@@ -1913,9 +2032,10 @@ def main():
             output.flush()
         return
     reader = ScreenReader() if raster else None
+    progress = _report_export_progress if args == ["--export-progress"] else None
     try:
         for line in source if raster or args == ["--stream"] else (source.read(),):
-            header, pixels = respond(line, raster=raster, reader=reader)
+            header, pixels = respond(line, raster=raster, reader=reader, progress=progress)
             output.write(header.encode("ascii") + b"\n")
             for layer in pixels:
                 output.write(layer)

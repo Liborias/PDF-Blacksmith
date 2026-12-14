@@ -65,6 +65,33 @@ class ColorConversionTests(unittest.TestCase):
             self.assertEqual(ops[-2], ([0, 0, 0, 1], "k"))
             self.assertEqual(ops[-1], ([0, 0, 0, 0.5], "K"))
 
+    def test_colored_pattern_with_masked_photo_keeps_alpha_and_valid_k_samples(self):
+        name, dictionary = pikepdf.Name, pikepdf.Dictionary
+        with document(b"/TileSpace cs /Tile scn 10 10 80 80 re f") as pdf:
+            mask = pdf.make_stream(b"\x10\xf0", Type=name.XObject, Subtype=name.Image,
+                                   Width=2, Height=1, ColorSpace=name.DeviceGray, BitsPerComponent=8)
+            photo = pdf.make_stream(b"\x40\x80", Type=name.XObject, Subtype=name.Image,
+                                    Width=2, Height=1, ColorSpace=name.DeviceGray, BitsPerComponent=8,
+                                    SMask=mask, Decode=pikepdf.Array([1, 0]))
+            tile = pdf.make_stream(b"0.6 g 0 0 4 4 re f q 4 0 0 4 0 0 cm /Photo Do Q",
+                                    Type=name.Pattern, PatternType=1, PaintType=1, TilingType=1,
+                                    BBox=pikepdf.Array([0, 0, 4, 4]), XStep=4, YStep=4,
+                                    Resources=dictionary(XObject=dictionary(Photo=photo, Alpha=mask)))
+            pdf.pages[0].Resources = dictionary(Pattern=dictionary(Tile=tile),
+                                                 ColorSpace=dictionary(TileSpace=pikepdf.Array([name.Pattern])))
+            self.assertEqual(gray_to_explicit_k(pdf), (1, 1))
+            out = BytesIO()
+            pdf.save(out)
+            with pikepdf.Pdf.open(out) as rendered:
+                saved_tile = rendered.pages[0].Resources.Pattern.Tile
+                saved = saved_tile.Resources.XObject.Photo
+                self.assertEqual(saved.ColorSpace, name.DeviceCMYK)
+                self.assertEqual(saved.read_bytes(), b"\0\0\0\x40\0\0\0\x80")
+                self.assertEqual(saved.SMask.read_bytes(), b"\x10\xf0")
+                self.assertEqual(saved.SMask.ColorSpace, name.DeviceGray)
+                self.assertEqual(saved.SMask.objgen, saved_tile.Resources.XObject.Alpha.objgen)
+                self.assertEqual(rendered.check_pdf_syntax(), [])
+
     def test_non_gray_paint_is_refused(self):
         with document(b"0.5 0 0 rg") as pdf:
             self.assertRaises(ColorConversionError, gray_to_explicit_k, pdf)

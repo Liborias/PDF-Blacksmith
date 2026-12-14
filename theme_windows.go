@@ -247,6 +247,11 @@ func (a *app) colorControl(msg uint32, dc, handle uintptr) uintptr {
 	} else if handle == a.footerInfo.dirty && a.footerInfo.unsaved {
 		gdiTextColor.Call(dc, textColor.win())
 	}
+	if handle == a.exportProgress.label {
+		gdiBkColor.Call(dc, canvasColor.win())
+		gdiBkMode.Call(dc, 2)
+		return a.canvasBrush
+	}
 	if a.scrollPanes[handle] != nil {
 		gdiBkColor.Call(dc, panelColor.win())
 		gdiBkMode.Call(dc, 2)
