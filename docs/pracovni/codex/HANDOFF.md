@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Průhlednost uvnitř vložené grafiky při převodu na K
+
+Zbytkové CMY se podařilo zopakovat na stránce, kde průhlednost patří do vloženého objektu PDF. Po kontrole a případné opravě prolínání celé strany aplikace projde na dosud nevyhovujících stranách také skutečně vykreslované objekty Form XObject. Podporuje vnořené výskyty a změněnou větev kopíruje včetně jejího slovníku zdrojů. Tím chrání další výskyty stejné kresby i její použití v maskách průhlednosti. Zachovává instrukce kresby, transformace a obrazová data.
+
+Upravené strany se znovu zkontrolují před zveřejněním PDF. Kontrola zahrnuje procesní i přímé desky a rastrová oprava zůstává pod dosavadní výslovnou volbou.
+
+Na Linuxu prošly DeviceGray i explicitní CMYK pouze s K s profilem FOGRA51 na zkušebním dokumentu s vloženou průhledností. Na Windows prošla kompilace a všech 128 PDF testů s Ghostscriptem 10.08.0. Nové regrese ověřují editovatelný text a fotografie v 12stránkovém PDF, prázdné desky mimo K, sdílenou masku, ostatní výskyty objektu a integritu PDF. Stávající ověření exportu v GitHub Actions se nyní spouští i na větvi Codexu. [Zdrojová změna](https://github.com/Liborias/PDF-Blacksmith/commit/a4f3c3321f87e788f639308ce56780c6987f6ea0) · [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49268569485)
+
+Při ověřování se podařilo samostatně zopakovat odmítnutí explicitního CMYK u přímého axiálního a radiálního stínování, které Ghostscript ponechá v PDF. Tato reprodukce je podkladem pro další dílčí krok v převodu na K. Tato oprava je druhý dokončený implementační krok od [posledního společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017).
+
 ## 14. prosince 2026 · Převod smíšených PDF na desku K
 
 Při výchozím převodu DeviceGray i při explicitním zápisu CMYK C0 M0 Y0 Kx může Ghostscript na stranách s průhledností vytvořit procesní desky CMY. Pokud to prokáže kontrola separací, aplikace upraví barevný prostor prolínání ve vnější skupině dotčených stran a znovu zkontroluje jejich desky. Vlastní skupiny, text, grafické příkazy a masky zůstanou v PDF. Kontrola zahrnuje i případné přímé barvy. Volitelná rastrová oprava se provede jen s předem povolenou volbou. Selhání kontroly zabrání zveřejnění výstupu.
