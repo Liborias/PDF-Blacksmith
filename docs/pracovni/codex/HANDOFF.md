@@ -1,5 +1,15 @@
 # Předání Codexu · PDF Blacksmith
 
+## 14. prosince 2026 · Vektorové přímé barvy DeviceN při převodu na K
+
+Ghostscript 10.08.0 po převodu na šedou v ověřeném případě ponechal vektorům dvě přímé barvy v prostoru DeviceN. PDF Blacksmith nyní vyhodnotí lineární vzorkovanou transformační funkci s alternativním DeviceGray, kterou vytvořil Ghostscript. Použije její šedou hodnotu pro vektorovou výplň či tah a zachová grafické příkazy a stav. Oba režimy K procházejí dosavadní kontrolou separací před zveřejněním souboru. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/62f5f961a50c6f6dac589c7daea6557d48cacee9) · [Barevné převody pdfwrite](https://ghostscript.readthedocs.io/en/gs10.08.0/VectorDevices.html#color-conversion-and-management)
+
+Regresní PDF se dvěma přímými barvami prokázalo rozdílné tóny výplní a zachování vektorové kresby. Zkouška ověřila prázdné desky mimo K, shodné tóny DeviceGray a explicitního CMYK pouze s K, syntaxi a shodu zdrojového souboru po bajtech. Na Linuxu prošly Go testy, ověřovací kompilace Windows x64, 142 PDF testů ve větvi Codexu a 149 v ověřovací kopii společného stavu `937ace9cd685071cf62b420839690ed4e96c082b`. Pod Wine s baleným Ghostscriptem 10.08.0 prošlo 27 testů barevných převodů, separací a TAC. Na Windows prošla kompilace i všech 142 PDF testů s Ghostscriptem 10.08.0. [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49364043041)
+
+Oběma režimy K prošel také šestnáctistránkový vzorek sestavený opakováním čtyř dodaných stran. Celý původní katalog zůstává k ověření. Další reprodukovaný případ tvoří obrázek DeviceN se samostatnou maskou průhlednosti. Při něm výstupní kontrola zablokovala uložení. Navazující krok pro C5 je převod obrazových vzorků DeviceN při zachování masky.
+
+Čítač dalšího společného sestavení je **1/8** od [posledního ověřeného EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49360264286).
+
 ## 14. prosince 2026 · Hromadná kontrola limitu TAC
 
 V panelu **Separace** lze zkontrolovat proti zadanému limitu TAC celý dokument i výběr miniatur. Výpis uvádí počet zkontrolovaných stran, použitou tiskovou oblast a simulační profil. U stránek nad limitem uvádí maximum krytí CMYK a číslo podle aktuálního pořadí v dokumentu. Souhrn rozlišuje stránky nad limitem od výsledku, ve kterém jsou všechny kontrolované strany v limitu. S prázdným polem zůstává k dispozici výpis použitých desek.
