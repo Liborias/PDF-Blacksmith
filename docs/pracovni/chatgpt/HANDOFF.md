@@ -1120,3 +1120,17 @@ Po tomto společném sestavení začíná čítač kroků Codexu opět od nuly. 
 - 8. 12. 2026 – Do jediného implementačního plánu v6.0 doplněna sekce „Správa barev a chytrý kbelík“ navázaná na C2/C5. Obsahuje kapátko, paletu z PDF, procesní a přímé barvy, harmonický posun, výplně přes vrstvy s tolerancí mezer, převod bitmapové oblasti na editovatelný vektor a společnou přípravu obrazu pro zaostření a vektorizaci. Součástí jsou přejímací příklady. Jde o dokumentační doplnění na žádost autora. Poslední ověřený krok 291.4, čítač 8/8. Následující návrh ke schválení je 291.5, rozměry papíru v tiskovém dialogu a náhledu podle globálních jednotek.
 
 - 8. 12. 2026 – Fáze 7 u externího přetahování mezi aplikacemi zahrnuje kapátko pro všechny monitory a bitmapový kbelík s jednorázovým snímkem plochy, výřezem, trasováním a umístěním do PDF. Sekce C2/C5 na tuto pokročilou etapu odkazuje. Dokumentační doplnění, čítač 8/8. Následující návrh zůstává 291.5, rozměry papíru v tiskovém dialogu a náhledu.
+
+## 14. prosince 2026 · Ověřené společné EXE se správou skupin
+
+Větev `integration/exe-object-groups` vychází z předchozího společného stavu `9d99e31a134ad79b129d397bd49202909b615efc` a spojuje Codex `5e65a27fc76ca70479429c20c3f7150275b4578d` a ChatGPT `eebdbb4371d891a125d9cf6c290c4bb3997fa2ba`. Společný integrační commit je `edfe4e079817d53bc665279ecbcb32b111714728` a konkrétní sestavovací commit `d3fc9abf8a0f4a61a0698144c99f986d1280398f`. Při integraci byly spojeny oba předávací dokumenty a test společného katalogu s 1 295 shodnými překlady v JSON a CSV. Novější commity ChatGPT přidaly dokumentaci plánu. Kontrolní součet starších místních úprav odpovídá původnímu bodu obnovení.
+
+EXE pokrývá C2.10 až C2.17, správu a řazení skupin i přetažení souvislého výběru. Obsahuje opravu ořezu přesunuté kresby, výchozí rozsah všech stran, nativní výběr složky a opravu dostupnosti nástrojů po rozdělení. Obsahuje všechny ověřené kroky ChatGPT do 291.4 včetně pravítek, vodítek a globálních jednotek. Krok 291.5, navazující úpravy tisku a nové návrhy barevných nástrojů zůstávají v plánu. F1 je pozastaveno.
+
+Archiv s EXE pro Windows x64, licencí Lucide, kontrolním součtem a údaji o zdroji je dostupný do 13. 1. 2027 v 10:22 SEČ. SHA-256 ZIP je `d8832459a9b7c026cb917331061d2982cbbbde7058ca183fdcd725c888ac59b3`. SHA-256 EXE je `cfb7260c87a5f41cbfae865c149a2df66c4fa3d5882d8ed0703d739b019604c7`. [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017/artifacts/16735305838) · [Sestavení a ověření](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017)
+
+Linux prošel Go testy, 121 PDF testy a kontrolou textu, objektů, vrstev, vykreslení a záložek. PDFium a Poppler potvrdily shodné vykreslení dvou testovacích stran po vložení a vyjmutí skupin včetně vnořených. Prošla kompilace Windows x64. Go testy a zkoušky okna ve Wine pokryly tažení více členů, Zpět a Znovu, uložení a nové otevření, funkční pravítko a vodítko nepřenášené do tisku a náhledu. Proběhlo nativní rozdělení do zadané složky i přechod k dalšímu nástroji.
+
+GitHub Windows runner ověřil přesný EXE, shodu modulů s commitem a 121 PDF testů bez přeskočení. Prošly také nativní volba složky, zápis tří dokumentů a dostupnost editace po dokončení. Skutečný fyzický výtisk a ovladače tiskáren nebyly součástí tohoto ověření.
+
+Tímto ověřeným sestavením začíná čítač společného sestavení znovu od nuly.
