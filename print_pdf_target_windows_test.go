@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -643,5 +645,127 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
 	}
 	if _, err := finish(p, true); err == nil || calls != 2 {
 		t.Fatal("duplicate prompt")
+	}
+
+	// Exercise the real read-only Python transaction once per test run.
+	// Keep the Win32 controls on the existing locked thread.
+	if a.dpi != 96 || a.uiLocale != uiCzech {
+		return
+	}
+	python, err := exec.LookPath("python")
+	if err != nil {
+		python, err = exec.LookPath("python3")
+	}
+	if err != nil {
+		if os.Getenv("GITHUB_ACTIONS") == "true" {
+			t.Fatal(err)
+		}
+		t.Log("Python unavailable: omitted cross-language probe cases")
+		return
+	}
+	fixture, err := os.ReadFile("testdata/print_pdf_v1/source.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := bytes.Replace(fixture, []byte("(5) Tj"), []byte("(9) Tj"), 1)
+	if bytes.Equal(fixture, draft) {
+		t.Fatal("working revision must differ")
+	}
+	dir := t.TempDir()
+	write := func(name string, data []byte) (string, os.FileInfo) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return path, info
+	}
+	v := a.view
+	oldPath, oldInfo, oldDraft, oldDraftInfo := v.path, v.original, v.draft, v.draftInfo
+	oldInput, oldOriginal := d.req.Input, d.original
+	defer func() {
+		v.path, v.original, v.draft, v.draftInfo = oldPath, oldInfo, oldDraft, oldDraftInfo
+		d.req.Input, d.original = oldInput, oldOriginal
+	}()
+	v.path, v.original = write("Původní katalog.pdf", fixture)
+	v.draft, v.draftInfo = write("Pracovní kopie.pdf", draft)
+	d.req.Input, d.original = v.draft, v.draftInfo
+	existing, _ := write("Výstup.pdf", fixture)
+	fresh := filepath.Join(dir, "Nový výstup.pdf")
+	const script = `
+import json, sys
+from export_target_probe import probe_export_transaction
+request = json.load(sys.stdin.buffer)
+result = probe_export_transaction(request)
+print(json.dumps({"status": "ok", "message": "", "view": result}))
+`
+	for _, tc := range []struct {
+		path string
+		exists, reverse bool
+	}{{fresh, false, false}, {existing, true, false}, {existing, true, true}} {
+		before := calls
+		probe, err := a.startPrintPDFProbe(d, tc.path, func(ctx context.Context, req request) response {
+			raw, err := json.Marshal(req)
+			if err != nil {
+				return operationError(err.Error())
+			}
+			cmd := exec.CommandContext(ctx, python, "-B", "-c", script)
+			cmd.Stdin = bytes.NewReader(raw)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Logf("Python probe: %v %s", err, out)
+				return operationError("probe failed")
+			}
+			var reply response
+			if err := json.Unmarshal(out, &reply); err != nil || reply.View == nil {
+				return operationError("invalid response")
+			}
+			if tc.reverse {
+				var items []json.RawMessage
+				if json.Unmarshal(reply.View.ExportSources, &items) != nil || len(items) != 2 {
+					return operationError("missing identities")
+				}
+				slices.Reverse(items)
+				reply.View.ExportSources, _ = json.Marshal(items)
+			}
+			return reply
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := finish(probe, true)
+		if tc.reverse {
+			if err != errPrintPDFVersion || calls != before || got.path != "" || len(got.plan) != 0 {
+				t.Fatal("reversed sources", err, calls-before)
+			}
+			continue
+		}
+		wantCalls := 0
+		if tc.exists {
+			wantCalls = 1
+		}
+		if err != nil || got.path != probe.key.Destination || got.approval.Overwrite != tc.exists ||
+			calls-before != wantCalls {
+			t.Fatal("Python probe", tc, err, calls-before)
+		}
+		var sources []struct{ Path, SHA256 string }
+		if json.Unmarshal(got.sources, &sources) != nil || len(sources) != 2 ||
+			sources[0].Path != v.draft || sources[1].Path != v.path ||
+			sources[0].SHA256 != fmt.Sprintf("%x", sha256.Sum256(draft)) ||
+			sources[1].SHA256 != fmt.Sprintf("%x", sha256.Sum256(fixture)) {
+			t.Fatal("source order or digest", sources)
+		}
+	}
+	if _, err := os.Lstat(fresh); !os.IsNotExist(err) {
+		t.Fatal("probe created output", err)
+	}
+	for path, want := range map[string][]byte{v.path: fixture, v.draft: draft, existing: fixture} {
+		if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, want) {
+			t.Fatal("probe modified file", path, err)
+		}
 	}
 }
