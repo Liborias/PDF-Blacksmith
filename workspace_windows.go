@@ -549,6 +549,9 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 		}
 		a.tool, a.mode = id, id
 	}
+	if source != toolInternal {
+		a.setHandTool(false)
+	}
 	if source!=toolInternal && (id==idTextTab || id==idObjectsTab) {
 		a.canvasTextCursor=id==idTextTab
 	}
@@ -1776,6 +1779,11 @@ func (a *app) handleInput(msg *winMessage) bool {
   return true
  }
  if a.guidePanelInput(msg){return true}
+	// A captured pan can end outside the page, including over a ruler
+	// corner. Route the release to the reader before processing popups.
+	if msg.window == a.window && msg.message == 0x0202 && a.handDragging() {
+		return false
+	}
 	if a.view!=nil && a.view.proofPlateInput(msg) {return true}
 	// Some keyboard/wheel messages are consumed before the child subclass.
 	if msg.message==0x0100 || msg.message==0x0104 || msg.message==0x020a || msg.message==0x020e ||
@@ -1822,6 +1830,12 @@ func (a *app) handleInput(msg *winMessage) bool {
 	}
 	if msg.message != 0x0100 {
 		return false
+	}
+	if msg.wParam == 0x1b && msg.window == a.window && !a.full && a.commandBar.hand {
+		if !a.cancelCanvasSelections() && !a.cancelPageDrag() {
+			a.setHandTool(false)
+		}
+		return true
 	}
 	if a.guideInspectorEscape(msg){return true}
 	if a.footerPageInput(msg) { return true }

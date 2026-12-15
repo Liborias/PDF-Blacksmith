@@ -420,6 +420,7 @@ func (a *app) textCommand(id, notification int) bool {
 		if a.saveInlineBefore(func() { a.textCommand(id, notification) }) {
 			return true
 		}
+		a.setHandTool(false)
 		a.cancelCanvasSelections()
 		previous := p.mode
 		p.mode = id - idTextSelectObject

@@ -534,9 +534,10 @@ func (a *app) pointer(msg uint32, param uintptr) bool {
 			// work and may defer the switch until that edit has completed.
 			if comparisonClickActivates(msg==0x0201,inOther,v.ready() && a.comparison.tab!=nil,a.busy,v.dragging || v.selection.active()) {
 				target:=a.comparison.tab
-				textGesture:=!v.overview && !a.inlineDirty() && (a.mode==idBrowseTab || a.mode==idTextTab && a.canvasTextCursor && a.textTool.mode==textObject)
+				continueGesture := !v.overview && !a.inlineDirty() && (v.handAt(x, y) ||
+					a.mode == idBrowseTab || a.mode == idTextTab && a.canvasTextCursor && a.textTool.mode == textObject)
 				a.selectDocumentTab(target)
-				if textGesture && a.activeTab==target && !a.busy && contains(a.view.viewport,x,y) {
+				if continueGesture && a.activeTab==target && !a.busy && contains(a.view.viewport,x,y) {
 					return a.view.pointer(msg,param)
 				}
 				return true

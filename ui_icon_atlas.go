@@ -189,6 +189,9 @@ var uiIndentIncreaseIcon []byte
 //go:embed assets/ui_indent_decrease.png
 var uiIndentDecreaseIcon []byte
 
+//go:embed assets/ui_hand.png
+var uiHandIcon []byte
+
 // Approved Lucide magnet v0.456.0. ISC license in docs/pracovni/rozhrani/ikony/lucide/LICENSE.
 //go:embed assets/ui_snap_magnet.png
 var uiSnapMagnetIcon []byte
@@ -303,6 +306,7 @@ func loadUIIconAtlas() uiIconAtlas {
 	atlas.appendStrip(uiParagraphSpacingIcon, []string{"i-paragraph_spacing"})
 	atlas.appendStrip(uiIndentIncreaseIcon, []string{"i-indent_increase"})
 	atlas.appendStrip(uiIndentDecreaseIcon, []string{"i-indent_decrease"})
+	atlas.appendStrip(uiHandIcon, []string{"i-hand"})
 	return atlas
 }
 

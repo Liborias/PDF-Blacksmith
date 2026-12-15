@@ -68,6 +68,12 @@ func (a *app) setGuideCursor()bool{
  if ok,_,_:=user32.NewProc("ScreenToClient").Call(a.window,uintptr(unsafe.Pointer(&p)));ok==0{return false}
  v:=a.view
  if a.comparisonVisible()&&contains(a.comparison.view.viewport,p.x,p.y){v=a.comparison.view}
+ if v.handAt(p.x,p.y){
+  cursor,_,_:=user32.NewProc("LoadCursorW").Call(0,32649) // IDC_HAND
+  if cursor==0{return false}
+  user32.NewProc("SetCursor").Call(cursor)
+  return true
+ }
  if !a.guideContextReaderValid(v)||len(v.guides.guides)==0||!contains(v.viewport,p.x,p.y){return false}
  for _,page:=range v.visibleGuidePages(){
   if e,ok:=v.guideHitOnPage(page,textPoint{float64(p.x),float64(p.y)});ok{
@@ -139,6 +145,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
   horizontal:=strips.visible&&contains(nativeRulerRect(strips.horizontal),x,y)
   vertical:=strips.visible&&contains(nativeRulerRect(strips.vertical),x,y)
   if !horizontal&&!vertical&&!contains(v.viewport,x,y){continue}
+  if !horizontal&&!vertical&&v.handAt(x,y){continue}
   for _,p:=range v.visibleGuidePages(){
    // Top/left strips use the active displayed page for creation.
    strip:=horizontal||vertical

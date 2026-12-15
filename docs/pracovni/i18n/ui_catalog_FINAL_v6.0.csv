@@ -1306,6 +1306,8 @@ K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer 
 "win32.layers.work.unlock","Pracovně odemknout","Unlock in workspace","layers.tree","implemented-win32"
 "win32.layers.work.locked","pracovně zamčeno","locked in workspace","layers.tree","implemented-win32"
 "win32.layers.work.hidden","skryto v náhledu","hidden in preview","layers.tree","implemented-win32"
+"win32.HandTool","Dlaň – posouvat dokument tažením","Hand – drag to pan the document","document toolbar","native-ui"
+"win32.HandToolOff","Vypnout dlaň (Esc)","Turn off the hand tool (Esc)","document toolbar","native-ui"
 "win32.Measurement.Units","Jednotky","Units","measurement settings","native-ui"
 "win32.Measurement.Description","Jednotka je společná pro všechny dokumenty. Použít uloží volbu, Zrušit ji vrátí. Pixely odpovídají 96 DPI.","Units are shared by all documents. Apply saves the choice; Cancel restores it. Pixels use 96 DPI.","measurement settings","native-ui"
 "win32.Measurement.Millimetres","mm – milimetry","mm – millimetres","measurement settings","native-ui"

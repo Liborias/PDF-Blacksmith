@@ -139,7 +139,7 @@ func (a *app) textSettingsFocus(handle uintptr) bool {
 	if handle == a.textTool.inline.handle {
 		return true
 	}
-	for _, id := range []int{idHeaderPointer, idHeaderRectangle, idHeaderLasso} {
+	for _, id := range []int{idHeaderPointer, idHeaderHand, idHeaderRectangle, idHeaderLasso} {
 		if button := a.headerControl(id); button != 0 && handle == button {
 			return true
 		}

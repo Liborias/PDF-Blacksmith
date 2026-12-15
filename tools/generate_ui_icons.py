@@ -58,6 +58,7 @@ EXTRA_ICONS = {
     "i-word_spacing": ROOT / "assets" / "ui_word_spacing.png",
     "i-paragraph_spacing": ROOT / "assets" / "ui_paragraph_spacing.png",
     "i-indent_increase": ROOT / "assets" / "ui_indent_increase.png",
+    "i-hand": ROOT / "assets" / "ui_hand.png",
     "i-indent_decrease": ROOT / "assets" / "ui_indent_decrease.png",
 }
 # Keep existing slots unchanged; these five masks form a separate strip.

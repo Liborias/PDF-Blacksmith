@@ -218,3 +218,25 @@ func TestUIIconAtlasGuideRowSymbols(t *testing.T){
   }
  }
 }
+
+func TestUIIconAtlasHand(t *testing.T) {
+	const symbol = "i-hand"
+	slot, ok := uiIcons.slots[symbol]
+	if !ok || slot <= uiIcons.slots["i-indent_decrease"] {
+		t.Fatal("hand must have a separate, appended atlas slot")
+	}
+	read := func(path string) string {
+		b, err := os.ReadFile("docs/pracovni/rozhrani/" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	const start = "<symbol id=\"i-hand\""
+	_, tail, ok := strings.Cut(read("ikony/hand_review.svg"), start)
+	body, _, closed := strings.Cut(tail, "</symbol>")
+	source := read("cely_vizual_v3.26.html")
+	if !ok || !closed || strings.Count(source, start) != 1 || !strings.Contains(source, start+body+"</symbol>") {
+		t.Fatal("toolbar symbol must exactly match the approved hand")
+	}
+}

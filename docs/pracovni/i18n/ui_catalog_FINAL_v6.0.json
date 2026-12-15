@@ -10,6 +10,8 @@
   "fallback_locale": "cs-CZ",
   "integration_notes": "Preserve old IDs. Added keys for form inspector and all appearance settings. Production should use semantic stable IDs and message formatting, not runtime source-text matching.",
   "entries": {
+    "win32.HandTool": {"cs":"Dlaň – posouvat dokument tažením","en":"Hand – drag to pan the document","context":"document toolbar","status":"native-ui"},
+    "win32.HandToolOff": {"cs":"Vypnout dlaň (Esc)","en":"Turn off the hand tool (Esc)","context":"document toolbar","status":"native-ui"},
     "win32.Measurement.Units": {"cs":"Jednotky","en":"Units","context":"measurement settings","status":"native-ui"},
     "win32.Measurement.Description": {"cs":"Jednotka je společná pro všechny dokumenty. Použít uloží volbu, Zrušit ji vrátí. Pixely odpovídají 96 DPI.","en":"Units are shared by all documents. Apply saves the choice; Cancel restores it. Pixels use 96 DPI.","context":"measurement settings","status":"native-ui"},
     "win32.Measurement.Millimetres": {"cs":"mm – milimetry","en":"mm – millimetres","context":"measurement settings","status":"native-ui"},

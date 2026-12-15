@@ -456,6 +456,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.layoutAids.guideClickRelease=false
 			a.hideGuideContextStrip(false)
 			a.cancelNativeGuide()
+			a.cancelHandDrag()
 			a.cancelPageDrag()
 			a.cancelObjectGesture()
 			a.cancelCanvasSelections()
