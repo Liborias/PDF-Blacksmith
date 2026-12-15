@@ -1381,3 +1381,14 @@ Schváleno „ok“ po 295.6. [Commit 315dee5](https://github.com/Liborias/PDF-B
 - Čítač **9/8**. Funkční úkol výstupu do PDF pokračuje, bez pracovního EXE, zápisu výstupního PDF a odeslání na tiskárnu. Bez zásahu do C5, F1 nebo větve Codexu bd3b9ec0ce60. Před EXE platí [koordinace](BUILD_COORDINATION.md).
 
 **295.8 ke schválení** — Ověřit ve skrytém okně Win32 zachycení požadavku z aktivního panelu až po JSON. Zahrnout změny obsahu, přepnutí režimů, zneplatnění náhledu a návrat k systémové tiskárně. Ověřit, že se nepřenášejí skryté volby ani souhlas s rastrováním. Bez aktivace ukládání, tisku, změn v C5 či sestavení EXE.
+
+## 15. prosince 2026 · 295.8 · Ověření předání z dialogu Win32 do JSON
+
+Schváleno „ok“ po 295.7. [Commit d0b1f26](https://github.com/Liborias/PDF-Blacksmith/commit/d0b1f26193e2b21063c6abfdc370d92c20e8d684) navazuje na af4618b. Oba soubory ověřeny zpětným načtením z GitHubu.
+
+- [Test skrytého okna](../../../print_pdf_target_windows_test.go) zachycuje požadavek přes capturePrintPDF, serializuje jej a čte výsledný JSON. Ověřeny režimy k_cmyk, gray, rich_black a unchanged, odmítnutí vlastního profilu bez souboru, vyčištění skrytých voleb a souhlasu s rastrováním. Po vypnutí formulářů zůstaly poznámky aktivní, původní náhled se zneplatnil. Před obnovením náhledu, u systémové tiskárny a při chybné geometrii se požadavek odmítl. Po návratu z tiskárny se zachoval rozsah 1,3 (zdrojové stránky 4 a 3), obsah i převod.
+- [Zachycení požadavku](../../../print_preview_windows.go) nově odmítá i chybějící a.view před voláním ready(). Test zahrnuje odebrání dokumentu při připraveném náhledu.
+- [Windows CI 49614375606](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49614375606) uspělo. Čeština se světlým a angličtina s tmavým motivem při 100, 150 a 200 %. Použita simulovaná tisková relace bez DC, zkušební rastr v paměti a dočasný soubor pro otisk. Samostatně prošlo 115/115 integračních testů PDF bez přeskočení. Bez ověření skutečné tiskárny a výstupního PDF z C5.
+- Čítač **10/8**. Funkční úkol pokračuje. Bez EXE, zápisu výsledného PDF, tisku, změn C5, F1 nebo větve Codexu bd3b9ec0ce60. Před EXE platí [koordinace](BUILD_COORDINATION.md).
+
+**295.9 ke schválení** — Připravit na straně Go výpočet otisků a sestavení JSON mimo vlákno Win32. Při návratu ověřit, že dialog, pracovní verze, plán, obsah i barevné volby stále odpovídají zachycenému požadavku. Otestovat zahození opožděného výsledku po změně voleb, přepnutí tiskového cíle nebo zavření dialogu. Bez spuštění C5, ukládání, tisku a sestavení EXE.
