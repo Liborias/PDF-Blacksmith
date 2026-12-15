@@ -1402,3 +1402,14 @@ Schváleno „ok“ po 295.8. [Commit 6975858](https://github.com/Liborias/PDF-B
 - Čítač **11/8**. Funkční úkol pokračuje. Příprava je zatím volána z testů, bez připojení k ukládání či C5. Neměřena odezva velkých souborů v EXE. Bez tisku, výstupního PDF, pracovního EXE, změn F1 nebo větve Codexu bd3b9ec0ce60. Před EXE platí [koordinace](BUILD_COORDINATION.md).
 
 **295.10 ke schválení** — Doplnit přerušení výpočtu otisků PDF a ICC při zrušení přípravy či zavření dialogu. Ověřit na řízeném pomalém čtení, že se přestane číst mezi bloky, nevydá se neúplný požadavek a následující příprava uspěje. Bez spuštění C5, ukládání, tisku a sestavení EXE.
+
+## 15. prosince 2026 · 295.10 · Přerušení výpočtu otisků
+
+Schváleno „ok“ po 295.9. [Commit 61a12ac](https://github.com/Liborias/PDF-Blacksmith/commit/61a12accc49c28577877c24b1e01edb3d11fb107) navazuje na 03526f7. Všechny čtyři soubory ověřeny zpětným načtením.
+
+- [print_pdf_request.go](../../../print_pdf_request.go) používá pro SHA-256 PDF i ICC společnou kontrolu kontextu před a po čtení bloku. Již zahájené systémové čtení musí doběhnout. Při zrušení se vrácený blok zahodí a další nezačne.
+- [print_preview_windows.go](../../../print_preview_windows.go) spravuje jednu aktivní přípravu. Zrušení, zavření, změna generace náhledu či nová příprava odpojí předchozí úlohu a zruší její kontext. Ani hotový výsledek odpojené úlohy nelze převzít.
+- [Řízené čtení](../../../print_pdf_request_test.go) ověřilo zastavení po jednom čtení bez započítání zrušeného bloku. [Skryté okno](../../../print_pdf_target_windows_test.go) ověřilo opakované zrušení, odmítnutí výsledku a následné úspěšné požadavky. [Windows CI 49620151912](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49620151912) uspělo včetně 115/115 integračních testů PDF bez přeskočení.
+- Čítač **12/8**. Příprava nadále spouštěna jen v testech. Bez aktivace ukládání či tisku, bez EXE a změn C5, F1 nebo větve Codexu bd3b9ec0ce60. Před EXE platí [koordinace](BUILD_COORDINATION.md).
+
+**295.11 ke schválení** — Porovnat JSON v1 s aktuálním rozhraním C5 na pracovní a Codexově větvi. Ověřit, co už lze předat pro sestavení listů, tisknutelný obsah, převod a kontrolu výstupu. Zapsat konkrétní mezery a rozdělení práce do HANDOFF. Bez změn jádra, merge, ukládání či EXE. Samotná dokumentace čítač nezvyšuje.
