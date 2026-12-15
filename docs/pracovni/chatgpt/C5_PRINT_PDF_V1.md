@@ -52,3 +52,7 @@ Get-FileHash -Algorithm SHA256 testdata/print_pdf_v1/source.pdf
 Očekávány dva listy A3 na šířku, stránky 1–4 a pak 5 vlevo nahoře, otočení 0/90/180/270/90°, bez pruhu mimo výřez. Trojúhelník pole zůstane, čtverec poznámky zmizí. Šedá Gamma 2.2, na obou listech jen kresba K při 150 dpi. Navíc ověř strukturu vektorového výstupu a skutečnou volbu profilu. Vizuální a separační testy samy tyto dvě vlastnosti neprokazují.
 
 Přidej záporné testy neplatné verze, změněného zdroje, chybného ICC, neplatné matice, nepovoleného rastrování, změny cíle a zrušení. Spusť dosavadní regrese C5 a exportu. Při předání uveď SHA, změněné soubory, formát volání a odpovědi včetně chyb, výsledky testů, otisky před a po, omezení a kolize pro pozdější integraci. Odděl výsledky syntetických vzorků od skutečného průchodu enginem.
+
+## Návrh potvrzení podpory pro UI · 295.16
+
+Až bude C5 skutečně podporovat celý tiskový plán v1 včetně chráněného výstupu, potvrďte dohodnutý formát s UI. Návrh přidává do každé úspěšné odpovědi print_page volitelné pole view.print_plan_version jako celé číslo 1. Při neúplné implementaci pole vynechat. UI vyžaduje shodu všech obsazených buněk aktuálního listu. Toto potvrzení samo nezpřístupňuje ukládání ani nenahrazuje validaci vstupů a cíle.

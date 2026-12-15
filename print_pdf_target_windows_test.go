@@ -235,6 +235,7 @@ func testPrintPDFControls(t *testing.T, a *app) {
 		}
 		return r
 	}
+	confirmed := false
 	ready := func() {
 		t.Helper()
 		side, ok := d.previewSide()
@@ -245,7 +246,7 @@ func testPrintPDFControls(t *testing.T, a *app) {
 		for i := range bitmaps {
 			bitmaps[i] = &printBitmap{width: 1, height: 1, pixels: []byte{0, 0, 0, 255}}
 		}
-		d.result <- printPreviewResult{generation: d.generation, bitmaps: bitmaps}
+		d.result <- printPreviewResult{generation: d.generation, planV1: confirmed, bitmaps: bitmaps}
 		a.pollPrintPreview(d)
 	}
 	a.view = nil
@@ -254,6 +255,26 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	reject("custom gray without ICC")
 	change(p.gray, "gamma22")
 	change(p.target, "fogra39")
+	if d.printPDFPlanReady() || !d.previewReady() {
+		t.Fatal("legacy preview")
+	}
+	confirmed = true
+	ready()
+	if !d.printPDFPlanReady() || d.previewCanSubmit() || visible(d.print) {
+		t.Fatal("confirmed preview must not enable submission")
+	}
+	d.planV1Generation--
+	if d.printPDFPlanReady() {
+		t.Fatal("stale capability")
+	}
+	d.planV1Generation++
+	confirmed = false
+	ready()
+	if d.printPDFPlanReady() || !d.previewReady() {
+		t.Fatal("support leaked into unknown response")
+	}
+	confirmed = true
+	ready()
 	k := capture("k_cmyk")
 	if k.Conversion.KProfile != "fogra39" || k.Conversion.GrayProfile != "gamma22" ||
 		k.Conversion.AllowRaster || k.Conversion.RepairDPI != 0 || !k.Forms || !k.Notes ||
@@ -330,6 +351,9 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	}
 	finish(oldTarget, true)
 	reject("system printer")
+	if d.printPDFPlanReady() {
+		t.Fatal("system target accepted PDF capability")
+	}
 	sendMessage.Call(d.printerCombo, 0x014e, 0, 0)
 	command(previewPrintPrinter, 1, d.printerCombo)
 	if d.session != nil || d.pdf.device != system || d.previewSideCount() != 2 || d.scaleSettings.mode != printScaleActual ||
@@ -376,5 +400,25 @@ func checkPrintPDFCanvas(t *testing.T, a *app, d *printPreviewDialog) {
 	}
 	if pixel(.25) != 0 || pixel(.75) != 0xffffff {
 		t.Fatalf("PDF sheet paint %x / %x", pixel(.25), pixel(.75))
+	}
+}
+
+func TestPrintNUpPDFSupport(t *testing.T) {
+	for _, raw := range []string{"1", "2", "0", "-1", "null", "true", "1.0", `"1"`, "{}", "[]", ""} {
+		var v viewResponse
+		if raw != "" {
+			if err := json.Unmarshal([]byte(`{"print_plan_version":`+raw+`}`), &v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var batch printPDFSupport
+		batch.observe(&v)
+		if batch.confirmed(2) || batch.confirmed(0) {
+			t.Fatal("incomplete batch")
+		}
+		batch.observe(&viewResponse{PrintPlanVersion: json.RawMessage("1")})
+		if batch.confirmed(2) != (raw == "1") {
+			t.Fatal("mixed versions", raw)
+		}
 	}
 }

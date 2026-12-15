@@ -31,6 +31,8 @@ const (
 )
 
 type printPreviewDialog struct {
+ planV1Generation uint64
+ planV1 bool
  preparation *printPDFPreparation
  session *printSession
  pdf printPDFTarget
@@ -99,6 +101,7 @@ type printPrinterListResult struct {
 }
 
 type printPreviewResult struct {
+ planV1 bool
  generation uint64
  bitmaps []*printBitmap
 }
@@ -738,15 +741,18 @@ func (a *app) schedulePrintPreview(d *printPreviewDialog) {
  token:=&d.previewGeneration
  original:=d.original
  if !d.pdf.active{original=d.session.original}
+ pdfTarget:=d.pdf.active
  engine,out:=d.engine,d.result
  mono:=d.setup&&!d.pdf.active&&printerModeMatches(d.printerMode,printerFieldColor,1)
  go func(){
   result:=printPreviewResult{generation:generation}
   current:=func()bool{return token.Load()==generation&&unchanged(reqs[0].Input,original)}
+  support:=printPDFSupport{}
   bitmaps,ok:=renderPrintPreviewBatch(cells,current,func(cell printPreviewCellRequest)(*printBitmap,int,int,bool){
    req:=reqs[cell.index-cells[0].index]
    response:=engine.run(req)
    if response.Status!="ok"||response.View==nil||!current(){return nil,0,0,false}
+   if pdfTarget {support.observe(response.View)}
    cfg,err:=png.DecodeConfig(bytes.NewReader(response.View.Image))
    if err!=nil||!validPrintPreviewBitmap(cfg.Width,cfg.Height)||cfg.Width>cell.pixels||cfg.Height>cell.pixels{return nil,0,0,false}
    bitmap,err:=decodePrintBitmap(response.View.Image)
@@ -754,7 +760,7 @@ func (a *app) schedulePrintPreview(d *printPreviewDialog) {
    if mono{simulatePrintMonochrome(bitmap.pixels)}
    return bitmap,bitmap.width,bitmap.height,true
   })
-  if ok{result.bitmaps=bitmaps}
+  if ok{result.bitmaps=bitmaps;result.planV1=pdfTarget&&support.confirmed(len(cells))}
   out<-result
  }()
 }
@@ -767,6 +773,8 @@ func (a *app) pollPrintPreview(d *printPreviewDialog) {
   d.bitmaps=nil
   if side,ok:=d.previewSide();ok&&printPreviewBatchReady(side.cells,result.bitmaps){d.bitmaps=result.bitmaps}
   d.failed=!d.previewReady()
+  d.planV1=d.pdf.active && !d.failed && result.planV1
+  d.planV1Generation=result.generation
   a.refreshPrintPreview(d)
  default:
  }
@@ -867,4 +875,31 @@ func (a *app) pollPrintPDFPreparation(job *printPDFPreparation) ([]byte, error, 
 		return nil, errPrintPDFVersion, true
 	}
 	return job.result.data, job.result.err, true
+}
+
+// The capability belongs only to a complete batch of print_page responses.
+// Metadata is optional so an old engine still delivers a usable preview.
+type printPDFSupport struct {
+	count int
+	unknown bool
+}
+
+func (s *printPDFSupport) observe(v *viewResponse) {
+	s.count++
+	if v == nil || !bytes.Equal(bytes.TrimSpace(v.PrintPlanVersion), []byte("1")) {
+		s.unknown = true
+	}
+}
+
+func (s printPDFSupport) confirmed(expected int) bool {
+	return expected > 0 && s.count == expected && !s.unknown
+}
+
+// Readiness for future C5 integration only. Never authorize a printer
+// submission or replace capturePrintPDF and source/target validation.
+func (d *printPreviewDialog) printPDFPlanReady() bool {
+	return d != nil && d == activePrintPreview && d.setup && d.pdf.active &&
+		d.planV1 && d.planV1Generation == d.generation && !d.opening &&
+		!d.failed && !d.running && d.rangeError == nil && !d.nupControls.gapInvalid &&
+		d.preparation == nil && d.previewReady()
 }

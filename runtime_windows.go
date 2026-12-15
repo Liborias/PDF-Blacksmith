@@ -109,6 +109,7 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+	PrintPlanVersion json.RawMessage `json:"print_plan_version,omitempty"`
 	SaveAsCheck string `json:"save_as_check,omitempty"`
 	WorkingRemap map[int]int `json:"working_remap,omitempty"`
 	ExportTarget json.RawMessage `json:"export_target,omitempty"`
