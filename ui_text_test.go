@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1268 {
-		t.Fatalf("got %d canonical entries, want 1268", len(uiTranslations))
+	if len(uiTranslations) != 1277 {
+		t.Fatalf("got %d canonical entries, want 1277", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
@@ -266,6 +266,10 @@ func TestExportNoteLocalization(t *testing.T){
 }
 
 func TestExportContextHelpLocalization(t *testing.T){
+ for _,name:=range []string{"Help","Working","Copy","Converted","Confirm","Target","Protected","Encrypted","Unverified"}{
+  key:=uiMessage("win32.SaveAs."+name)
+  if uiCzech.text(key)==uiEnglish.text(key)||uiEnglish.text(key)==""{ t.Errorf("missing Save As text %s",key) }
+ }
  for _,name:=range []string{"Title","ModeHelp","GrayFiles","ColorFiles"}{
   key:=uiMessage("win32.PDFOutput."+name)
   if uiCzech.text(key)==uiEnglish.text(key)||uiEnglish.text(key)==""{ t.Errorf("missing PDF output text %s",key) }

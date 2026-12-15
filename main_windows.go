@@ -195,6 +195,7 @@ type app struct {
 	splitScope, splitRange, splitButton, splitReport               uintptr
 	exportFormat, exportWarning, proofApply                        uintptr
 	exportColors, proofColors                                      pdfConversionPanel
+	saveAs                                                         saveAsPanel
 	outline, decrypt, visible                                      uintptr
 	password, cert, certPass, trust                                uintptr
 	exportReport, signReport                                       uintptr

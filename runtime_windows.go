@@ -27,6 +27,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+	SaveAsCopy bool `json:"save_as_copy,omitempty"`
  IncludeNotes *bool `json:"include_notes,omitempty"`
  ExportTarget json.RawMessage `json:"export_target,omitempty"`
  ExportSources json.RawMessage `json:"export_sources,omitempty"`
@@ -108,6 +109,7 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+	SaveAsCheck string `json:"save_as_check,omitempty"`
 	WorkingRemap map[int]int `json:"working_remap,omitempty"`
 	ExportTarget json.RawMessage `json:"export_target,omitempty"`
  ExportSources json.RawMessage `json:"export_sources,omitempty"`

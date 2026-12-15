@@ -275,8 +275,10 @@ func (a *app) runFileOptionFrom(option int,source toolActivationSource) {
 		a.openDialog()
 	case idShowOutput:
 		a.openDocument(a.lastOutput, a.lastPassword)
-	case idSaveDocument, idSaveDocumentAs:
-		a.saveDocument(option == idSaveDocumentAs)
+	case idSaveDocument:
+		a.saveDocument(false)
+	case idSaveDocumentAs:
+		a.showSaveAs()
 	case idPrintDocument:
 		a.printDocument()
 	case idRecentFiles:
@@ -308,6 +310,8 @@ func (a *app) saveDocument(saveAs bool) {
 		v.includeEdits(&req)
 	}
 	if saveAs {
+		// Native working saves never inherit a conversion from Export.
+		req.Export = nil
 		suffix := "-kopie"
 		if changed {
 			suffix = "-upraveno"

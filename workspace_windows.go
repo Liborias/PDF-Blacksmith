@@ -243,6 +243,8 @@ func (a *app) setupWorkspace() bool {
 	a.buildSplitPanel()
 	a.beginPanel(idMergeTab)
 	a.buildMergePanel()
+	a.beginPanel(idSaveDocumentAs)
+	a.saveAs.build(a, catalog)
 	a.addingTab, a.controlParent = 0, a.bookmarkSidebar
 	a.view.buildBookmarkPanel()
 	a.controlParent = a.searchSidebar
@@ -449,7 +451,7 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 			a.mode = idFileDetails
 		}
 		a.tool = idFileTab
-	case idExportTab, idFileSign:
+	case idExportTab, idFileSign, idSaveDocumentAs:
 		if !a.fileOptionEnabled(id) {
 			return
 		}
@@ -670,9 +672,13 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 			return item, custom
 		}
 	}
-	if item.handle == a.runButton || item.handle == a.proofApply {
+	if item.handle == a.runButton || item.handle == a.proofApply || item.handle == a.saveAs.submit {
 		item.height = 42
 		return item, true
+	}
+	if tab == idSaveDocumentAs {
+		p := &a.saveAs.colors
+		return item, p.visible(item.handle, p.state(a).visible)
 	}
 	if tab == idProofTab {
 		if item.handle == a.view.list {
@@ -934,6 +940,7 @@ func (a *app) openDocument(path, password string) {
 }
 
 func (a *app) clearDocumentControls() {
+	a.saveAs.reset(a)
 	setText(a.password, "")
 	setText(a.signReport, "")
 	setText(a.exportReport, "")
@@ -976,7 +983,7 @@ func (a *app) command(id, notification int) {
 		a.openChoice(choice)
 		return
 	}
-	if a.exportColors.command(a, id, notification) || a.proofColors.command(a, id, notification) {
+	if a.exportColors.command(a, id, notification) || a.proofColors.command(a, id, notification) || a.saveAs.colors.command(a, id, notification) {
 		return
 	}
 	if a.commandBarCommand(id, notification) {
@@ -1057,6 +1064,10 @@ func (a *app) command(id, notification int) {
 		a.runFileOption(id)
 	case idRecentMore:
 		a.toggleRecentFiles()
+	case idSaveAsSubmit:
+		a.submitSaveAs()
+	case idSaveAsCancel:
+		a.cancelSaveAs()
 	case idToggleTools:
 		hidden := a.effectiveLeftDock().showsPrimary()
 		a.endTemporaryDocks()
@@ -1277,7 +1288,7 @@ func (a *app) updateActions() {
 		if !documentReady {
 			a.layoutAids.temporary = false
 			switch a.mode {
-			case idProofTab, idSignTab, idExportTab, idSplitTab, idPagesTab, idLayoutAids, idSearchTab, idOCRTab, idTextTab, idObjectsTab:
+			case idProofTab, idSignTab, idExportTab, idSaveDocumentAs, idSplitTab, idPagesTab, idLayoutAids, idSearchTab, idOCRTab, idTextTab, idObjectsTab:
 				if a.tool == idFileTab {
 					a.mode = idFileDetails
 				} else {
@@ -1332,6 +1343,8 @@ func (a *app) report(message string) {
 
 func (a *app) activeReportField() uintptr {
 	switch a.mode {
+	case idSaveDocumentAs:
+		return a.saveAs.report
 	case idMergeTab:
 		return a.merge.report
 	case idExportTab:
@@ -1457,6 +1470,10 @@ func (a *app) finish(result response) {
 			result.Message = "Vložení stránek zrušeno."
 		}
 	}
+	if result.Status == "signed_pdf" && req.SaveAsCopy {
+		// A converted working copy must never retry with ClearSignatures.
+		result = operationError(a.uiText("win32.SaveAs.Protected"))
+	}
 	if result.Status == "signed_pdf" {
 		message := result.Message
 		question := "Uložit kopii bez původních podpisů?"
@@ -1538,10 +1555,17 @@ func (a *app) finish(result response) {
 			setText(a.signReport, multiline(message))
 		}
 		if req.Action == "transform" {
-            target := a.exportReport
-            if req.OpenResult { target = a.view.convertReport }
-            setText(target, multiline(message))
-        }
+			target := a.exportReport
+			if req.SaveAsCopy {
+				if result.Status == "ok" {
+					a.saveAs.reset(a)
+				}
+				target = a.saveAs.report
+			} else if req.OpenResult {
+				target = a.view.convertReport
+			}
+			setText(target, multiline(message))
+		}
 		if req.Action == "split" {
 			if result.Status == "ok" {
 				message += "\n" + req.OutputDir
@@ -1561,7 +1585,7 @@ func (a *app) finish(result response) {
 	if req.Action == "sign" {
 		setText(a.certPass, "")
 	}
-	if result.Status == "error" && req.Action == "transform" && req.OpenResult {
+	if result.Status == "error" && req.Action == "transform" && (req.OpenResult || req.SaveAsCopy) {
 		message := strings.TrimSpace(result.Message)
 		if message == "" {
 			message = "Převod PDF selhal."
@@ -1782,7 +1806,11 @@ func (a *app) handleInput(msg *winMessage) bool {
 			return true
 		case 'S':
 			shift, _, _ := user32.NewProc("GetKeyState").Call(0x10)
-			a.saveDocument(shift&0x8000 != 0)
+			if shift&0x8000 != 0 {
+				a.showSaveAs()
+			} else {
+				a.saveDocument(false)
+			}
 			return true
 		case 'P':
 			a.printDocument()
@@ -1810,6 +1838,10 @@ func (a *app) handleInput(msg *winMessage) bool {
 		}
 		if a.dismissLayoutAids() {
 			setFocus.Call(a.window)
+			return true
+		}
+		if a.mode == idSaveDocumentAs && !a.busy {
+			a.cancelSaveAs()
 			return true
 		}
 		if a.mode == idSearchTab {

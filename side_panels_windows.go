@@ -33,7 +33,7 @@ func (a *app) detailsTab() int {
 	}
 	if a.tool == idFileTab {
 		switch a.mode {
-		case idExportTab, idSignTab:
+		case idExportTab, idSignTab, idSaveDocumentAs:
 		default:
 			return idFileDetails
 		}
@@ -267,7 +267,9 @@ func (a *app) layoutPropertiesSidebar() {
 		invalidate(button)
 	}
 	if detailsVisible {
-		if tab == idLayoutAids {
+		if tab == idSaveDocumentAs {
+			setText(a.sidebarTitle, a.uiText(uiSaveAs))
+		} else if tab == idLayoutAids {
 			setText(a.sidebarTitle, a.uiText(uiLayoutAids))
 		} else {
 			for _, tool := range workspaceTabs {

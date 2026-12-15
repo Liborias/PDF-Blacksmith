@@ -25,6 +25,7 @@ var proofConversionCommands = pdfConversionCommands{
 
 type pdfConversionPanel struct {
 	ids                                            pdfConversionCommands
+	temporary                                      bool // Keep one-off choices out of shared preferences.
 	header, help                                   uintptr
 	mode, press, gray, target                      pdfColorChoice
 	grayLabel, targetLabel                         uintptr
@@ -285,6 +286,7 @@ func (p *pdfConversionPanel) command(a *app, id, notification int) bool {
 		}
 	case 1:
 		save := true
+		opts := a.export
 		switch id {
 		case c.mode:
 			key := p.mode.key()
@@ -293,33 +295,34 @@ func (p *pdfConversionPanel) command(a *app, id, notification int) bool {
 				a.setChecked(a.decrypt, false)
 			}
 			if item, ok := pdfConversionForKey(key); ok && item.mode != "" {
-				a.export.ColorMode = item.mode
+				opts.ColorMode = item.mode
 			} else {
 				save = false
 			}
 		case c.gray:
-			a.export.GrayProfile = p.gray.key()
+			opts.GrayProfile = p.gray.key()
 		case c.target:
-			a.export.KProfile = p.target.key()
+			opts.KProfile = p.target.key()
 		case c.proof:
 			dpi := pdfSelectedDPI(p.proof, proofDPIs)
 			if dpi == 0 {
 				return true
 			}
-			a.export.ProofDPI = dpi
+			opts.ProofDPI = dpi
 		case c.repair:
 			dpi := pdfSelectedDPI(p.repair, repairDPIs)
 			if dpi == 0 {
 				return true
 			}
-			a.export.RepairDPI = dpi
+			opts.RepairDPI = dpi
 			a.setUIMessage(p.raster, uiAllowKRaster, dpi)
 		case c.press:
 			save = false
 		default:
 			return false
 		}
-		if save {
+		if save && !p.temporary {
+			a.export = opts
 			a.savePDFPreferences()
 		}
 		a.layoutPanel()

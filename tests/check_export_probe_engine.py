@@ -39,14 +39,15 @@ class ExportProbeEngineTests(unittest.TestCase):
                 pdf.add_blank_page()
                 pdf.save(source)
             original = source.read_bytes()
-            def call(destination):
-                payload = {"action": "export_target_probe", "input": str(source), "output": str(destination)}
+            def call(destination, **options):
+                payload = {"action": "export_target_probe", "input": str(source), "output": str(destination), **options}
                 proc = subprocess.run([sys.executable, str(extracted / "engine.py")],
                     input=json.dumps(payload).encode(), capture_output=True, check=True, timeout=30, cwd=extracted)
                 return json.loads(proc.stdout)
             answer = call(target)
             self.assertEqual(answer["status"], "ok", answer)
             self.assertIsNone(answer["view"]["export_target"]["state"])
+            self.assertEqual(call(target, save_as_copy=True)["view"]["save_as_check"], "ok")
             self.assertFalse(target.exists())
             target.write_bytes(b"existing")
             answer = call(target)
@@ -66,6 +67,8 @@ class ExportProbeEngineTests(unittest.TestCase):
                 pdf.save(revised)
             shutil.copyfile(revised,source)
             original=source.read_bytes()
+            self.assertEqual(call(target, save_as_copy=True)["view"], {"save_as_check": "protected"})
+            self.assertEqual(target.read_bytes(), b"existing")
             target.unlink()
             approval=call(target)["view"]
             payload={"action":"transform","preset":"print","include_notes":False,

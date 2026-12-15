@@ -1325,3 +1325,16 @@ K REPAIR – 300/600 dpi: image resolution of repaired pages; 600 retains finer 
 "win32.LayoutHelp.ShowGridUnits","Zobrazí pracovní mřížku. Hlavní čáry: %s, nejjemnější: %s při dostatečném přiblížení. Netiskne se ani neexportuje.","Shows the working grid. Major lines: %s, finest: %s at sufficient zoom. Not printed or exported.","layout aid help","native-ui"
 "win32.LayoutHelp.HideGridUnits","Skryje pracovní mřížku (hlavní: %s, nejjemnější: %s) bez změny PDF.","Hides the working grid (major: %s, finest: %s) without changing the PDF.","layout aid help","native-ui"
 "win32.LayoutHelp.GridVisualOnly","Mřížka slouží k vizuální orientaci; přichytávání textu a objektů k mřížce zatím není aktivní.","The grid is a visual aid; snapping text and objects to the grid is not yet active.","layout aid help","native-ui"
+"win32.SaveAs.Help","Bez převodu se uložené PDF otevře v této kartě. Převod vytvoří samostatnou kopii.","Without conversion, the saved PDF opens in this tab. Conversion creates a separate copy.","Save As","native-ui"
+"win32.SaveAs.Working","Vyberte název a umístění. Uložený dokument se otevře v této kartě.","Choose a name and location. The saved document opens in this tab.","Save As","native-ui"
+"win32.SaveAs.Copy","Uložit převedenou kopii","Save converted copy","Save As","native-ui"
+"win32.SaveAs.Converted","Převede celé pracovní PDF. Původní karta a její historie zůstanou zachovány.","Convert the entire working PDF. The original tab and its history will be kept.","Save As","native-ui"
+"win32.SaveAs.Confirm","Převést celý dokument včetně rozpracovaných změn a uložit samostatnou kopii?
+
+Původní karta zůstane otevřená. Změny v ní bude stále potřeba uložit.","Convert the entire document, including pending edits, and save a separate copy?
+
+The original tab will stay open. Any pending edits will still need to be saved.","Save As","native-ui"
+"win32.SaveAs.Target","Dokument se změnil nebo cíl není bezpečný. Zkontrolujte otevřené PDF a vyberte jiný soubor mimo pracovní složku aplikace.","The document changed or the destination is unsafe. Check the open PDF and choose a different file outside the application's working folder.","Save As","native-ui"
+"win32.SaveAs.Protected","Převod by mohl poškodit podpisy, formuláře, odkazy, poznámky nebo jiný chráněný obsah. Kopie se neuložila. Pro uložení bez převodu zvolte Zachovat barvy.","Conversion could damage signatures, forms, links, notes or other protected content. No copy was saved. Select Preserve colors to save without conversion.","Save As","native-ui"
+"win32.SaveAs.Encrypted","Převod by odstranil šifrování PDF. Kopie se neuložila. Pro uložení bez převodu zvolte Zachovat barvy.","Conversion would remove PDF encryption. No copy was saved. Select Preserve colors to save without conversion.","Save As","native-ui"
+"win32.SaveAs.Unverified","Obsah PDF se nepodařilo bezpečně ověřit. Kopie se neuložila. Pro uložení bez převodu zvolte Zachovat barvy.","The PDF content could not be verified safely. No copy was saved. Select Preserve colors to save without conversion.","Save As","native-ui"

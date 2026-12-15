@@ -17,6 +17,8 @@ func (a *app) refreshPDFPanel(tab int) {
 		a.refreshExportContext()
 	case idProofTab:
 		a.proofColors.refresh(a, a.proofColors.state(a))
+	case idSaveDocumentAs:
+		a.saveAs.refresh(a)
 	}
 }
 
