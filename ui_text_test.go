@@ -10,8 +10,8 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1277 {
-		t.Fatalf("got %d canonical entries, want 1277", len(uiTranslations))
+	if len(uiTranslations) != 1288 {
+		t.Fatalf("got %d canonical entries, want 1288", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage

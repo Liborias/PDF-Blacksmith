@@ -67,14 +67,17 @@ func comboIndex(handle uintptr) int {
 }
 
 func chooseCombo(handle uintptr, index int) {
-	choice := window.choices[handle]
+	window.choices[handle].selectIndex(index)
+}
+
+func (choice *choiceControl) selectIndex(index int) {
 	if choice == nil || index < 0 || index >= len(choice.names) || index == choice.index && choice.placeholder == "" {
 		return
 	}
 	choice.placeholder = ""
 	choice.index = index
-	setText(handle, choice.names[index])
-	invalidate(handle)
+	setText(choice.handle, choice.names[index])
+	invalidate(choice.handle)
 }
 
 func (a *app) drawChoice(item *buttonDraw) bool {
@@ -142,12 +145,16 @@ func (a *app) arrow(dc uintptr, x, y int, color paletteColor) {
 	gdiDelete.Call(pen)
 }
 
-func (a *app) openChoice(choice *choiceControl) {
+func (a *app) pickChoice(choice *choiceControl) int {
 	items := make([]popupItem, len(choice.names))
 	for index, name := range choice.names {
 		items[index] = popupItem{label: name, checked: index == choice.index && choice.placeholder == ""}
 	}
-	if index := a.trackChoicePopup(choice.handle, a.choicePopupWidth(choice), items, choice.icons...); index >= 0 && (index != choice.index || choice.placeholder != "") {
+	return a.trackChoicePopup(choice.handle, a.choicePopupWidth(choice), items, choice.icons...)
+}
+
+func (a *app) openChoice(choice *choiceControl) {
+	if index := a.pickChoice(choice); index >= 0 && (index != choice.index || choice.placeholder != "") {
 		width := a.preferredSettingsWidth()
 		chooseCombo(choice.handle, index)
 		a.command(choice.notification, 1)

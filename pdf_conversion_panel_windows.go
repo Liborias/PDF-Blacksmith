@@ -36,8 +36,9 @@ type pdfConversionPanel struct {
 type pdfProfileFile struct{ path, browse, help uintptr }
 
 type pdfColorChoice struct {
-	handle uintptr
-	keys   []string
+	handle  uintptr
+	keys    []string
+	control *choiceControl // Bound to the host, including a temporary modal registry.
 }
 
 type pdfColorItem struct {
@@ -77,11 +78,14 @@ func (a *app) pdfColorCombo(id, y int, items []pdfColorItem, help uiMessage) pdf
 	h := a.comboWithMessages(id, 16, y, 298, names, messages)
 	a.choices[h].icons = icons
 	a.bindUIHelp(h, help)
-	return pdfColorChoice{handle: h, keys: keys}
+	return pdfColorChoice{handle: h, keys: keys, control: a.choices[h]}
 }
 
 func (c pdfColorChoice) key() string {
-	i := comboIndex(c.handle)
+	if c.control == nil {
+		return "invalid"
+	}
+	i := c.control.index
 	if i < 0 || i >= len(c.keys) {
 		return "invalid" // An invalid index must not become "preserve colors".
 	}
@@ -89,7 +93,7 @@ func (c pdfColorChoice) key() string {
 }
 
 func (c pdfColorChoice) selectKey(key string) {
-	chooseCombo(c.handle, slices.Index(c.keys, key))
+	c.control.selectIndex(slices.Index(c.keys, key))
 }
 
 func (a *app) pdfProfileFileRow(id, y int, help uiMessage) pdfProfileFile {
@@ -180,16 +184,16 @@ func (p *pdfConversionPanel) restore(a *app, opts exportOptions) {
 		opts.KProfile = defaults.KProfile
 	}
 	p.target.selectKey(opts.KProfile)
-	chooseCombo(p.proof, defaultIndex(proofDPIs, opts.ProofDPI, defaults.ProofDPI))
-	chooseCombo(p.repair, defaultIndex(repairDPIs, opts.RepairDPI, defaults.RepairDPI))
-	a.setUIMessage(p.raster, uiAllowKRaster, pdfSelectedDPI(p.repair, repairDPIs))
+	a.choices[p.proof].selectIndex(defaultIndex(proofDPIs, opts.ProofDPI, defaults.ProofDPI))
+	a.choices[p.repair].selectIndex(defaultIndex(repairDPIs, opts.RepairDPI, defaults.RepairDPI))
+	a.setUIMessage(p.raster, uiAllowKRaster, a.pdfSelectedDPI(p.repair, repairDPIs))
 	a.setChecked(p.raster, false)
 }
 
 // Zero is rejected by resolvePDFConversion for an active DPI field.
-func pdfSelectedDPI(handle uintptr, values []int) int {
-	if i := comboIndex(handle); i >= 0 && i < len(values) {
-		return values[i]
+func (a *app) pdfSelectedDPI(handle uintptr, values []int) int {
+	if c := a.choices[handle]; c != nil && c.index >= 0 && c.index < len(values) {
+		return values[c.index]
 	}
 	return 0
 }
@@ -265,6 +269,10 @@ func (p *pdfConversionPanel) clearConsent(a *app) {
 // Persist just the preference that changed. Never push a selection, ICC
 // path or consent into a second open panel.
 func (p *pdfConversionPanel) command(a *app, id, notification int) bool {
+	return p.handleCommand(a, id, notification, a.layoutPanel)
+}
+
+func (p *pdfConversionPanel) handleCommand(a *app, id, notification int, layout func()) bool {
 	if id == 0 {
 		return false
 	}
@@ -279,7 +287,7 @@ func (p *pdfConversionPanel) command(a *app, id, notification int) bool {
 		case c.raster:
 			if p.state(a).context.rasterAllowed && !a.busy {
 				a.setChecked(p.raster, !a.checked(p.raster))
-				a.layoutPanel()
+				layout()
 			}
 		default:
 			return false
@@ -304,13 +312,13 @@ func (p *pdfConversionPanel) command(a *app, id, notification int) bool {
 		case c.target:
 			opts.KProfile = p.target.key()
 		case c.proof:
-			dpi := pdfSelectedDPI(p.proof, proofDPIs)
+			dpi := a.pdfSelectedDPI(p.proof, proofDPIs)
 			if dpi == 0 {
 				return true
 			}
 			opts.ProofDPI = dpi
 		case c.repair:
-			dpi := pdfSelectedDPI(p.repair, repairDPIs)
+			dpi := a.pdfSelectedDPI(p.repair, repairDPIs)
 			if dpi == 0 {
 				return true
 			}
@@ -325,7 +333,7 @@ func (p *pdfConversionPanel) command(a *app, id, notification int) bool {
 			a.export = opts
 			a.savePDFPreferences()
 		}
-		a.layoutPanel()
+		layout()
 	default:
 		return false
 	}
@@ -338,7 +346,7 @@ func (a *app) savePDFPreferences() {
 	}
 }
 
-func (p *pdfConversionPanel) selection(s pdfConversionState) (pdfConversion, bool) {
+func (p *pdfConversionPanel) selection(a *app, s pdfConversionState) (pdfConversion, bool) {
 	var in pdfConversion
 	if item, ok := pdfConversionForKey(s.key); ok {
 		in.mode = item.mode
@@ -353,10 +361,10 @@ func (p *pdfConversionPanel) selection(s pdfConversionState) (pdfConversion, boo
 		if s.context.explicitK {
 			in.kProfile = p.target.key()
 		}
-		in.proofDPI = pdfSelectedDPI(p.proof, proofDPIs)
+		in.proofDPI = a.pdfSelectedDPI(p.proof, proofDPIs)
 		if s.context.raster {
 			in.allowRaster = true
-			in.repairDPI = pdfSelectedDPI(p.repair, repairDPIs)
+			in.repairDPI = a.pdfSelectedDPI(p.repair, repairDPIs)
 		}
 	}
 	return resolvePDFConversion(s.preset, s.context.outline, in)
@@ -372,7 +380,7 @@ func (a *app) invalidPDFProfile(handle uintptr, message uiMessage) {
 // Validate before the target dialog. Keep the six processing values valid
 // for export_settings even when a hidden DPI is absent from the selection.
 func (p *pdfConversionPanel) apply(a *app, s pdfConversionState, req *request) bool {
-	conversion, ok := p.selection(s)
+	conversion, ok := p.selection(a, s)
 	if s.context.gray && p.gray.key() == "custom" && (!ok || !validExportICCFile(conversion.grayCustomICC)) {
 		a.invalidPDFProfile(p.grayFile.path, "win32.ExportUI.SelectGrayFile")
 		return false

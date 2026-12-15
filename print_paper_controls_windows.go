@@ -28,9 +28,11 @@ func (a *app) buildPrintPaperControls(d *printPreviewDialog,top,width int)(int,b
  a.label(a.uiText(uiMessage("win32.PrintDialog.PaperSize")),12,top,width,false)
  p.paper=a.add("COMBOBOX","",previewPrintPaper,12,top+24,width,180,a.printComboStyle(),0,a.normalFont)
  top+=60
+ d.pdf.sourceTop=a.scale(top)
  a.label(a.uiText(uiMessage("win32.PrintDialog.PaperSource")),12,top,width,false)
  p.source=a.add("COMBOBOX","",previewPrintSource,12,top+24,width,150,a.printComboStyle(),0,a.normalFont)
  top+=60
+ d.pdf.orientationTop=a.scale(top)
  half:=(width-8)/2
  p.portrait=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Portrait")),previewPrintPortrait,12,top,half,78,wsTabstop|bsOwnerDraw|wsGroup,0,a.normalFont)
  p.landscape=a.add("BUTTON",a.uiText(uiMessage("win32.PrintDialog.Landscape")),previewPrintLandscape,20+half,top,width-half-8,78,wsTabstop|bsOwnerDraw,0,a.normalFont)
@@ -108,6 +110,7 @@ func (a *app) drawPrintPaperButton(d *printPreviewDialog,item *buttonDraw)bool {
  value,symbol:=1,"i-print_portrait"
  if item.handle==p.landscape{value,symbol=2,"i-print_landscape"}
  selected:=d.session!=nil&&printerModeMatches(d.printerMode,printerFieldOrientation,value)
+ if d.pdf.active{selected=d.pdf.layout.landscape==(value==2)}
  disabled:=printChoiceDisabled(item)
  hovered:=!disabled&&(p.hover==item.handle||item.state&1!=0)
  style:=printChoiceStyle(uiColors,selected,disabled,hovered)

@@ -19,7 +19,7 @@ type printScaleControls struct {
  label,percent,percentEdit,status,up,down uintptr
  updating bool
  lastValidPercent float64
- compactDelta,fullHeight int
+ compactDelta,fullHeight,statusTop int
  downstream []printScaleChildPosition
  layoutReady,expanded bool
  hover uintptr
@@ -137,7 +137,7 @@ func (a *app) refreshPrintScaleControls(d *printPreviewDialog){
  }else if d.rangeError==errPrintScaleGeometry{
   status=a.uiText(uiMessage("win32.PrintDialog.ThisScaleCannotBeUsedForTheSelectedRange"))
  }else if d.clippedPages>0{
-  status=fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.ClippingValueOfValuePagesContentOutsideThePrintableArea")),d.clippedPages,len(d.session.pages))
+  status=fmt.Sprintf(a.uiText(uiMessage("win32.PrintDialog.ClippingValueOfValuePagesContentOutsideThePrintableArea")),d.clippedPages,d.previewPageCount())
  }
  if getText(c.status)!=status{setText(c.status,status)}
 }
@@ -159,6 +159,20 @@ func (a *app) handlePrintScaleCommand(d *printPreviewDialog,id int,code uintptr)
  case id>=previewPrintScaleFit&&id<=previewPrintScaleCustom&&code==0:
   if d.opening{return true}
   mode:=printScaleMode(id-previewPrintScaleFit)
+  if d.pdf.active&&d.nupCount()>1{
+   next,n,ok:=printNUpScaleSelection(d.nupCount(),mode,getText(c.percentEdit),c.lastValidPercent)
+   if !ok||n!=1{return true}
+   d.pdf.layout.perSide=1
+   a.restoreConfirmedPrintGapText(d)
+   d.scaleSettings=next
+   if mode==printScaleCustom{
+    c.lastValidPercent=next.percent
+    c.setPercentText(localizedPrintScaleValue(next.percent,a.uiLocale!=uiEnglish))
+   }
+   a.applyPrintRange(d)
+   if mode==printScaleCustom{c.focusPercent()}
+   return true
+  }
   if d.nupOriginalMode!=nil{
    if !d.nupScaleChangeAvailable(){return true}
    next,n,ok:=printNUpScaleSelection(d.nupCount(),mode,getText(c.percentEdit),c.lastValidPercent)

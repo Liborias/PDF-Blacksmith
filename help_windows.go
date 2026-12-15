@@ -63,6 +63,10 @@ func (a *app) setFocusedHelp(handle uintptr) {
 }
 
 func (a *app) setTooltip(handle uintptr, label string) {
+	if d:=activePrintPreview; d!=nil && d.pdf.host==a {
+		a.setPrintDialogTooltip(d,handle,label)
+		return
+	}
 	if handle == 0 || label == "" || a.tooltipCaptions[handle].label == label {
 		return
 	}

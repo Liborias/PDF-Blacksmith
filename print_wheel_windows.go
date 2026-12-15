@@ -49,7 +49,7 @@ func (a *app) routePrintWheel(d *printPreviewDialog,wParam,lParam uintptr)bool{
   d.wheelRemainder%=120
   if ticks!=0{a.scrollPrintSettings(d,d.settingsOffset-ticks*a.scale(48))}
  case printWheelPreview:
-  if d.opening||d.session==nil||d.rangeError!=nil{return true}
+  if d.opening||d.previewSideCount()==0||d.rangeError!=nil{return true}
   c:=&d.zoomControls
   c.wheel+=delta
   ticks:=c.wheel/120
