@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -468,5 +469,94 @@ func TestPrintNUpPDFSuggestion(t *testing.T) {
 	}
 	if got, err := a.suggestPrintPDF("unknown", dir); err == nil || got != "" {
 		t.Fatal("unknown conversion")
+	}
+}
+
+func TestPrintNUpPDFManualDestination(t *testing.T) {
+	dir := t.TempDir()
+	file := func(name string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	v := &documentView{}
+	v.path, v.draft = file("original.pdf"), file("working.pdf")
+	other := &documentTab{}
+	other.content.path, other.content.draft = file("other.pdf"), file("draft.pdf")
+	a := &app{view: v, tabs: []*documentTab{other}, workDir: t.TempDir()}
+	reject := func(path string) {
+		t.Helper()
+		if _, err := a.inspectPrintPDFDestination(path); err == nil {
+			t.Fatal("accepted protected path", path)
+		}
+	}
+	for i, path := range []string{v.path, v.draft, other.content.path, other.content.draft} {
+		reject(path)
+		alias := filepath.Join(dir, fmt.Sprintf("alias-%d.pdf", i))
+		if err := os.Link(path, alias); err != nil {
+			t.Fatal(err)
+		}
+		reject(alias)
+	}
+	reject(filepath.Join(a.workDir, "new.pdf"))
+	reject(filepath.Join(dir, "bad.txt"))
+	reject("relative.pdf")
+	selectPath := func(path string) printPDFDestination {
+		t.Helper()
+		d, err := a.inspectPrintPDFDestination(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	noPrompt := func(string) bool { t.Fatal("unexpected confirmation"); return true }
+	fresh := selectPath(filepath.Join(dir, "fresh.pdf"))
+	if got, err := a.confirmPrintPDFDestination(fresh, false, noPrompt); err != nil || got != fresh.target.path {
+		t.Fatal(got, err)
+	}
+	file("fresh.pdf")
+	if got, err := a.confirmPrintPDFDestination(fresh, false, noPrompt); err == nil || got != "" {
+		t.Fatal("new file appeared")
+	}
+	copyPath := file("copy.pdf")
+	d := selectPath(copyPath)
+	if _, err := a.confirmPrintPDFDestination(d, false, noPrompt); err == nil {
+		t.Fatal("probe mismatch")
+	}
+	for _, ask := range []func(string) bool{nil, func(string) bool { return false }} {
+		if got, err := a.confirmPrintPDFDestination(d, true, ask); err != context.Canceled || got != "" {
+			t.Fatal("missing consent", err)
+		}
+	}
+	calls := 0
+	if got, err := a.confirmPrintPDFDestination(d, true, func(path string) bool {
+		calls++
+		return path == d.target.path
+	}); err != nil || got != d.target.path || calls != 1 {
+		t.Fatal("confirmation", got, err, calls)
+	}
+	if got, err := a.confirmPrintPDFDestination(d, true, func(string) bool {
+		other.content.path = copyPath
+		return true
+	}); err == nil || got != "" {
+		t.Fatal("opened while confirming")
+	}
+	other.content.path = ""
+	if got, err := a.confirmPrintPDFDestination(d, true, func(string) bool {
+		if err := os.Rename(copyPath, filepath.Join(dir, "moved.pdf")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(v.path, copyPath); err != nil {
+			t.Fatal(err)
+		}
+		return true
+	}); err == nil || got != "" {
+		t.Fatal("replaced with original alias")
+	}
+	if data, err := os.ReadFile(v.path); err != nil || string(data) != "original.pdf" {
+		t.Fatal("original changed")
 	}
 }

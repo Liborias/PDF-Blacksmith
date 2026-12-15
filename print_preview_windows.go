@@ -931,21 +931,7 @@ func (a *app) suggestPrintPDF(mode, initialDir string) (string, error) {
 		// No directory has been chosen yet. Return only a display name.
 		return stem + ".pdf", nil
 	}
-	protected := []printProtectedFile{{v.path, v.original}, {v.draft, v.draftInfo}}
-	for _, tab := range a.tabs {
-		c := a.contentOf(tab)
-		protected = append(protected, printProtectedFile{c.path, c.original}, printProtectedFile{c.draft, c.draftInfo})
-	}
-	// Windows may use an 8.3 alias for the parent of an open file.
-	// Resolve the directory independently even if the leaf has disappeared.
-	for i, source := range protected {
-		if source.path == "" {
-			continue
-		}
-		if parent, err := filepath.EvalSymlinks(filepath.Dir(source.path)); err == nil {
-			protected[i].path = filepath.Join(parent, filepath.Base(source.path))
-		}
-	}
+	protected := a.printPDFProtectedFiles()
 	for i := 1; i <= 1000; i++ {
 		name := stem
 		if i > 1 {
@@ -970,4 +956,84 @@ func (a *app) suggestPrintPDF(mode, initialDir string) (string, error) {
 		return path, nil
 	}
 	return "", errPrintOutputConflict
+}
+
+func (a *app) printPDFProtectedFiles() []printProtectedFile {
+	v := a.view
+	protected := []printProtectedFile{{v.path, v.original}, {v.draft, v.draftInfo}}
+	for _, tab := range a.tabs {
+		c := a.contentOf(tab)
+		protected = append(protected, printProtectedFile{c.path, c.original}, printProtectedFile{c.draft, c.draftInfo})
+	}
+	// Windows may use an 8.3 alias for the parent of an open file.
+	// Resolve the directory independently even if the leaf has disappeared.
+	for i, source := range protected {
+		if source.path == "" {
+			continue
+		}
+		if parent, err := filepath.EvalSymlinks(filepath.Dir(source.path)); err == nil {
+			protected[i].path = filepath.Join(parent, filepath.Base(source.path))
+		}
+	}
+	return protected
+}
+
+// UI preflight only. C5 must independently check export_target and
+// export_sources at publication, including their content digests.
+type printPDFDestination struct {
+	target printOutputTarget
+	view *documentView
+	tab *documentTab
+	original, draft string
+}
+
+func (a *app) inspectPrintPDFDestination(path string) (printPDFDestination, error) {
+	if a.view == nil || !filepath.IsAbs(path) {
+		return printPDFDestination{}, errPrintOutputInvalid
+	}
+	target, err := inspectPrintOutput(path, a.printPDFProtectedFiles())
+	if err != nil {
+		return printPDFDestination{}, err
+	}
+	if !a.safeSaveAsTarget(target.path) {
+		return printPDFDestination{}, errPrintOutputInvalid
+	}
+	return printPDFDestination{target, a.view, a.activeTab, a.view.path, a.view.draft}, nil
+}
+
+// Call after export_target_probe with its overwrite flag. Prompt once,
+// only for an existing unrelated file. Return the canonical path only.
+func (a *app) confirmPrintPDFDestination(d printPDFDestination, overwrite bool, confirm func(string) bool) (string, error) {
+	if overwrite != (d.target.existing != nil) {
+		return "", errPrintOutputChanged
+	}
+	check := func() error {
+		if a.view == nil || a.view != d.view || a.activeTab != d.tab ||
+			a.view.path != d.original || a.view.draft != d.draft {
+			return errPrintOutputChanged
+		}
+		if err := d.target.recheck(); err != nil {
+			return err
+		}
+		current, err := a.inspectPrintPDFDestination(d.target.path)
+		if err != nil {
+			return err
+		}
+		if current.target.path != d.target.path || (current.target.existing != nil) != overwrite {
+			return errPrintOutputChanged
+		}
+		return nil
+	}
+	if err := check(); err != nil {
+		return "", err
+	}
+	if overwrite {
+		if confirm == nil || !confirm(d.target.path) {
+			return "", context.Canceled
+		}
+		if err := check(); err != nil {
+			return "", err
+		}
+	}
+	return d.target.path, nil
 }
