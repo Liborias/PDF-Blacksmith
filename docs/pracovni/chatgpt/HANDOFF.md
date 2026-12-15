@@ -1469,4 +1469,13 @@ Schváleno „ok“ po 295.14. [Zadání C5](C5_PRINT_PDF_V1.md) vychází z UI 
 
 Znovu prošly 2 testy vzhledu a 4 testy separací s řízenými vzorky staženými z GitHubu. Skutečný výstup C5 zatím nebyl vytvořen. Zadání uloženo pro převzetí, bez zásahu do cizí větve, spuštění implementace, merge či EXE. Dokumentace nemění čítač **15/8**.
 
+### Doplňkové ověření předání plánu v1 ze dne 15. 12. 2026
+
+Na [UI a216235](https://github.com/Liborias/PDF-Blacksmith/tree/a216235206761dd8ade4fb6ad214e91f6b7343d0) doplněna místní kontrola kroku 295.7 a [podkladů pro C5](C5_PRINT_PDF_V1.md). Bez změn aplikace. Čítač zůstává **15/8**.
+
+- Linux amd64, Go 1.26.12. Prošly `go test -count=1 ./...` (367 hlavních testů, s podtesty 509, bez přeskočení), `go vet ./...` a všech 13 hlavních testů `go test -race -count=1 -run '^TestPrintNUpPDF' .`. Kodér vytvořil shodný [JSON v1](../../../testdata/print_pdf_v1/request.json) po odstranění formátovacích mezer.
+- Dočasný test mimo repozitář ověřil odmítnutí výměny pracovní kopie za jiný soubor se stejnou cestou, velikostí a časem změny. Ani při prázdném ICC nebo předem zrušené přípravě kodér nevydal data. Při převzetí musí C5 porovnat otisky skutečně použitých bajtů.
+- Při nezávislém přepočtu ze skutečných výřezů pěti stránek odpovídalo všech 20 rohů maticím plánu A3 na šířku, 4 + 1. Pátá stránka má ve zdroji 0° a v plánu 90°. Vstupní PDF i JSON si zachovaly SHA-256. Znovu prošly 2 testy vzhledu a 4 testy separací na řízených vzorcích.
+- V [C5 bd3b9ec](https://github.com/Liborias/PDF-Blacksmith/blob/bd3b9ec0ce6073aed9828b35c72b06c71f9e1421/engine.py) dosud chybí příjem plánu v1. Skutečný výstup C5 tedy zůstává k ověření. Bez nového běhu Win32, tisku, ukládání z aplikace, zásahu do větve Codexu nebo sestavení EXE.
+
 **295.16 ke schválení** — Na straně UI navrhnout a otestovat pravidla dostupnosti výstupu podle potvrzené podpory plánu v1 v enginu a připravenosti náhledu. Při chybějící či neznámé podpoře ponechat jen náhled. Bez aktivace ukládání, zásahu do C5 a EXE.
