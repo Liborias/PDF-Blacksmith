@@ -1432,3 +1432,13 @@ Schváleno „ok“ po 295.10. Statická kontrola [UI 62ffe5b](https://github.co
 Pouze dokumentace. Bez spuštění testů aplikace, změn kódu, tisku, výstupního PDF, merge či EXE. Čítač zůstává **12/8**. Platí [koordinace](BUILD_COORDINATION.md).
 
 **295.12 ke schválení** — Připravit na UI větvi referenční JSON v1 generovaný skutečným Go kódem pro pět stránek na dvou listech A3 na šířku (4 + 1), s otočením, posunutým CropBoxem, volbami obsahu a převodu. Přidat test shody a očekávané výsledky pro převzetí C5. Bez úprav enginu, aktivace ukládání či EXE.
+
+## 15. prosince 2026 · 295.12 · Referenční požadavek pro C5
+
+Schváleno „ok“ po 295.11. [Commit 6d90629](https://github.com/Liborias/PDF-Blacksmith/commit/6d90629535536fcf435e9094e6b818c9e35bfbfc) vychází z eb53008. Všech pět souborů ověřeno zpětným načtením.
+
+- [Sada pro Codex](../../../testdata/print_pdf_v1/README.md) obsahuje [source.pdf](../../../testdata/print_pdf_v1/source.pdf) s chráněnými konci řádků a [request.json](../../../testdata/print_pdf_v1/request.json). SHA-256 zdroje 28bc1766bc7aa4b6d01d2851cdbcf4f16f736caf54e4ab9678bf7de6d9ebc281. Lokálně PyMuPDF otevřelo zdroj bez oprav a vykreslilo pět očíslovaných stránek. Na první je jeden widget a jedna poznámka.
+- [TestPrintNUpPDFReferenceV1](../../../print_nup_test.go) reprodukuje zadanou geometrii v Go, sestavuje skutečný JSON a porovnává jej po odstranění mezer v referenci. Dva listy A3 na šířku, 4 + 1, otočení 0/90/180/270/90°, páté jen pracovní, posunutý CropBox. Formuláře ano, poznámky ne, šedá Gamma 2.2, kontrola 150 dpi, bez rastrové opravy. [Windows CI 49628552126](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49628552126) uspělo včetně shody JSON a 115/115 dosavadních integračních testů PDF.
+- Čítač **13/8** za nový číslovaný krok s předávací sadou. Bez zásahu do enginu, větve Codexu bd3b9ec0ce60, ukládání a EXE. Výsledné listy, vzhled polí a separace jsou očekávání pro budoucí test C5. Před EXE platí [koordinace](BUILD_COORDINATION.md).
+
+**295.13 ke schválení** — Připravit samostatnou kontrolu výsledných listů pro Codex nad referencí 295.12. Ověřit počet a rozměry listů, polohu značek, prázdné buňky, trojúhelník pole a nepřítomnost poznámky na řízených správných i chybných vzorcích v paměti. Oddělit tuto kontrolu od pozdějšího ověření separací. Bez změn C5, ukládání v aplikaci nebo EXE.
