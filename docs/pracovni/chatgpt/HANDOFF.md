@@ -1510,3 +1510,13 @@ Schváleno „ok“ po 295.17. [Commit fcac3cc](https://github.com/Liborias/PDF-
 - Čítač **18/8**. Pravidla ověřena simulovaným potvrzením. Skutečný dialog a propojení s kontrolou enginu zatím neaktivní. Bez výstupu PDF z aplikace, EXE, změn C5 nebo větve Codexu bd3b9ec0ce60.
 
 **295.19 ke schválení** — Připravit na straně UI propojení ručně vybraného cíle s existujícím protokolem export_target_probe. Navázat odpověď na konkrétní požadavek, zdroj, cíl a aktivní tiskový dialog. Otestovat simulované úspěšné, opožděné a chybné odpovědi, bez dvojího potvrzení, aktivace ukládání, zásahu do C5 nebo EXE.
+
+## 15. prosince 2026 · 295.19 · Vazba tiskového plánu na kontrolu cíle
+
+Schváleno „ok“ po 295.18. [Commit 8faab3a](https://github.com/Liborias/PDF-Blacksmith/commit/8faab3a815c6320d861c47370b83e8c04d656c3f) navazuje na 8f96ef5. Zpětně ověřeny všechny tři soubory.
+
+- [Kontrola cíle](../../../print_pdf_probe_windows.go) používá startExportTargetProbe, export_target_probe a při běžném volání runOperationContext. Na pozadí sestaví plán a porovná vrácené cesty, přítomnost cíle a SHA-256 pracovní verze s plánem. Neprůhledné snímky export_sources a export_target předává dál pro finální ověření v C5. Požadavek je vázán na dialog, generaci, dokument, zdroj, cíl, plán, obsah a volby. Převzetí odpovědi je neblokující a jednorázové. Před potvrzením i po něm ověřuje aktuálnost. Pro existující cíl použít pouze tento dotaz, neopakovat jej ve finishExportSelection.
+- [Dialog](../../../print_preview_windows.go) ruší kontrolu spolu s přípravou. [Win32 test](../../../print_pdf_target_windows_test.go) se simulovanou odpovědí pro pracovní soubor bez samostatného originálu pokrývá chybu enginu, chybnou cestu, zdroj, otisk, nahrazení požadavku, nesouhlas, souhlas a opakované převzetí. [Windows CI 49638201696](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49638201696) uspělo včetně 115/115 integračních testů PDF.
+- Čítač **19/8**. Funkční celek pokračuje. Nová cesta zatím volána jen z testu. Bez skutečného dialogu, zápisu výstupního PDF, pracovního EXE, změn C5 nebo větve Codexu bd3b9ec0ce60.
+
+**295.20 ke schválení** — Ověřit shodu s reálnými odpověďmi Pythonu export_target_probe pro samostatný originál a pracovní kopii, nový i existující cíl. Otestovat pořadí obou zdrojů, odmítnutí jejich záměny a kontrolu nového cíle bez dotazu. Bez změny C5, aktivace ukládání nebo sestavení EXE.
