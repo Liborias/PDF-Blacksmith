@@ -7,6 +7,8 @@ import (
  "image/png"
  "math"
  "os"
+ "path/filepath"
+ "strings"
  "reflect"
  "errors"
  "syscall"
@@ -902,4 +904,60 @@ func (d *printPreviewDialog) printPDFPlanReady() bool {
 		d.planV1 && d.planV1Generation == d.generation && !d.opening &&
 		!d.failed && !d.running && d.rangeError == nil && !d.nupControls.gapInvalid &&
 		d.preparation == nil && d.previewReady()
+}
+
+// Suggestion only. The final choice must still pass the guarded export
+// transaction. Pass the user-facing initial directory for untitled files.
+func (a *app) suggestPrintPDF(mode, initialDir string) (string, error) {
+	if a.view == nil {
+		return "", errPrintOutputInvalid
+	}
+	switch mode {
+	case "", "unchanged", "gray", "rich_black", "k_cmyk":
+	default:
+		return "", errPrintPDFConversion
+	}
+	v := a.view
+	dir, stem := initialDir, "Dokument"
+	if v.path != "" && !strings.EqualFold(filepath.Clean(v.path), filepath.Clean(v.draft)) {
+		dir = filepath.Dir(v.path)
+		name := filepath.Base(v.path)
+		if base := strings.TrimSuffix(name, filepath.Ext(name)); base != "" {
+			stem = base
+		}
+	}
+	stem += "-Tisk" + pdfConversionSuffix(mode)
+	if dir == "" {
+		// No directory has been chosen yet. Return only a display name.
+		return stem + ".pdf", nil
+	}
+	protected := []printProtectedFile{{v.path, v.original}, {v.draft, v.draftInfo}}
+	for _, tab := range a.tabs {
+		c := a.contentOf(tab)
+		protected = append(protected, printProtectedFile{c.path, c.original}, printProtectedFile{c.draft, c.draftInfo})
+	}
+	for i := 1; i <= 1000; i++ {
+		name := stem
+		if i > 1 {
+			name += fmt.Sprintf(" (%d)", i)
+		}
+		path := filepath.Join(dir, name+".pdf")
+		if _, err := os.Lstat(path); err == nil {
+			continue
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+		target, err := inspectPrintOutput(path, protected)
+		if errors.Is(err, errPrintOutputConflict) || target.existing != nil {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if !a.safeSaveAsTarget(target.path) {
+			return "", errPrintOutputInvalid
+		}
+		return path, nil
+	}
+	return "", errPrintOutputConflict
 }

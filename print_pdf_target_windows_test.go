@@ -422,3 +422,51 @@ func TestPrintNUpPDFSupport(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintNUpPDFSuggestion(t *testing.T) {
+	dir := t.TempDir()
+	work := t.TempDir()
+	v := &documentView{}
+	a := &app{view: v, workDir: work}
+	v.path = filepath.Join(dir, "Žlutý.katalog.PDF")
+	v.draft = filepath.Join(work, "private-123.pdf")
+	check := func(mode, initial, want string) {
+		t.Helper()
+		got, err := a.suggestPrintPDF(mode, initial)
+		if err != nil || got != want {
+			t.Fatalf("%q: got %q, want %q (%v)", mode, got, want, err)
+		}
+	}
+	for mode, suffix := range map[string]string{
+		"": "", "unchanged": "", "gray": "-Gray", "rich_black": "-cista-cerna", "k_cmyk": "-K-CMYK",
+	} {
+		check(mode, work, filepath.Join(dir, "Žlutý.katalog-Tisk"+suffix+".pdf"))
+	}
+	first := filepath.Join(dir, "Žlutý.katalog-Tisk.pdf")
+	if err := os.WriteFile(first, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	second := filepath.Join(dir, "Žlutý.katalog-Tisk (2).pdf")
+	if err := os.Mkdir(second, 0700); err != nil {
+		t.Fatal(err)
+	}
+	tab := &documentTab{}
+	tab.content.path = filepath.Join(dir, "Žlutý.katalog-Tisk (3).PDF")
+	tab.content.draft = filepath.Join(dir, "Žlutý.katalog-Tisk (4).pdf")
+	a.tabs = []*documentTab{tab}
+	check("", "", filepath.Join(dir, "Žlutý.katalog-Tisk (5).pdf"))
+	if data, err := os.ReadFile(first); err != nil || string(data) != "keep" {
+		t.Fatal("changed existing output")
+	}
+	v.path = ""
+	check("", "", "Dokument-Tisk.pdf")
+	check("gray", dir, filepath.Join(dir, "Dokument-Tisk-Gray.pdf"))
+	v.path = v.draft
+	check("", dir, filepath.Join(dir, "Dokument-Tisk.pdf"))
+	if got, err := a.suggestPrintPDF("", work); err == nil || got != "" {
+		t.Fatal("private directory")
+	}
+	if got, err := a.suggestPrintPDF("unknown", dir); err == nil || got != "" {
+		t.Fatal("unknown conversion")
+	}
+}
