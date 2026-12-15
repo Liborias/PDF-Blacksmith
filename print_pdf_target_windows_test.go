@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"testing"
+	"time"
 	"unsafe"
 )
 
@@ -198,16 +199,34 @@ func testPrintPDFControls(t *testing.T, a *app) {
 			t.Fatal("accepted", reason)
 		}
 	}
+	startJob := func() *printPDFPreparation {
+		t.Helper()
+		job, err := a.preparePrintPDF(d)
+		if err != nil {
+			t.Fatal("prepare", err)
+		}
+		return job
+	}
+	finish := func(job *printPDFPreparation, stale bool) []byte {
+		t.Helper()
+		select {
+		case <-job.done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("worker timeout")
+		}
+		data, err, complete := a.pollPrintPDFPreparation(job)
+		if !complete || (stale && (err != errPrintPDFVersion || data != nil)) ||
+			(!stale && (err != nil || len(data) == 0)) {
+			t.Fatal("completion", stale, complete, err)
+		}
+		if _, _, again := a.pollPrintPDFPreparation(job); again {
+			t.Fatal("duplicate completion")
+		}
+		return data
+	}
 	capture := func(mode string) printPDFRequestV1 {
 		t.Helper()
-		s, preview, err := a.capturePrintPDF(d)
-		if err != nil {
-			t.Fatal(mode, "capture", err)
-		}
-		data, err := s.encode(preview)
-		if err != nil {
-			t.Fatal(mode, "encode", err)
-		}
+		data := finish(startJob(), false)
 		var r printPDFRequestV1
 		if err := json.Unmarshal(data, &r); err != nil || r.Conversion.Mode != mode ||
 			r.Version != 1 || r.Forms != d.printContent.Forms || r.Notes != d.printContent.Notes ||
@@ -241,7 +260,13 @@ func testPrintPDFControls(t *testing.T, a *app) {
 		len(k.Sheets[0]) != 4 || k.Sheets[1][0].Page != 1 {
 		t.Fatal("K output", k)
 	}
+	closed := startJob()
+	activePrintPreview = nil
+	finish(closed, true)
+	activePrintPreview = d
+	oldColor := startJob()
 	change(p.mode, "k")
+	finish(oldColor, true)
 	command(printPDFRaster, 0, p.raster)
 	gray := capture("gray").Conversion
 	if !gray.AllowRaster || gray.RepairDPI == 0 || gray.KProfile != "" || gray.ProofDPI == 0 {
@@ -261,6 +286,7 @@ func testPrintPDFControls(t *testing.T, a *app) {
 		t.Fatal("restored raster consent", c)
 	}
 	change(p.mode, "k_cmyk")
+	oldContent := startJob()
 	before := d.generation
 	d.running = true
 	command(previewPrintContentForms, 0, d.contentControls.forms)
@@ -270,6 +296,7 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	d.running = false
 	reject("missing refreshed preview")
 	ready()
+	finish(oldContent, true)
 	if r := capture("k_cmyk"); r.Forms || !r.Notes || !k.Forms {
 		t.Fatal("content snapshot")
 	}
@@ -283,6 +310,9 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	if d.previewSideCount() != 2 {
 		t.Fatal("custom range")
 	}
+	ready()
+	oldTarget := startJob()
+	d.running = true
 	// Simulate a previously prepared queue without constructing a DC.
 	system := &printSession{metrics: printPaperMetrics{2550, 3300, 25, 25, 2500, 3250, 300, 300},
 		req: request{View: &viewRequest{PrintContent: &opts}}, sidePlan: printNUpPlan{columns: 1, rows: 1}}
@@ -294,6 +324,7 @@ func testPrintPDFControls(t *testing.T, a *app) {
 		d.scaleSettings.mode != printScaleFit || d.printContent.Notes || d.previewSideCount() != 5 {
 		t.Fatal("system restore", d.rangeError)
 	}
+	finish(oldTarget, true)
 	reject("system printer")
 	sendMessage.Call(d.printerCombo, 0x014e, 0, 0)
 	command(previewPrintPrinter, 1, d.printerCombo)

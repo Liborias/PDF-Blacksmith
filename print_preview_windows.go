@@ -6,6 +6,7 @@ import (
  "image/png"
  "math"
  "os"
+ "reflect"
  "errors"
  "syscall"
  "sync/atomic"
@@ -792,4 +793,56 @@ func (a *app) capturePrintPDF(d *printPreviewDialog) (printPDFSnapshot, printPDF
 	return printPDFSnapshot{path: path, original: d.original, layout: p.layout, pages: d.pages,
 		positions: positions, geometry: p.geometry, scale: d.scaleSettings, gaps: d.nupControls.gaps,
 		forms: d.printContent.Forms, notes: d.printContent.Notes, colors: colors}, p.preview, nil
+}
+
+// Only the UI thread starts and polls a preparation. The worker receives
+// immutable document and preview snapshots, never a window or app pointer.
+type printPDFPreparation struct {
+	dialog     *printPreviewDialog
+	view       *documentView
+	generation uint64
+	input      printPDFSnapshot
+	shown      printPDFPreview
+	done       <-chan struct{}
+	result     *printPDFPrepared
+}
+
+type printPDFPrepared struct {
+	data []byte
+	err  error
+}
+
+func (a *app) preparePrintPDF(d *printPreviewDialog) (*printPDFPreparation, error) {
+	input, shown, err := a.capturePrintPDF(d)
+	if err != nil {
+		return nil, err
+	}
+	done := make(chan struct{})
+	result := new(printPDFPrepared)
+	job := &printPDFPreparation{d, a.view, d.generation, input, shown, done, result}
+	go func() {
+		defer close(done) // completion never waits for a closed dialog
+		result.data, result.err = input.encode(shown)
+	}()
+	return job, nil
+}
+
+// Pending returns false. A completed result can be consumed only once.
+// Reject a stale dialog before reading any of its native controls.
+func (a *app) pollPrintPDFPreparation(job *printPDFPreparation) ([]byte, error, bool) {
+	select {
+	case <-job.done:
+		job.done = nil
+	default:
+		return nil, nil, false
+	}
+	d := job.dialog
+	if d != activePrintPreview || a.view != job.view || d.generation != job.generation || !d.pdf.active {
+		return nil, errPrintPDFVersion, true
+	}
+	input, shown, err := a.capturePrintPDF(d)
+	if err != nil || !reflect.DeepEqual(input, job.input) || !reflect.DeepEqual(shown, job.shown) {
+		return nil, errPrintPDFVersion, true
+	}
+	return job.result.data, job.result.err, true
 }
