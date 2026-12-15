@@ -1,0 +1,166 @@
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"strings"
+)
+
+// Only the UI owns the active probe. Worker fields are read after delivery.
+type printPDFProbe struct {
+	key exportProbeKey
+	dest printPDFDestination
+	input printPDFSnapshot
+	shown printPDFPreview
+	cancel context.CancelFunc
+	result <-chan exportProbeResult
+	sources, plan json.RawMessage
+}
+
+type printPDFVerified struct {
+	path string
+	approval exportTargetApproval
+	sources, plan json.RawMessage
+}
+
+func (d *printPreviewDialog) cancelPrintPDFProbe() {
+	if p := d.pdfProbe; p != nil {
+		d.pdfProbe = nil
+		p.cancel()
+	}
+}
+
+// Keep Python-owned file identities opaque. Check the envelope, paths
+// and working digest before displaying any overwrite question.
+func printPDFProbeSnapshot(raw json.RawMessage, path string, exists bool) (string, bool) {
+	approval, err := newExportTargetApproval(raw)
+	var v struct {
+		Path string
+		Parent, State []string
+		SHA256 string
+	}
+	if err != nil || approval.Overwrite != exists || json.Unmarshal(raw, &v) != nil ||
+		len(v.Parent) != 2 || !filepath.IsAbs(v.Path) || !strings.EqualFold(filepath.Clean(v.Path), filepath.Clean(path)) {
+		return "", false
+	}
+	if !exists {
+		return "", true
+	}
+	_, err = hex.DecodeString(v.SHA256)
+	return v.SHA256, len(v.State) == 6 && len(v.SHA256) == 64 && err == nil
+}
+
+func (a *app) startPrintPDFProbe(d *printPreviewDialog, path string, run func(context.Context, request) response) (*printPDFProbe, error) {
+	if d == nil || d != activePrintPreview {
+		return nil, errPrintPDFVersion
+	}
+	d.cancelPrintPDFProbe()
+	if !d.printPDFPlanReady() {
+		return nil, errPrintPDFVersion
+	}
+	input, shown, err := a.capturePrintPDF(d)
+	if err != nil {
+		return nil, err
+	}
+	dest, err := a.inspectPrintPDFDestination(path)
+	if err != nil {
+		return nil, err
+	}
+	original := dest.original
+	if original == "" {
+		original = input.path
+	}
+	if run == nil {
+		run = runOperationContext
+	}
+	a.exportProbeSerial++
+	key := exportProbeKey{Generation: a.exportProbeSerial, Revision: d.generation,
+		Document: dest.original, Source: input.path, Original: original, Destination: dest.target.path}
+	ctx, cancel := context.WithCancel(context.Background())
+	p := &printPDFProbe{key: key, dest: dest, input: input, shown: shown, cancel: cancel}
+	d.pdfProbe = p
+	p.result = startExportTargetProbe(ctx, key, func(ctx context.Context, k exportProbeKey) (json.RawMessage, error) {
+		plan, err := input.encodeContext(ctx, shown)
+		if err != nil {
+			return nil, err
+		}
+		reply := run(ctx, request{Action: "export_target_probe", Input: k.Source,
+			ReplaceDocument: k.Original, Output: k.Destination})
+		if reply.Status != "ok" || reply.View == nil {
+			return nil, errors.New("print PDF target probe failed")
+		}
+		v := reply.View
+		if _, ok := printPDFProbeSnapshot(v.ExportTarget, k.Destination, dest.target.existing != nil); !ok {
+			return nil, errPrintOutputChanged
+		}
+		paths := []string{k.Source}
+		if k.Source != k.Original {
+			paths = append(paths, k.Original)
+		}
+		var sources []json.RawMessage
+		var header struct { Digest string `json:"source_sha256"` }
+		if json.Unmarshal(v.ExportSources, &sources) != nil || len(sources) != len(paths) ||
+			json.Unmarshal(plan, &header) != nil {
+			return nil, errPrintPDFVersion
+		}
+		for i, path := range paths {
+			digest, ok := printPDFProbeSnapshot(sources[i], path, true)
+			if !ok || i == 0 && digest != header.Digest {
+				return nil, errPrintPDFVersion
+			}
+		}
+		p.sources, p.plan = append(json.RawMessage(nil), v.ExportSources...), plan
+		return v.ExportTarget, nil
+	})
+	return p, nil
+}
+
+var errPrintPDFPending = errors.New("print PDF probe pending")
+
+// Consume the matching worker response once, including across modal reentry.
+// The returned data still requires C5 transaction checks before publication.
+func (a *app) finishPrintPDFProbe(d *printPreviewDialog, p *printPDFProbe, confirm func(string) bool) (printPDFVerified, error) {
+	var empty printPDFVerified
+	if d == nil || p == nil || d.pdfProbe != p || p.result == nil {
+		return empty, errPrintPDFVersion
+	}
+	var result exportProbeResult
+	select {
+	case result = <-p.result:
+	default:
+		return empty, errPrintPDFPending
+	}
+	p.result = nil
+	defer func() {
+		if d.pdfProbe == p {
+			d.cancelPrintPDFProbe()
+		}
+	}()
+	current := func() bool {
+		if d.pdfProbe != p || !d.printPDFPlanReady() || d.generation != p.key.Revision ||
+			a.exportProbeSerial != p.key.Generation {
+			return false
+		}
+		input, shown, err := a.capturePrintPDF(d)
+		return err == nil && reflect.DeepEqual(input, p.input) && reflect.DeepEqual(shown, p.shown)
+	}
+	approval, err := result.approvalFor(p.key)
+	if err != nil {
+		return empty, err
+	}
+	if !current() || len(p.plan) == 0 || len(p.sources) == 0 {
+		return empty, errPrintPDFVersion
+	}
+	path, err := a.confirmPrintPDFDestination(p.dest, approval.Overwrite, confirm)
+	if err != nil {
+		return empty, err
+	}
+	if !current() {
+		return empty, errPrintPDFVersion
+	}
+	return printPDFVerified{path, approval, p.sources, p.plan}, nil
+}

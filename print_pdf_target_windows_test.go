@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -276,6 +277,7 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	}
 	confirmed = true
 	ready()
+	testPrintPDFProbe(t, a, d)
 	k := capture("k_cmyk")
 	if k.Conversion.KProfile != "fogra39" || k.Conversion.GrayProfile != "gamma22" ||
 		k.Conversion.AllowRaster || k.Conversion.RepairDPI != 0 || !k.Forms || !k.Notes ||
@@ -558,5 +560,88 @@ func TestPrintNUpPDFManualDestination(t *testing.T) {
 	}
 	if data, err := os.ReadFile(v.path); err != nil || string(data) != "original.pdf" {
 		t.Fatal("original changed")
+	}
+}
+
+func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
+	t.Helper()
+	output := filepath.Join(t.TempDir(), "copy.pdf")
+	if err := os.WriteFile(output, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := func(path string) json.RawMessage {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		raw, _ := json.Marshal(map[string]any{"version": 1, "path": path, "parent": []string{"1","2"},
+			"state": []string{"1","2","3","4","5","6"}, "sha256": fmt.Sprintf("%x", sha256.Sum256(data))})
+		return raw
+	}
+	start := func(fault string) *printPDFProbe {
+		t.Helper()
+		p, err := a.startPrintPDFProbe(d, output, func(ctx context.Context, req request) response {
+			if req.Action != "export_target_probe" || req.Input != req.ReplaceDocument || fault == "engine" {
+				return operationError("probe")
+			}
+			target, source := snapshot(req.Output), snapshot(req.Input)
+			switch fault {
+			case "path":
+				target = source
+			case "source":
+				source = target
+			case "digest":
+				var fields map[string]any
+				json.Unmarshal(source, &fields)
+				fields["sha256"] = fmt.Sprintf("%064d", 0)
+				source, _ = json.Marshal(fields)
+			}
+			sources, _ := json.Marshal([]json.RawMessage{source})
+			return response{Status: "ok", View: &viewResponse{ExportTarget: target, ExportSources: sources}}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	calls := 0
+	finish := func(p *printPDFProbe, accept bool) (printPDFVerified, error) {
+		t.Helper()
+		until := time.Now().Add(10*time.Second)
+		for {
+			got, err := a.finishPrintPDFProbe(d, p, func(path string) bool {
+				calls++
+				return accept && path == p.key.Destination
+			})
+			if err != errPrintPDFPending {
+				return got, err
+			}
+			if time.Now().After(until) {
+				t.Fatal("probe timeout")
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	for _, fault := range []string{"engine", "path", "source", "digest"} {
+		if got, err := finish(start(fault), true); err == nil || got.path != "" || calls != 0 {
+			t.Fatal("accepted invalid probe", fault)
+		}
+	}
+	old := start("")
+	next := start("")
+	if _, err := finish(old, true); err == nil || calls != 0 {
+		t.Fatal("late reply")
+	}
+	if _, err := finish(next, false); err != context.Canceled || calls != 1 {
+		t.Fatal("declined", err)
+	}
+	p := start("")
+	got, err := finish(p, true)
+	if err != nil || got.path != p.key.Destination || !got.approval.Overwrite ||
+		len(got.plan) == 0 || len(got.sources) == 0 || calls != 2 {
+		t.Fatal("approval", err, calls)
+	}
+	if _, err := finish(p, true); err == nil || calls != 2 {
+		t.Fatal("duplicate prompt")
 	}
 }

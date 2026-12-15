@@ -35,6 +35,7 @@ const (
 type printPreviewDialog struct {
  planV1Generation uint64
  planV1 bool
+ pdfProbe *printPDFProbe
  preparation *printPDFPreparation
  session *printSession
  pdf printPDFTarget
@@ -831,6 +832,7 @@ type printPDFPrepared struct {
 }
 
 func (d *printPreviewDialog) cancelPrintPDFPreparation() {
+	d.cancelPrintPDFProbe()
 	if job := d.preparation; job != nil {
 		d.preparation = nil
 		job.cancel()
