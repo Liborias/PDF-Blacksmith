@@ -17,3 +17,16 @@ Dva listy A3 na šířku, 420 × 297 mm, počátek vlevo dole, bez okrajů a mez
 Zbývající tři buňky druhého listu jsou prázdné. Rohy se vztahují k umístěnému výřezu. CropBox [10, 20, 410, 620] má 400 × 600 bodů. Úzký pruh vlevo mimo CropBox musí zmizet. První čtyři otočení jsou v PDF, páté existuje jen v pracovní verzi. Oříznout v clip_pt a použít matrix jednou na původní souřadnice.
 
 Na stránce 1 zachovat vytištěný vzhled zaškrtnutého pole (černý trojúhelník), potlačit poznámku (černý čtverec vlevo od něj). Červené rohové značky převést do šedi Gamma 2.2. Při kontrole 150 dpi mají být C, M, Y a případné přímé desky prázdné. Rastrová oprava není povolena. Zdroj musí zůstat beze změny. Tato očekávání pro výsledné PDF se ověří až po zapojení C5.
+
+## Nezávislá kontrola výstupu pro C5
+
+Spouštět z kořene repozitáře s Pythonem, PyMuPDF (ověřeno s 1.26.6) a Pillow s podporou Image.Resampling. Jde o vývojové nástroje mimo běhové prostředí aplikace.
+
+```sh
+python testdata/print_pdf_v1/test_output.py -v
+python testdata/print_pdf_v1/check_output.py cesta/k/vysledku.pdf
+```
+
+První příkaz vytváří v paměti správný vzorek a deset chybných variant. Druhý přijímá hotový výstup pouze pro tento případ. Při chybě končí nenulovým kódem. Kontrola počtu a geometrie předpokládá normalizované listy s počátkem (0, 0), bez dodatečného Rotate, s tolerancí 0,01 bodu pro hranice. Vizuální shoda se posuzuje samostatně při 144 dpi. Očekávaná poloha vychází z původních výřezů, umístění na střed a otočení páté stránky, nezávisle na maticích JSON.
+
+V šedém rastru se hodnoty pod 235 z 255 počítají jako kresba. U každé číslice, značky a trojúhelníku smí rozdíl masek zabrat nejvýše 16 % plochy očekávané kresby daného prvku kvůli zaokrouhlení a vykreslení písma. Jinde včetně místa poznámky a prázdných buněk nesmí zbýt kresba. Vizuální test nedokládá přesnost středů na setiny bodu, zachování vektorů, stav interaktivních polí ani čistotu separací. Ty vyžadují samostatnou kontrolu.
