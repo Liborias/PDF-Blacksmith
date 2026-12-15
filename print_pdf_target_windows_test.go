@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"testing"
@@ -53,11 +56,23 @@ func testPrintPDFControls(t *testing.T, a *app) {
 		printContent: opts, req: request{Action: "print_page", Input: "input.pdf", View: &viewRequest{
 			Box: "crop", PrintContent: &opts, ProofProfile: "fogra51", HidePlates: []string{"K"}}}}
 	activePrintPreview = d
+	d.req.Input = filepath.Join(t.TempDir(), "working.pdf")
+	if err := os.WriteFile(d.req.Input, []byte("working snapshot for digest"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.original, err = os.Stat(d.req.Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &documentView{}
+	v.draft, v.draftInfo = d.req.Input, d.original
+	a.view = v
 	defer a.releasePrintSettingsViewport(d)
 	defer a.releasePrintDialogTooltips(d)
 	d.pdf.geometry = make([]readerPageGeometry, 5)
 	for i, source := range []int{4, 5, 3, 2, 1} {
 		page, g := printPDFSample(source, 90, i*90%360, 1.5, [4]float64{-11, 30, 389, 610})
+		v.order = append(v.order, source)
 		d.pages = append(d.pages, page)
 		d.pdf.geometry[source-1] = g
 	}
@@ -177,6 +192,87 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	}
 	command(previewPrintOK, 0, d.print)
 	checkPrintPDFCanvas(t, a, d)
+	reject := func(reason string) {
+		t.Helper()
+		if _, _, err := a.capturePrintPDF(d); err == nil {
+			t.Fatal("accepted", reason)
+		}
+	}
+	capture := func(mode string) printPDFRequestV1 {
+		t.Helper()
+		s, preview, err := a.capturePrintPDF(d)
+		if err != nil {
+			t.Fatal(mode, "capture", err)
+		}
+		data, err := s.encode(preview)
+		if err != nil {
+			t.Fatal(mode, "encode", err)
+		}
+		var r printPDFRequestV1
+		if err := json.Unmarshal(data, &r); err != nil || r.Conversion.Mode != mode ||
+			r.Version != 1 || r.Forms != d.printContent.Forms || r.Notes != d.printContent.Notes ||
+			len(r.Sheets) != 2 || len(r.Sheets[1]) != 1 || d.previewCanSubmit() {
+			t.Fatalf("%s: %v %s", mode, err, data)
+		}
+		return r
+	}
+	ready := func() {
+		t.Helper()
+		side, ok := d.previewSide()
+		if !ok {
+			t.Fatal("no current sheet")
+		}
+		bitmaps := make([]*printBitmap, side.cells)
+		for i := range bitmaps {
+			bitmaps[i] = &printBitmap{width: 1, height: 1, pixels: []byte{0, 0, 0, 255}}
+		}
+		d.result <- printPreviewResult{generation: d.generation, bitmaps: bitmaps}
+		a.pollPrintPreview(d)
+	}
+	a.view = nil
+	reject("closed document")
+	a.view = v
+	reject("custom gray without ICC")
+	change(p.gray, "gamma22")
+	change(p.target, "fogra39")
+	k := capture("k_cmyk")
+	if k.Conversion.KProfile != "fogra39" || k.Conversion.GrayProfile != "gamma22" ||
+		k.Conversion.AllowRaster || k.Conversion.RepairDPI != 0 || !k.Forms || !k.Notes ||
+		len(k.Sheets[0]) != 4 || k.Sheets[1][0].Page != 1 {
+		t.Fatal("K output", k)
+	}
+	change(p.mode, "k")
+	command(printPDFRaster, 0, p.raster)
+	gray := capture("gray").Conversion
+	if !gray.AllowRaster || gray.RepairDPI == 0 || gray.KProfile != "" || gray.ProofDPI == 0 {
+		t.Fatal("gray consent", gray)
+	}
+	for _, mode := range []string{"rich_black", ""} {
+		change(p.mode, mode)
+		if mode == "" {
+			mode = "unchanged"
+		}
+		if c := capture(mode).Conversion; c != (printPDFConversion{Mode: mode}) {
+			t.Fatal("inactive settings", c)
+		}
+	}
+	change(p.mode, "k")
+	if c := capture("gray").Conversion; c.AllowRaster || c.RepairDPI != 0 {
+		t.Fatal("restored raster consent", c)
+	}
+	change(p.mode, "k_cmyk")
+	before := d.generation
+	d.running = true
+	command(previewPrintContentForms, 0, d.contentControls.forms)
+	if d.generation == before || d.previewReady() || d.printContent.Forms {
+		t.Fatal("content did not invalidate preview")
+	}
+	d.running = false
+	reject("missing refreshed preview")
+	ready()
+	if r := capture("k_cmyk"); r.Forms || !r.Notes || !k.Forms {
+		t.Fatal("content snapshot")
+	}
 	d.running = true
 	command(previewPrintScaleActual, 0, d.scaleControls.buttons[printScaleActual])
 	if d.nupCount() != 1 || d.scaleSettings.mode != printScaleActual {
@@ -198,17 +294,25 @@ func testPrintPDFControls(t *testing.T, a *app) {
 		d.scaleSettings.mode != printScaleFit || d.printContent.Notes || d.previewSideCount() != 5 {
 		t.Fatal("system restore", d.rangeError)
 	}
+	reject("system printer")
 	sendMessage.Call(d.printerCombo, 0x014e, 0, 0)
 	command(previewPrintPrinter, 1, d.printerCombo)
 	if d.session != nil || d.pdf.device != system || d.previewSideCount() != 2 || d.scaleSettings.mode != printScaleActual ||
 		p.mode.key() != "k_cmyk" || !d.printContent.Notes || d.rangeText != "1,3" || d.previewCanSubmit() {
 		t.Fatal("PDF restore")
 	}
+	ready()
+	if r := capture("k_cmyk"); r.Forms || !r.Notes || len(r.Sheets[0]) != 1 ||
+		r.Sheets[0][0].Page != 4 || r.Sheets[1][0].Page != 3 || r.Conversion != k.Conversion {
+		t.Fatal("restored request", r)
+	}
+	d.running = true
 	d.pdf.geometry[2] = readerPageGeometry{}
 	a.applyPrintRange(d)
 	if d.rangeError != errPrintPDFGeometry || d.previewSideCount() != 0 || d.previewReady() {
 		t.Fatal("missing source geometry")
 	}
+	reject("invalid geometry")
 }
 
 func checkPrintPDFCanvas(t *testing.T, a *app, d *printPreviewDialog) {

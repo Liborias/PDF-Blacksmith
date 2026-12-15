@@ -771,7 +771,7 @@ func (a *app) capturePrintPDF(d *printPreviewDialog) (printPDFSnapshot, printPDF
 	if d == nil || d != activePrintPreview || !d.setup || !d.pdf.active || d.pdf.host == nil ||
 		d.opening || d.rangeError != nil || d.nupControls.gapInvalid || d.failed || d.running ||
 		!d.previewReady() || d.req.View == nil || d.req.View.PrintContent == nil ||
-		*d.req.View.PrintContent != d.printContent || a.busy || !a.view.ready() {
+		*d.req.View.PrintContent != d.printContent || a.busy || a.view == nil || !a.view.ready() {
 		return empty, printPDFPreview{}, errPrintPDFGeometry
 	}
 	path, info := a.view.readSource()
