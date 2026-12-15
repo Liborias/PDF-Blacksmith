@@ -1479,3 +1479,14 @@ Na [UI a216235](https://github.com/Liborias/PDF-Blacksmith/tree/a216235206761dd8
 - V [C5 bd3b9ec](https://github.com/Liborias/PDF-Blacksmith/blob/bd3b9ec0ce6073aed9828b35c72b06c71f9e1421/engine.py) dosud chybí příjem plánu v1. Skutečný výstup C5 tedy zůstává k ověření. Bez nového běhu Win32, tisku, ukládání z aplikace, zásahu do větve Codexu nebo sestavení EXE.
 
 **295.16 ke schválení** — Na straně UI navrhnout a otestovat pravidla dostupnosti výstupu podle potvrzené podpory plánu v1 v enginu a připravenosti náhledu. Při chybějící či neznámé podpoře ponechat jen náhled. Bez aktivace ukládání, zásahu do C5 a EXE.
+
+## 15. prosince 2026 · 295.16 · Rozpoznání podpory tiskového plánu v1
+
+Schváleno „ok“ po 295.15. [Commit 4bfaeec](https://github.com/Liborias/PDF-Blacksmith/commit/4bfaeec1724275fb4aa6d08aa67d9de0e6a9d10b) navazuje na eebf29c včetně nezávislého ověření. Všechny čtyři soubory ověřeny zpětným načtením.
+
+- [Odpověď enginu](../../../runtime_windows.go) přijímá volitelné view.print_plan_version z print_page. [Návrh pro C5](C5_PRINT_PDF_V1.md) vyžaduje celé číslo 1 na všech obsazených buňkách aktuálního listu. Chybějící či jiné hodnoty nezablokují náhled. Při integraci zachovat souběžné změny runtime_windows.go z Codexu.
+- [Dialog](../../../print_preview_windows.go) váže potvrzení na aktuální generaci. printPDFPlanReady ověřuje také aktivní cíl, dokončený náhled a nepřítomnost chyby či probíhající přípravy. Jde o předpoklad budoucí integrace. Kontroly zdroje, voleb a cíle zůstávají samostatné. Uložení ani odeslání úlohy není aktivní.
+- [Testy](../../../print_pdf_target_windows_test.go) ověřily typ a verzi, neúplné a rozdílné odpovědi, ztrátu podpory, starou generaci, přechod na systémovou tiskárnu a blokování výstupu i při simulované podpoře. [Windows CI 49634491630](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49634491630) uspělo včetně 115/115 integračních testů PDF bez přeskočení. Skutečné C5 na bd3b9ec0ce60 dosud podporu nepotvrzuje.
+- Čítač **16/8**. Funkční celek pokračuje. Bez EXE, změn v C5, F1 či větvi Codexu. Před EXE platí [koordinace](BUILD_COORDINATION.md).
+
+**295.17 ke schválení** — Připravit na straně UI návrh názvu výstupní kopie pro vlastní tisk do PDF podle původního názvu dokumentu a zvoleného převodu. Využít stávající pravidla přípon a ochrany zdrojů, zabránit použití interního názvu pracovní kopie. Otestovat i neuložený dokument a kolize názvů. Bez otevření ukládacího dialogu, zápisu PDF, zásahů do C5 a sestavení EXE.
