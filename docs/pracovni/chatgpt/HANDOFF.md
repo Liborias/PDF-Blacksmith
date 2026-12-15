@@ -1392,3 +1392,13 @@ Schváleno „ok“ po 295.7. [Commit d0b1f26](https://github.com/Liborias/PDF-B
 - Čítač **10/8**. Funkční úkol pokračuje. Bez EXE, zápisu výsledného PDF, tisku, změn C5, F1 nebo větve Codexu bd3b9ec0ce60. Před EXE platí [koordinace](BUILD_COORDINATION.md).
 
 **295.9 ke schválení** — Připravit na straně Go výpočet otisků a sestavení JSON mimo vlákno Win32. Při návratu ověřit, že dialog, pracovní verze, plán, obsah i barevné volby stále odpovídají zachycenému požadavku. Otestovat zahození opožděného výsledku po změně voleb, přepnutí tiskového cíle nebo zavření dialogu. Bez spuštění C5, ukládání, tisku a sestavení EXE.
+
+## 15. prosince 2026 · 295.9 · Příprava požadavku na pozadí
+
+Schváleno „ok“ po 295.8. [Commit 6975858](https://github.com/Liborias/PDF-Blacksmith/commit/69758585fce676eb2c67d0b258b27b4ec71b0eb4) na základě 7fe85d5. Oba soubory ověřeny zpětným načtením.
+
+- [print_preview_windows.go](../../../print_preview_windows.go) zachytí stav v preparePrintPDF na vlákně UI. Samostatná gorutina ověří plán, spočítá SHA-256 a sestaví JSON bez přístupu k oknu. Předpokládá neměnné snímky stránek, geometrie a náhledu. pollPrintPDFPreparation nečeká, výsledek vydá jednou po kontrole dialogu, dokumentu, generace, cíle a znovu zachycených voleb a plánu. Při zavření pracovní úloha doběhne bez čekání na příjemce.
+- [Test skrytého okna](../../../print_pdf_target_windows_test.go) používá novou asynchronní cestu. Ověřeno odmítnutí po změně barev, formulářů, přechodu na systémovou tiskárnu a simulaci uzavření dialogu i ochrana proti dvojímu převzetí. [Windows CI 49619228887](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49619228887) uspělo včetně 115/115 integračních testů PDF bez přeskočení.
+- Čítač **11/8**. Funkční úkol pokračuje. Příprava je zatím volána z testů, bez připojení k ukládání či C5. Neměřena odezva velkých souborů v EXE. Bez tisku, výstupního PDF, pracovního EXE, změn F1 nebo větve Codexu bd3b9ec0ce60. Před EXE platí [koordinace](BUILD_COORDINATION.md).
+
+**295.10 ke schválení** — Doplnit přerušení výpočtu otisků PDF a ICC při zrušení přípravy či zavření dialogu. Ověřit na řízeném pomalém čtení, že se přestane číst mezi bloky, nevydá se neúplný požadavek a následující příprava uspěje. Bez spuštění C5, ukládání, tisku a sestavení EXE.
