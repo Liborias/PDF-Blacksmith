@@ -763,3 +763,33 @@ func (a *app) pollPrintPreview(d *printPreviewDialog) {
  default:
  }
 }
+
+// Capture only the active PDF controls. This does not enable submission.
+// Preview slices are immutable snapshots replaced on each range change.
+func (a *app) capturePrintPDF(d *printPreviewDialog) (printPDFSnapshot, printPDFPreview, error) {
+	var empty printPDFSnapshot
+	if d == nil || d != activePrintPreview || !d.setup || !d.pdf.active || d.pdf.host == nil ||
+		d.opening || d.rangeError != nil || d.nupControls.gapInvalid || d.failed || d.running ||
+		!d.previewReady() || d.req.View == nil || d.req.View.PrintContent == nil ||
+		*d.req.View.PrintContent != d.printContent || a.busy || !a.view.ready() {
+		return empty, printPDFPreview{}, errPrintPDFGeometry
+	}
+	path, info := a.view.readSource()
+	if path != d.req.Input || info == nil || d.original == nil || !os.SameFile(info, d.original) ||
+		!unchanged(path, d.original) {
+		return empty, printPDFPreview{}, errPrintPDFVersion
+	}
+	positions, err := printRangePositions(len(d.pages), d.current, d.selected, d.scope, d.rangeText, d.parity)
+	if err != nil {
+		return empty, printPDFPreview{}, err
+	}
+	p := &d.pdf
+	state := p.colors.state(p.host)
+	colors, ok := p.colors.selection(p.host, state)
+	if !ok || !state.context.valid {
+		return empty, printPDFPreview{}, errPrintPDFConversion
+	}
+	return printPDFSnapshot{path: path, original: d.original, layout: p.layout, pages: d.pages,
+		positions: positions, geometry: p.geometry, scale: d.scaleSettings, gaps: d.nupControls.gaps,
+		forms: d.printContent.Forms, notes: d.printContent.Notes, colors: colors}, p.preview, nil
+}
