@@ -936,6 +936,16 @@ func (a *app) suggestPrintPDF(mode, initialDir string) (string, error) {
 		c := a.contentOf(tab)
 		protected = append(protected, printProtectedFile{c.path, c.original}, printProtectedFile{c.draft, c.draftInfo})
 	}
+	// Windows may use an 8.3 alias for the parent of an open file.
+	// Resolve the directory independently even if the leaf has disappeared.
+	for i, source := range protected {
+		if source.path == "" {
+			continue
+		}
+		if parent, err := filepath.EvalSymlinks(filepath.Dir(source.path)); err == nil {
+			protected[i].path = filepath.Join(parent, filepath.Base(source.path))
+		}
+	}
 	for i := 1; i <= 1000; i++ {
 		name := stem
 		if i > 1 {
