@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -50,7 +51,27 @@ type printPDFSlot struct {
 var errPrintPDFVersion = errors.New("missing or changed print PDF input")
 var errPrintPDFConversion = errors.New("invalid print PDF conversion")
 
-func printPDFDigest(path string, original os.FileInfo) (string, error) {
+// Hide File.WriteTo so io.Copy checks cancellation between bounded reads.
+type printPDFBlockReader struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (r printPDFBlockReader) Read(buf []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	n, err := r.src.Read(buf)
+	if stopped := r.ctx.Err(); stopped != nil {
+		return 0, stopped
+	}
+	return n, err
+}
+
+func printPDFDigest(ctx context.Context, path string, original os.FileInfo) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if original == nil || !original.Mode().IsRegular() || original.Size() <= 0 {
 		return "", errPrintPDFVersion
 	}
@@ -70,13 +91,21 @@ func printPDFDigest(path string, original os.FileInfo) (string, error) {
 		return "", errPrintPDFVersion
 	}
 	h := sha256.New()
-	if n, err := io.Copy(h, f); err != nil || n != original.Size() || !same(f.Stat()) || !same(os.Stat(path)) {
+	n, err := io.Copy(h, printPDFBlockReader{ctx, f})
+	if err != nil {
+		return "", err
+	}
+	if n != original.Size() || !same(f.Stat()) || !same(os.Stat(path)) {
 		return "", errPrintPDFVersion
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func printPDFColors(in pdfConversion) (printPDFConversion, error) {
+	return printPDFColorsContext(context.Background(), in)
+}
+
+func printPDFColorsContext(ctx context.Context, in pdfConversion) (printPDFConversion, error) {
 	c, ok := resolvePDFConversion("", false, in)
 	if !ok || c != in {
 		return printPDFConversion{}, errPrintPDFConversion
@@ -91,7 +120,7 @@ func printPDFColors(in pdfConversion) (printPDFConversion, error) {
 		if err != nil {
 			return printPDFConversion{}, err
 		}
-		out.ICCSHA256, err = printPDFDigest(out.ICC, info)
+		out.ICCSHA256, err = printPDFDigest(ctx, out.ICC, info)
 		if err != nil {
 			return printPDFConversion{}, err
 		}
@@ -114,15 +143,22 @@ type printPDFSnapshot struct {
 
 // Run file IO away from the UI thread after capturing the modal state.
 func (s printPDFSnapshot) encode(shown printPDFPreview) ([]byte, error) {
+	return s.encodeContext(context.Background(), shown)
+}
+
+func (s printPDFSnapshot) encodeContext(ctx context.Context, shown printPDFPreview) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	fresh, ok := s.layout.preview(s.pages, s.positions, s.geometry, s.scale, s.gaps)
 	if !ok || len(fresh.plan.sides) == 0 || !reflect.DeepEqual(fresh, shown) {
 		return nil, errPrintPDFGeometry
 	}
-	colors, err := printPDFColors(s.colors)
+	colors, err := printPDFColorsContext(ctx, s.colors)
 	if err != nil {
 		return nil, err
 	}
-	digest, err := printPDFDigest(s.path, s.original)
+	digest, err := printPDFDigest(ctx, s.path, s.original)
 	if err != nil {
 		return nil, err
 	}
@@ -139,5 +175,12 @@ func (s printPDFSnapshot) encode(shown printPDFPreview) ([]byte, error) {
 		}
 		req.Sheets = append(req.Sheets, sheet)
 	}
-	return json.Marshal(req)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(req)
+	if stopped := ctx.Err(); stopped != nil {
+		return nil, stopped
+	}
+	return data, err
 }

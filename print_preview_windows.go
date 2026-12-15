@@ -1,6 +1,7 @@
 package main
 
 import (
+ "context"
  "fmt"
  "bytes"
  "image/png"
@@ -30,6 +31,7 @@ const (
 )
 
 type printPreviewDialog struct {
+ preparation *printPDFPreparation
  session *printSession
  pdf printPDFTarget
  index int
@@ -131,7 +133,7 @@ func (a *app) runPrintPreview(d *printPreviewDialog) uintptr {
  d.engine=&readerEngine{background:true}
  d.result=make(chan printPreviewResult,1)
  activePrintPreview=d
- defer func(){d.previewGeneration.Add(1);d.engine.close();activePrintPreview=nil}()
+ defer func(){d.cancelPrintPDFPreparation();d.previewGeneration.Add(1);d.engine.close();activePrintPreview=nil}()
  template:=struct{
  style,exStyle uint32
  count uint16
@@ -253,7 +255,8 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
    if !d.previewCanSubmit()||!validPrintSubmissionPlan(d.session.metrics,d.session.sidePlan,d.session.placements,len(d.session.pages),d.session.nupDeviceName,d.session.nupDeviceMode,d.session.nupProof){return 1}
    user32.NewProc("EndDialog").Call(hwnd,previewPrintOK)
   case previewPrintCancel:
-   user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
+   d.cancelPrintPDFPreparation()
+  user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
   case previewPrintProperties:
    a.editPrintPrinterProperties(d)
   case previewPrintRetry:
@@ -277,6 +280,7 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   return 0
  case wmClose:
   if d.opening {return 1}
+  d.cancelPrintPDFPreparation()
   user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
   return 1
  }
@@ -468,6 +472,7 @@ func (a *app) selectPrintPrinter(d *printPreviewDialog,index int) {
  }
  d.printerIndex=index
  a.resetPrintCapabilities(d)
+ d.cancelPrintPDFPreparation()
  d.generation++
  d.previewGeneration.Store(d.generation)
  d.bitmaps=nil
@@ -533,6 +538,7 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
   checked:=uintptr(0);if printScope(i)==d.scope {checked=1}
   sendMessage.Call(handle,0x00f1,checked,0)
  }
+ d.cancelPrintPDFPreparation()
  d.generation++
  d.previewGeneration.Store(d.generation)
  d.bitmaps=nil
@@ -561,6 +567,7 @@ func (a *app) applyPrintRange(d *printPreviewDialog) {
 
 func (a *app) updatePrintPreview(d *printPreviewDialog) {
  d.nupPending=printNUpPending{}
+ d.cancelPrintPDFPreparation()
  d.generation++
  d.previewGeneration.Store(d.generation)
  d.bitmaps=nil
@@ -798,6 +805,7 @@ func (a *app) capturePrintPDF(d *printPreviewDialog) (printPDFSnapshot, printPDF
 // Only the UI thread starts and polls a preparation. The worker receives
 // immutable document and preview snapshots, never a window or app pointer.
 type printPDFPreparation struct {
+	cancel     context.CancelFunc
 	dialog     *printPreviewDialog
 	view       *documentView
 	generation uint64
@@ -812,6 +820,13 @@ type printPDFPrepared struct {
 	err  error
 }
 
+func (d *printPreviewDialog) cancelPrintPDFPreparation() {
+	if job := d.preparation; job != nil {
+		d.preparation = nil
+		job.cancel()
+	}
+}
+
 func (a *app) preparePrintPDF(d *printPreviewDialog) (*printPDFPreparation, error) {
 	input, shown, err := a.capturePrintPDF(d)
 	if err != nil {
@@ -819,10 +834,13 @@ func (a *app) preparePrintPDF(d *printPreviewDialog) (*printPDFPreparation, erro
 	}
 	done := make(chan struct{})
 	result := new(printPDFPrepared)
-	job := &printPDFPreparation{d, a.view, d.generation, input, shown, done, result}
+	d.cancelPrintPDFPreparation()
+	ctx, cancel := context.WithCancel(context.Background())
+	job := &printPDFPreparation{cancel, d, a.view, d.generation, input, shown, done, result}
+	d.preparation = job
 	go func() {
 		defer close(done) // completion never waits for a closed dialog
-		result.data, result.err = input.encode(shown)
+		result.data, result.err = input.encodeContext(ctx, shown)
 	}()
 	return job, nil
 }
@@ -837,6 +855,10 @@ func (a *app) pollPrintPDFPreparation(job *printPDFPreparation) ([]byte, error, 
 		return nil, nil, false
 	}
 	d := job.dialog
+	if d.preparation != job {
+		return nil, errPrintPDFVersion, true
+	}
+	d.cancelPrintPDFPreparation()
 	if d != activePrintPreview || a.view != job.view || d.generation != job.generation || !d.pdf.active {
 		return nil, errPrintPDFVersion, true
 	}

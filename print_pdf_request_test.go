@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"io"
+	"time"
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
@@ -99,5 +102,49 @@ func TestPrintNUpPDFRequestColors(t *testing.T) {
 	got, err := printPDFColors(pdfConversion{mode: "gray", grayProfile: "custom", grayCustomICC: path, proofDPI: 75})
 	if err != nil || got.ICC != path || got.ICCSHA256 != fmt.Sprintf("%x", sha256.Sum256(payload)) {
 		t.Fatal(got, err)
+	}
+}
+
+type printPDFPausedReader struct {
+	started chan struct{}
+	resume  chan struct{}
+	reads   int
+}
+
+func (r *printPDFPausedReader) Read(p []byte) (int, error) {
+	r.reads++
+	if r.reads > 1 {
+		return 0, io.EOF
+	}
+	close(r.started)
+	<-r.resume
+	return copy(p, "first block"), nil
+}
+
+func TestPrintNUpPDFCancelDigest(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	src := &printPDFPausedReader{started: make(chan struct{}), resume: make(chan struct{})}
+	done := make(chan error, 1)
+	h := sha256.New()
+	go func() {
+		_, err := io.Copy(h, printPDFBlockReader{ctx, src})
+		done <- err
+	}()
+	select {
+	case <-src.started:
+	case <-time.After(5 * time.Second):
+		close(src.resume)
+		t.Fatal("read never started")
+	}
+	cancel()
+	close(src.resume)
+	select {
+	case err := <-done:
+		if err != context.Canceled || src.reads != 1 || !bytes.Equal(h.Sum(nil), sha256.New().Sum(nil)) {
+			t.Fatal("processed canceled block", err, src.reads)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reader did not stop")
 	}
 }

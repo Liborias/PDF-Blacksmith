@@ -260,6 +260,10 @@ func testPrintPDFControls(t *testing.T, a *app) {
 		len(k.Sheets[0]) != 4 || k.Sheets[1][0].Page != 1 {
 		t.Fatal("K output", k)
 	}
+	canceled := startJob()
+	d.cancelPrintPDFPreparation()
+	d.cancelPrintPDFPreparation()
+	finish(canceled, true)
 	closed := startJob()
 	activePrintPreview = nil
 	finish(closed, true)
