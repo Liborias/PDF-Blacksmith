@@ -1490,3 +1490,13 @@ Schváleno „ok“ po 295.15. [Commit 4bfaeec](https://github.com/Liborias/PDF-
 - Čítač **16/8**. Funkční celek pokračuje. Bez EXE, změn v C5, F1 či větvi Codexu. Před EXE platí [koordinace](BUILD_COORDINATION.md).
 
 **295.17 ke schválení** — Připravit na straně UI návrh názvu výstupní kopie pro vlastní tisk do PDF podle původního názvu dokumentu a zvoleného převodu. Využít stávající pravidla přípon a ochrany zdrojů, zabránit použití interního názvu pracovní kopie. Otestovat i neuložený dokument a kolize názvů. Bez otevření ukládacího dialogu, zápisu PDF, zásahů do C5 a sestavení EXE.
+
+## 15. prosince 2026 · 295.17 · Název tiskové kopie
+
+Schváleno „ok“ po 295.16. [Změna a2b0313](https://github.com/Liborias/PDF-Blacksmith/commit/a2b031309fbe3b9fe1f341603037e9cb9517321a) a [oprava f5b2d11](https://github.com/Liborias/PDF-Blacksmith/commit/f5b2d119bea90ab31599dc2c47e548a2179851d7) navazují na e456920. Zápisy ověřeny zpětným načtením.
+
+- [suggestPrintPDF](../../../print_preview_windows.go) bere původní název bez poslední přípony, přidá -Tisk, společný pdfConversionSuffix a .pdf. Neuložený dokument používá Dokument-Tisk.pdf a uživatelskou složku. Bez zvolené složky vrací jen jméno bez kontroly obsazenosti. Při kolizích zkouší (2) až (1000), potom vrátí chybu. Kontroluje soubory, adresáře, originály i pracovní kopie otevřených karet přes inspectPrintOutput a safeSaveAsTarget. Nic nerezervuje. Před zápisem musí proběhnout nová kontrola cíle v chráněné transakci.
+- [Test Windows](../../../print_pdf_target_windows_test.go) pokrývá všechny režimy, diakritiku, tečky, neuložený dokument, pracovní složku, neznámou konverzi a souběh kolizí. První běh odhalil rozdílné zápisy cesty k rodiči chybějícího souboru otevřené karty. Po sjednocení složek bez závislosti na existenci souboru [Windows CI 49636396155](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49636396155) uspělo včetně 115/115 integračních testů PDF.
+- Čítač **17/8**. Oprava stejného kroku nezvyšuje čítač. Bez aktivace dialogu, ukládání z aplikace, EXE a změn C5 či větve Codexu bd3b9ec0ce60.
+
+**295.18 ke schválení** — Připravit kontrolu ručně zvoleného cíle před předáním chráněnému exportu. Ověřit odmítnutí originálu, pracovní kopie, otevřených karet a jejich aliasů i po změně cesty. Odlišit nový cíl od existující cizí kopie vyžadující potvrzení. Bez otevření dialogu, přepsání souborů, zásahu do C5 a sestavení EXE.
