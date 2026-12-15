@@ -1442,3 +1442,13 @@ Schváleno „ok“ po 295.11. [Commit 6d90629](https://github.com/Liborias/PDF-
 - Čítač **13/8** za nový číslovaný krok s předávací sadou. Bez zásahu do enginu, větve Codexu bd3b9ec0ce60, ukládání a EXE. Výsledné listy, vzhled polí a separace jsou očekávání pro budoucí test C5. Před EXE platí [koordinace](BUILD_COORDINATION.md).
 
 **295.13 ke schválení** — Připravit samostatnou kontrolu výsledných listů pro Codex nad referencí 295.12. Ověřit počet a rozměry listů, polohu značek, prázdné buňky, trojúhelník pole a nepřítomnost poznámky na řízených správných i chybných vzorcích v paměti. Oddělit tuto kontrolu od pozdějšího ověření separací. Bez změn C5, ukládání v aplikaci nebo EXE.
+
+## 15. prosince 2026 · 295.13 · Kontrola vzhledu výsledných listů
+
+Schváleno „ok“ po 295.12. [Commit ae2c10b](https://github.com/Liborias/PDF-Blacksmith/commit/ae2c10bfecfe1ebb0d3631f095b6328a35f35e8a) navazuje na 21c25e8. Všechny tři soubory ověřeny zpětným načtením.
+
+- [Kontrola](../../../testdata/print_pdf_v1/check_output.py) pro referenci 4 + 1 nezávisle odvozuje očekávaný vzhled ze zdrojového PDF. Porovnává počet a rozměry listů a masky kresby při 144 dpi. [Návod a tolerance](../../../testdata/print_pdf_v1/README.md).
+- [Lokální test](../../../testdata/print_pdf_v1/test_output.py) s PyMuPDF 1.26.6 a Pillow přijal správný vzorek a odmítl deset variant v paměti. Chybný počet, rozměr, posun, otočení, záměna číslice 5 za 2, chybějící značka či trojúhelník, ponechaná poznámka, obsazená prázdná buňka a vynechaný ořez. Opraven falešný poplach kvůli vyhlazení značky na hranici buněk.
+- Čítač **14/8** za samostatný nástroj kontroly výstupu. Bez zásahu do aplikace, C5, ukládání a větve Codexu bd3b9ec0ce60. Bez Windows CI a EXE. Chybí reálný výstup C5. Vzhled nedokládá vektorovou strukturu ani čistotu desek. Před EXE platí [koordinace](BUILD_COORDINATION.md).
+
+**295.14 ke schválení** — Doplnit samostatnou kontrolu separací pro tuto referenci při 150 dpi. Prověřit přítomnost K na obou listech a odmítnutí nežádoucích C, M, Y a přímé barvy na řízených vzorcích. Využít existující mechanismus kontroly desek bez změn jádra C5, ukládání nebo sestavení EXE.
