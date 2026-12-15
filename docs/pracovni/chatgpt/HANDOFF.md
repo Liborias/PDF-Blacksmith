@@ -1500,3 +1500,13 @@ Schváleno „ok“ po 295.16. [Změna a2b0313](https://github.com/Liborias/PDF-
 - Čítač **17/8**. Oprava stejného kroku nezvyšuje čítač. Bez aktivace dialogu, ukládání z aplikace, EXE a změn C5 či větve Codexu bd3b9ec0ce60.
 
 **295.18 ke schválení** — Připravit kontrolu ručně zvoleného cíle před předáním chráněnému exportu. Ověřit odmítnutí originálu, pracovní kopie, otevřených karet a jejich aliasů i po změně cesty. Odlišit nový cíl od existující cizí kopie vyžadující potvrzení. Bez otevření dialogu, přepsání souborů, zásahu do C5 a sestavení EXE.
+
+## 15. prosince 2026 · 295.18 · Ruční výběr cíle tiskové kopie
+
+Schváleno „ok“ po 295.17. [Commit fcac3cc](https://github.com/Liborias/PDF-Blacksmith/commit/fcac3cc84bd33a8d0deb513f6fd1262922e1280d) navazuje na 864baab. Oba soubory ověřeny zpětným načtením.
+
+- [Kontrola cíle](../../../print_preview_windows.go) sdílí seznam chráněných cest s návrhem názvu. inspectPrintPDFDestination vyžaduje absolutní cestu PDF mimo pracovní složku a chrání originály i pracovní kopie včetně dalších otevřených karet. confirmPrintPDFDestination očekává příznak přepsání z ověřené odpovědi export_target_probe. Nový cíl nevyžaduje dotaz. U existujícího cizího souboru je nutný výslovný souhlas a opětovná kontrola cíle a otevřených dokumentů. Při integraci použít jediný dotaz a zachovat schválenou cestu i otisky pro ověření v transakci C5.
+- [Test Windows](../../../print_pdf_target_windows_test.go) ověřil přímé cesty a pevné odkazy, vznik souboru po výběru, nesoulad příznaku, chybějící či zamítnutý souhlas, jedno potvrzení, otevření v jiné kartě během dotazu a záměnu za pevný odkaz na originál. [Windows CI 49637222497](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49637222497) uspělo včetně 115/115 integračních testů PDF.
+- Čítač **18/8**. Pravidla ověřena simulovaným potvrzením. Skutečný dialog a propojení s kontrolou enginu zatím neaktivní. Bez výstupu PDF z aplikace, EXE, změn C5 nebo větve Codexu bd3b9ec0ce60.
+
+**295.19 ke schválení** — Připravit na straně UI propojení ručně vybraného cíle s existujícím protokolem export_target_probe. Navázat odpověď na konkrétní požadavek, zdroj, cíl a aktivní tiskový dialog. Otestovat simulované úspěšné, opožděné a chybné odpovědi, bez dvojího potvrzení, aktivace ukládání, zásahu do C5 nebo EXE.
