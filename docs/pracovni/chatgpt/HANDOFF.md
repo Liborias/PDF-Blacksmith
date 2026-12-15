@@ -1413,3 +1413,22 @@ Schváleno „ok“ po 295.9. [Commit 61a12ac](https://github.com/Liborias/PDF-B
 - Čítač **12/8**. Příprava nadále spouštěna jen v testech. Bez aktivace ukládání či tisku, bez EXE a změn C5, F1 nebo větve Codexu bd3b9ec0ce60. Před EXE platí [koordinace](BUILD_COORDINATION.md).
 
 **295.11 ke schválení** — Porovnat JSON v1 s aktuálním rozhraním C5 na pracovní a Codexově větvi. Ověřit, co už lze předat pro sestavení listů, tisknutelný obsah, převod a kontrolu výstupu. Zapsat konkrétní mezery a rozdělení práce do HANDOFF. Bez změn jádra, merge, ukládání či EXE. Samotná dokumentace čítač nezvyšuje.
+
+## 15. prosince 2026 · 295.11 · Porovnání JSON v1 s C5
+
+Schváleno „ok“ po 295.10. Statická kontrola [UI 62ffe5b](https://github.com/Liborias/PDF-Blacksmith/tree/62ffe5b5b0055921da52dae9e305af79983ec971) a [Codex bd3b9ec](https://github.com/Liborias/PDF-Blacksmith/tree/bd3b9ec0ce6073aed9828b35c72b06c71f9e1421). Bez otevřeného PR. Nepublikované změny nejsou viditelné.
+
+**Závěr.** [JSON v1](../../../print_pdf_request.go) zatím nelze přímo předat existujícímu exportu. V obou revizích byly porovnány runtime_windows.go, engine.py, proof.py a export_print_stage.py. V těchto osmi souborech žádný výskyt samostatných klíčů sheets, paper_pt, clip_pt, source_sha256, icc_sha256 ani print_pdf. Kontrola směrování v engine.py potvrzuje, že print_page vede do inspect_document a vykreslení stránky. Export bez zpracování plánu by mohl vytvořit PDF s původním stránkováním.
+
+| Oblast | Dostupné funkce a potřebné propojení |
+|---|---|
+| Plán | Zavést explicitní příjem verze a plánu. Odmítnout neznámou verzi, neplatné rozměry, odkazy, matice a nesoulad otisků. Z každého prvku sheets vytvořit jeden list paper_pt. Použít jen obsazené buňky, clip_pt v bodech listu před matrix, bez opakování rotace a měřítka. |
+| Obsah | proof.print_content_options očekává view.print_content.forms a notes při náhledu. stage_print_content pracuje s dočasnou kopií pro jednu stránku. Exportní include_notes a stage_print_notes nepokrývají samostatnou volbu polí. Při skládání zajistit tisknutelný vzhled hodnot a poznámek podle obou voleb a příznaků Print. Zachovat odmítnutí nepodporovaného skrytí XFA. |
+| Barvy | transform rozlišuje unchanged, gray, rich_black a k_cmyk. conversion.mode odpovídá color_mode. gray_profile, gray_custom_icc, k_profile a allow_raster patří do nejvyšší úrovně požadavku enginu. proof_dpi a repair_dpi čte export_settings z export. Neaktivní hodnoty doplnit z platných výchozích nastavení bez obnovení souhlasu s rastrováním. U unchanged stále sestavit listy. |
+| Ochrana | guarded_export ověřuje export_sources a schválení cíle export_target. Zachovat ochranu originálu i pracovní verze a kontrolu před zveřejněním kopie. Otisky v1 ověřit nad skutečně použitými daty PDF a ICC. Heslo zůstává mimo plán. Ověřit počet listů, MediaBox, ořez, vykreslení a podle režimu separace před zveřejněním. |
+
+**Rozdělení práce po schválení.** ChatGPT připraví na své větvi vzorové požadavky z Go a očekávané výsledky pro C5, později dialog cíle, průběh, zrušení a zpracování odpovědi. Codexu navrhnout příjem a validaci plánu, filtraci, sestavení vektorových listů a napojení na převod a kontrolu v chráněné transakci. V [enginu Codexu](https://github.com/Liborias/PDF-Blacksmith/blob/bd3b9ec0ce6073aed9828b35c72b06c71f9e1421/engine.py) zachovat progress u guarded_export a transform i verify_k_output. Při koordinaci výslovně řešit souběžné úpravy runtime_windows.go. Bez potvrzené podpory plánu nenabízet uložení ani náhradní běžný export.
+
+Pouze dokumentace. Bez spuštění testů aplikace, změn kódu, tisku, výstupního PDF, merge či EXE. Čítač zůstává **12/8**. Platí [koordinace](BUILD_COORDINATION.md).
+
+**295.12 ke schválení** — Připravit na UI větvi referenční JSON v1 generovaný skutečným Go kódem pro pět stránek na dvou listech A3 na šířku (4 + 1), s otočením, posunutým CropBoxem, volbami obsahu a převodu. Přidat test shody a očekávané výsledky pro převzetí C5. Bez úprav enginu, aktivace ukládání či EXE.
