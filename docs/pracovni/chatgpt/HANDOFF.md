@@ -1257,3 +1257,9 @@ Ověřeno čtením zdrojů `chatgpt/ui-review` na `28bf10f7e830fef2efa304315de49
 - Po napojení porovnat při stejné volbě na stejném smíšeném PDF desky, ICC, obsah, původní bajty a stav karet. Ověřit i výstup bez převodu, storno, změnu či zamčení cíle, shodu listů s náhledem a běžný tisk ve Windows.
 - **Čítač společného sestavení 2/8** po dvou krocích C5 od posledního EXE. Inventura čítač nezvyšuje. Nové EXE nespouštěno.
 - **295.2 ke schválení** — v `export_ui_context.go` a `export_ui_context_test.go` navrhuji čistou funkci Go pro výběr platných parametrů převodu a tabulkové testy. Pokrýt výchozí stav bez převodu, tři režimy, mapování `k` na `gray`, použitelnost ICC podle režimu, kontrolní DPI, opravu pouze se souhlasem a neplatné kombinace. Oba soubory mají na všech třech větvích shodný obsah. Zatím bez připojení k Win32, zásahu do jádra, změny ukládání či sestavení pracovního EXE.
+
+### 15. prosince 2026 · Dlaň pro posun dokumentu · návrh symbolu
+
+Autor výslovně zadal tlačítko dlaně do horní lišty pro posun přiblíženého dokumentu a doplnění atlasu. V mapě ani v HTML v3.26 tento symbol dosud není. [Náhled dlaně ve světlé a tmavé liště](../rozhrani/ikony/hand_review.svg) ukazuje nový obrys 24 × 24 s tahem 1,8, zvětšenou kresbu, umístění vedle šipky a velikost 18 px. Náhled byl vykreslen v Inkscape. Jde pouze o návrh mimo registr a aplikaci. [Mapa ikon v6.0](../mapa_ikon_FINAL_v6.0.md#závazná-pravidla) vyžaduje vizuální schválení nového tvaru před implementací.
+
+Po schválení tvaru navázat v samostatném kroku na posun ve `viewer_windows.go`, zachovat výběr, ovládání vodítek a původní zkratky. Souběžně autor schválil 295.2 a požaduje jeden společný modul nabídky pro Separace, Export, Uložit jako a vlastní Tisk do PDF, včetně společného vzhledu a ikon. Krok 295.2 probíhá. Čítač 2/8, bez sestavení EXE.
