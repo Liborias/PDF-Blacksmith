@@ -4,6 +4,16 @@
 
 Autor požaduje společné volby a převodní engine Separací také v Exportu a Uložit jako při výstupu do PDF. Do Tisku přibude aplikační cíl **Tisk do PDF (PDF Blacksmith)**. Doporučený první krok na `chatgpt/ui-review` je inventura nastavení a návrh společného napojení podle aktualizovaného plánu. Rozvoj společného jádra spadá pod Codex C5. [Rozsah a zkoušky](../CODEX_IMPLEMENTACNI_PLAN_v6.0.md#společný-převod-při-výstupu-do-pdf-14-12-2026)
 
+## 15. prosince 2026 · Obrázky DeviceN s maskou průhlednosti při převodu na K
+
+Oba režimy K převádějí obrazové vzorky DeviceN s lineární vzorkovanou alternativou DeviceGray, kterou vytváří Ghostscript. Převod pracuje s hloubkou 1, 2, 4 nebo 8 bitů na složku a s převodem vzorků podle pole Decode. Výsledný obrázek má původní rozměry a samostatná maska si ponechá data i odkaz. Z vícesložkového barevného klíče vzniká jednobitová maska podle původních vzorků. Předmíchaná maska Matte a vložená alfa vyžadují zvláštní zpracování. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/34abc4beaaa9e8dfbecedd7b628b0419c1f595c5)
+
+Regresní zkoušky ověřily hodnoty šedých vzorků, zarovnání řádků na celé bajty a polaritu masky u barevného klíče. U snímku se samostatnou maskou prošly oba režimy K se shodnými tóny, stejnými hodnotami průhlednosti a jedinou deskou K. Na Windows prošla kompilace a všech 144 PDF testů s Ghostscriptem 10.08.0. Na Linuxu prošly Go testy, ověřovací kompilace Windows x64, 144 PDF testů ve větvi Codexu a 151 v ověřovací kopii společného stavu. Ve Wine s baleným Ghostscriptem prošlo 29 testů převodů, separací a TAC. [Testy na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49369112341)
+
+V obou režimech prošlo také sestavené šestnáctistránkové PDF s dodanými stranami a jednou zkušební stranou s maskovaným obrázkem DeviceN. Ověřena je syntaxe, jediná deska K na všech stranách, shodné vzorky masky a kontrolní součet zdroje. Explicitní režim měl vložený FOGRA51. Celý původní katalog zbývá ověřit.
+
+Čítač dalšího společného sestavení je **2/8** od [posledního ověřeného EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49360264286).
+
 ## 14. prosince 2026 · Vektorové přímé barvy DeviceN při převodu na K
 
 Ghostscript 10.08.0 po převodu na šedou v ověřeném případě ponechal vektorům dvě přímé barvy v prostoru DeviceN. PDF Blacksmith nyní vyhodnotí lineární vzorkovanou transformační funkci s alternativním DeviceGray, kterou vytvořil Ghostscript. Použije její šedou hodnotu pro vektorovou výplň či tah a zachová grafické příkazy a stav. Oba režimy K procházejí dosavadní kontrolou separací před zveřejněním souboru. [Implementace](https://github.com/Liborias/PDF-Blacksmith/commit/62f5f961a50c6f6dac589c7daea6557d48cacee9) · [Barevné převody pdfwrite](https://ghostscript.readthedocs.io/en/gs10.08.0/VectorDevices.html#color-conversion-and-management)
