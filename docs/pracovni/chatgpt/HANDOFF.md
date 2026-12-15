@@ -1462,3 +1462,11 @@ Schváleno „ok“ po 295.13. [Commit 1574f59](https://github.com/Liborias/PDF-
 - Čítač **15/8** za samostatnou kontrolu separací. Bez zásahu do aplikace či C5, bez Windows CI, EXE a změn větve Codexu bd3b9ec0ce60. Skutečný výstup C5 zbývá ověřit. Před EXE platí [koordinace](BUILD_COORDINATION.md).
 
 **295.15 ke schválení** — Připravit konkrétní zadání pro Codex k implementaci příjmu JSON v1 a sestavení listů s odkazy na ověřenou sadu, příkazy kontrol a kritérii převzetí. Ověřit mezitím publikované změny C5. Bez úprav jeho větve, merge či EXE. Dokumentace čítač nezvyšuje.
+
+## 15. prosince 2026 · 295.15 · Zadání pro Codex
+
+Schváleno „ok“ po 295.14. [Zadání C5](C5_PRINT_PDF_V1.md) vychází z UI e6f4e570d1c2. Publikovaná větev Codexu stále bd3b9ec0ce60, žádný otevřený PR. V engine.py, proof.py a runtime_windows.go Codexu znovu ověřena absence příjmu plánu v1. Lokální nepublikovaná práce není viditelná. Názvy print_pdf a print_plan jsou návrh k potvrzení při implementaci.
+
+Znovu prošly 2 testy vzhledu a 4 testy separací s řízenými vzorky staženými z GitHubu. Skutečný výstup C5 zatím nebyl vytvořen. Zadání uloženo pro převzetí, bez zásahu do cizí větve, spuštění implementace, merge či EXE. Dokumentace nemění čítač **15/8**.
+
+**295.16 ke schválení** — Na straně UI navrhnout a otestovat pravidla dostupnosti výstupu podle potvrzené podpory plánu v1 v enginu a připravenosti náhledu. Při chybějící či neznámé podpoře ponechat jen náhled. Bez aktivace ukládání, zásahu do C5 a EXE.
