@@ -1452,3 +1452,13 @@ Schváleno „ok“ po 295.12. [Commit ae2c10b](https://github.com/Liborias/PDF-
 - Čítač **14/8** za samostatný nástroj kontroly výstupu. Bez zásahu do aplikace, C5, ukládání a větve Codexu bd3b9ec0ce60. Bez Windows CI a EXE. Chybí reálný výstup C5. Vzhled nedokládá vektorovou strukturu ani čistotu desek. Před EXE platí [koordinace](BUILD_COORDINATION.md).
 
 **295.14 ke schválení** — Doplnit samostatnou kontrolu separací pro tuto referenci při 150 dpi. Prověřit přítomnost K na obou listech a odmítnutí nežádoucích C, M, Y a přímé barvy na řízených vzorcích. Využít existující mechanismus kontroly desek bez změn jádra C5, ukládání nebo sestavení EXE.
+
+## 15. prosince 2026 · 295.14 · Kontrola tiskových desek
+
+Schváleno „ok“ po 295.13. [Commit 1574f59](https://github.com/Liborias/PDF-Blacksmith/commit/1574f59fc838fea1e2c75ad2e8bdb45b0b729a30) navazuje na 1bfdac0. Tři soubory ověřeny zpětným načtením.
+
+- [Kontrola](../../../testdata/print_pdf_v1/check_plates.py) přes proof.render a Ghostscript tiffsep požaduje na obou listech viditelnou K a prázdné ostatní desky při 150 dpi. [Návod](../../../testdata/print_pdf_v1/README.md).
+- [Lokální testy](../../../testdata/print_pdf_v1/test_plates.py) prošly s Ghostscriptem 10.05.1 a pikepdf 9.5.2 i 10.18.4. Přijat správný vzorek, odmítnut chybějící obsah K zvlášť na prvním a druhém listu, samostatné C, M, Y, syntetická přímá Separation PANTONE 185 C s náhradou pouze v K a chybný počet listů. Správný syntetický vzorek 4 + 1 z 295.13 prošel současně kontrolou vzhledu a separací.
+- Čítač **15/8** za samostatnou kontrolu separací. Bez zásahu do aplikace či C5, bez Windows CI, EXE a změn větve Codexu bd3b9ec0ce60. Skutečný výstup C5 zbývá ověřit. Před EXE platí [koordinace](BUILD_COORDINATION.md).
+
+**295.15 ke schválení** — Připravit konkrétní zadání pro Codex k implementaci příjmu JSON v1 a sestavení listů s odkazy na ověřenou sadu, příkazy kontrol a kritérii převzetí. Ověřit mezitím publikované změny C5. Bez úprav jeho větve, merge či EXE. Dokumentace čítač nezvyšuje.
