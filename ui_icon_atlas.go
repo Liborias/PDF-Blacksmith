@@ -192,6 +192,15 @@ var uiIndentDecreaseIcon []byte
 //go:embed assets/ui_hand.png
 var uiHandIcon []byte
 
+//go:embed assets/ui_convert_gray.png
+var uiConvertGrayIcon []byte
+
+//go:embed assets/ui_convert_k.png
+var uiConvertKIcon []byte
+
+//go:embed assets/ui_color_profile.png
+var uiColorProfileIcon []byte
+
 // Approved Lucide magnet v0.456.0. ISC license in docs/pracovni/rozhrani/ikony/lucide/LICENSE.
 //go:embed assets/ui_snap_magnet.png
 var uiSnapMagnetIcon []byte
@@ -307,6 +316,9 @@ func loadUIIconAtlas() uiIconAtlas {
 	atlas.appendStrip(uiIndentIncreaseIcon, []string{"i-indent_increase"})
 	atlas.appendStrip(uiIndentDecreaseIcon, []string{"i-indent_decrease"})
 	atlas.appendStrip(uiHandIcon, []string{"i-hand"})
+	atlas.appendStrip(uiConvertGrayIcon, []string{"i-convert_gray"})
+	atlas.appendStrip(uiConvertKIcon, []string{"i-convert_k"})
+	atlas.appendStrip(uiColorProfileIcon, []string{"i-color_profile"})
 	return atlas
 }
 

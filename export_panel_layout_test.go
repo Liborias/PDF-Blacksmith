@@ -20,9 +20,9 @@ func TestExportPanelVisibility(t *testing.T){
 }
 func TestExportParameterRows(t *testing.T){
  end:=0
- for i:=0;i<6;i++{
-  x,y,w:=exportParameterRow(i)
-  if x!=16||w!=298||y<end||y+22+28>1280{t.Fatal(i,x,y,w)}
+ for i:=0;i<4;i++{
+  x,y,w:=exportParameterRow(24,i)
+  if x!=16||w!=298||y<end||y+22+28>24+56*4{t.Fatal(i,x,y,w)}
   end=y+50
  }
 }

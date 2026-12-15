@@ -65,6 +65,11 @@ const (
 	idRecentMore
 	idExportIncludeNotes
 	idExportRemovePrintNotes
+	idExportProofDPI
+	idExportRepairDPI
+	idProofCheckDPI
+	idProofRaster
+	idProofRepairDPI
 )
 
 const (
@@ -150,16 +155,9 @@ func (a *app) setupWorkspace() bool {
 	})
 
 	var catalog []profileChoice
-	if json.Unmarshal(printCatalog, &catalog) != nil {
+	if json.Unmarshal(printCatalog, &catalog) != nil || len(catalog) == 0 {
 		return false
 	}
-	a.profileChoices = append([]profileChoice{
-        {"", "Zachovat barvy"},
-        {"k", "Stupně šedi · DeviceGray"},
-        {"rich_black", "Složená černá → K100"},
-        {"k_cmyk", "Pouze K · explicitní CMYK"},
-    }, catalog...)
-	a.profileChoices = append(a.profileChoices, profileChoice{"custom", "Vlastní výstupní profil ICC"})
 	if json.Unmarshal(exportCatalog, &a.exportPresets) != nil || len(a.exportPresets) == 0 {
 		return false
 	}
@@ -226,7 +224,7 @@ func (a *app) setupWorkspace() bool {
 	a.beginPanel(idProofTab)
 	a.view.buildProofPanel(catalog)
 	a.beginPanel(idExportTab)
-	a.buildExportPanel()
+	a.buildExportPanel(catalog)
 	a.beginPanel(idSignTab)
 	a.buildSignPanel()
 	a.beginPanel(idFileDetails)
@@ -269,12 +267,8 @@ func (a *app) beginPanel(tab int) {
 	a.addingSection = 0
 }
 
-func (a *app) buildExportPanel() {
-	a.runButton = a.uiTextIconButton(uiSaveExport, idRun, 16, 17, 298)
-	a.primaryButtons[a.runButton] = true
-	a.addPropertyIconHelpRow(65, uiIconHelpExportDefault, []propertyIconHelpItem{
-		{a.runButton, "i-export", uiIconHelpExportRun},
-	})
+func (a *app) buildExportPanel(catalog []profileChoice) {
+	a.runButton = a.pdfOutputAction(17, idRun, uiSaveExport, uiIconHelpExportDefault, uiIconHelpExportRun)
 	a.beginPropertySection(uiExportPreset, 122, uiExportPresetHelp).detail = func() string {
 		return a.uiText(uiMessage("win32.ExportHelp.PresetDetail"))
 	}
@@ -296,81 +290,43 @@ func (a *app) buildExportPanel() {
 	a.bindUIHelp(a.exportIncludeNotes, uiMessage("win32.ExportUI.NoteCopyHelp"))
 	a.exportRemovePrintNotes = a.uiButton(uiMessage("win32.ExportUI.RemovePrintNotes"), idExportRemovePrintNotes, 16, 382, 298, bsAutoCheck)
 	a.bindUIHelp(a.exportRemovePrintNotes, uiMessage("win32.ExportUI.PrintNotesHelp"))
-	color := a.beginPropertySection(uiOutputColor, 392, uiOutputColorHelp)
-	color.detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.ColorDetail")) }
-	a.exportColorLabel, a.exportColorHelp = color.header, color.help
-	names := make([]string, 0, len(a.profileChoices))
-	for _, p := range a.profileChoices {
-		names = append(names, p.Name)
-	}
-	profileMessages := make([]uiMessage, len(names))
-	copy(profileMessages, []uiMessage{uiKeepColors, uiGrayDevice, uiRichBlackK, uiExplicitCMYK})
-	profileMessages[len(profileMessages)-1] = uiCustomOutputICC
-	a.profiles = a.comboWithMessages(idICCProfile, 16, 420, 298, names, profileMessages)
-	chooseCombo(a.profiles, 1+defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    a.pressProfiles = a.comboWithMessages(idPressICC, 16, 420, 298, names[4:], profileMessages[4:])
-	for _, preset := range a.exportPresets {
-		if preset.Profile != "" {
-			index := slices.IndexFunc(a.profileChoices[4:], func(choice profileChoice) bool { return choice.Key == preset.Profile })
-			chooseCombo(a.pressProfiles, index)
-			break
-		}
-	}
-	a.customICC = a.edit(16, 454, 258, false)
-	a.customBrowse = a.uiTextIconButton(uiBrowseICC, idICCBrowse, 280, 452, 34)
-	a.addPropertyIconHelpRow(490, uiIconHelpExportICC, []propertyIconHelpItem{
-		{a.customBrowse, "i-open_folder", uiIconHelpExportICC},
-	})
+	y := a.exportColors.build(a, 418, exportConversionCommands, true, catalog)
 	a.exportManualStart = len(a.panelItems[idExportTab])
-    a.grayProfileLabel = a.uiLabel(uiGrayConversionICC, 16, 548, 298, false)
-    a.grayProfileCombo = a.uiCombo(idGrayProfile, 16, 570, 298, []uiMessage{
-        uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
-    })
-    chooseCombo(a.grayProfileCombo, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    a.grayCustomICC = a.edit(16, 604, 258, false)
-    a.grayBrowse = a.uiTextIconButton(uiBrowseICC, idGrayICC, 280, 602, 34)
-    a.addPropertyIconHelpRow(642, uiIconHelpExportGrayICC, []propertyIconHelpItem{
-        {a.grayBrowse, "i-open_folder", uiIconHelpExportGrayICC},
-    })
-    a.kOutputLabel = a.uiLabel(uiKOutputProfile, 16, 700, 298, false)
-    a.kOutputProfile = a.combo(idKOutputProfile, 16, 722, 298, names[4:len(names)-1])
-    kIndex := slices.IndexFunc(a.profileChoices[4:], func(choice profileChoice) bool {return choice.Key == a.export.KProfile})
-    chooseCombo(a.kOutputProfile, max(0, kIndex))
-    a.beginPropertySection(uiMessage("win32.ExportUI.Processing"),764,uiMessage("win32.ExportUI.ProcessingHelp")).detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.ProcessingDetail")) }
-    a.outline = a.uiButton(uiConvertTextOutlines, idOutline, 16, 792, 298, bsAutoCheck)
-	a.decrypt = a.uiButton(uiRemovePasswordRestrictions, idDecrypt, 16, 828, 298, bsAutoCheck)
-    a.raster = a.button("", idRaster, 16, 864, 298, bsAutoCheck)
-	a.setUIMessage(a.raster, uiAllowKRaster, a.export.RepairDPI)
-	a.beginPropertySection(uiExportParameters, 908, uiExportParametersHelp).detail = func() string { return a.uiText(uiMessage("win32.ExportHelp.ParametersDetail")) }
-	labels := []uiMessage{uiRenderingIntent, uiBlackPoint, uiImages, uiCompression, uiPlateCheck, uiKRepair}
+	a.beginPropertySection("win32.ExportUI.Processing", y, "win32.ExportUI.ProcessingHelp").detail = func() string {
+		return a.uiText("win32.ExportHelp.ProcessingDetail")
+	}
+	a.outline = a.uiButton(uiConvertTextOutlines, idOutline, 16, y+28, 298, bsAutoCheck)
+	a.decrypt = a.uiButton(uiRemovePasswordRestrictions, idDecrypt, 16, y+64, 298, bsAutoCheck)
+	y += 102
+	a.beginPropertySection(uiExportParameters, y, uiExportParametersHelp).detail = func() string {
+		return a.uiText("win32.ExportHelp.ParametersDetail")
+	}
+	labels := []uiMessage{uiRenderingIntent, uiBlackPoint, uiImages, uiCompression}
 	choices := [][]uiMessage{
 		{uiFromPDF, uiPerceptual, uiRelative, uiSaturation, uiAbsolute},
 		{uiAutomatic, uiTurnOn, uiTurnOff},
 		{uiUnchanged, uiResolution150, uiResolution300, uiResolution600},
 		{uiAutomaticCompression, uiLossless},
-		{uiResolution75, uiResolution150, uiResolution300},
-		{uiResolution300, uiResolution600},
 	}
-	parameterHelp := []string{"Intent","BlackPoint","Images","Compression","Proof","Repair"}
+	parameterHelp := []string{"Intent", "BlackPoint", "Images", "Compression"}
 	for index, label := range labels {
-		x,y,w:=exportParameterRow(index)
-		a.exportOptionLabels[index]=a.uiLabel(label,x,y,w,false)
-		a.exportOptionControls[index]=a.uiCombo(idExportOption,x,y+22,w,choices[index])
-		a.bindUIHelp(a.exportOptionControls[index],uiMessage("win32.ExportHelp."+parameterHelp[index]))
-		a.bindUIHelp(a.exportOptionLabels[index],uiMessage("win32.ExportHelp."+parameterHelp[index]))
+		x, rowY, w := exportParameterRow(y+28, index)
+		a.exportOptionLabels[index] = a.uiLabel(label, x, rowY, w, false)
+		a.exportOptionControls[index] = a.uiCombo(idExportOption, x, rowY+22, w, choices[index])
+		help := uiMessage("win32.ExportHelp." + parameterHelp[index])
+		a.bindUIHelp(a.exportOptionControls[index], help)
+		a.bindUIHelp(a.exportOptionLabels[index], help)
 	}
-	reset := a.uiTextIconButton(uiResetExport, idResetExportOptions, 16, 1280, 34)
-	a.addPropertyIconHelpRow(1318, uiIconHelpExportReset, []propertyIconHelpItem{
+	y += 28 + 56*len(labels) + 8
+	reset := a.uiTextIconButton(uiResetExport, idResetExportOptions, 16, y, 34)
+	a.addPropertyIconHelpRow(y+38, uiIconHelpExportReset, []propertyIconHelpItem{
 		{reset, "i-undo", uiIconHelpExportReset},
 	})
 	a.addingSection=0
-	a.exportReport = a.readout(16, 1380, 298, 160)
-	for _, item := range []struct{handle uintptr; help string}{
-		{a.exportFormat,"Preset"},{a.profiles,"Color"},{a.pressProfiles,"PressICC"},
-		{a.customICC,"ICCPath"},{a.grayProfileLabel,"GrayICC"},{a.grayProfileCombo,"GrayICC"},
-		{a.grayCustomICC,"ICCPath"},{a.kOutputLabel,"KICC"},{a.kOutputProfile,"KICC"},
-		{a.outline,"Outline"},{a.decrypt,"Decrypt"},{a.raster,"Raster"},
-	} { a.bindUIHelp(item.handle,uiMessage("win32.ExportHelp."+item.help)) }
+	a.exportReport = a.readout(16, y+100, 298, 160)
+	a.bindUIHelp(a.exportFormat, "win32.ExportHelp.Preset")
+	a.bindUIHelp(a.outline, "win32.ExportHelp.Outline")
+	a.bindUIHelp(a.decrypt, "win32.ExportHelp.Decrypt")
 	a.applyExportOptions(a.export)
 }
 
@@ -407,22 +363,13 @@ func (a *app) buildSignPanel() {
 }
 
 func (a *app) applyExportOptions(value exportOptions) {
-    a.export = value
-    chooseCombo(a.grayProfileCombo, defaultIndex(grayProfiles, value.GrayProfile, defaults.GrayProfile))
-    chooseCombo(a.view.convertGrayProfile, defaultIndex(grayProfiles, value.GrayProfile, defaults.GrayProfile))
-    mode := defaultIndex(colorModes, value.ColorMode, defaults.ColorMode)
-    chooseCombo(a.profiles, 1+mode)
-    chooseCombo(a.view.convertMode, mode)
-    kidx := slices.IndexFunc(a.profileChoices[4:], func(p profileChoice) bool { return p.Key == value.KProfile })
-    chooseCombo(a.kOutputProfile, max(0, kidx))
-    chooseCombo(a.view.convertKProfile, max(0, kidx))
+	a.export = value
+	a.exportColors.restore(a, value)
 	indexes := []int{
 		defaultIndex(intents, value.Intent, defaults.Intent),
 		defaultIndex(blackPoints, value.BlackPoint, defaults.BlackPoint),
 		defaultIndex(imageDPIs, value.ImageDPI, defaults.ImageDPI),
 		defaultIndex(compressions, value.Compression, defaults.Compression),
-		defaultIndex(proofDPIs, value.ProofDPI, defaults.ProofDPI),
-		defaultIndex(repairDPIs, value.RepairDPI, defaults.RepairDPI),
 	}
 	for index, handle := range a.exportOptionControls {
 		chooseCombo(handle, indexes[index])
@@ -432,16 +379,10 @@ func (a *app) applyExportOptions(value exportOptions) {
 func (a *app) updateExportOptions() {
 	c := a.exportOptionControls
 	a.export.Intent = intents[max(0, comboIndex(c[0]))]
-    a.export.BlackPoint = blackPoints[max(0, comboIndex(c[1]))]
-    a.export.ImageDPI = imageDPIs[max(0, comboIndex(c[2]))]
-    a.export.Compression = compressions[max(0, comboIndex(c[3]))]
-    a.export.ProofDPI = proofDPIs[max(0, comboIndex(c[4]))]
-    a.export.RepairDPI = repairDPIs[max(0, comboIndex(c[5]))]
-    a.export.GrayProfile = grayProfiles[max(0, comboIndex(a.grayProfileCombo))]
-	if err := saveExportOptions(a.export); err != nil {
-		a.report("Předvolby nelze uložit. " + err.Error())
-	}
-	a.setUIMessage(a.raster, uiAllowKRaster, a.export.RepairDPI)
+	a.export.BlackPoint = blackPoints[max(0, comboIndex(c[1]))]
+	a.export.ImageDPI = imageDPIs[max(0, comboIndex(c[2]))]
+	a.export.Compression = compressions[max(0, comboIndex(c[3]))]
+	a.savePDFPreferences()
 }
 
 func (a *app) selectedExportPreset() exportPreset {
@@ -450,21 +391,6 @@ func (a *app) selectedExportPreset() exportPreset {
 		return exportPreset{}
 	}
 	return a.exportPresets[index]
-}
-
-func (a *app) profileKey() string {
-	control, choices := a.profiles, a.profileChoices
-	if preset := a.selectedExportPreset(); preset.Key != "" {
-		if preset.Profile == "" {
-			return ""
-		}
-		control, choices = a.pressProfiles, choices[4:]
-	}
-	index := comboIndex(control)
-	if index < 0 || index >= len(choices) {
-		return ""
-	}
-	return choices[index].Key
 }
 
 type toolActivationSource uint8
@@ -744,24 +670,19 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 			return item, custom
 		}
 	}
+	if item.handle == a.runButton || item.handle == a.proofApply {
+		item.height = 42
+		return item, true
+	}
 	if tab == idProofTab {
-        mode := max(0, comboIndex(a.view.convertMode))
-        switch item.handle {
-        case a.view.list:
-            item.height = proofPlateListHeight(len(a.view.plates))
-            return item, true
-        case a.view.convertGrayLabel, a.view.convertGrayProfile:
-            return item, mode != 1
-        case a.view.convertGrayICC, a.view.convertGrayBrowse:
-            return item, mode != 1 && comboIndex(a.view.convertGrayProfile) == 3
-        case a.view.convertKLabel, a.view.convertKProfile:
-            return item, mode == 2
-        }
-        return item, true
-    }
-    if tab != idExportTab {
-        return item, true
-    }
+		if item.handle == a.view.list {
+			item.height = proofPlateListHeight(len(a.view.plates))
+		}
+		return item, a.proofColors.visible(item.handle, a.proofColors.state(a).visible)
+	}
+	if tab != idExportTab {
+		return item, true
+	}
 	return a.exportPanelItemLayout(index,item)
 }
 
@@ -771,7 +692,7 @@ func (a *app) layoutPanel() {
 		return
 	}
 	active := a.detailsTab()
-	if active==idExportTab{a.refreshExportContext()}
+	a.refreshPDFPanel(active)
 	items := a.visiblePropertyItems(active)
 	placed := make(map[uintptr]panelItem, len(items))
 	height := 1
@@ -1055,6 +976,9 @@ func (a *app) command(id, notification int) {
 		a.openChoice(choice)
 		return
 	}
+	if a.exportColors.command(a, id, notification) || a.proofColors.command(a, id, notification) {
+		return
+	}
 	if a.commandBarCommand(id, notification) {
 		return
 	}
@@ -1088,35 +1012,9 @@ func (a *app) command(id, notification int) {
 	if notification == 1 {
 		switch id {
 		case idExportOption:
-            a.updateExportOptions()
-        case idGrayProfile:
-            a.updateExportOptions()
-            chooseCombo(a.view.convertGrayProfile, max(0, comboIndex(a.grayProfileCombo)))
-            a.layoutPanel()
-        case idProofColorMode:
-            a.export.ColorMode = colorModes[max(0, comboIndex(a.view.convertMode))]
-            chooseCombo(a.profiles, 1+max(0, comboIndex(a.view.convertMode)))
-            _ = saveExportOptions(a.export)
-            a.layoutPanel()
-        case idProofGrayProfile:
-            a.export.GrayProfile = grayProfiles[max(0, comboIndex(a.view.convertGrayProfile))]
-            chooseCombo(a.grayProfileCombo, max(0, comboIndex(a.view.convertGrayProfile)))
-            _ = saveExportOptions(a.export)
-            a.layoutPanel()
-        case idProofKProfile:
-            idx := max(0, comboIndex(a.view.convertKProfile))
-            if idx < len(a.profileChoices)-5 {
-                a.export.KProfile = a.profileChoices[4+idx].Key
-                chooseCombo(a.kOutputProfile, idx)
-                _ = saveExportOptions(a.export)
-            }
-        case idKOutputProfile:
-            key := a.profileChoices[4+max(0, comboIndex(a.kOutputProfile))].Key
-            a.export.KProfile = key
-            chooseCombo(a.view.convertKProfile, max(0, comboIndex(a.kOutputProfile)))
-            if err := saveExportOptions(a.export); err != nil { a.report(err.Error()) }
-            a.layoutPanel()
+			a.updateExportOptions()
 		case idExportPreset:
+			a.exportColors.clearConsent(a)
 			a.layoutPanel()
 		case idExportScope:
 			delete(a.thumbnailScopes, a.exportScope)
@@ -1136,19 +1034,6 @@ func (a *app) command(id, notification int) {
 			if comboIndex(a.ocr.scope) == exportPageRanges {
 				setFocus.Call(a.ocr.pageRange)
 			}
-		case idICCProfile:
-            key := a.profileKey()
-            if key == "k" || key == "rich_black" || key == "k_cmyk" {
-                a.export.ColorMode = map[string]string{"k":"gray","rich_black":"rich_black","k_cmyk":"k_cmyk"}[key]
-                chooseCombo(a.view.convertMode, max(0, comboIndex(a.profiles)-1))
-                if err := saveExportOptions(a.export); err != nil { a.report(err.Error()) }
-            }
-            if key != "" {
-				a.setChecked(a.decrypt, false)
-			}
-			a.layoutPanel()
-		case idPressICC:
-			a.layoutPanel()
 		}
 		return
 	}
@@ -1229,14 +1114,6 @@ func (a *app) command(id, notification int) {
 				a.report("Původní PDF nelze otevřít.")
 			}
 		}
-	case idICCBrowse:
-        a.chooseInput(a.customICC, "Barevné profily ICC nebo ICM\x00*.icc;*.icm")
-    case idGrayICC:
-        a.chooseInput(a.grayCustomICC, "Šedé profily ICC nebo ICM\x00*.icc;*.icm")
-        if path := getText(a.grayCustomICC); path != "" { setText(a.view.convertGrayICC, path) }
-    case idProofGrayICC:
-        a.chooseInput(a.view.convertGrayICC, "Šedé profily ICC nebo ICM\x00*.icc;*.icm")
-        if path := getText(a.view.convertGrayICC); path != "" { setText(a.grayCustomICC, path) }
 	case idCertBrowse:
 		a.chooseInput(a.cert, "Osobní certifikát PKCS#12\x00*.p12;*.pfx")
 	case idTrustBrowse:
@@ -1246,6 +1123,7 @@ func (a *app) command(id, notification int) {
 		if !a.busy {a.refreshExportContext()}
 	case idOutline:
 		if !a.currentExportContext().outlineAllowed{return}
+		a.exportColors.clearConsent(a)
 		a.setChecked(a.outline, !a.checked(a.outline))
 		if a.checked(a.outline) {
 			a.setChecked(a.decrypt, false)
@@ -1254,18 +1132,13 @@ func (a *app) command(id, notification int) {
 	case idDecrypt:
 		a.setChecked(a.decrypt, !a.checked(a.decrypt))
 		if a.checked(a.decrypt) {
-			chooseCombo(a.profiles, 0)
+			a.exportColors.clearConsent(a)
+			a.exportColors.mode.selectKey("")
 			a.setChecked(a.outline, false)
 		}
 		a.layoutPanel()
-	case idVisible, idRaster:
-		if id==idRaster&&!a.currentExportContext().rasterAllowed{return}
-		h := a.visible
-		if id == idRaster {
-			h = a.raster
-		}
-		a.setChecked(h, !a.checked(h))
-		if id==idRaster{a.layoutPanel()}
+	case idVisible:
+		a.setChecked(a.visible, !a.checked(a.visible))
 	case idResetExportOptions:
 		a.applyExportOptions(defaults)
 		a.updateExportOptions()
@@ -1313,55 +1186,23 @@ func (a *app) startAction(id int) {
 	req := a.view.request("")
 	var suffix string
 	switch id {
-    case idProofApply:
-        req.Action, req.OpenResult = "transform", true
-        req.ColorMode = colorModes[max(0, comboIndex(a.view.convertMode))]
-        req.Gray = req.ColorMode == "gray"
-        req.GrayProfile = grayProfiles[max(0, comboIndex(a.view.convertGrayProfile))]
-        req.GrayCustomICC = strings.Trim(strings.TrimSpace(getText(a.view.convertGrayICC)), "\"")
-        req.KProfile = a.export.KProfile
-        suffix = map[string]string{"gray":"-Gray", "rich_black":"-cista-cerna", "k_cmyk":"-K-CMYK"}[req.ColorMode]
-    case idRun:
-        req.Action = "transform"
+	case idProofApply:
+		req.Action, req.OpenResult = "transform", true
+		if !a.proofColors.apply(a, a.proofColors.state(a), &req) {
+			return
+		}
+		suffix = pdfConversionSuffix(req.ColorMode)
+	case idRun:
+		req.Action = "transform"
 		preset := a.selectedExportPreset()
-		req.Preset = preset.Key
 		if !a.selectPages(&req, a.exportScope, a.exportRange) {
 			return
 		}
-		key := a.profileKey()
-        ctx:=a.currentExportContext()
-        if !ctx.valid{a.reportUI(uiMessage("win32.ExportUI.InvalidSelection"));return}
-        if req.Preset == "" {
-            req.Outline, req.Decrypt = ctx.outline,ctx.decrypt
-            req.Gray = key == "k"
-            req.ColorMode = map[string]string{"k":"gray", "rich_black":"rich_black", "k_cmyk":"k_cmyk"}[key]
-            req.GrayProfile = a.export.GrayProfile
-            req.GrayCustomICC = strings.Trim(strings.TrimSpace(getText(a.grayCustomICC)), "\"")
-            req.KProfile = a.export.KProfile
-            req.AllowRaster = ctx.raster
-            if key != "k" && key != "rich_black" && key != "k_cmyk" {
-                req.Profile = key
-            }
-        } else {
-            req.Profile = key
-        }
-		if req.Profile == "custom" {
-			req.CustomICC = strings.Trim(strings.TrimSpace(getText(a.customICC)), "\"")
-			if !validExportICCFile(req.CustomICC) {
-				a.reportUI(uiSelectCMYKFile)
-				a.revealPropertyControl(a.customICC)
-				setFocus.Call(a.customICC)
-				a.revealFocusedControl()
-				return
-			}
-		}
-		if ctx.gray&&req.GrayProfile=="custom"&&!validExportICCFile(req.GrayCustomICC){
-			a.reportUI(uiMessage("win32.ExportUI.SelectGrayFile"))
-			a.revealPropertyControl(a.grayCustomICC)
-			setFocus.Call(a.grayCustomICC)
-			a.revealFocusedControl()
+		state := a.exportColors.state(a)
+		if !a.exportColors.apply(a, state, &req) {
 			return
 		}
+		key, ctx := state.key, state.context
 		allPages:=len(req.View.Pages)==0
 		noteOption,notesOK:=exportNoteChoice(req.Preset,a.exportNoteOptionAvailable(req.Preset,allPages),a.checked(a.exportIncludeNotes),a.exportPrintNoteOptionAvailable(req.Preset,allPages),a.checked(a.exportRemovePrintNotes))
 		if !notesOK {a.reportUI(uiMessage("win32.ExportUI.PrintNotesUnavailable"));return}
@@ -1373,12 +1214,8 @@ func (a *app) startAction(id int) {
 		switch {
 		case req.Preset != "":
 			suffix = preset.Suffix
-		case req.ColorMode == "gray":
-            suffix = "-Gray"
-        case req.ColorMode == "rich_black":
-            suffix = "-cista-cerna"
-        case req.ColorMode == "k_cmyk":
-            suffix = "-K-CMYK"
+		case req.ColorMode != "":
+			suffix = pdfConversionSuffix(req.ColorMode)
 		case key != "":
 			suffix = "-" + key
 		case req.Decrypt:
@@ -1407,6 +1244,15 @@ func (a *app) startAction(id int) {
 		req.Action, req.Trust = "verify", getText(a.trust)
 	}
 	if req.Action == "transform" {
+		// Raster repair is consent for this request only.
+		if req.AllowRaster {
+			if id == idProofApply {
+				a.proofColors.clearConsent(a)
+			} else {
+				a.exportColors.clearConsent(a)
+			}
+			a.layoutPanel()
+		}
 		a.startExportSelection(req, suffix)
 		return
 	}
@@ -1462,7 +1308,7 @@ func (a *app) updateActions() {
 	a.updateTextActions()
 	a.updateObjectActions()
 	a.updateHistoryButtons()
-	if a.detailsTab()==idExportTab {a.refreshExportContext()}
+	a.refreshPDFPanel(a.detailsTab())
 	for _, button := range []uintptr{a.runButton, a.signButton, a.verifyButton, a.scanButton, a.splitButton, a.proofApply, a.ocr.start} {
 		setEnabled(button, ready)
 	}

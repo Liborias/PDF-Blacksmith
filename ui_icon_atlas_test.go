@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"strings"
@@ -238,5 +239,22 @@ func TestUIIconAtlasHand(t *testing.T) {
 	source := read("cely_vizual_v3.26.html")
 	if !ok || !closed || strings.Count(source, start) != 1 || !strings.Contains(source, start+body+"</symbol>") {
 		t.Fatal("toolbar symbol must exactly match the approved hand")
+	}
+}
+
+func TestUIIconAtlasPDFConversion(t *testing.T) {
+	seen := map[int]bool{}
+	for _, name := range []string{"i-convert_gray", "i-convert_k", "i-color_profile"} {
+		slot, ok := uiIcons.slots[name]
+		if !ok || seen[slot] || slot <= uiIcons.slots["i-hand"] {
+			t.Fatalf("missing or reused conversion icon %q", name)
+		}
+		seen[slot] = true
+		for _, size := range []int{14, 16, 21, 24, 28, 32} {
+			mask := uiIcons.mask(name, size)
+			if len(mask) != size*size || bytes.IndexByte(mask, 0) < 0 || bytes.Count(mask, []byte{0}) == len(mask) {
+				t.Fatalf("invalid mask %s at %d px", name, size)
+			}
+		}
 	}
 }

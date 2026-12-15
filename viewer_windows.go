@@ -391,8 +391,7 @@ type documentView struct {
 	proofDisplayCombo, isolatePlate uintptr
 	proofDisplayHelp, proofCoverageHelp uintptr
 	proofRowMouse bool
-    convertMode, convertGrayProfile, convertGrayICC, convertGrayBrowse        uintptr
-    convertKProfile, convertGrayLabel, convertKLabel, convertReport            uintptr
+	convertReport            uintptr
 	thumbnailHeading, thumbnailHint, scanSelection                             uintptr
 	left, right, back, ahead, undoButton, save                                 uintptr
 	moveLabel, moveTarget, moveButton, deleteButton                            uintptr
@@ -496,33 +495,9 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
 		{v.scanSelection, "i-nav_thumbnails", uiIconHelpProofScanSelected},
 	})
 	v.scanReport = a.readout(16, 837, 298, 133)
-    a.beginPropertySection(uiConvertDocumentColors, 998, uiConvertDocumentColorsHelp)
-    v.convertMode = a.uiCombo(idProofColorMode, 16, 1024, 298, []uiMessage{
-        uiGrayDevice, uiRichBlackK, uiBlackOnlyCMYK,
-    })
-    chooseCombo(v.convertMode, defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 1064, 298, false)
-    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 1087, 298, []uiMessage{
-        uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
-    })
-    chooseCombo(v.convertGrayProfile, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    v.convertGrayICC = a.edit(16, 1121, 258, false)
-    v.convertGrayBrowse = a.uiTextIconButton(uiBrowseICC, idProofGrayICC, 280, 1118, 34)
-    // The path input remains visible and editable; only its browse action changes.
-    a.bindUIHelp(v.convertGrayICC, uiBrowseICC)
-    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 1160, 298, false)
-    cmykNames := make([]string, 0, len(catalog))
-    for _, profile := range catalog { cmykNames = append(cmykNames, profile.Name) }
-    v.convertKProfile = a.combo(idProofKProfile, 16, 1183, 298, cmykNames)
-    index := slices.IndexFunc(catalog, func(p profileChoice) bool { return p.Key == a.export.KProfile })
-    chooseCombo(v.convertKProfile, max(index, 0))
-    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1235, 298)
-    a.primaryButtons[a.proofApply] = true
-    a.addPropertyIconHelpRow(1273, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
-        {a.proofApply, "i-export", uiIconHelpProofConvert},
-        {v.convertGrayBrowse, "i-open_folder", uiIconHelpProofBrowse},
-    })
-    v.convertReport = a.readout(16, 1327, 298, 112)
+	y := a.proofColors.build(a, 998, proofConversionCommands, false, catalog)
+	a.proofApply = a.pdfOutputAction(y, idProofApply, uiConvertAndOpen, uiConvertDocumentColorsHelp, uiIconHelpProofConvert)
+	v.convertReport = a.readout(16, y+100, 298, 112)
 }
 
 func (v *documentView) ready() bool { return len(v.order) > 0 && !v.invalidSource }

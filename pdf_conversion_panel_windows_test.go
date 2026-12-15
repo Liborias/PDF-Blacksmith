@@ -1,0 +1,249 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"unsafe"
+)
+
+// Exercise both real property panels on the Win32 UI thread. No PDF engine,
+// printer, file picker, user preferences or visible desktop is required.
+func TestExportContextHelpLocalizationPDFPanels(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	dir := t.TempDir()
+	t.Setenv("LocalAppData", dir)
+	a := &app{
+		dpi: 96, uiLocale: uiCzech, export: defaults,
+		panelItems: make(map[int][]panelItem), panelLabels: make(map[uintptr]bool),
+		panelButtons: make(map[uintptr]bool), primaryButtons: make(map[uintptr]bool),
+		options: make(map[uintptr]bool), checkedOptions: make(map[uintptr]bool),
+		choices: make(map[uintptr]*choiceControl), choiceCommands: make(map[int]*choiceControl),
+		readOnlyFields: make(map[uintptr]bool), scrollPanes: make(map[uintptr]*scrollPane),
+		scrollbars: make(map[uintptr]*panelScrollbar),
+	}
+	previous := window
+	window = a
+	defer func() { window = previous }()
+	a.instance, _, _ = kernel32.NewProc("GetModuleHandleW").Call(0)
+	h, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(wideString("STATIC"))), 0, 0x80000000,
+		0, 0, 350, 600, 0, 0, a.instance, 0)
+	if h == 0 {
+		t.Fatal(err)
+	}
+	a.window, a.sidebar = h, h
+	if a.registerScrollTrack(0) {
+		defer user32.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(wideString(trackClassName))), a.instance)
+	}
+	defer destroyWindow.Call(h)
+	var catalog []profileChoice
+	if json.Unmarshal(printCatalog, &catalog) != nil || json.Unmarshal(exportCatalog, &a.exportPresets) != nil {
+		t.Fatal("catalog")
+	}
+	a.view = newDocumentView(a)
+	a.view.order = []int{1, 2, 3}
+	a.beginPanel(idProofTab)
+	a.view.buildProofPanel(catalog)
+	a.beginPanel(idExportTab)
+	a.buildExportPanel(catalog)
+	e, p := &a.exportColors, &a.proofColors
+	if !slices.Equal(p.mode.keys, []string{"k", "rich_black", "k_cmyk"}) || !slices.Equal(e.mode.keys[1:4], p.mode.keys) ||
+		len(e.mode.keys) != len(catalog)+5 || idProofApply != 142 || p.mode.handle == e.mode.handle {
+		t.Fatal("host choices or existing proof command changed")
+	}
+	if a.propertyIconSymbol(a.runButton) != "i-export" || a.propertyIconSymbol(a.proofApply) != "i-export" {
+		t.Fatal("inconsistent output actions")
+	}
+	for _, locale := range []uiLocale{uiEnglish, uiCzech} {
+		a.uiLocale = locale
+		a.localizeProperties()
+		exportChoice, proofChoice := a.choices[e.mode.handle], a.choices[p.mode.handle]
+		if !slices.Equal(exportChoice.names[1:4], proofChoice.names) || !slices.Equal(exportChoice.icons[1:4], proofChoice.icons) ||
+			proofChoice.names[0] != a.uiText(uiGrayDevice) || !strings.Contains(getText(e.header), a.uiText("win32.PDFOutput.Title")) {
+			t.Fatal("conversion rows diverged", locale)
+		}
+		for _, panel := range []*pdfConversionPanel{e, p} {
+			if getText(panel.mode.handle) != a.uiText(uiGrayDevice) || a.propertyIconSymbol(panel.grayFile.browse) != "i-open_folder" ||
+				a.uiHelpKeys[panel.target.handle] != "win32.ExportHelp.KICC" || a.uiHelpKeys[panel.raster] != "win32.ExportHelp.Raster" {
+				t.Fatal("preview, icon or help diverged", locale)
+			}
+			for i, c := range catalog {
+				if a.choices[panel.target.handle].names[i] != c.Name {
+					t.Fatal("profile name changed")
+				}
+			}
+		}
+	}
+	// The engine validates ICC bytes. Here only the active file and extension matter.
+	profile := filepath.Join(dir, "šedá.ICM")
+	if err := os.WriteFile(profile, []byte("path test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, panel := range []*pdfConversionPanel{e, p} {
+		setText(panel.grayFile.path, "  \""+profile+"\"  ")
+		panel.target.selectKey("fogra39")
+	}
+	for _, mode := range pdfConversionMenu(false) {
+		for _, gray := range grayProfiles {
+			for i, dpi := range proofDPIs {
+				for _, repair := range []int{0, 300, 600} {
+					if repair != 0 && mode.mode != "gray" {
+						continue
+					}
+					var first request
+					for _, panel := range []*pdfConversionPanel{e, p} {
+						tab := idExportTab
+						if panel == p {
+							tab = idProofTab
+						}
+						a.mode = tab
+						panel.mode.selectKey(mode.exportKey)
+						panel.gray.selectKey(gray)
+						chooseCombo(panel.proof, i)
+						chooseCombo(panel.repair, slices.Index(repairDPIs, repair))
+						a.setChecked(panel.raster, repair != 0)
+						state := panel.state(a)
+						checkPDFPanelRows(t, a, tab, panel, mode.mode, gray, repair != 0)
+						req := request{OpenResult: panel == p, View: &viewRequest{HidePlates: []string{"C"}, ProofProfile: "fogra52", ProofDisplay: "gray"}}
+						if panel == e {
+							req.View.Pages = []int{3, 1}
+						}
+						if !panel.apply(a, state, &req) || req.ColorMode != mode.mode || req.Gray != (mode.mode == "gray") ||
+							req.AllowRaster != (repair != 0) || req.Profile != "" || req.View.ProofProfile != "" || len(req.View.HidePlates) != 0 ||
+							req.View.ProofDisplay != "" || req.OpenResult != (panel == p) || req.Export == nil || req.Export.ProofDPI == 0 || req.Export.RepairDPI == 0 {
+							t.Fatalf("invalid request %s %s %d %d: %+v", mode.mode, gray, dpi, repair, req)
+						}
+						if mode.mode != "rich_black" && (req.GrayProfile != gray || req.Export.ProofDPI != dpi || gray == "custom" && req.GrayCustomICC != profile) ||
+							mode.mode == "k_cmyk" && req.KProfile != "fogra39" || repair != 0 && req.Export.RepairDPI != repair {
+							t.Fatal("active profile or DPI missing", req)
+						}
+						if panel == e {
+							if !slices.Equal(req.View.Pages, []int{3, 1}) {
+								t.Fatal("export scope changed")
+							}
+							first = req
+							first.View.Pages = nil
+						} else {
+							req.OpenResult = false
+							if !reflect.DeepEqual(first, req) {
+								t.Fatalf("different requests with same settings: %+v / %+v", first, req)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	checkPDFOutputIsolation(t, a)
+}
+
+func checkPDFPanelRows(t *testing.T, a *app, tab int, p *pdfConversionPanel, mode, gray string, repair bool) {
+	t.Helper()
+	grayscale := mode != "rich_black"
+	file := grayscale && gray == "custom"
+	expected := map[uintptr]bool{p.header: true, p.mode.handle: true, p.gray.handle: grayscale, p.grayLabel: grayscale,
+		p.grayFile.path: file, p.grayFile.browse: file, p.grayFile.help: file, p.target.handle: mode == "k_cmyk",
+		p.targetLabel: mode == "k_cmyk", p.proof: grayscale, p.proofLabel: grayscale, p.raster: mode == "gray",
+		p.repair: repair, p.repairLabel: repair}
+	rows := a.visiblePropertyItems(tab)
+	for h, want := range expected {
+		if h == 0 || slices.ContainsFunc(rows, func(row panelItem) bool { return row.handle == h }) != want {
+			t.Fatalf("wrong row %d in %d for %s / %s / %v", h, tab, mode, gray, repair)
+		}
+	}
+	for i, one := range rows {
+		if _, ok := expected[one.handle]; !ok {
+			continue
+		}
+		for _, two := range rows[i+1:] {
+			if two.y >= one.y+one.height {
+				break
+			}
+			if two.x < one.x+one.width && one.x < two.x+two.width {
+				t.Fatalf("overlapping PDF rows %+v / %+v", one, two)
+			}
+		}
+	}
+}
+
+func checkPDFOutputIsolation(t *testing.T, a *app) {
+	t.Helper()
+	e, p := &a.exportColors, &a.proofColors
+	a.mode = idProofTab
+	p.restore(a, defaults)
+	e.restore(a, defaults)
+	p.gray.selectKey("custom")
+	a.command(idProofGrayProfile, 1)
+	setText(p.grayFile.path, "missing.ICC")
+	chooseCombo(p.proof, 2)
+	a.command(idProofCheckDPI, 1)
+	a.command(idProofRaster, 0)
+	chooseCombo(p.repair, 0)
+	a.command(idProofRepairDPI, 1)
+	saved := loadExportOptions()
+	if saved.GrayProfile != "custom" || saved.ProofDPI != 300 || saved.RepairDPI != 300 ||
+		!a.checked(p.raster) || !strings.Contains(getText(p.raster), "300") ||
+		e.gray.key() != "automatic" || a.checked(e.raster) || comboIndex(e.proof) != 1 ||
+		comboIndex(e.repair) != 1 || getText(e.grayFile.path) == getText(p.grayFile.path) {
+		t.Fatal("lost defaults or shared live controls", saved)
+	}
+	for _, panel := range []*pdfConversionPanel{p, e} {
+		panel.gray.selectKey("custom")
+		setText(panel.grayFile.path, "missing.ICC")
+		req := request{Action: "transform"}
+		if panel.apply(a, panel.state(a), &req) || req.Export != nil {
+			t.Fatal("missing Gray ICC accepted")
+		}
+	}
+	p.mode.selectKey("rich_black")
+	a.command(idProofColorMode, 1)
+	if a.checked(p.raster) || e.mode.key() != "k" {
+		t.Fatal("mode switch leaked state")
+	}
+	if !p.apply(a, p.state(a), &request{}) {
+		t.Fatal("inactive profile blocked K100")
+	}
+	a.mode = idExportTab
+	a.applyExportOptions(defaults)
+	if p.mode.key() != "rich_black" || p.gray.key() != "custom" {
+		t.Fatal("export reset modified proof panel")
+	}
+	a.command(idRaster, 0)
+	if !a.checked(e.raster) {
+		t.Fatal("explicit consent missing")
+	}
+	a.command(idOutline, 0)
+	if a.checked(e.raster) || e.state(a).visible.raster {
+		t.Fatal("repair allowed with outlines")
+	}
+	for i, preset := range a.exportPresets {
+		if preset.Key == "" {
+			continue
+		}
+		chooseCombo(a.exportFormat, i)
+		e.press.selectKey("fogra39")
+		s := e.state(a)
+		req := request{}
+		if !e.apply(a, s, &req) || req.Preset != preset.Key || req.Outline || req.Gray || req.ColorMode != "" || req.AllowRaster ||
+			!p.state(a).context.rich || s.visible.gray || s.visible.manual || (req.Profile == "fogra39") != (preset.Profile != "") {
+			t.Fatalf("preset or proof mode leak: %s %+v", preset.Key, req)
+		}
+	}
+	chooseCombo(a.exportFormat, 0)
+	e.mode.selectKey("custom")
+	setText(e.outputFile.path, "missing.icc")
+	if e.apply(a, e.state(a), &request{}) {
+		t.Fatal("missing CMYK profile accepted")
+	}
+	e.mode.selectKey("fogra51")
+	req := request{}
+	if !e.apply(a, e.state(a), &req) || req.Profile != "fogra51" || req.ColorMode != "" || !req.Outline {
+		t.Fatal("manual CMYK or outline was lost")
+	}
+}

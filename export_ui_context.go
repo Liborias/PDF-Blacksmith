@@ -124,6 +124,15 @@ func pdfConversionMenu(includeUnchanged bool) []pdfConversionChoice {
 	return items
 }
 
+func pdfConversionForKey(key string) (pdfConversionChoice, bool) {
+	for _, item := range pdfConversionMenu(true) {
+		if key == item.mode || key == item.exportKey {
+			return item, true
+		}
+	}
+	return pdfConversionChoice{}, false
+}
+
 // Only the conversion part of one output operation. A zero DPI in the
 // result means "not applicable", not a value to write to export_settings.
 type pdfConversion struct {
@@ -140,14 +149,10 @@ func resolvePDFConversion(preset string, outline bool, in pdfConversion) (pdfCon
 	if in.mode == "unchanged" {
 		in.mode = ""
 	}
-	choices := pdfConversionMenu(true)
-	index := slices.IndexFunc(choices, func(item pdfConversionChoice) bool {
-		return in.mode == item.mode || in.mode == item.exportKey
-	})
-	if index < 0 {
+	item, ok := pdfConversionForKey(in.mode)
+	if !ok {
 		return pdfConversion{}, false
 	}
-	item := choices[index]
 	c := exportContext(preset, item.exportKey, outline, false, in.allowRaster)
 	if !c.valid || c.outline != outline || c.raster != in.allowRaster {
 		return pdfConversion{}, false

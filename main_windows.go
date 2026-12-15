@@ -193,17 +193,14 @@ type app struct {
 	recent                                                         recentPanel
 	exportScope, exportRange, exportIncludeNotes, exportRemovePrintNotes                                       uintptr
 	splitScope, splitRange, splitButton, splitReport               uintptr
-	exportFormat, exportWarning, exportColorLabel, exportColorHelp uintptr
-	profiles, pressProfiles, customICC, customBrowse               uintptr
-	grayProfileCombo, grayCustomICC, grayBrowse, kOutputProfile    uintptr
-	proofApply, grayProfileLabel, kOutputLabel                     uintptr
-	outline, decrypt, raster, visible                              uintptr
+	exportFormat, exportWarning, proofApply                        uintptr
+	exportColors, proofColors                                      pdfConversionPanel
+	outline, decrypt, visible                                      uintptr
 	password, cert, certPass, trust                                uintptr
 	exportReport, signReport                                       uintptr
 	runButton, scanButton, verifyButton, signButton                uintptr
-	profileChoices                                                 []profileChoice
 	exportPresets                                                  []exportPreset
-	exportOptionControls, exportOptionLabels                       [6]uintptr
+	exportOptionControls, exportOptionLabels                       [4]uintptr
 	exportManualStart                                              int
 	export                                                         exportOptions
 	lastOutput, lastPassword                                       string

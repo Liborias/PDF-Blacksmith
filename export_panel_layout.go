@@ -2,7 +2,7 @@ package main
 
 // Full-width rows use the same logical coordinates as the other property
 // panels. The existing row compactor removes gaps after context filtering.
-func exportParameterRow(index int)(x,y,w int){return 16,936+56*index,298}
+func exportParameterRow(top, index int) (x, y, w int) { return 16, top + 56*index, 298 }
 
 type exportPanelVisibility struct{
  color,manual,press,custom,gray,grayCustom,explicitK,outline,raster bool
