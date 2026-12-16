@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"testing"
@@ -279,7 +280,7 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	}
 	confirmed = true
 	ready()
-	testPrintPDFProbe(t, a, d)
+	testPrintPDFProbe(t, a, d, change)
 	k := capture("k_cmyk")
 	if k.Conversion.KProfile != "fogra39" || k.Conversion.GrayProfile != "gamma22" ||
 		k.Conversion.AllowRaster || k.Conversion.RepairDPI != 0 || !k.Forms || !k.Notes ||
@@ -565,7 +566,7 @@ func TestPrintNUpPDFManualDestination(t *testing.T) {
 	}
 }
 
-func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
+func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog, change func(pdfColorChoice, string)) {
 	t.Helper()
 	output := filepath.Join(t.TempDir(), "copy.pdf")
 	if err := os.WriteFile(output, []byte("existing"), 0600); err != nil {
@@ -698,6 +699,59 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
 	afterWire, encodeErr := json.Marshal(verified.prepared)
 	if encodeErr != nil || !bytes.Equal(beforeWire, afterWire) {
 		t.Fatal("prepared request shares mutable JSON with probe")
+	}
+
+	// Change one input inside the modal prompt. Keep the preview generation
+	// valid so a stale approval cannot hide behind an unrelated render error.
+	checkReentry := func(name string, wantErr error, mutate, restore func()) {
+		t.Helper()
+		before := calls
+		stale := start("")
+		onConfirm = mutate
+		rejected, err := finish(stale, true)
+		onConfirm = nil
+		_, _, captureErr := a.capturePrintPDF(d)
+		ready := d.printPDFPlanReady() && d.generation == stale.key.Revision
+		restore()
+		if !ready || captureErr != nil || err != wantErr || calls != before+1 ||
+			d.pdfProbe != nil || !reflect.DeepEqual(rejected, printPDFVerified{}) {
+			t.Fatal(name, "stale approval", err, captureErr, calls-before)
+		}
+		if again, err := finish(stale, true); err != errPrintPDFVersion ||
+			!reflect.DeepEqual(again, printPDFVerified{}) || calls != before+1 {
+			t.Fatal(name, "restoring state revived an old approval")
+		}
+		retry := start("")
+		fresh, err := finish(retry, true)
+		if err != nil || calls != before+2 || d.pdfProbe != nil ||
+			!bytes.Equal(fresh.prepared.PrintPlan, got.prepared.PrintPlan) {
+			t.Fatal(name, "fresh approval", err, calls-before)
+		}
+		checkPreparedPrintPDF(t, fresh, retry)
+	}
+	// Reopening the same file must not carry approval into another view or tab.
+	view, tab := a.view, a.activeTab
+	checkReentry("document", errPrintOutputChanged,
+		func() { a.view = &documentView{documentContent: view.documentContent} },
+		func() { a.view = view })
+	checkReentry("tab", errPrintOutputChanged,
+		func() { a.activeTab = &documentTab{content: view.documentContent} },
+		func() { a.activeTab = tab })
+	content := d.printContent
+	setContent := func(c printContentOptions) {
+		d.printContent = c
+		*d.req.View.PrintContent = c
+	}
+	checkReentry("notes", errPrintPDFVersion,
+		func() { setContent(printContentOptions{Forms: content.Forms, Notes: !content.Notes}) },
+		func() { setContent(content) })
+	mode := d.pdf.colors.mode
+	originalMode := mode.key()
+	checkReentry("conversion", errPrintPDFVersion,
+		func() { change(mode, "rich_black") },
+		func() { change(mode, originalMode) })
+	if data, err := os.ReadFile(output); err != nil || string(data) != "existing" {
+		t.Fatal("approval modified the output file", err)
 	}
 
 	// Exercise the real read-only Python transaction once per test run.
