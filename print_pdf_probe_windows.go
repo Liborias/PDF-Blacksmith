@@ -18,7 +18,7 @@ type printPDFProbe struct {
 	shown printPDFPreview
 	cancel context.CancelFunc
 	result <-chan exportProbeResult
-	sources, plan, target json.RawMessage
+	sources, plan json.RawMessage
 	password string
 }
 
@@ -116,8 +116,7 @@ func (a *app) startPrintPDFProbe(d *printPreviewDialog, path string, run func(co
 			}
 		}
 		p.sources, p.plan = append(json.RawMessage(nil), v.ExportSources...), plan
-		p.target = append(json.RawMessage(nil), v.ExportTarget...)
-		return p.target, nil
+		return v.ExportTarget, nil
 	})
 	return p, nil
 }
@@ -165,14 +164,14 @@ func (a *app) finishPrintPDFProbe(d *printPreviewDialog, p *printPDFProbe, confi
 	if !current() {
 		return empty, errPrintPDFVersion
 	}
-	if path != p.key.Destination || len(p.target) == 0 {
+	if path != p.key.Destination || len(approval.Snapshot) == 0 {
 		return empty, errPrintOutputChanged
 	}
 	// Start clean: preview and ordinary export options do not belong to C5.
 	prepared := request{
 		Action: "print_pdf", Input: p.key.Source, ReplaceDocument: p.key.Original,
 		Output: path, PDFPassword: p.password, Overwrite: approval.Overwrite,
-		ExportTarget: append(json.RawMessage(nil), p.target...),
+		ExportTarget: append(json.RawMessage(nil), approval.Snapshot...),
 		ExportSources: append(json.RawMessage(nil), p.sources...),
 		PrintPlan: append(json.RawMessage(nil), p.plan...),
 	}

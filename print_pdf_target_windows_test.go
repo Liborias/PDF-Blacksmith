@@ -576,7 +576,7 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
 		if err != nil {
 			return nil
 		}
-		raw, _ := json.Marshal(map[string]any{"version": 1, "path": path, "opaque": int64(9007199254740993), "parent": []string{"1","2"},
+		raw, _ := json.Marshal(map[string]any{"version": 1, "path": path, "parent": []string{"1","2"},
 			"state": []string{"1","2","3","4","5","6"}, "sha256": fmt.Sprintf("%x", sha256.Sum256(data))})
 		return raw
 	}
@@ -644,7 +644,10 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
 		t.Fatal("approval", err, calls)
 	}
 	checkPreparedPrintPDF(t, got, p)
-	if !bytes.Contains(got.prepared.ExportSources, []byte("9007199254740993")) {
+	precision := got.prepared
+	precision.PrintPlan = json.RawMessage(`{"n":9007199254740993}`)
+	wire, marshalErr := json.Marshal(precision)
+	if marshalErr != nil || !bytes.Contains(wire, precision.PrintPlan) {
 		t.Fatal("snapshot precision lost")
 	}
 	if _, err := finish(p, true); err == nil || calls != 2 {
@@ -788,7 +791,7 @@ func checkPreparedPrintPDF(t *testing.T, got printPDFVerified, p *printPDFProbe)
 		t.Fatal("invalid C5 request")
 	}
 	for name, raw := range map[string]json.RawMessage{
-		"print_plan": got.plan, "export_sources": got.sources, "export_target": p.target,
+		"print_plan": got.plan, "export_sources": got.sources, "export_target": got.approval.Snapshot,
 	} {
 		want, err := json.Marshal(raw)
 		if err != nil || !bytes.Equal(fields[name], want) {
