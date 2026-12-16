@@ -18,11 +18,13 @@ type printPDFProbe struct {
 	shown printPDFPreview
 	cancel context.CancelFunc
 	result <-chan exportProbeResult
-	sources, plan json.RawMessage
+	sources, plan, target json.RawMessage
+	password string
 }
 
 type printPDFVerified struct {
 	path string
+	prepared request
 	approval exportTargetApproval
 	sources, plan json.RawMessage
 }
@@ -81,7 +83,7 @@ func (a *app) startPrintPDFProbe(d *printPreviewDialog, path string, run func(co
 	key := exportProbeKey{Generation: a.exportProbeSerial, Revision: d.generation,
 		Document: dest.original, Source: input.path, Original: original, Destination: dest.target.path}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &printPDFProbe{key: key, dest: dest, input: input, shown: shown, cancel: cancel}
+	p := &printPDFProbe{key: key, password: d.req.PDFPassword, dest: dest, input: input, shown: shown, cancel: cancel}
 	d.pdfProbe = p
 	p.result = startExportTargetProbe(ctx, key, func(ctx context.Context, k exportProbeKey) (json.RawMessage, error) {
 		plan, err := input.encodeContext(ctx, shown)
@@ -114,7 +116,8 @@ func (a *app) startPrintPDFProbe(d *printPreviewDialog, path string, run func(co
 			}
 		}
 		p.sources, p.plan = append(json.RawMessage(nil), v.ExportSources...), plan
-		return v.ExportTarget, nil
+		p.target = append(json.RawMessage(nil), v.ExportTarget...)
+		return p.target, nil
 	})
 	return p, nil
 }
@@ -141,7 +144,7 @@ func (a *app) finishPrintPDFProbe(d *printPreviewDialog, p *printPDFProbe, confi
 		}
 	}()
 	current := func() bool {
-		if d.pdfProbe != p || !d.printPDFPlanReady() || d.generation != p.key.Revision ||
+		if d.pdfProbe != p || d.req.PDFPassword != p.password || !d.printPDFPlanReady() || d.generation != p.key.Revision ||
 			a.exportProbeSerial != p.key.Generation {
 			return false
 		}
@@ -162,5 +165,16 @@ func (a *app) finishPrintPDFProbe(d *printPreviewDialog, p *printPDFProbe, confi
 	if !current() {
 		return empty, errPrintPDFVersion
 	}
-	return printPDFVerified{path, approval, p.sources, p.plan}, nil
+	if path != p.key.Destination || len(p.target) == 0 {
+		return empty, errPrintOutputChanged
+	}
+	// Start clean: preview and ordinary export options do not belong to C5.
+	prepared := request{
+		Action: "print_pdf", Input: p.key.Source, ReplaceDocument: p.key.Original,
+		Output: path, PDFPassword: p.password, Overwrite: approval.Overwrite,
+		ExportTarget: append(json.RawMessage(nil), p.target...),
+		ExportSources: append(json.RawMessage(nil), p.sources...),
+		PrintPlan: append(json.RawMessage(nil), p.plan...),
+	}
+	return printPDFVerified{path: path, prepared: prepared, approval: approval, sources: p.sources, plan: p.plan}, nil
 }

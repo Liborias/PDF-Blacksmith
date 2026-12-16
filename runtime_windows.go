@@ -27,6 +27,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+ PrintPlan json.RawMessage `json:"print_plan,omitempty"`
 	SaveAsCopy bool `json:"save_as_copy,omitempty"`
  IncludeNotes *bool `json:"include_notes,omitempty"`
  ExportTarget json.RawMessage `json:"export_target,omitempty"`

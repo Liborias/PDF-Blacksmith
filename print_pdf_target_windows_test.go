@@ -576,7 +576,7 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
 		if err != nil {
 			return nil
 		}
-		raw, _ := json.Marshal(map[string]any{"version": 1, "path": path, "parent": []string{"1","2"},
+		raw, _ := json.Marshal(map[string]any{"version": 1, "path": path, "opaque": int64(9007199254740993), "parent": []string{"1","2"},
 			"state": []string{"1","2","3","4","5","6"}, "sha256": fmt.Sprintf("%x", sha256.Sum256(data))})
 		return raw
 	}
@@ -642,6 +642,10 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
 	if err != nil || got.path != p.key.Destination || !got.approval.Overwrite ||
 		len(got.plan) == 0 || len(got.sources) == 0 || calls != 2 {
 		t.Fatal("approval", err, calls)
+	}
+	checkPreparedPrintPDF(t, got, p)
+	if !bytes.Contains(got.prepared.ExportSources, []byte("9007199254740993")) {
+		t.Fatal("snapshot precision lost")
 	}
 	if _, err := finish(p, true); err == nil || calls != 2 {
 		t.Fatal("duplicate prompt")
@@ -752,6 +756,7 @@ print(json.dumps({"status": "ok", "message": "", "view": result}))
 			calls-before != wantCalls {
 			t.Fatal("Python probe", tc, err, calls-before)
 		}
+		checkPreparedPrintPDF(t, got, probe)
 		var sources []struct{ Path, SHA256 string }
 		if json.Unmarshal(got.sources, &sources) != nil || len(sources) != 2 ||
 			sources[0].Path != v.draft || sources[1].Path != v.path ||
@@ -768,4 +773,34 @@ print(json.dumps({"status": "ok", "message": "", "view": result}))
 			t.Fatal("probe modified file", path, err)
 		}
 	}
+}
+
+func checkPreparedPrintPDF(t *testing.T, got printPDFVerified, p *printPDFProbe) {
+	t.Helper()
+	r := got.prepared
+	if r.Action != "print_pdf" || r.Input != p.key.Source || r.ReplaceDocument != p.key.Original ||
+		r.Output != got.path || r.Overwrite != got.approval.Overwrite || r.PDFPassword != p.password {
+		t.Fatal("C5 transaction mismatch")
+	}
+	data, err := json.Marshal(r)
+	var fields map[string]json.RawMessage
+	if err != nil || json.Unmarshal(data, &fields) != nil {
+		t.Fatal("invalid C5 request")
+	}
+	for name, raw := range map[string]json.RawMessage{
+		"print_plan": got.plan, "export_sources": got.sources, "export_target": p.target,
+	} {
+		want, err := json.Marshal(raw)
+		if err != nil || !bytes.Equal(fields[name], want) {
+			t.Fatal("C5 JSON mismatch", name)
+		}
+		delete(fields, name)
+	}
+	for _, name := range []string{"action", "input", "output", "replace_document"} {
+		if len(fields[name]) == 0 { t.Fatal("missing", name) }
+		delete(fields, name)
+	}
+	if r.Overwrite { delete(fields, "overwrite") }
+	if r.PDFPassword != "" { delete(fields, "pdf_password") }
+	for name := range fields { t.Fatal("unexpected C5 option", name) }
 }
