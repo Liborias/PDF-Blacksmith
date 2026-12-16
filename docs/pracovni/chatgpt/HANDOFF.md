@@ -1531,3 +1531,12 @@ Schváleno „ok“ po 295.19. [Test cb2374b](https://github.com/Liborias/PDF-Bl
 - Čítač **19/8** beze změny podle START.md, šlo o průběžné testy a jejich spouštění. Bez změny aplikace, C5 či větve Codexu bd3b9ec0ce60, bez aktivace výstupu a bez EXE.
 
 **295.21 ke schválení** — Na straně UI připravit z ověřeného plánu a schválených snímků kompletní požadavek pro C5 podle návrhu print_pdf / print_plan. Ověřit přenos původních JSON dat bez ztráty přesnosti, vazbu na konkrétní dokument a cíl a vynechání neaktivních nastavení. Bez odeslání enginu, aktivace ukládání a sestavení EXE.
+
+## 295.21 — Příprava požadavku C5 po schválení cíle (16. 12. 2026)
+
+Schváleno „ok“. Commity 101a9c7046c5 a 4dd1fb955da0 na chatgpt/ui-review. Codex bd3b9ec0ce60, bez otevřeného PR.
+- finishPrintPDFProbe po opakované kontrole stavu včetně hesla sestaví nový request print_pdf. PrintPlan, ExportSources a schválený ExportTarget jsou samostatné kopie json.RawMessage. Heslo zůstává pouze ve vnější obálce. Bez odeslání, aktivace ukládání či EXE.
+- První běh selhal. Oprava zachovala přesně pět polí snímku v1 a přesunula kontrolu čísla 9007199254740993 do samostatné serializace kopie požadavku. [Windows CI 49742165455](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49742165455) prošlo včetně kontroly polí, vazby na pracovní vstup, originál a cíl, nového i existujícího cíle a integračních testů PDF bez přeskočení. C5 dosud neověřeno s enginem.
+- Čítač **20/8**, funkční úkol pokračuje.
+
+**295.22 ke schválení** — Doplnit regresní testy změny hesla během potvrzování, přenosu hesla jen ve vnější obálce a nezávislosti připravených JSON dat na následné změně podkladů. Bez odeslání, ukládání a EXE.
