@@ -583,7 +583,7 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
 	start := func(fault string) *printPDFProbe {
 		t.Helper()
 		p, err := a.startPrintPDFProbe(d, output, func(ctx context.Context, req request) response {
-			if req.Action != "export_target_probe" || req.Input != req.ReplaceDocument || fault == "engine" {
+			if req.Action != "export_target_probe" || req.PDFPassword != "" || req.Input != req.ReplaceDocument || fault == "engine" {
 				return operationError("probe")
 			}
 			target, source := snapshot(req.Output), snapshot(req.Input)
@@ -607,12 +607,16 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
 		return p
 	}
 	calls := 0
+	var onConfirm func()
 	finish := func(p *printPDFProbe, accept bool) (printPDFVerified, error) {
 		t.Helper()
 		until := time.Now().Add(10*time.Second)
 		for {
 			got, err := a.finishPrintPDFProbe(d, p, func(path string) bool {
 				calls++
+				if onConfirm != nil {
+					onConfirm()
+				}
 				return accept && path == p.key.Destination
 			})
 			if err != errPrintPDFPending {
@@ -652,6 +656,48 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog) {
 	}
 	if _, err := finish(p, true); err == nil || calls != 2 {
 		t.Fatal("duplicate prompt")
+	}
+
+	// Simulate modal reentry after validation but before approval returns.
+	savedPassword := d.req.PDFPassword
+	const marker = "C5-test-only-29522"
+	d.req.PDFPassword = marker
+	onConfirm = func() { d.req.PDFPassword = marker + "-changed" }
+	rejected, rejectErr := finish(start(""), true)
+	onConfirm = nil
+	if rejectErr != errPrintPDFVersion || calls != 3 || rejected.path != "" ||
+		rejected.prepared.Action != "" || rejected.prepared.PDFPassword != "" ||
+		len(rejected.prepared.PrintPlan) != 0 || d.pdfProbe != nil {
+		t.Fatal("password change did not invalidate approval")
+	}
+
+	d.req.PDFPassword = marker
+	stable := start("")
+	verified, verifyErr := finish(stable, true)
+	d.req.PDFPassword = savedPassword
+	if verifyErr != nil || calls != 4 {
+		t.Fatal("fresh approval after password change failed")
+	}
+	checkPreparedPrintPDF(t, verified, stable)
+	beforeWire, encodeErr := json.Marshal(verified.prepared)
+	var envelope struct {
+		Password string `json:"pdf_password"`
+	}
+	if encodeErr != nil || json.Unmarshal(beforeWire, &envelope) != nil ||
+		envelope.Password != marker || bytes.Count(beforeWire, []byte(marker)) != 1 {
+		t.Fatal("password must occur only in the outer request")
+	}
+
+	// Overwrite the original backing arrays, not just their slice headers.
+	for _, raw := range []json.RawMessage{verified.plan, verified.sources, verified.approval.Snapshot} {
+		if len(raw) == 0 {
+			t.Fatal("missing verified JSON")
+		}
+		raw[0] = '!'
+	}
+	afterWire, encodeErr := json.Marshal(verified.prepared)
+	if encodeErr != nil || !bytes.Equal(beforeWire, afterWire) {
+		t.Fatal("prepared request shares mutable JSON with probe")
 	}
 
 	// Exercise the real read-only Python transaction once per test run.
