@@ -1520,3 +1520,14 @@ Schváleno „ok“ po 295.18. [Commit 8faab3a](https://github.com/Liborias/PDF-
 - Čítač **19/8**. Funkční celek pokračuje. Nová cesta zatím volána jen z testu. Bez skutečného dialogu, zápisu výstupního PDF, pracovního EXE, změn C5 nebo větve Codexu bd3b9ec0ce60.
 
 **295.20 ke schválení** — Ověřit shodu s reálnými odpověďmi Pythonu export_target_probe pro samostatný originál a pracovní kopii, nový i existující cíl. Otestovat pořadí obou zdrojů, odmítnutí jejich záměny a kontrolu nového cíle bez dotazu. Bez změny C5, aktivace ukládání nebo sestavení EXE.
+
+## 16. prosince 2026 · 295.20 · Ověření odpovědi Pythonu pro dva zdroje
+
+Schváleno „ok“ po 295.19. [Test cb2374b](https://github.com/Liborias/PDF-Blacksmith/commit/cb2374b15da9c0c7cde7fcd586e19dd62b60adc8) a [doplnění cest CI fd4d37b](https://github.com/Liborias/PDF-Blacksmith/commit/fd4d37b3da9d1f854b8c88710ffdd86dcb371711) navazují na bb7db59.
+
+- [Test skrytého okna](../../../print_pdf_target_windows_test.go) při 96 DPI v češtině předá serializovaný požadavek Go samostatnému Pythonu přes stdin. Volá přímo probe_export_transaction z export_target_probe.py. Obálku odpovědi vytváří test, podpora plánu v1 i potvrzení uživatele jsou simulované. Nejde o běh zabaleného enginu.
+- Ověřeno pořadí pracovní kopie a originálu včetně SHA-256, cesty s diakritikou, nulový počet dotazů pro nový cíl a jeden pro existující. Obrácené pořadí skutečných snímků bylo odmítnuto před dotazem bez předání plánu. Nový soubor nevznikl a bajty obou zdrojů i stávajícího cíle zůstaly stejné.
+- První commit samotného testu nesplnil filtr cest. [Workflow](../../../.github/workflows/export-pdf-tests.yml) nyní sleduje i print_pdf_*.go a referenční source.pdf a request.json. [Windows CI 49738216354](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49738216354) uspělo včetně 115/115 integračních testů PDF bez přeskočení.
+- Čítač **19/8** beze změny podle START.md, šlo o průběžné testy a jejich spouštění. Bez změny aplikace, C5 či větve Codexu bd3b9ec0ce60, bez aktivace výstupu a bez EXE.
+
+**295.21 ke schválení** — Na straně UI připravit z ověřeného plánu a schválených snímků kompletní požadavek pro C5 podle návrhu print_pdf / print_plan. Ověřit přenos původních JSON dat bez ztráty přesnosti, vazbu na konkrétní dokument a cíl a vynechání neaktivních nastavení. Bez odeslání enginu, aktivace ukládání a sestavení EXE.
