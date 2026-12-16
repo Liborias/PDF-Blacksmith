@@ -1540,3 +1540,12 @@ Schváleno „ok“. Commity 101a9c7046c5 a 4dd1fb955da0 na chatgpt/ui-review. C
 - Čítač **20/8**, funkční úkol pokračuje.
 
 **295.22 ke schválení** — Doplnit regresní testy změny hesla během potvrzování, přenosu hesla jen ve vnější obálce a nezávislosti připravených JSON dat na následné změně podkladů. Bez odeslání, ukládání a EXE.
+
+## 295.22 — Heslo během potvrzení a nezávislost dat (16. 12. 2026)
+
+Schváleno „ok“. Testovací commit 4b957ae08e6d, Codex bd3b9ec0ce60, bez otevřeného PR.
+- TestPrintNUpPDFTargetWindow simuluje změnu hesla uvnitř potvrzení přepisu. Ověřuje odmítnutí požadavku, uvolnění sondy a nové úspěšné schválení. Sonda nedostane heslo, v JSON požadavku C5 je testovací hodnota pouze jednou v pdf_password.
+- Přepsání prvního bajtu původního plánu a obou snímků nezměnilo serializovaný požadavek. [Windows CI 49742736686](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49742736686) prošlo včetně integračních testů PDF bez přeskočení.
+- Čítač **20/8** beze změny (pouze testy). Bez změn aplikace, odeslání C5, ukládání či EXE.
+
+**295.23 ke schválení** — Ověřit změnu aktivního dokumentu a nastavení tisku během potvrzení přepisu. Testovat odmítnutí zastaralého požadavku a úspěšné nové ověření po návratu k platnému stavu. Bez odeslání C5, ukládání a EXE.
