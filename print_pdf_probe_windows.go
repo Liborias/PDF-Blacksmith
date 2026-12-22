@@ -56,19 +56,56 @@ func printPDFProbeSnapshot(raw json.RawMessage, path string, exists bool) (strin
 	return v.SHA256, len(v.State) == 6 && len(v.SHA256) == 64 && err == nil
 }
 
-func (a *app) startPrintPDFProbe(d *printPreviewDialog, path string, run func(context.Context, request) response) (*printPDFProbe, error) {
+// The save picker runs a nested message loop. A path chosen for one
+// document or conversion must never authorize a probe for another.
+func (a *app) selectPrintPDFDestination(d *printPreviewDialog, input printPDFSnapshot, shown printPDFPreview,
+	initialDir string, pick func(uintptr, string) (string, error)) (printPDFDestination, error) {
+	var empty printPDFDestination
+	suggestion, err := a.suggestPrintPDF(input.colors.mode, initialDir)
+	if err != nil {
+		return empty, err
+	}
+	view, tab := a.view, a.activeTab
+	original, draft, content := view.path, view.draft, view.exportContentSnapshot()
+	owner, generation, serial := d.hwnd, d.generation, a.exportProbeSerial
+	password := d.req.PDFPassword
+	if pick == nil {
+		pick = choosePrintPDFPath
+	}
+	path, err := pick(owner, suggestion)
+	if err != nil {
+		return empty, err
+	}
+	if path == "" {
+		return empty, context.Canceled
+	}
+	if !d.printPDFPlanReady() || d.hwnd != owner || d.generation != generation ||
+		a.exportProbeSerial != serial || d.pdfProbe != nil || d.req.PDFPassword != password ||
+		a.view != view || a.activeTab != tab || view.path != original || view.draft != draft ||
+		!content.equal(view.exportContentSnapshot()) {
+		return empty, errPrintPDFVersion
+	}
+	current, preview, err := a.capturePrintPDF(d)
+	if err != nil || !reflect.DeepEqual(current, input) || !reflect.DeepEqual(preview, shown) {
+		return empty, errPrintPDFVersion
+	}
+	return a.inspectPrintPDFDestination(path)
+}
+
+func (a *app) startPrintPDFProbe(d *printPreviewDialog, initialDir string,
+	pick func(uintptr, string) (string, error), run func(context.Context, request) response) (*printPDFProbe, error) {
 	if d == nil || d != activePrintPreview {
 		return nil, errPrintPDFVersion
 	}
 	d.cancelPrintPDFProbe()
-	if !d.printPDFPlanReady() {
+	if !d.printPDFPlanReady() || d.hwnd == 0 {
 		return nil, errPrintPDFVersion
 	}
 	input, shown, err := a.capturePrintPDF(d)
 	if err != nil {
 		return nil, err
 	}
-	dest, err := a.inspectPrintPDFDestination(path)
+	dest, err := a.selectPrintPDFDestination(d, input, shown, initialDir, pick)
 	if err != nil {
 		return nil, err
 	}

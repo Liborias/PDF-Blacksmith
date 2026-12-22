@@ -568,10 +568,43 @@ func TestPrintNUpPDFManualDestination(t *testing.T) {
 
 func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog, change func(pdfColorChoice, string)) {
 	t.Helper()
-	output := filepath.Join(t.TempDir(), "copy.pdf")
+	initialDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(initialDir, "copy.pdf")
 	if err := os.WriteFile(output, []byte("existing"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// No worker should start for a canceled, stale or protected selection.
+	rejectPick := func(name, path string, dialogErr, wantErr error, during func()) {
+		t.Helper()
+		serial, picks := a.exportProbeSerial, 0
+		probe, err := a.startPrintPDFProbe(d, initialDir, func(owner uintptr, suggestion string) (string, error) {
+			picks++
+			if during != nil {
+				during()
+			}
+			return path, dialogErr
+		}, func(context.Context, request) response { return operationError("unexpected probe") })
+		if err != wantErr || picks != 1 || probe != nil || d.pdfProbe != nil || a.exportProbeSerial != serial {
+			t.Fatal(name, "unexpected target selection result", err, picks)
+		}
+	}
+	rejectPick("cancel", "", nil, context.Canceled, nil)
+	dialogErr := fmt.Errorf("picker failed")
+	rejectPick("picker error", output, dialogErr, dialogErr, nil)
+	rejectPick("working source", d.req.Input, nil, errPrintOutputConflict, nil)
+	originalView := a.view
+	rejectPick("document switch", output, nil, errPrintPDFVersion, func() {
+		a.view = &documentView{documentContent: originalView.documentContent}
+	})
+	a.view = originalView
+	rejectPick("conversion change", output, nil, errPrintPDFVersion, func() {
+		change(d.pdf.colors.mode, "rich_black")
+	})
+	change(d.pdf.colors.mode, "k_cmyk")
+
 	snapshot := func(path string) json.RawMessage {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -583,8 +616,14 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog, change func(
 	}
 	start := func(fault string) *printPDFProbe {
 		t.Helper()
-		p, err := a.startPrintPDFProbe(d, output, func(ctx context.Context, req request) response {
-			if req.Action != "export_target_probe" || req.PDFPassword != "" || req.Input != req.ReplaceDocument || fault == "engine" {
+		p, err := a.startPrintPDFProbe(d, initialDir, func(owner uintptr, suggestion string) (string, error) {
+			if owner != d.hwnd || suggestion != filepath.Join(initialDir, "Dokument-Tisk-K-CMYK.pdf") {
+				t.Fatal("untitled print target", owner, suggestion)
+			}
+			return output, nil
+		}, func(ctx context.Context, req request) response {
+			if req.Action != "export_target_probe" || req.Output != output || req.PDFPassword != "" ||
+				req.Input != req.ReplaceDocument || fault == "engine" {
 				return operationError("probe")
 			}
 			target, source := snapshot(req.Output), snapshot(req.Input)
@@ -778,7 +817,10 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog, change func(
 	if bytes.Equal(fixture, draft) {
 		t.Fatal("working revision must differ")
 	}
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	write := func(name string, data []byte) (string, os.FileInfo) {
 		t.Helper()
 		path := filepath.Join(dir, name)
@@ -815,7 +857,15 @@ print(json.dumps({"status": "ok", "message": "", "view": result}))
 		exists, reverse bool
 	}{{fresh, false, false}, {existing, true, false}, {existing, true, true}} {
 		before := calls
-		probe, err := a.startPrintPDFProbe(d, tc.path, func(ctx context.Context, req request) response {
+		probe, err := a.startPrintPDFProbe(d, initialDir, func(owner uintptr, suggestion string) (string, error) {
+			if owner != d.hwnd || suggestion != filepath.Join(dir, "Původní katalog-Tisk-K-CMYK.pdf") {
+				t.Fatal("expected the original document name", owner, suggestion)
+			}
+			return tc.path, nil
+		}, func(ctx context.Context, req request) response {
+			if req.Action != "export_target_probe" || req.Output != tc.path || len(req.PrintPlan) != 0 {
+				return operationError("unexpected picker request")
+			}
 			raw, err := json.Marshal(req)
 			if err != nil {
 				return operationError(err.Error())
