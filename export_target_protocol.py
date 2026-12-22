@@ -55,7 +55,7 @@ def capture_export_approval(destination, *, protected=()):
 
 
 def verify_export_approval(request, *, protected=()):
-    if request.get("action") != "transform":
+    if request.get("action") not in ("transform", "print_pdf"):
         raise TargetChanged("invalid_target_action")
     snapshot = parse_snapshot(request.get("export_target"))
     overwrite = request.get("overwrite", False)

@@ -188,13 +188,18 @@ def _ghostscript_output(process, page_started):
     if page_started is None:
         return process.communicate(timeout=900)[0]
 
-    lines = []
+    lines, errors = [], []
 
     def read_output():
-        for line in process.stdout:
-            lines.append(line)
-            if line.startswith(b"Page ") and (number := line[5:].strip()).isdigit():
-                page_started(int(number))
+        try:
+            for line in process.stdout:
+                lines.append(line)
+                if line.startswith(b"Page ") and (number := line[5:].strip()).isdigit():
+                    page_started(int(number))
+        except Exception as exc:
+            # Propagate cancellation from a progress callback to the transaction.
+            errors.append(exc)
+            process.kill()
 
     reader = Thread(target=read_output)
     reader.start()
@@ -205,6 +210,8 @@ def _ghostscript_output(process, page_started):
         raise
     finally:
         reader.join()
+    if errors:
+        raise errors[0]
     return b"".join(lines)
 
 
@@ -413,7 +420,7 @@ def _no_progress(stage, done=0, total=0):
     pass
 
 
-def transform(src, request, *, progress=None):
+def transform(src, request, *, progress=None, gray_icc_sha256=None):
     report = progress or _no_progress
     color_mode = request.get("color_mode") or ("gray" if request.get("gray") else "unchanged")
     if color_mode not in ("unchanged", "gray", "rich_black", "k_cmyk"):
@@ -490,6 +497,9 @@ def transform(src, request, *, progress=None):
         gray_icc, gray_label = resolve_gray_icc(
             request.get("gray_profile", "automatic"), request.get("gray_custom_icc", "")
         ) if gray else (None, "")
+        if gray_icc_sha256 is not None:
+            from print_pdf_stage import check_gray_profile
+            check_gray_profile(gray_icc, gray_icc_sha256)
 
         if variant:
             check_profile(profile, variant)
@@ -890,8 +900,12 @@ def inspect_document(src, request, *, raster=False, reader=None):
                     return screen_page(projected, copy, {**view, "page": 1}, exe, run_ghostscript,
                                        stage_for_render, thumbnail=action == "thumbnail")
         if action in ("screen", "thumbnail", "print_page"):
-            return screen_page(pdf, src, view, exe, run_ghostscript, stage_for_render,
-                               printed=action == "print_page", thumbnail=action == "thumbnail")
+            result = screen_page(pdf, src, view, exe, run_ghostscript, stage_for_render,
+                                 printed=action == "print_page", thumbnail=action == "thumbnail")
+            if action == "print_page":
+                from print_pdf_plan import VERSION
+                result["print_plan_version"] = VERSION
+            return result
         if action == "scan":
             order = document_order(view, len(pdf.pages))
             settings = export_settings(request.get("export"))
@@ -1798,7 +1812,16 @@ def guarded_export(src, request, *, progress=None):
     from export_target_guard import TargetChanged, capture_target
     from export_target_protocol import verify_export_approval, approved_source_states
 
-    report = progress or _no_progress
+    printing = request["action"] == "print_pdf"
+    if printing:
+        from print_pdf_stage import check_cancelled, print_sheets
+
+        def report(stage, done=0, total=0):
+            if progress and progress(stage, done, total) is False:
+                raise ProofError("Tisk do PDF byl zrušen.")
+            check_cancelled(request)
+    else:
+        report = progress or _no_progress
     report("prepare")
     progress_options = {"progress": progress} if progress is not None else {}
     original = Path(request.get("replace_document") or src)
@@ -1836,7 +1859,10 @@ def guarded_export(src, request, *, progress=None):
             raise UserError("Zdrojové PDF se mezitím změnilo. Otevřete je znovu.")
         recheck()
         view = private.get("view", {})
-        if "include_notes" in request and request.get("preset") == "print":
+        if printing:
+            result = print_sheets(snapshot, pending, private, source_states, transform, report)
+            checked_output = capture_target(pending)
+        elif "include_notes" in request and request.get("preset") == "print":
             from export_print_stage import stage_print_notes
             from export_note_filter import NoteFilterError
             # A different input path can be an edited draft, even with no view edits.
@@ -1893,7 +1919,11 @@ def guarded_export(src, request, *, progress=None):
         else:
             result = transform(snapshot, private, **progress_options)
         report("save")
+        if printing and capture_target(pending) != checked_output:
+            raise UserError("Zkontrolované tiskové PDF se mezitím změnilo.")
         recheck()
+        if printing:
+            check_cancelled(request)
         if request.get("overwrite"):
             os.replace(pending, dst)
         else:
@@ -1902,6 +1932,12 @@ def guarded_export(src, request, *, progress=None):
 
 
 def dispatch(request, *, raster=False, reader=None, progress=None):
+    if request.get("action") == "print_pdf":
+        from print_pdf_plan import validate_request
+        validate_request(request)
+        return guarded_export(Path(request["input"]), request, progress=progress)
+    if "print_plan" in request:
+        raise UserError("Tiskový plán vyžaduje samostatnou akci tisku do PDF.")
     if request.get("action") == "split_name_import":
         from split_name_import import SplitNameImportError, import_names
         try:

@@ -28,6 +28,11 @@ on:
       - 'export_target_probe.py'
       - 'tests/check_export_target_probe.py'
       - 'engine.py'
+      - 'print_pdf_plan.py'
+      - 'print_pdf_stage.py'
+      - 'tests/check_print_pdf.py'
+      - 'tests/check_print_pixels.py'
+      - 'testdata/print_pdf_v1/**'
       - 'color_conversion.py'
       - 'proof.py'
       - 'proof_tac_limit.go'
@@ -190,8 +195,8 @@ jobs:
           if pikepdf.__version__ != pinned:
               raise SystemExit('PDF dependency version mismatch')
           sys.path.insert(0, 'tests')
-          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage', 'check_export_rgb_stage', 'test_color_conversion', 'check_export_k_quality', 'check_proof_tac'])
+          suite = unittest.defaultTestLoader.loadTestsFromNames(['check_export_inventory', 'check_export_note_filter', 'check_export_preflight', 'check_export_copy_stage', 'check_export_target_guard', 'check_export_target_protocol', 'check_export_target_probe', 'check_export_probe_engine', 'check_export_transaction', 'check_export_print_stage', 'check_export_rgb_stage', 'test_color_conversion', 'check_export_k_quality', 'check_proof_tac', 'check_print_pdf'])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun < 107 or result.skipped or not result.wasSuccessful():
+          if result.testsRun < 162 or result.skipped or not result.wasSuccessful():
               raise SystemExit(1)
           PY

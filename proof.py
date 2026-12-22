@@ -272,6 +272,22 @@ def is_print_note(annot):
     return False
 
 
+def print_annotation_included(annot, forms, notes):
+    """Shared print policy. The renderer still applies the PDF Print flag."""
+    import pikepdf
+
+    if not notes and is_print_note(annot):
+        return False
+    if (not forms and isinstance(annot, pikepdf.Dictionary)
+            and str(annot.get("/Subtype", "")) == "/Widget"):
+        field_type = print_widget_field_type(annot)
+        if field_type in ("/Tx", "/Btn", "/Ch"):
+            return False
+        if field_type != "/Sig":
+            raise ProofError("Neznámý typ formulářového pole nelze bezpečně skrýt.")
+    return True
+
+
 def stage_print_content(pdf, src, folder, stage, page_number, req):
     """Filter ONLY a freshly opened, disposable print-page PDF snapshot.
 
@@ -293,18 +309,7 @@ def stage_print_content(pdf, src, folder, stage, page_number, req):
         return render_source(pdf, src, folder, stage)
     if not isinstance(annots, pikepdf.Array):
         raise ProofError("Anotace stránky nelze bezpečně připravit k tisku.")
-    kept = []
-    for annot in annots:
-        if not notes and is_print_note(annot):
-            continue
-        if (not forms and isinstance(annot, pikepdf.Dictionary)
-                and str(annot.get("/Subtype", "")) == "/Widget"):
-            field_type = print_widget_field_type(annot)
-            if field_type in ("/Tx", "/Btn", "/Ch"):
-                continue
-            if field_type != "/Sig":
-                raise ProofError("Neznámý typ formulářového pole nelze bezpečně skrýt.")
-        kept.append(annot)
+    kept = [annot for annot in annots if print_annotation_included(annot, forms, notes)]
     if len(kept) == len(annots):
         return render_source(pdf, src, folder, stage)
     # The source document is opened independently for each print request.
