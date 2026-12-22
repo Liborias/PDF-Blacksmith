@@ -1,5 +1,50 @@
 # Předání Codexu · PDF Blacksmith
 
+## 22. prosince 2026 · C5 · Tiskové listy PDF podle plánu v1
+
+[Implementace f4f45110c9c7aaed3b4c98f537c923efaeda57e9](https://github.com/Liborias/PDF-Blacksmith/commit/f4f45110c9c7aaed3b4c98f537c923efaeda57e9) ve větvi `codex/ui-palette-v6` navazuje na `bd3b9ec0ce6073aed9828b35c72b06c71f9e1421`. Rozhraní odpovídá [zadání C5 a větvi UI 197b77d](https://github.com/Liborias/PDF-Blacksmith/blob/197b77d735d1854ce308dde0ccd359686fd51c81/docs/pracovni/chatgpt/C5_PRINT_PDF_V1.md). Čítač Codexu je **3/8** od [společného sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49360264286). Testy, opravy a předání patří k jedinému kroku.
+
+### Volání z Win32
+
+1. Úspěšné `print_page` vrací vedle původního obrazu celé číslo `view.print_plan_version = 1`. Zachovat kontrolu všech obsazených buněk v UI.
+2. Pro `export_target_probe` poslat `input` s pracovní verzí, `replace_document` s originálem (případně stejnou cestu jako `input`) a `output` s cílovou cestou PDF. Při `status = "ok"` uchovat celé objekty `view.export_sources` a `view.export_target` jako nezměněný JSON. Souhlas s přepsáním existujícího cíle zajišťuje volající.
+3. `finishPrintPDFProbe` už připravuje správný požadavek. Do standardního vstupu `python engine.py --export-progress` poslat jeden JSON objekt s `action = "print_pdf"`, týmiž cestami, `export_sources`, `export_target` a s `print_plan` jako objektem [podle vzoru](../../../testdata/print_pdf_v1/request.json). Jen u schváleného přepsání přidat `overwrite = true`. Případné `pdf_password` patří výhradně do vnější obálky. Aplikace používá přibalený Ghostscript. Testy předávají cestu v `ghostscript`. Volby převodu, formulářů i poznámek jsou jen v plánu.
+4. Výstup na stdout má tvar `{"status":"ok","message":"…"}` nebo `{"status":"error","message":"…"}`. Verze odlišná od 1, neplatná geometrie, změněné vstupy, nesouhlas cíle, nepovolený převod, chyba desek i storno končí chybou bez náhradního exportu. Průběh na stderr má původní formát `export-progress {"stage":"verify","done":2,"total":2}`. Pro bezpečné zrušení za běhu lze do vnější obálky přidat `cancel_file` s dosud neexistující cestou a při zrušení tam vytvořit soubor. Engine jeho existenci ověřuje při hlášení průběhu a před zveřejněním. Volající značku po odpovědi uklidí. Při přímém volání `engine.dispatch` lze vrátit `False` z obsluhy průběhu. Násilné ukončení procesu nezaručuje úklid.
+
+### Provedení a omezení
+
+- `print_pdf_plan.py` hlídá strukturu, typy, SHA-256 zdroje spolu s `print_pdf_stage.py`, použitelné volby převodu, čísla stran, rozložení 1/2/4/6/9/16, CropBox, UserUnit, obdélníky, rotace a rohy po transformaci. Dodržuje pořadí uživatele i neúplný poslední list. Jeden plán může mít až 20 000 obsazených buněk bez opakovaných zdrojových čísel. Rozměr papíru je 3 až 14 400 bodů na osu, limit kontroly separací je 80 milionů pixelů na list.
+- `proof.py` sdílí pravidla pro pole a poznámky. `print_pdf_stage.py` v každé obsazené buňce izoluje kresbu jako Form XObject, ořezává na listu a jednou aplikuje matici na původní souřadnice. Vkládá tisknutelný vzhled anotací podle příznaku Print. Tisková kopie je statická, bez živých polí, odkazových akcí a podpisů. Zdroj zůstává interaktivní. Dokumenty s podpisem, XFA, nedostatečným oprávněním k tisku ve vysoké kvalitě nebo kopírování a nespolehlivé či chybějící tiskové vzhledy se odmítají. Engine nespouští PDF JavaScript. U textových polí přebírá připravený vzhled z PDF. Shodu nakresleného textu s uloženou hodnotou pole neumí prokázat.
+- `engine.py` a `export_target_protocol.py` zapojují novou akci do `guarded_export` s kontrolou originálu, pracovní kopie, cíle a soukromého výsledku. Pro nový soubor zůstává ochrana proti přepsání. Pro existující cíl zůstává po poslední kontrole malé časové okno před `os.replace`, protože kontrola shody a nahrazení souboru jsou dvě samostatné operace.
+- `unchanged` skládá nové listy bez převodu. `rich_black`, `gray` a `k_cmyk` volají nad sestavenými listy společný `transform`. Oba režimy K procházejí `verify_k_output`. Vlastní Gray ICC se ověřuje na načtených bajtech před předáním Ghostscriptu. Před zveřejněním se kontroluje syntaxe, geometrie, počet listů a profily. Rastrová oprava pouze dotčených listů je možná jen při `gray` s `allow_raster = true` a platným `repair_dpi`.
+- `package_runtime.py` přibaluje oba nové moduly. `.github/workflows/export-pdf-tests.yml` spouští `tests/check_print_pdf.py`. Vstupy `testdata/print_pdf_v1/{.gitattributes,source.pdf,request.json}` jsou přesnými kopiemi z UI. Změny nezasahují do Go, F1, jiné pracovní větve, společné integrace ani sestavení pracovního EXE.
+
+### Důkazy a reprodukce
+
+[Windows CI](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51157713172) potvrdilo kompilaci Windows x64, kontroly Go a [162/162 PDF testů bez přeskočení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51157713172/job/157994517158) s Ghostscriptem 10.08.0 a pikepdf 10.18.2. Na Linuxu prošly testy Go 1.26.12, kontrolní kompilace testů Windows x64, 162/162 PDF testů bez přeskočení (144 dosavadních a 18 nových), oba dřívější testy tiskového obsahu včetně šifrovaného PDF. Kontrolní balení v dočasné kopii ověřilo CRC a shodu modulů v `runtime.zip` i jejich import. Pro místní běh sloužily Python 3.12.14, pikepdf 10.18.2, Pillow 13.0.0, pypdfium2 5.13.0 a Ghostscript 10.05.1.
+
+Příkazy z kořene větve Codexu předpokládají Python s knihovnami projektu, Ghostscript v PATH, proměnnou `BLACKSMITH_TEST_GS` s absolutní cestou ke konzolovému Ghostscriptu a vedlejší kopii `../ui-295` na výše uvedeném SHA. Pro kontroly vzhledu se navíc používá PyMuPDF 1.26.6. Složka pro výsledek má být nová.
+
+```sh
+go test ./...
+python tests/check_print_content.py
+python tests/check_print_pixels.py "$BLACKSMITH_TEST_GS"
+python -c "import sys,unittest; sys.path.insert(0,'tests'); unittest.main(module=None)" check_export_inventory check_export_note_filter check_export_preflight check_export_copy_stage check_export_target_guard check_export_target_protocol check_export_target_probe check_export_probe_engine check_export_transaction check_export_print_stage check_export_rgb_stage test_color_conversion check_export_k_quality check_proof_tac check_print_pdf
+python tests/check_print_pdf.py --reference ../ui-295/testdata/print_pdf_v1 --output-dir ../c5-tmp/verified
+python ../ui-295/testdata/print_pdf_v1/check_output.py ../c5-tmp/verified/print.pdf
+python ../ui-295/testdata/print_pdf_v1/check_plates.py ../c5-tmp/verified/print.pdf --gs "$BLACKSMITH_TEST_GS"
+sha256sum ../ui-295/testdata/print_pdf_v1/source.pdf ../c5-tmp/verified/print.pdf
+```
+
+**Skutečný průchod enginem.** Samostatné procesy pro sondu a `print_pdf`, schválení ze sondy a původní JSON daly dva listy A3 na šířku, rozložení 4 + 1, pouze K při 150 dpi na obou listech. Oba externí skripty uspěly nad stejným výsledkem. Pikepdf ověřil vložený profil Gray Gamma 2.2 včetně křivky a vektory bez rastrových obrázků. PDFium přečetlo číslice 1 až 5. Náhledy z Poppleru potvrdily pozice, otočení, trojúhelník pole, skrytou poznámku i prázdné koncové buňky. Ghostscript hlásil náhradu nevloženého písma Helvetica.
+
+- SHA-256 vstupu před a po běhu je `28bc1766bc7aa4b6d01d2851cdbcf4f16f736caf54e4ab9678bf7de6d9ebc281`. JSON má `b517760759ff54cbd86765e7a3f2c4d13fe74c651ac6d9fa5b59a16226160ac6`. Výsledek `print.pdf` má `1d023fb34e975a07ac7fbfe019f3f2ab08cca4404b35e529b96a866e7fabe719`. Otisk se při opakování může lišit kvůli časovým údajům v PDF a profilu.
+- Další skutečný běh se stejnou geometrií a změnou `conversion.mode = "k_cmyk"`, `conversion.k_profile = "fogra51"` vložil skutečný profil PSO Coated v3 z ověřené mezipaměti a prošel oběma kontrolami. Jeho výstup má `6c341b8d320f5fe5590d2d3f325ef5438555113ab4d51d16ed76004d8708ba53`. V automatickém testu bez přístupu k ECI slouží jako náhrada stahování skutečný místní CMYK profil Ghostscriptu.
+
+**Syntetické zkoušky kontrolních skriptů.** `python ../ui-295/testdata/print_pdf_v1/test_output.py -v` prošel 2/2 a `python ../ui-295/testdata/print_pdf_v1/test_plates.py -v` 4/4. Samostatná regrese rastrové opravy simuluje první nález nepovolené desky a provádí skutečnou opravu a novou kontrolu.
+
+**Převzetí UI.** Po samostatném schválení kroku 295.25 zachovat obě implementace v `engine.py` a `proof.py` včetně geometrie, převodů, DeviceN, průběhu i protokolu. Sjednotit seznamy modulů a testů v balení a workflow. V `runtime_windows.go` zachovat typy UI pro plán a verzi, doplnit oba moduly do kontroly `runtimeReady`. Zapojení tlačítka, ruční průchod dialogem a zkouška systémové tiskárny patří do navazující práce UI. Společná integrace a pracovní EXE vyžadují zvláštní schválení.
+
 ## 14. prosince 2026 · Předání pro ChatGPT ke společnému výstupu do PDF
 
 Autor požaduje společné volby a převodní engine Separací také v Exportu a Uložit jako při výstupu do PDF. Do Tisku přibude aplikační cíl **Tisk do PDF (PDF Blacksmith)**. Doporučený první krok na `chatgpt/ui-review` je inventura nastavení a návrh společného napojení podle aktualizovaného plánu. Rozvoj společného jádra spadá pod Codex C5. [Rozsah a zkoušky](../CODEX_IMPLEMENTACNI_PLAN_v6.0.md#společný-převod-při-výstupu-do-pdf-14-12-2026)
