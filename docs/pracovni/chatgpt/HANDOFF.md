@@ -1549,3 +1549,14 @@ Schváleno „ok“. Testovací commit 4b957ae08e6d, Codex bd3b9ec0ce60, bez ote
 - Čítač **20/8** beze změny (pouze testy). Bez změn aplikace, odeslání C5, ukládání či EXE.
 
 **295.23 ke schválení** — Ověřit změnu aktivního dokumentu a nastavení tisku během potvrzení přepisu. Testovat odmítnutí zastaralého požadavku a úspěšné nové ověření po návratu k platnému stavu. Bez odeslání C5, ukládání a EXE.
+
+## 295.23 — Změna dokumentu a nastavení během potvrzení přepisu
+
+Na pokyn uživatele pokračovat po 295.22 přidány [regresní testy 0983356](https://github.com/Liborias/PDF-Blacksmith/commit/0983356a5605c070530d590e6b41d901743fc040) dne 16. 12. 2026. Předání doplněno 22. 12. 2026. Větev Codexu zůstává na bd3b9ec0ce60.
+
+- [Test skrytého okna](../../../print_pdf_target_windows_test.go#L704-L755) při simulovaném potvrzení přepisu mění samostatně pohled na stejný soubor, aktivní kartu, tisk poznámek a barevný převod ve společném panelu. Ve všech čtyřech případech zůstává náhled připravený se stejnou generací a aktuální nastavení lze stále načíst.
+- Zastaralá kontrola cíle nevydala žádná data. Po návratu k původnímu stavu nešlo souhlas znovu použít. Nová kontrola s jedním potvrzením vždy vrátila stejný tiskový plán a správně sestavený požadavek. Obsah existujícího cíle zůstal nezměněný.
+- [Windows CI 49743505493](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49743505493) prošlo včetně 115/115 integračních testů PDF bez přeskočení. Test Win32 proběhl při 96, 144 a 192 DPI v češtině se světlým motivem a v angličtině s tmavým motivem. Na Linuxu prošlo 367 hlavních testů Go, `go vet ./...`, vybrané testy s `-race` a 115/115 integračních testů PDF po nastavení cesty k profilu CMYK v testovacím prostředí. Otisky referenčního PDF a JSON se nezměnily.
+- Čítač **20/8** beze změny podle START.md. Pouze testy a dokumentace. Bez změny aplikace, skutečného dialogu přepisu, odeslání do C5, ukládání či sestavení EXE.
+
+**295.24 ke schválení** — Propojit návrh názvu tiskové kopie s výběrem cesty a zahájením kontroly cíle. Přes simulovaný dialog ověřit platný výběr, zrušení, změnu dokumentu nebo voleb během výběru a odmítnutí chráněné cesty před spuštěním kontroly. Bez aktivace ukládání, odeslání do C5 a sestavení EXE.
