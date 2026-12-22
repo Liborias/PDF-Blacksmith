@@ -1560,3 +1560,30 @@ Na pokyn uživatele pokračovat po 295.22 přidány [regresní testy 0983356](ht
 - Čítač **20/8** beze změny podle START.md. Pouze testy a dokumentace. Bez změny aplikace, skutečného dialogu přepisu, odeslání do C5, ukládání či sestavení EXE.
 
 **295.24 ke schválení** — Propojit návrh názvu tiskové kopie s výběrem cesty a zahájením kontroly cíle. Přes simulovaný dialog ověřit platný výběr, zrušení, změnu dokumentu nebo voleb během výběru a odmítnutí chráněné cesty před spuštěním kontroly. Bez aktivace ukládání, odeslání do C5 a sestavení EXE.
+
+## 295.24 — Výběr cíle tiskové kopie (22. 12. 2026)
+
+Schváleno „ok“ po 295.23. [Commit d0d0a80](https://github.com/Liborias/PDF-Blacksmith/commit/d0d0a80fa4cf79ee6c59abf3c356c0d363888cf7) na chatgpt/ui-review vychází z ce61999.
+
+- [Výběr a kontrola cíle](../../../print_pdf_probe_windows.go#L59-L115) používá návrh názvu podle původního dokumentu a převodu. Výchozí volbou je stávající dialog choosePrintPDFPath s tiskovým oknem jako vlastníkem. Po návratu se znovu kontroluje dokument, karta, pracovní zdroj, heslo, rozložení, obsah, volby převodu a aktuálnost náhledu. Teprve bezpečná cesta spustí export_target_probe. Případné potvrzení přepisu zůstává na jediném místě po ověření cíle.
+- [Test Win32](../../../print_pdf_target_windows_test.go#L569) simuluje výběr cesty. Ověřuje návrhy pro neuložený dokument i originál s pracovní kopií a použití ručně zvoleného názvu. Při stornu, chybě dialogu, volbě pracovního zdroje, výměně dokumentu nebo změně převodu se nespustila žádná kontrola na pozadí. Pro nový a existující cíl prošla skutečná kontrola v Pythonu. Soubory zůstaly beze změny.
+- [Windows CI 51153787637](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51153787637) prošlo včetně Win32 při 96, 144 a 192 DPI v češtině a angličtině a 115/115 integračních testů PDF bez přeskočení. Na Linuxu prošlo 367 hlavních testů Go, `go vet ./...`, vybrané testy s `-race`, kompilace testů pro Windows a 115/115 integračních testů PDF. Otisky referenčního PDF a JSON se nezměnily.
+- Čítač **21/8**. Funkční úkol pokračuje. Cestu zatím volají jen testy. Bez ručního ověření systémového dialogu, zapnutí ukládání, odeslání print_pdf do C5, sestavení EXE a změn větve Codexu.
+
+### Schválený rozsah a konec úkolu 295
+
+Uživatel 22. 12. 2026 schválil pevný rozsah i [trvalé pravidlo dokončování úkolů](START.md). Po 295.23 zbývaly tři funkční kroky a společné pracovní EXE. Testy a opravy patří k příslušnému kroku.
+
+1. **ChatGPT 295.24** propojil návrh názvu, výběr cesty a kontrolu cíle. Zde se vývoj této části UI zastavuje do převzetí výsledku C5.
+2. **Codex C5** na vlastní větvi zpracuje [zadání pro tiskové listy](C5_PRINT_PDF_V1.md). Ověří skutečné sestavení a bezpečný zápis PDF podle plánu v1, společný převod a kontrolu výstupu. Předá rozhraní, revizi a výsledky integračních testů. V publikované revizi bd3b9ec0ce60 příjem plánu v1 zatím chybí.
+3. **ChatGPT 295.25** po převzetí ověřeného C5 a samostatném schválení propojí ovládání tisku se skutečným vytvořením PDF. Na stejném dokumentu porovná společné volby převodu a výsledky Separací, Exportu, Uložit jako a Tisku do PDF. U tisku ověří shodu listů s náhledem. Zahrne výstup bez převodu, storno, ochranu zdroje a cíle a běžný tisk ve Windows.
+
+Pak navrhnout [společnou integraci a sestavení](BUILD_COORDINATION.md). Po schválení ověřit a předat pracovní EXE a úkol uzavřít. Žádné automatické sloučení ani vydání.
+
+### Seznam budoucích vylepšení
+
+Mimo schválený rozsah. K 22. 12. 2026 bez nových položek pro tento úkol.
+
+### Další krok pro Codex ke schválení
+
+Převzít [zadání C5](C5_PRINT_PDF_V1.md) a dokončit skutečný výstup tiskových listů. ChatGPT vyčká s krokem 295.25 na ověřený výsledek.
