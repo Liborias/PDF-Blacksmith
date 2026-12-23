@@ -551,7 +551,7 @@ func (a *app) layoutInlineEditor() {
 	// Set the width first so RichEdit reports the current number of wrapped lines.
 	height := max(1, e.rect.bottom-e.rect.top)
 	box.bottom = box.top + height
-	if box != e.rect {
+	if box.right-box.left != e.rect.right-e.rect.left {
 		place(e.handle, int(box.left), int(box.top), int(box.right-box.left), int(height))
 	}
 	lines, _, _ := sendMessage.Call(e.handle, 0x00ba, 0, 0) // EM_GETLINECOUNT
@@ -563,7 +563,9 @@ func (a *app) layoutInlineEditor() {
 	}
 	wantedHeight += int32(math.Ceil(paragraphHeight * scale))
 	wantedHeight = max(wantedHeight, int32(math.Ceil((e.sourceBounds[3]-top)*scale))+padding*3)
-	box.bottom = min(area.bottom+1, box.top+wantedHeight)
+	box.bottom = box.top + wantedHeight
+	box = a.anchorInlinePreview(frame, box, scale)
+	box.bottom = min(area.bottom+1, box.bottom)
 	e.bounds = searchRect{left, top, left + width, min(p.dim[1], top+float64(wantedHeight)/scale)}
 	clip := intersectInlineRect(box, intersectInlineRect(v.viewport, area))
 	if clip.right <= clip.left || clip.bottom <= clip.top {

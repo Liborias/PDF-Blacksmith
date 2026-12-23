@@ -194,7 +194,7 @@ func visitInlineFormats(handle uintptr, left, right int, mask uint32, selection 
 	visit(left, right, format)
 }
 
-type richTextInterface struct{ methods *[51]uintptr }
+type richTextInterface struct{ methods *[55]uintptr }
 
 func (ref *richTextInterface) release() {
 	if ref != nil {
@@ -470,19 +470,19 @@ func (a *app) inlineRuns(content string) []inlineTextRun {
 
 func (a *app) zoomInlineEditor(scale float64) {
 	e := &a.textTool.inline
-	if e.textPixels == scale {
+	dc, _, _ := user32.NewProc("GetDC").Call(e.handle)
+	if dc == 0 {
 		return
 	}
-	if e.dpi == 0 {
-		dc, _, _ := user32.NewProc("GetDC").Call(e.handle)
-		dpi, _, _ := gdi32.NewProc("GetDeviceCaps").Call(dc, 90)
-		user32.NewProc("ReleaseDC").Call(e.handle, dc)
-		e.dpi = max(72, int(dpi))
+	dpi, _, _ := gdi32.NewProc("GetDeviceCaps").Call(dc, 90)
+	user32.NewProc("ReleaseDC").Call(e.handle, dc)
+	if dpi == 0 || e.textPixels == scale && e.dpi == int(dpi) {
+		return
 	}
-	const denominator = 1000
-	ratio := max(.016, min(63., scale*72/float64(e.dpi)))
-	sendMessage.Call(e.handle, 0x04e1, uintptr(math.Round(ratio*denominator)), denominator) // EM_SETZOOM
-	e.textPixels = scale
+	num, den := inlineZoomFraction(scale, int(dpi))
+	if ok, _, _ := sendMessage.Call(e.handle, 0x04e1, num, den); ok != 0 { // EM_SETZOOM
+		e.textPixels, e.dpi = scale, int(dpi)
+	}
 }
 
 func (a *app) formatInlineParagraph(style inlineTextStyle) {

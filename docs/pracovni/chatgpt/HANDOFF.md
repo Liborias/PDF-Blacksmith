@@ -1654,3 +1654,14 @@ Po ověření společného EXE je čítač u obou týmů **0/8** (před sestaven
 ### Návrh dalšího kroku · uživatelské ověření
 
 V dodaném EXE ověřit na původním katalogu převod do K a shodu uložených listů s náhledem. Ve Windows zkusit dlaň při zvětšení. Ruční průchod dialogy a tisk na fyzické tiskárně zůstávají neověřené. K úkolu 295 nejsou plánovány další funkční kroky. Případnou konkrétní závadu řešit samostatně podle výsledku.
+
+## 23. 12. 2026 · 297.1 ze 4 · poloha a měřítko živé editace
+
+Uživatel schválil první krok. Cílem 297 je upravovat existující text bez skoku po prvním znaku a po potvrzení. Plán zahrnuje 297.1 geometrii, 297.2 převzetí vzhledu, 297.3 shodu živé sazby s výstupem a 297.4 ověření více řádků, zoomu, výběru, historie a PDF. Další kroky schvalovat jednotlivě.
+
+Výchozí UI 58e9d9fb812a, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4. Bez otevřeného PR a bez běhu na kontrolovaných HEAD. Pouze UI. Po přechodu z původních pixelů na RichEdit měříme účaří přes samostatný rozsah TOM bez změny výběru. Okno se kotví podle prvního řádku PDF, vodorovně pro levé zarovnání bez pevné šířky a odsazení. Přesnější poměr zoomu kontroluje DPI a úspěch nastavení. PDF souřadnice pro zápis se nemění. Při nedostupném měření, otočení, uložených odstavcových rozestupech nebo novém rámci zůstává původní umístění.
+
+Kontroly Go 1.26.0 na UI i dočasné kopii společných zdrojů po git apply --check a aplikaci patche prošly. go test -count=1 ./... včetně 6 měřítek × 4 DPI, GOOS=windows GOARCH=amd64 go test -c -o /dev/null . s prázdným lokálním runtime.zip pro go:embed. Test RichEditu pro Windows pouze přeložen. Zbývá skutečný běh na Windows, vizuální porovnání a kontrola uloženého PDF. Žádné sloučení ani pracovní EXE. Čítač ChatGPT **1/8**.
+
+### Návrh 297.2
+Při přepsání výběru převzít font, velikost, řez a barvu prvního nahrazovaného znaku, zachovat okolní formátování i ručně zvolený styl. Respektovat souběžnou typografii Codexu.
