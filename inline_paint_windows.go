@@ -15,6 +15,14 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 	a := window
 	if a != nil {
 		e := &a.textTool.inline
+		if message == 0x0113 && wParam == inlinePreviewTimer && e.handle == hwnd {
+			user32.NewProc("KillTimer").Call(hwnd, inlinePreviewTimer)
+			if e.visible && !e.pristine && !e.layoutPosted {
+				e.live.queued = true
+				a.view.schedule()
+			}
+			return 0
+		}
 		if message == 0x0102 && e.visible && !e.loading && e.handle == hwnd { // WM_CHAR
 			return e.replaceTypedCharacter(wParam, func() uintptr {
 				result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
@@ -80,6 +88,10 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 					if e.caretHidden {
 						user32.NewProc("ShowCaret").Call(hwnd)
 						e.caretHidden = false
+					}
+					if e.paintPDFPreview(dc, x, y) {
+						user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
+						return 0
 					}
 					key := e.background
 					fillColor(e.capture.dc, rect{right: width, bottom: height},

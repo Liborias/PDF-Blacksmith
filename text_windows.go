@@ -600,6 +600,17 @@ func (a *app) startTextEdit() {
 		return
 	}
 	a.layoutInlineEditor()
+	if !a.inlineDirty() {
+		return
+	}
+	req := v.request("text_edit")
+	req.View.Page = p.pick.source
+	req.TextEdit = a.inlineBlockRequest(frame, style)
+	a.runDocumentDraft(req, "Upravuji text v otevřené kartě…", p.report)
+}
+
+func (a *app) inlineBlockRequest(frame *inlineTextFrame, style inlineTextStyle) *textEditRequest {
+	p, e := &a.textTool, &a.textTool.inline
 	b := e.bounds
 	top := textPoint{b[0] / p.dim[0], b[1] / p.dim[1]}
 	baseline := e.firstBaseline - b[1]
@@ -610,9 +621,6 @@ func (a *app) startTextEdit() {
 		baseline = anchor[1]*p.dim[1] + saved.BaselineOffset - b[1]
 	}
 	content := a.inlineValue()
-	if !a.inlineDirty() {
-		return
-	}
 	block := textBlockEdit{Text: content, Runs: a.inlineRuns(content), Wrap: e.fixedWidth,
 		Align: textAlignments[style.alignment], Width: b[2] - b[0], Height: p.dim[1] - b[1],
 		Leading: style.leading, Tracking: style.tracking, Baseline: &baseline,
@@ -652,11 +660,8 @@ func (a *app) startTextEdit() {
 	}
 	a.preserveInlineRotation(frame, &block)
 	block.Selection = a.inlineGlyphSelection(frame)
-	req := v.request("text_edit")
-	req.View.Page = p.pick.source
-	req.TextEdit = &textEditRequest{Font: style.font, Size: style.size, Insert: frame.newBounds != nil,
+	return &textEditRequest{Font: style.font, Size: style.size, Insert: frame.newBounds != nil,
 		Bold: style.bold, Italic: style.italic, Underline: style.underline, Block: block}
-	a.runDocumentDraft(req, "Upravuji text v otevřené kartě…", p.report)
 }
 
 func (a *app) inlineGlyphSelection(frame *inlineTextFrame) []glyphSelection {

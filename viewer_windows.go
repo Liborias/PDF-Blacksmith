@@ -1191,7 +1191,7 @@ func (v *documentView) schedule() {
 		}
 		return
 	}
-	if v.scheduleContentDragPreview() || v.scheduleNativeText() || v.scheduleObjects() || (!v.secondary && v.app.scheduleInlineBackground()) {
+	if v.scheduleContentDragPreview() || v.scheduleNativeText() || v.scheduleObjects() || (!v.secondary && (v.app.scheduleInlinePreview() || v.app.scheduleInlineBackground())) {
 		return
 	}
 	_, height := v.viewportSize()
@@ -1280,6 +1280,9 @@ func (v *documentView) launchReader(req request, number, pixels int, background 
 	generation := v.generation
 	dragSerial := v.contentMove.serial
 	var textFrame uint64
+	if req.Action == "text_preview" {
+		textFrame = v.app.textTool.inline.live.revision
+	}
 	if req.Action == "text_background" {
 		textFrame = v.app.textTool.inline.serial
 	}
@@ -1373,6 +1376,11 @@ func (v *documentView) finished(job readerJob) {
 	}
 	if job.action == "text_probe" {
 		v.finishNativeText(job)
+		v.schedule()
+		return
+	}
+	if job.action == "text_preview" {
+		v.app.finishInlinePreview(job)
 		v.schedule()
 		return
 	}

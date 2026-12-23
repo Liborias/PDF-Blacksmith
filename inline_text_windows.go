@@ -39,6 +39,7 @@ type inlineTextEditor struct {
 	visible               bool
 	foreground            uintptr
 	background            uintptr
+	live                  inlinePDFPreview
 	backdrop              *printBitmap
 	backdropRegion        screenRegion
 	backdropRequested     bool
@@ -173,6 +174,7 @@ func (a *app) saveInlineBefore(next func()) bool {
 
 func (a *app) clearInlineFrames() {
 	e := &a.textTool.inline
+	e.discardPreview()
 	e.frames, e.active = nil, -1
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
@@ -278,6 +280,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	if index < 0 || index >= len(e.frames) {
 		return
 	}
+	e.discardPreview()
 	frame := &e.frames[index]
 	e.active, e.loading, e.fixedWidth, e.pixels = index, true, false, 0
 	e.hasExtraTypography, e.typographySpans = false, nil
@@ -507,6 +510,7 @@ func (a *app) layoutInlineEditor() {
 		}
 		return
 	}
+	e.discardPreview()
 	area, source := v.textSheetAt(0, 0, p.pick.source)
 	if source == 0 || v.generation != p.pick.generation || a.full || a.commandBar.hand || p.dim[0] <= 0 || a.mode != idTextTab || v.contentMove.activePixels(a.scale(4)) {
 		if e.visible {
@@ -588,6 +592,7 @@ func (a *app) layoutInlineEditor() {
 		e.visible = true
 		showWindow.Call(e.handle, 5)
 	}
+	e.queuePreview()
 	if !e.fixedWidth {
 		value := formatTextNumber(math.Floor(width*100) / 100)
 		if getText(p.width) != value {
@@ -634,6 +639,7 @@ func (a *app) inlineControlChange(handle uintptr) {
 	if e.loading || a.inlineCurrent() == nil {
 		return
 	}
+	e.discardPreview()
 	if handle == p.wordSpace {
 		e.wordSpacePending = true
 		if a.activeTab != nil {

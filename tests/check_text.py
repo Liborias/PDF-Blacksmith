@@ -57,7 +57,18 @@ def check_inserted_frame(folder, fonts):
     request = dict(action="text_edit", input=str(source), output=str(output),
                    text_fonts=str(fonts), view={"page": 2}, text_edit=dict(insert=True, size=12, block=block))
 
+    # Exercise the actual JSON + binary reader protocol on a non-first,
+    # rotated page with a wrapped Unicode paragraph.
+    import json
+    from engine import respond
+    view = {"page": 2, "region": {"zoom": 1.5, "x": 0, "y": 0, "width": 510, "height": 630}}
+    payload = {**request, "action": "text_preview", "view": view}
+    header, frames = respond(json.dumps(payload), raster=True)
+    assert json.loads(header)["status"] == "ok" and len(frames) == 1, header
+    assert not output.exists() and source.read_bytes() == original
     dispatch(request)
+    committed = dispatch(dict(action="screen", input=str(output), view=view), raster=True)
+    assert bytes(frames[0]) == bytes(committed["raster"])
     assert source.read_bytes() == original
     with pdf.Pdf.open(output) as changed:
         assert not changed.check_pdf_syntax()
@@ -309,7 +320,15 @@ def check_catalog(folder, fonts):
     saved = dict(font="Liberation Sans", size=10, bold=True, block=dict(
         text="Baterie s termostatem", align="left", width=125, height=40,
         rotation=0, leading=1.2, tracking=0, origin=[233, 195], selection=selection))
+    before = source.read_bytes()
+    view = {"page": 1, "region": {"zoom": 2, "x": 462, "y": 286, "width": 215, "height": 33}}
+    live = {**probe, "action": "text_preview", "view": view, "text_edit": saved,
+            "text_fonts": str(fonts), "output": str(target)}
+    preview = bytes(dispatch(live, raster=True)["raster"])
+    assert preview != pixels and not target.exists() and source.read_bytes() == before
     dispatch({**probe, "action": "text_edit", "output": str(target), "text_edit": saved, "text_fonts": str(fonts)})
+    confirmed = dispatch(dict(action="screen", input=str(target), view=view), raster=True)
+    assert preview == bytes(confirmed["raster"]), "Preview and committed PDF differ"
     updated = dispatch({**probe, "input": str(target)})["text_page"]["objects"]
     before_x = next(glyph["origin"] for i, glyph in enumerate(row["glyphs"]) if text[i:] == "17030")
     after_x = next(glyph["origin"] for run in updated for i, glyph in enumerate(run["glyphs"])

@@ -1676,3 +1676,16 @@ Na UI i lokální kopii společných zdrojů s patchem 297.1 a 297.2 prošly git
 
 ### Návrh 297.3
 Napojit živý náhled na stejnou sazbu jako při potvrzení, zachovat výběr a kurzor, zahazovat zastaralé výsledky a neměnit dokument před potvrzením. Respektovat rozhraní a změny Codexu ve společných zdrojích.
+
+## 23. 12. 2026 · 297.3 ze 4 · živý náhled sazby PDF
+
+Schváleno uživatelem. Výchozí UI f8736648d74b, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4. Bez otevřeného PR nebo běhu na kontrolovaných HEAD. Zápis pouze do chatgpt/ui-review.
+
+Po 85 ms klidu spustí editor přes stávající čtečku text_preview pro viditelný výřez. Náhled a potvrzení sdílejí inlineBlockRequest a apply_text_block (replace_block / insert_block). Náhled otevře samostatnou instanci zdroje, upraví ji v paměti a vykreslí stránku pomocí PDFium bez zápisu uživatelského souboru a bez změny historie. Změna obsahu, rozložení nebo rámce zneplatní starou revizi. Kontroluje se také generace dokumentu a velikost rastru. RichEdit vlastní kurzor a obsluhu myši. Při aktivním rozsahu výběru, čekání, skrytých objektech na stránce, nadlimitním výřezu nebo chybě vykreslení zůstane nativní zobrazení. Přesná poloha kurzoru při rozdílném zalomení vyžaduje kontrolu ve Windows.
+
+Testy na UI a lokální kopii společných zdrojů s kroky 297.1–3 prošly. Go 1.26 go test -count=1 ./..., GOOS=windows GOARCH=amd64 go test -c -o /dev/null . (prázdný lokální runtime.zip pro embed), PYTHONPATH=. python3 tests/check_text.py /usr/share/fonts/truetype/liberation (pikepdf 10.18.6). Shoda pixelů s potvrzeným PDF pro nahrazovanou frázi v katalogu i zalamovaný český odstavec na otočené druhé stránce přes JSON a binární odpověď. Kontrola neměnnosti zdroje a absence výstupu před potvrzením. git diff --cached --check. Windows UI nebylo spuštěno.
+
+Při budoucí schválené integraci zachovat v inlineBlockRequest volání preserveInlineGeometry z Codexu, v engine.py převzít written_block = apply_text_block(...) a v check_inserted_frame ponechat result = dispatch(request). Tyto překryvy ověřeny v dočasné kopii. První lokální přenos testu zasáhl nesprávnou funkci check_text, po přesunutí do check_inserted_frame prošla celá sada. Bez sloučení a bez pracovního EXE. Čítač ChatGPT **3/8**.
+
+### Návrh 297.4
+Ověřit editaci více řádků, různé zoomy, výběr, kurzor, Zpět/Znovu a shodu po uložení a otevření PDF. Prověřit rychlé psaní a opožděné odpovědi. Opravit zjištěné závady v rámci kroku a oddělit skutečně provedené kontroly od neověřeného chování ve Windows.
