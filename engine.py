@@ -1001,7 +1001,11 @@ def edit_object_document(src, request):
                 cleared = prepare_edit(document, request)
                 tracked = capture_working_targets(page, request)
                 operators = pikepdf_operators(page)
-                if edit.get("operation") in {"move_selection", "scale_selection", "rotate_selection"}:
+                grouped = edit.get("operation") in {"group_objects", "ungroup_objects"}
+                if grouped:
+                    from text_group import edit_text_group
+                    moved, remap = edit_text_group(document, page, operators, edit, request.get("text_selection"), view)
+                elif edit.get("operation") in {"move_selection", "scale_selection", "rotate_selection"}:
                     from text_move import transform_selection
                     transform_selection(document, page, operators, list(draws(page, operators)), edit, request.get("text_selection"))
                 elif edit.get("operation") == "paste":
@@ -1011,12 +1015,19 @@ def edit_object_document(src, request):
                 clear_pdfx_claim(document)
                 write_page_edits(document, src, password, pending, view)
                 description = describe_edit(document, request, [number], cleared, pending=pending)
-                if tracked and "changed_pages" in description:
+                if grouped:
+                    description["moved_selection"] = moved
+                    if "changed_pages" in description:
+                        description["working_remap"] = remap
+                elif tracked and "changed_pages" in description:
                     description["working_remap"] = remap_working_targets(page, tracked)
             if not same_file_state(state, src.stat()):
                 raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
     except ObjectError as exc:
         raise UserError(str(exc)) from exc
+    if grouped:
+        message = "Objekty byly seskupeny." if edit["operation"] == "group_objects" else "Skupina byla rozdělena."
+        return {**description, "message": message}
     if edit.get("operation") == "move_selection":
         return {**description, "message": "Výběr byl přesunut."}
     if edit.get("operation") == "scale_selection":

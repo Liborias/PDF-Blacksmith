@@ -341,6 +341,10 @@ def describe_objects(page, operators, candidates, *, outlines=True, widgets=True
                 if x0 == x1 or y0 == y1:
                     bounds = (x0-.25, y0-.25, x1+.25, y1+.25)
                 obj = {"token": token, "kind": draw.kind, "bounds": bounds}
+                if draw.kind == "form":
+                    form = page.resources.XObject[operators[draw.first].operands[0]]
+                    if form.get("/PBObjectGroup") is True:
+                        obj["object_group"] = True
                 if mask and outlines:
                     obj["image_mask"] = {"source_bounds": polygon_bounds(mask.source_outline()),
                                          "outline": mask.outline, "shape": mask.shape,

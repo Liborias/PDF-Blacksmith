@@ -1,0 +1,231 @@
+"""Lossless grouping of complete, adjacent text and graphics on a PDF page."""
+from math import isfinite
+
+import pikepdf as pdf
+
+from object_edit import (ObjectError, STATE, TEXT, draws, object_form, selected_bounds,
+                         selected_draws)
+from text_edit import (IDENTITY, TextError, compose, describe_text, instruction,
+                       invert, pikepdf_operators, strike_marks, transform_point, underline_marks)
+
+INVALID = "Vyberte celé sousedící textové objekty a odemčenou grafiku na jedné stránce."
+
+
+def text_members(page, operators, selection, blocked):
+    if not isinstance(selection, list) or not 1 <= len(selection) <= 4000:
+        raise ObjectError(INVALID)
+    runs = {run["block_token"]: run for run in describe_text(page)["objects"] if run["editable"]}
+    chosen = {}
+    for part in selection:
+        if not isinstance(part, dict):
+            raise ObjectError(INVALID)
+        key, glyphs = part.get("token"), part.get("glyphs")
+        if (type(key) is not int or not 1 <= key <= len(operators) or key in chosen or
+                key in blocked or key not in runs or not isinstance(glyphs, list) or not glyphs or
+                any(type(i) is not int for i in glyphs) or
+                sorted(glyphs) != list(range(len(runs[key]["glyphs"])))):
+            raise ObjectError(INVALID)
+        chosen[key] = runs[key]
+    return chosen
+
+
+def paint_span(ops, runs, items):
+    # A text object includes BT..ET and, for editor-created frames, the
+    # enclosing PBTextBlock metadata and its decoration paints.
+    covered = {i for item in items for i in range(item.first, item.end)}
+    selected = {token-1 for token in runs}
+    marks, saves, pairs = [], [], []
+    bt = None
+    selected_shows = 0
+    for i, op in enumerate(ops):
+        name = str(op.operator)
+        if name == "q":
+            saves.append(i)
+        elif name == "Q":
+            if not saves:
+                raise ObjectError(INVALID)
+            pairs.append((saves.pop(), i))
+        elif name in ("BDC", "BMC"):
+            marks.append((i, selected_shows))
+        elif name == "EMC":
+            if not marks:
+                raise ObjectError(INVALID)
+            begin, previous_count = marks.pop()
+            args = ops[begin].operands
+            if len(args) == 2 and isinstance(args[1], pdf.Dictionary) and "/PBTextBlock" in args[1]:
+                if selected_shows != previous_count:
+                    selected.update((begin, i))
+        elif i+1 in runs:
+            if bt is None or name not in ("Tj", "TJ"):
+                raise ObjectError(INVALID)
+            selected_shows += 1
+        elif name == "BT":
+            if bt is not None:
+                raise ObjectError(INVALID)
+            bt = i
+        elif name == "ET":
+            if bt is None:
+                raise ObjectError(INVALID)
+            if any(j+1 in runs for j in range(bt, i)):
+                selected.update((bt, i))
+            bt = None
+    if saves or marks or bt is not None or selected_shows != len(runs):
+        raise ObjectError(INVALID)
+    for token in runs:
+        for decoration in (underline_marks(ops, token), strike_marks(ops, token)):
+            covered.update(i-1 for i in decoration)
+    indices = covered | selected
+    start, stop = min(indices), max(indices)
+    # Pairs are in closing order. Include crossed saves, but never swallow
+    # unrelated paints just to balance the graphics stack.
+    for left, right in pairs:
+        if left < start <= right <= stop:
+            start = left
+        if start <= left <= stop < right:
+            stop = right
+    return start, stop+1, covered
+
+
+def group_text(document, page, ops, candidates, edit, selection, view):
+    blocked = set(view.get("blocked_objects", ())) | set(view.get("blocked_text", ()))
+    runs = text_members(page, ops, selection, blocked)
+    has_graphics = "token" in edit or edit.get("tokens", []) != []
+    items = selected_draws(candidates, edit) if has_graphics else []
+    if len(runs)+len(items) < 2 or any(item.token in blocked for item in items):
+        raise ObjectError(INVALID)
+    start, end, covered = paint_span(ops, runs, items)
+    if any(i+1 in blocked for i in covered):
+        raise ObjectError(INVALID)
+    matrix, stack = IDENTITY, []
+    for op in ops[:start]:
+        name = str(op.operator)
+        if name == "q":
+            stack.append(matrix)
+        elif name == "Q":
+            matrix = stack.pop()
+        elif name == "cm":
+            matrix = compose(matrix, tuple(map(float, op.operands)))
+    # Replay persistent state outside the Form, including font changes used
+    # by following text. Closed saves need no replay.
+    state = [[]]
+    marked = 0
+    for i in range(start, end):
+        op = ops[i]
+        name = str(op.operator)
+        if i in covered:
+            continue
+        if name in ("Tj", "TJ"):
+            if i+1 not in runs:
+                raise ObjectError(INVALID)
+        elif name == "q":
+            state.append([])
+        elif name == "Q":
+            if len(state) == 1:
+                raise ObjectError(INVALID)
+            state.pop()
+        elif name == "BDC" and len(op.operands) == 2 and isinstance(op.operands[1], pdf.Dictionary) and (
+                "/PBTextBlock" in op.operands[1] or "/PBRow" in op.operands[1]):
+            marked += 1
+        elif name == "EMC" and marked:
+            marked -= 1
+        elif name in STATE | TEXT:
+            state[-1].append(op)
+        else:
+            raise ObjectError(INVALID)
+    if marked or len(state) != 1:
+        raise ObjectError(INVALID)
+    boxes = [r["bounds"] for r in runs.values()]
+    if items:
+        boxes.append(selected_bounds(page, ops, candidates, items)[0])
+    inverse = invert(matrix)
+    corners = [transform_point(inverse, (x, y)) for l, b, r, t in boxes
+               for x in (l-1, r+1) for y in (b-1, t+1)]
+    xs, ys = zip(*corners)
+    bounds = min(xs), min(ys), max(xs), max(ys)
+    if not all(map(isfinite, bounds)):
+        raise ObjectError(INVALID)
+    resources = pdf.Dictionary(page.resources)
+    form = object_form(document, resources, bounds, ops[start:end])
+    form.PBObjectGroup = form.PBTextGroup = True
+    existing = resources.get("/XObject", {})
+    numbers = [x.get("/PBGroupNumber") for x in existing.values() if isinstance(x, pdf.Stream)]
+    form.PBGroupNumber = 1+max((n for n in numbers if type(n) is int and 0 < n < 2**63-1), default=0)
+    page.obj.Resources = pdf.Dictionary(resources)
+    page.obj.Resources.XObject = pdf.Dictionary(existing)
+    key = page.add_resource(form, pdf.Name.XObject, prefix="PBGroup")
+    content = [*ops[:start], instruction("Do", key), *state[0], *ops[end:]]
+    return content, {"object_tokens": [start+1], "text_tokens": []}
+
+
+def split_text(page, ops, candidates, edit, view):
+    items = selected_draws(candidates, edit)
+    item = items[0]
+    if (len(items) != 1 or item.kind != "form" or item.token in view.get("blocked_objects", ())
+            or not is_text_group(page, ops, edit)):
+        raise ObjectError(INVALID)
+    form = page.resources.XObject[ops[item.first].operands[0]]
+    if (form.get("/PBObjectGroup") is not True or
+            any(k in form for k in ("/Group", "/OC", "/StructParent", "/StructParents", "/Ref"))):
+        raise ObjectError(INVALID)
+    resources = pdf.Dictionary(page.resources)
+    for category, entries in form.Resources.items():
+        if category == "/ProcSet":
+            continue
+        merged = pdf.Dictionary(resources.get(category, {}))
+        for key, value in entries.items():
+            if key in merged and merged[key] != value:
+                raise ObjectError("Zdroje skupiny mají konflikt s jiným objektem.")
+            merged[key] = value
+        resources[category] = merged
+    children = pikepdf_operators(form)
+    depth = 0
+    for op in children:
+        name = str(op.operator)
+        depth += (name == "q") - (name == "Q")
+        if depth < 0:
+            raise ObjectError(INVALID)
+    if depth or not any(str(op.operator) in ("Tj", "TJ") for op in children):
+        raise ObjectError(INVALID)
+    prefix = [instruction("q")]
+    if "/Matrix" in form:
+        prefix.append(instruction("cm", *form.Matrix))
+    start = item.first + len(prefix)
+    page.obj.Resources = resources
+    content = [*ops[:item.first], *prefix, *children, instruction("Q"), *ops[item.end:]]
+    text = [start+i for i, op in enumerate(children, 1) if str(op.operator) in ("Tj", "TJ")]
+    decorations = {index for token in text
+                   for marks in (underline_marks(children, token-start), strike_marks(children, token-start))
+                   for index in marks}
+    graphics = [start+child.token for child in draws(page, children) if child.token not in decorations]
+    return content, {"object_tokens": graphics, "text_tokens": text}
+
+
+def is_text_group(page, ops, edit):
+    """Distinguish these Forms from ordinary graphics-only C2 groups."""
+    token = edit.get("token")
+    if type(token) is not int or not 1 <= token <= len(ops):
+        return False
+    op = ops[token-1]
+    if str(op.operator) != "Do" or len(op.operands) != 1:
+        return False
+    form = page.resources.get("/XObject", {}).get(str(op.operands[0]))
+    return isinstance(form, pdf.Stream) and form.get("/PBTextGroup") is True
+
+
+def edit_text_group(document, page, ops, edit, selection, view):
+    candidates = list(draws(page, ops))
+    try:
+        if edit["operation"] == "group_objects":
+            content, moved = group_text(document, page, ops, candidates, edit, selection, view)
+        elif edit["operation"] == "ungroup_objects" and not selection:
+            content, moved = split_text(page, ops, candidates, edit, view)
+        else:
+            raise ObjectError(INVALID)
+    except TextError as exc:
+        raise ObjectError(INVALID) from exc
+    page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+    positions = {id(op): i for i, op in enumerate(content, 1)}
+    remap = {key: key if key < 0 else positions[id(ops[key-1])]
+             for key in view.get("track_working_tokens", ())
+             if key < 0 or (0 < key <= len(ops) and id(ops[key-1]) in positions)}
+    return moved, remap
