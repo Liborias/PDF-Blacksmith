@@ -1714,3 +1714,14 @@ Na dočasné kopii společných zdrojů prošly check_group_objects, check_shadi
 Cíl 298: vybrat více textových objektů nebo text s grafikou, seskupit, přesunout a rozdělit bez ztráty editovatelnosti textu, změny vzhledu a pořadí kresby. Navrženy čtyři funkční kroky, každý k samostatnému schválení. 298.1 kontextové zkratky pro již dostupné grafické skupiny na plátně a ve Vrstvách, zachovat podtržení, zámky, viditelnost a ochranu neúplného výběru. 298.2 ve spolupráci s Codexem C2 rozšířit společný zápis a rozdělení o celé textové objekty. 298.3 napojit smíšený výběr a kontextové menu na společnou operaci. 298.4 ověřit přesun, Zpět/Znovu, znovuotevření, editaci textu a shodu pixelů. Bez neodsouhlaseného sloučení. Při integraci zachovat změny 297.
 
 Další návrh je pouze 298.1. Tato vstupní kontrola je dokumentační. Čítač ChatGPT **4/8**, bez EXE.
+
+## 23. 12. 2026 · 298.1 ze 4 · Ctrl+G a Ctrl+U pro grafické skupiny
+
+Schváleno uživatelem. Výchozí UI 52132f1f57df, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4. Implementace d2f9ab122962 v group_shortcut_windows.go a workspace_windows.go. Test group_shortcut_windows_test.go a rozšíření .github/workflows/inline-text-tests.yml. Pouze UI, bez sloučení a bez pracovního EXE. Čítač ChatGPT **5/8**.
+
+Klávesy ve WM_KEYDOWN vedou na existující objectCommand podle ID povoleného tlačítka v panelu Objektů. Tlačítka se identifikují podle stabilních klíčů win32.properties.GroupObjects a win32.properties.UngroupObjects. Při zaměření panelu Vrstvy musí aktivní řádek patřit do výběru na aktuální stránce. Ctrl+U při psaní zůstává podtržení. Ochrana neaktuálního výběru, smíšeného obsahu, zámků, skrytých položek, widgetů, ořezu a probíhajících gest. Bez příkazů jádra C2 na samostatné UI větvi se klávesy nepřebírají. V budoucí integraci zachovat registraci obou tlačítek v panelItems a uiLabels.
+
+[Windows 13/13](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51419263480/job/158883341505) včetně směrování na nativních testovacích tlačítkách a seznamu a regresí RichEditu. Na UI i dočasné kopii společných zdrojů prošly go test -count=1 ./... a překlad testů pro Windows amd64 s prázdným runtime.zip. Patch Go se aplikoval bez konfliktu. Sedm kontrol check_objects.py na místní společné kopii prošlo (skupiny, pořadí, vnoření, vložení, vyjmutí a více členů). git diff --check čistý. Celou cestu klávesnice → panel Objektů → změna PDF ověřit v příštím povoleném společném sestavení.
+
+### Návrh 298.2
+V koordinaci s Codexem C2 rozšířit zápis a rozdělení skupiny o celé textové objekty, samostatně i s grafikou. Zachovat upravitelný text, zdroje písem, vzhled, pořadí kresby a ochranu zamčených a skrytých členů. Ověřit shodu po rozdělení a znovuotevření. Neumožnit částečnou operaci. Navázat na stávající jádro, bez přepisu jiných větví. UI smíšeného výběru následuje v 298.3.
