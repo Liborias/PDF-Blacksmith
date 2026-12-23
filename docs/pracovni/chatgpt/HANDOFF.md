@@ -1668,3 +1668,37 @@ Funkční rozsah 295 je vyčerpán. Podmínky pro návrh sestavení podle [START
 2. Převzít dokončené změny ChatGPT po `28bf10f7e830fef2efa304315de4975972f03be4` do `4af9e37dbf9cc375ad61460e40667b76087358c9` včetně dlaně 296 a společného výstupu 295. Z Codexu po `34678004108f27253ab13a93295da2509bc5a84c` do `40a1b3e77c30d9a11f0000268492f342dee4b4eb` zahrnout vektorové i obrazové DeviceN s maskami a tiskové jádro C5. Obě výchozí revize jsou společnými předky příslušné větve s poslední integrací. Společný předek samotných pracovních větví je `5bfa563a42ec6340253be85bccd13ce04aa69464`.
 3. Oproti zdrojům posledního sestavení se nové změny obou stran liší ve společně upraveném `.github/workflows/export-pdf-tests.yml`. Tři společné soubory referenčního vzorku jsou totožné. Vůči poslední integraci zkontrolovat také překryvy v `engine.py`, `proof.py`, `runtime_windows.go`, `export_target_selection_windows.go`, `main_windows.go`, `workspace_windows.go`, `viewer_windows.go`, v obsluze příkazů, porovnání, textu a objektů, v katalozích i18n, testech, plánu a obou předáních. Zachovat geometrii, ochranu Uložit jako, průběh, DeviceN, TAC, atlas a funkce poslední společné verze. Ověřit moduly v `runtime.zip` a testovat proti skutečnému společnému jádru.
 4. Spustit společné regrese Go, Win32 a PDF, sestavit jen z integrační revize, ověřit artefakt, SHA-256 a spuštění ve Windows. Předat pracovní ZIP a zapsat výsledek do obou předání podle koordinace. Bez přepisu pracovních větví či main a bez veřejného vydání.
+
+## 23. prosince 2026 · Společné pracovní EXE Windows x64 · Výstup do PDF 295 a dlaň 296
+
+Schválená integrace je dokončena. Úkoly 295 a 296 jsou uzavřené. [Stáhnout ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364727761/artifacts/17675464869) s `PDFBlacksmith-review-0140fcbea6b2.exe` do 22. 1. 2027 v 16:10 SEČ. [Sestavení a kontrola ve Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364727761). Jde o pracovní verzi pro autora. Veřejné vydání neproběhlo.
+
+| Soubor | SHA-256 |
+| --- | --- |
+| EXE | `3c490d52690bc55cb39694fe50f3d5bfe6293f84cebbc23ae5b9c08422e98bc4` |
+| ZIP podle GitHubu | `69c2b5737a4e34091faa1ee539102c81681bc2d8f6a089ff49f3a73782c168a0` |
+
+| Zdroj | Commit |
+| --- | --- |
+| ChatGPT · chatgpt/ui-review | [`1e78e5e0b4769f648aab219fded7ea21f12c0316`](https://github.com/Liborias/PDF-Blacksmith/commit/1e78e5e0b4769f648aab219fded7ea21f12c0316) |
+| Codex · codex/ui-palette-v6 | [`40a1b3e77c30d9a11f0000268492f342dee4b4eb`](https://github.com/Liborias/PDF-Blacksmith/commit/40a1b3e77c30d9a11f0000268492f342dee4b4eb) |
+| Předchozí společný stav · backup/pdf-output-2026-12-23 | [`937ace9cd685071cf62b420839690ed4e96c082b`](https://github.com/Liborias/PDF-Blacksmith/commit/937ace9cd685071cf62b420839690ed4e96c082b) |
+| Převzetí Codexu do předchozího společného stavu | [`d090315533af3ca79d9c562d8bddd633a975fb63`](https://github.com/Liborias/PDF-Blacksmith/commit/d090315533af3ca79d9c562d8bddd633a975fb63) |
+| Společná integrace · integration/exe-pdf-output | [`d8828d3570722335677c7a7cfe1d2ca87b9f529b`](https://github.com/Liborias/PDF-Blacksmith/commit/d8828d3570722335677c7a7cfe1d2ca87b9f529b) |
+| Zdroj sestavení Windows x64 | [`0140fcbea6b203bcbe633fd0632eb0454d017b60`](https://github.com/Liborias/PDF-Blacksmith/commit/0140fcbea6b203bcbe633fd0632eb0454d017b60) |
+
+UI od `28bf10f` po `4af9e37` zahrnuje společný panel **Výstup a konverze** pro Export, Uložit jako, Separace a Tisk do PDF, ochranu zdroje a cíle, ukládání tiskových listů včetně průběhu a storna i schválenou dlaň v atlasu a na horní liště. Codex od `3467800` po `f4f4511` přidal převody DeviceN pro vektory a maskované obrázky a sestavení tiskových listů C5 podle plánu v1. Obě zdrojové revize v tabulce zahrnují i předání.
+
+Společný předek pracovních větví je `5bfa563a42ec6340253be85bccd13ce04aa69464`. Od posledních převzatých revizí se u UI změnilo 90 souborů a u Codexu 16. Výsledná revize se od předchozí společné verze liší ve 102 souborech. Obě historie jsou součástí společné větve. Při spojení zůstaly zachovány geometrie stránek, kontrola TAC, import názvů při dělení, hlášení průběhu a kontrola převáděné kopie. Katalogy JSON a CSV se shodují ve všech 1 354 klíčích a jejich českých a anglických překladech. Ověřená pracovní kopie a společný commit mají shodný strom `a3247df597ed77954647d3d3433b55ae5b19e93d`.
+
+### Ověření společné verze
+
+- [Testy Win32 a PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364091371/job/158691633221) prošly včetně dlaně, panelů, náhledu a zápisu přes společné jádro C5 a 172/172 testů PDF bez přeskočení. Uložení dvou listů A3 v rozložení 4 + 1 prošlo v odstínech šedi i bez převodu barev při zachování originálu a pracovní kopie. Výběr cíle a potvrzení v této zkoušce byly simulované.
+- Lokálně prošlo 538 testů a podtestů Go, `go vet`, vybrané testy s `-race`, kompilace testů Windows x64, 172/172 zkoušek PDF a šest zkoušek kontrolních skriptů. U patnácti výstupů se pro stejný převod shodovaly profily ICC a desky při 150 dpi. Bez převodu se porovnávaly tři cesty, v každém ze tří převodů všechny čtyři. U referenčního výstupu prošly kontroly polohy, ořezu a tisku pouze na desce K na obou listech. Ghostscript ohlásil náhradu nevložené Helvetiky vzorku. SHA-256 původního PDF zůstal `28bc1766bc7aa4b6d01d2851cdbcf4f16f736caf54e4ab9678bf7de6d9ebc281`.
+- [Ověření dodaného EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364727761/job/158695014383) zahrnulo kontrolu SHA-256, původu souboru, licence, rozbalení a shody vestavěných modulů včetně `print_pdf_plan.py` a `print_pdf_stage.py`, 172/172 testů s přibaleným prostředím, objekty, stránky, záložky, vrstvy a tisk. Přímo ve spuštěném EXE prošel výběr složky, rozdělení PDF a všechny tři převody ze Separací na syntetickém PDF o 16 stranách včetně otevření výsledku a ochrany originálu.
+
+Po ověření společného EXE je čítač u obou týmů **0/8** (před sestavením ChatGPT 22/8 a Codex 3/8). Další sestavení až po nejméně osmi dokončených funkčních krocích a na konci uceleného úkolu. Integrace se nepromítla do kódu pracovních větví ani do `main`. Pro další společné EXE vycházet z tohoto milníku. Samotné UI na `chatgpt/ui-review` nadále postrádá jádro C5. F1 zůstává pozastaveno.
+
+### Návrh dalšího kroku · uživatelské ověření
+
+V dodaném EXE ověřit na původním katalogu převod do K a shodu uložených listů s náhledem. Ve Windows zkusit dlaň při zvětšení. Ruční průchod dialogy a tisk na fyzické tiskárně zůstávají neověřené. K úkolu 295 nejsou plánovány další funkční kroky. Případnou konkrétní závadu řešit samostatně podle výsledku.
