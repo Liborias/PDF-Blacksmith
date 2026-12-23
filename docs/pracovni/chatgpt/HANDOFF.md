@@ -1742,3 +1742,16 @@ Oprava téhož kroku: při přímé editaci se původně náhrada vložila na st
 
 ### Návrh 298.3
 Napojit smíšený a čistě textový výběr celých objektů na plátně a ve Vrstvách na group_objects a ungroup_objects. Sjednotit kontextovou nabídku a Ctrl+G/Ctrl+U, zachovat podtržení při psaní, kontrolovat všechny členy a předat zámky do jádra. Ponechat 298.4 pro přesuny, historii a konečné ověření.
+
+## 23. 12. 2026 · 298.3 ze 4 · ovládání textových a smíšených skupin
+
+Schváleno uživatelem. Výchozí UI 3bf1dccb54c9, změna [0c2d23b02ca7](https://github.com/Liborias/PDF-Blacksmith/commit/0c2d23b02ca7d3f955e6cca215e780210c701862). Čítač ChatGPT **7/8**. Bez pracovního EXE, sloučení a zásahů do Codexu nebo společné větve.
+
+Na plátně a ve Vrstvách použít Ctrl+G pro celé textové nebo smíšené výběry, Ctrl+U pro rozdělení vybrané PBTextGroup, stejné akce v kontextové nabídce. V editoru textu Ctrl+U nadále podtrhuje. Ověřují se glyfy, celé uložené bloky, zámky, viditelnost, řádek a revize stránky včetně druhé kontroly po zavření nabídky. Zachována omezení jádra z 298.2 včetně souvislého pořadí kresby. Grafické příkazy z 298.1 zůstávají oddělené.
+
+Prošly [testy Windows RichEdit a zkratek](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51423019681), go test ./..., kompilace testů Windows amd64, git diff --check a check_text_groups.py s kontrolou příznaku text_group v inventáři i sondě. Na dočasné kopii společných zdrojů 3bb65160e2a4 s předchozími úpravami také prošly lokální testy Go, kompilace testů Windows a check_text_groups.py. Ruční průchod aplikací ve Windows zatím neproběhl.
+
+Pro budoucí schválenou integraci zachovat položky a ikony C2 v layerWorkMenu, použít groupPopup(a.view, true, at, width, items, icons...) a v cyklu voleb vynechat idObjectGroup a idObjectUngroup při dostupné textGroupAction(true), aby nebyly zdvojené. Zachovat mapování uiLayerObjectGroup a názvy skupin C2, doplnit text_group v obou Python modulech i Go strukturách.
+
+### Návrh 298.4
+Ověřit a případně opravit přesun textových a smíšených skupin jako celku, Zpět/Znovu, uložení a opětovné otevření včetně následného rozdělení. Po ověření uzavřít úkol 298 a při splnění pravidel navrhnout samostatný sestavovací milník.
