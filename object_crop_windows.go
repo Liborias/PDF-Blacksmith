@@ -185,6 +185,7 @@ func (a *app) beginImageCrop() {
 	if !a.canCropImage() || a.objects.crop.active {
 		return
 	}
+	a.setHandTool(false)
 	a.cancelCanvasSelections()
 	a.cancelCanvasSelectionProbes()
 	a.cancelObjectGesture()

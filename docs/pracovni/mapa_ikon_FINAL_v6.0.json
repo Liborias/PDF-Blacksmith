@@ -435,6 +435,14 @@
       "externalSource": null
     },
     {
+      "symbol": "i-hand",
+      "category": "Text a výběr",
+      "label": "Dlaň pro posun dokumentu",
+      "status": "HTML_SVG_DEFINED_v3.26",
+      "source": "docs/pracovni/rozhrani/cely_vizual_v3.26.html",
+      "externalSource": null
+    },
+    {
       "symbol": "i-history",
       "category": "Ostatní",
       "label": "history",

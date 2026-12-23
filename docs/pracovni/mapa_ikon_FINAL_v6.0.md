@@ -253,3 +253,11 @@ Aktuální JSON registr má 166 položek; původní historický soupis výše se
 | `i-print_eco` | Eko tisk – tenká kontura listu | Schválený jednobarevný symbol, renderer připraven; ovladač zatím nenapojen |
 | `i-print_standard` | Standardní tisk – plný list s výřezy žilek | Schválený jednobarevný symbol, renderer připraven; ovladač zatím nenapojen |
 Barva obou ikon: currentColor (bílá ve tmavém, kontrastní ink ve světlém režimu; disabled dle palety), bez akcentu a bez zelené. Rozlišovat tvarem, nikoli barvou. Stávající CMY a duplex ikony neměnit.
+
+## Doplněk kroku 296 (15. 12. 2026) — posun dokumentu
+
+| Symbol | Význam | Stav |
+|---|---|---|
+| `i-hand` | Dlaň pro posun dokumentu | [Autorem schválený tvar](rozhrani/ikony/hand_review.svg), SVG 24 × 24, tah 1,8, currentColor. Samostatná maska na konci atlasu Win32. |
+
+V horní liště mezi šipkou a obdélníkem. Zapnutá dlaň umožňuje posouvat pohled tažením levým tlačítkem. Další stisk dlaně nebo Esc vrací předchozí nástroj. Při nedostatku místa je příkaz v nabídce Nástroje. Registr JSON má po doplnění 169 položek.

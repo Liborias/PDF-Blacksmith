@@ -17,7 +17,7 @@ func (a *app) printDialogActionSymbol(d *printPreviewDialog,handle uintptr)(stri
  case d.zoomControls.plus:return "i-zoom_in",true,true
  case d.zoomControls.fit:return "i-fit_page",false,true
  case d.print:
-  if d.printerIndex>=0&&d.printerIndex<len(d.printers)&&isMicrosoftPDFPrinter(d.printers[d.printerIndex].name){return "i-save",false,true}
+  if d.pdf.active||d.printerIndex>=0&&d.printerIndex<len(d.printers)&&isMicrosoftPDFPrinter(d.printers[d.printerIndex].name){return "i-save",false,true}
   return "i-print",false,true
  case d.retry,d.properties,d.copyControls.apply,d.copyControls.revert,d.scaleControls.up,d.scaleControls.down,d.copyControls.up,d.copyControls.down,d.nupControls.gapUp[0],d.nupControls.gapUp[1],d.nupControls.gapDown[0],d.nupControls.gapDown[1],d.nupControls.gapReset:return "",false,true
  }

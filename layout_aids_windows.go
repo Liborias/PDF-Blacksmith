@@ -121,6 +121,7 @@ func (a *app) effectiveRightDock() dockVisibility {
 
 func (a *app) layoutAidsOutsideClick(msg *winMessage) uint64 {
  if msg.message!=0x0202&&msg.message!=0x0205{return 0}
+ if msg.message==0x0202&&a.handDragging(){return 0}
  p:=&a.layoutAids
  selected:=a.guideInspectorValid()
  if !p.temporary&&!selected{return 0}

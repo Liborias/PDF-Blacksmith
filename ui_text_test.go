@@ -10,14 +10,16 @@ import (
 )
 
 func TestUICatalogMessages(t *testing.T) {
-	if len(uiTranslations) != 1324 {
-		t.Fatalf("got %d canonical entries, want 1324", len(uiTranslations))
+	if len(uiTranslations) != 1354 {
+		t.Fatalf("got %d canonical entries, want 1354", len(uiTranslations))
 	}
 	for _, sample := range []struct {
 		key            uiMessage
 		czech, english string
 	}{
 		{uiFile, "Soubor", "File"},
+		{uiHandTool, "Dlaň – posouvat dokument tažením", "Hand – drag to pan the document"},
+		{uiHandToolOff, "Vypnout dlaň (Esc)", "Turn off the hand tool (Esc)"},
 		{"win32.Measurement.Units", "Jednotky", "Units"},
 		{"win32.Measurement.Description", "Jednotka je společná pro všechny dokumenty. Použít uloží volbu, Zrušit ji vrátí. Pixely odpovídají 96 DPI.", "Units are shared by all documents. Apply saves the choice; Cancel restores it. Pixels use 96 DPI."},
 		{"win32.Measurement.Millimetres", "mm – milimetry", "mm – millimetres"},
@@ -286,6 +288,14 @@ func TestExportNoteLocalization(t *testing.T){
 }
 
 func TestExportContextHelpLocalization(t *testing.T){
+ for _,name:=range []string{"Help","Working","Copy","Converted","Confirm","Target","Protected","Encrypted","Unverified"}{
+  key:=uiMessage("win32.SaveAs."+name)
+  if uiCzech.text(key)==uiEnglish.text(key)||uiEnglish.text(key)==""{ t.Errorf("missing Save As text %s",key) }
+ }
+ for _,name:=range []string{"Title","ModeHelp","GrayFiles","ColorFiles"}{
+  key:=uiMessage("win32.PDFOutput."+name)
+  if uiCzech.text(key)==uiEnglish.text(key)||uiEnglish.text(key)==""{ t.Errorf("missing PDF output text %s",key) }
+ }
  for _,name:=range []string{"Preset","Pages","Range","Color","PressICC","ICCPath","GrayICC","KICC","Outline","Decrypt","Raster","Intent","BlackPoint","Images","Compression","Proof","Repair","PresetDetail","PagesDetail","ColorDetail","ProcessingDetail","ParametersDetail"}{
   k:=uiMessage("win32.ExportHelp."+name)
   e,ok:=uiTranslations[k]

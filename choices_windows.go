@@ -7,6 +7,7 @@ type choiceControl struct {
 	notification int
 	names        []string
 	messages     []uiMessage
+	icons        []string // Optional, in the same order as names.
 	placeholder  uiMessage
 	index        int
 }
@@ -66,14 +67,17 @@ func comboIndex(handle uintptr) int {
 }
 
 func chooseCombo(handle uintptr, index int) {
-	choice := window.choices[handle]
+	window.choices[handle].selectIndex(index)
+}
+
+func (choice *choiceControl) selectIndex(index int) {
 	if choice == nil || index < 0 || index >= len(choice.names) || index == choice.index && choice.placeholder == "" {
 		return
 	}
 	choice.placeholder = ""
 	choice.index = index
-	setText(handle, choice.names[index])
-	invalidate(handle)
+	setText(choice.handle, choice.names[index])
+	invalidate(choice.handle)
 }
 
 func (a *app) drawChoice(item *buttonDraw) bool {
@@ -107,6 +111,13 @@ func (a *app) drawChoice(item *buttonDraw) bool {
 		bounds.right -= int32(d(4))
 	}
 	bounds.left += int32(d(8))
+	if choice.placeholder == "" && choice.index >= 0 && choice.index < len(choice.icons) {
+		if icon := choice.icons[choice.index]; icon != "" && width >= d(64) && height >= d(18) {
+			size := d(16)
+			drawUIIcon(item.dc, icon, int(bounds.left), int(bounds.top+bounds.bottom)/2-size/2, size, ink, color)
+			bounds.left += int32(size + d(6))
+		}
+	}
 	if bounds.right > bounds.left {
 		drawText(item.dc, a.choiceLabel(choice), bounds, a.normalFont, ink, 0x8000)
 	}
@@ -134,12 +145,16 @@ func (a *app) arrow(dc uintptr, x, y int, color paletteColor) {
 	gdiDelete.Call(pen)
 }
 
-func (a *app) openChoice(choice *choiceControl) {
+func (a *app) pickChoice(choice *choiceControl) int {
 	items := make([]popupItem, len(choice.names))
 	for index, name := range choice.names {
 		items[index] = popupItem{label: name, checked: index == choice.index && choice.placeholder == ""}
 	}
-	if index := a.trackChoicePopup(choice.handle, a.choicePopupWidth(choice), items); index >= 0 && (index != choice.index || choice.placeholder != "") {
+	return a.trackChoicePopup(choice.handle, a.choicePopupWidth(choice), items, choice.icons...)
+}
+
+func (a *app) openChoice(choice *choiceControl) {
+	if index := a.pickChoice(choice); index >= 0 && (index != choice.index || choice.placeholder != "") {
 		width := a.preferredSettingsWidth()
 		chooseCombo(choice.handle, index)
 		a.command(choice.notification, 1)
@@ -156,9 +171,13 @@ func (a *app) choicePopupWidth(choice *choiceControl) int {
 		return 302
 	}
 	wanted := 302
-	for _, name := range choice.names {
+	for i, name := range choice.names {
 		pixels := a.captionWidth(name, a.normalFont)
-		wanted = max(wanted, (pixels*96+a.dpi-1)/a.dpi+48)
+		padding := 48
+		if i < len(choice.icons) && choice.icons[i] != "" {
+			padding += 24 // The check mark moves to the right of an illustrated row.
+		}
+		wanted = max(wanted, (pixels*96+a.dpi-1)/a.dpi+padding)
 	}
 	var anchor rect
 	if ok, _, _ := user32.NewProc("GetWindowRect").Call(choice.handle, uintptr(unsafe.Pointer(&anchor))); ok != 0 {

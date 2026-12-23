@@ -41,12 +41,12 @@ func choiceMenuFilter(code int32,wParam,lParam uintptr)uintptr{
  return r
 }
 
-func (a *app) trackChoicePopup(anchor uintptr,width int,items []popupItem)int{
+func (a *app) trackChoicePopup(anchor uintptr,width int,items []popupItem,icons ...string)int{
  if activeChoiceMenu!=nil||anchor==0{return -1}
  var b rect
  if ok,_,_:=user32.NewProc("GetWindowRect").Call(anchor,uintptr(unsafe.Pointer(&b)));ok==0{return -1}
  if b.right<=b.left||b.bottom<=b.top{return -1}
- return a.trackPopupAtForChoice(point{b.left,b.bottom+2},width,items,&choiceMenuSession{anchor:anchor,bounds:b})
+ return a.trackPopupAtForChoice(point{b.left,b.bottom+2},width,items,&choiceMenuSession{anchor:anchor,bounds:b},icons...)
 }
 
 func (a *app) runPopupMenu(menu uintptr,pos point,choice *choiceMenuSession)uintptr{

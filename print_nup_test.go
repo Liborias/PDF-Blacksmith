@@ -1,6 +1,9 @@
 package main
 
 import (
+ "bytes"
+ "encoding/json"
+ "os"
  "math"
  "reflect"
  "testing"
@@ -120,4 +123,51 @@ func TestPrintNUpGapsRejectInvalid(t *testing.T){
  // Boundary case: 10 px, 4 cells, 2 px per gap leaves 4 single pixels.
  if x,ok:=printNUpAxisGap(10,4,254,0.2);!ok||x!=2{t.Fatal("exact fit",x,ok)}
  if _,ok:=printNUpAxisGap(10,4,254,0.3);ok{t.Fatal("zero-width cells")}
+}
+
+// The same source bytes and JSON are consumed by the C5 acceptance case.
+func printPDFReferenceSnapshot(t *testing.T) printPDFSnapshot {
+	t.Helper()
+	s := printPDFSnapshot{
+		path: "testdata/print_pdf_v1/source.pdf",
+		layout: printPDFLayout{format: 1, landscape: true, perSide: 4},
+		forms: true, colors: pdfConversion{mode: "gray", grayProfile: "gamma22", proofDPI: 150},
+	}
+	var err error
+	s.original, err = os.Stat(s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, rotation := range []int{0, 90, 180, 270, 0} {
+		draft := 0
+		if i == 4 {
+			draft = 90
+		}
+		page, geo := printPDFSample(i+1, rotation, draft, 1, [4]float64{10, 20, 410, 620})
+		geo.boxes[0] = readerGeometryBox{[4]float64{3, 18, 419, 628}, true}
+		s.pages = append(s.pages, page)
+		s.geometry = append(s.geometry, geo)
+		s.positions = append(s.positions, i)
+	}
+	return s
+}
+
+func TestPrintNUpPDFReferenceV1(t *testing.T) {
+	s := printPDFReferenceSnapshot(t)
+	shown, ok := s.layout.preview(s.pages, s.positions, s.geometry, s.scale, s.gaps)
+	if !ok {
+		t.Fatal("invalid 4+1 plan")
+	}
+	got, err := s.encode(shown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/print_pdf_v1/request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, want); err != nil || !bytes.Equal(compact.Bytes(), got) {
+		t.Fatalf("C5 reference changed: %v\n%s", err, got)
+	}
 }

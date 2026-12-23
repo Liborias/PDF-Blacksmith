@@ -28,6 +28,9 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+	CancelFile string `json:"cancel_file,omitempty"`
+ PrintPlan json.RawMessage `json:"print_plan,omitempty"`
+	SaveAsCopy bool `json:"save_as_copy,omitempty"`
  IncludeNotes *bool `json:"include_notes,omitempty"`
  ExportTarget json.RawMessage `json:"export_target,omitempty"`
  ExportSources json.RawMessage `json:"export_sources,omitempty"`
@@ -111,6 +114,8 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+	PrintPlanVersion json.RawMessage `json:"print_plan_version,omitempty"`
+	SaveAsCheck string `json:"save_as_check,omitempty"`
 	WorkingRemap map[int]int `json:"working_remap,omitempty"`
 	WrittenTextBlock int `json:"written_text_block,omitempty"`
 	MovedSelection *movedCanvasSelection `json:"moved_selection,omitempty"`
@@ -179,6 +184,9 @@ func appRuntime() (string, error) {
 	if err := unpackRuntime(stage); err != nil {
 		return "", err
 	}
+	if packagedPrintPDF() && !printPDFModulesReady(stage) {
+		return "", errors.New("Chybí součásti pro tisk do PDF.")
+	}
 	if err := os.WriteFile(filepath.Join(stage, "ready"), nil, 0600); err != nil {
 		return "", err
 	}
@@ -186,6 +194,32 @@ func appRuntime() (string, error) {
 		return "", err
 	}
 	return target, nil
+}
+
+// Preview-only packages predate C5. Once the bundle ships either print
+// module, both must be present in the extracted runtime, even on cache hits.
+var printPDFModules = [...]string{"print_pdf_plan.py", "print_pdf_stage.py"}
+
+var packagedPrintPDF = sync.OnceValue(func() bool {
+	files, err := zip.NewReader(bytes.NewReader(runtimeZip), int64(len(runtimeZip)))
+	if err == nil {
+		for _, file := range files.File {
+			if file.Name == printPDFModules[0] || file.Name == printPDFModules[1] {
+				return true
+			}
+		}
+	}
+	return false
+})
+
+func printPDFModulesReady(path string) bool {
+	for _, name := range printPDFModules {
+		info, err := os.Stat(filepath.Join(path, name))
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func runtimeReady(path string) bool {
@@ -200,7 +234,7 @@ func runtimeReady(path string) bool {
 			return false
 		}
 	}
-	return true
+	return !packagedPrintPDF() || printPDFModulesReady(path)
 }
 
 func unpackRuntime(stage string) error {
@@ -274,6 +308,10 @@ func runOperationWithProgress(ctx context.Context, req request, report func(expo
 	if err != nil {
 		return operationError(err.Error())
 	}
+	return executeEngineOperation(ctx, cmd, req, report)
+}
+
+func executeEngineOperation(ctx context.Context, cmd *exec.Cmd, req request, report func(exportProgressEvent)) response {
 	payload, err := json.Marshal(req)
 	if err != nil {
 		return operationError(err.Error())

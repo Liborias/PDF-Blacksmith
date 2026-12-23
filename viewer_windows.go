@@ -415,8 +415,7 @@ type documentView struct {
 	proofDisplayCombo, isolatePlate uintptr
 	proofDisplayHelp, proofCoverageHelp uintptr
 	proofRowMouse bool
-    convertMode, convertGrayProfile, convertGrayICC, convertGrayBrowse        uintptr
-    convertKProfile, convertGrayLabel, convertKLabel, convertReport            uintptr
+	convertReport            uintptr
 	thumbnailHeading, thumbnailHint, scanSelection                             uintptr
 	left, right, back, ahead, undoButton, save                                 uintptr
 	moveLabel, moveTarget, moveButton, deleteButton                            uintptr
@@ -529,33 +528,9 @@ func (v *documentView) buildProofPanel(catalog []profileChoice) {
 		{v.scanSelection, "i-nav_thumbnails", uiIconHelpProofScanSelected},
 	})
 	v.scanReport = a.readout(16, 969, 298, 133)
-    a.beginPropertySection(uiConvertDocumentColors, 1130, uiConvertDocumentColorsHelp)
-    v.convertMode = a.uiCombo(idProofColorMode, 16, 1156, 298, []uiMessage{
-        uiGrayDevice, uiRichBlackK, uiBlackOnlyCMYK,
-    })
-    chooseCombo(v.convertMode, defaultIndex(colorModes, a.export.ColorMode, defaults.ColorMode))
-    v.convertGrayLabel = a.uiLabel(uiGrayProofICC, 16, 1196, 298, false)
-    v.convertGrayProfile = a.uiCombo(idProofGrayProfile, 16, 1219, 298, []uiMessage{
-        uiAutomaticFromDocument, uiGrayGamma22, uiGrayGamma18, uiCustomGrayICC,
-    })
-    chooseCombo(v.convertGrayProfile, defaultIndex(grayProfiles, a.export.GrayProfile, defaults.GrayProfile))
-    v.convertGrayICC = a.edit(16, 1253, 258, false)
-    v.convertGrayBrowse = a.uiTextIconButton(uiBrowseICC, idProofGrayICC, 280, 1250, 34)
-    // The path input remains visible and editable; only its browse action changes.
-    a.bindUIHelp(v.convertGrayICC, uiBrowseICC)
-    v.convertKLabel = a.uiLabel(uiTargetCMYK, 16, 1292, 298, false)
-    cmykNames := make([]string, 0, len(catalog))
-    for _, profile := range catalog { cmykNames = append(cmykNames, profile.Name) }
-    v.convertKProfile = a.combo(idProofKProfile, 16, 1315, 298, cmykNames)
-    index := slices.IndexFunc(catalog, func(p profileChoice) bool { return p.Key == a.export.KProfile })
-    chooseCombo(v.convertKProfile, max(index, 0))
-    a.proofApply = a.uiTextIconButton(uiConvertAndOpen, idProofApply, 16, 1367, 298)
-    a.primaryButtons[a.proofApply] = true
-    a.addPropertyIconHelpRow(1405, uiConvertDocumentColorsHelp, []propertyIconHelpItem{
-        {a.proofApply, "i-export", uiIconHelpProofConvert},
-        {v.convertGrayBrowse, "i-open_folder", uiIconHelpProofBrowse},
-    })
-    v.convertReport = a.readout(16, 1459, 298, 112)
+	y := a.proofColors.build(a, 1130, proofConversionCommands, false, catalog)
+	a.proofApply = a.pdfOutputAction(y, idProofApply, uiConvertAndOpen, uiConvertDocumentColorsHelp, uiIconHelpProofConvert)
+	v.convertReport = a.readout(16, y+100, 298, 112)
 }
 
 func (v *documentView) ready() bool { return len(v.order) > 0 && !v.invalidSource }
@@ -1147,10 +1122,26 @@ func absTextDrag(value int32) int32 {
 
 func (v *documentView) pointer(msg uint32, param uintptr) bool {
 	x, y := int32(int16(param)), int32(int16(param>>16))
+	panning := v.dragging && v.app.commandBar.hand
+	if panning && msg == 0x0215 {
+		v.dragging = false // Capture already belongs to another window.
+		return false
+	}
+	if panning && (msg == 0x001f || v.app.busy || v.overview) {
+		v.app.cancelHandDrag()
+		return false
+	}
 	if v.overview {
 		return v.overviewPointer(msg, x, y)
 	}
-	if v.canvasPointer(msg, x, y) {
+	// A second press in a double click can start a new pan, never a word
+	// selection, object move or crop. Keep middle-button selection intact.
+	if (msg == 0x0201 || msg == 0x0203) && v.handAt(x, y) {
+		if v.app.comparisonWheelBlocked() || v.app.guideGesture.view != nil {
+			return true
+		}
+		msg = 0x0201
+	} else if !panning && v.canvasPointer(msg, x, y) {
 		return true
 	}
 	if v.app.busy || v.contentMove.dropped {
@@ -1168,17 +1159,16 @@ func (v *documentView) pointer(msg uint32, param uintptr) bool {
 				v.dragging, v.dragX, v.dragY = true, x, y
 				v.dragStart, v.dragMoved = point{x, y}, false
 				user32.NewProc("SetCapture").Call(v.app.window)
+				if v.app.commandBar.hand {
+					capture, _, _ := user32.NewProc("GetCapture").Call()
+					v.dragging = capture != 0 && capture == v.app.window
+				}
 			}
 			return true
 		}
 	case 0x0200:
 		if v.dragging {
-			v.dragMoved = v.dragMoved || max(absTextDrag(x-v.dragStart.x), absTextDrag(y-v.dragStart.y)) > int32(v.app.scale(3))
-			v.scrollX += float64(v.dragX - x)
-			v.scrollY += float64(v.dragY - y)
-			v.dragX, v.dragY = x, y
-			v.clamp()
-			v.updatePageFromCenter()
+			v.moveViewportDrag(x, y)
 			v.changedViewport()
 			return true
 		}
@@ -1186,7 +1176,7 @@ func (v *documentView) pointer(msg uint32, param uintptr) bool {
 		if v.dragging {
 			v.dragging = false
 			user32.NewProc("ReleaseCapture").Call()
-			if !v.dragMoved && max(absTextDrag(x-v.dragStart.x), absTextDrag(y-v.dragStart.y)) <= int32(v.app.scale(3)) {
+			if !panning && !v.dragMoved && max(absTextDrag(x-v.dragStart.x), absTextDrag(y-v.dragStart.y)) <= int32(v.app.scale(3)) {
 				v.selectionClick(x, y, false)
 			}
 			return true
@@ -1195,6 +1185,15 @@ func (v *documentView) pointer(msg uint32, param uintptr) bool {
 		v.dragging = false
 	}
 	return false
+}
+
+func (v *documentView) moveViewportDrag(x, y int32) {
+	v.dragMoved = v.dragMoved || max(absTextDrag(x-v.dragStart.x), absTextDrag(y-v.dragStart.y)) > int32(v.app.scale(3))
+	v.scrollX += float64(v.dragX - x)
+	v.scrollY += float64(v.dragY - y)
+	v.dragX, v.dragY = x, y
+	v.clamp()
+	v.updatePageFromCenter()
 }
 
 func (v *documentView) changedViewport() {

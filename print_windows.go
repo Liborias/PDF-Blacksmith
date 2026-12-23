@@ -14,11 +14,6 @@ type printDocInfo struct {
 	flags                  uint32
 }
 
-type printPage struct {
-	number, rotation int
-	size             pageSize
-}
-
 // A prepared print session owns the selected printer DC until cancelled
 // or explicitly handed to the spool worker. The request, page sequence
 // and placements are snapshots, independent of subsequent UI selection.

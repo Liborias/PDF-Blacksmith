@@ -24,16 +24,21 @@ type printPreviewCellRequest struct {
 
 const maxPrintPreviewSidePixels=4194304
 
+func printPreviewCellLimit(n int) (int, bool) {
+ switch n{case 1,2,4,6,9,16:default:return 0,false}
+ return int(math.Sqrt(float64(maxPrintPreviewSidePixels/n))),true
+}
+
 // Cap the long edge for each cell so that even square rasters use
 // at most the side budget in aggregate. The final partial side gets
 // the same cap as full sides, based on the configured grid size.
 func planPrintPreviewSide(plan printNUpPlan,sideIndex,pageCount int)([]printPreviewCellRequest,bool){
  n:=plan.columns*plan.rows
- switch n{case 1,2,4,6,9,16:default:return nil,false}
+ capPixels,ok:=printPreviewCellLimit(n)
+ if !ok{return nil,false}
  if sideIndex<0||sideIndex>=len(plan.sides)||pageCount<=0{return nil,false}
  cells:=plan.sides[sideIndex].cells
  if len(cells)==0||len(cells)>n{return nil,false}
- capPixels:=int(math.Sqrt(float64(maxPrintPreviewSidePixels/n)))
  out:=make([]printPreviewCellRequest,0,len(cells))
  for i,c:=range cells{
   if c.index!=sideIndex*n+i||c.index<0||c.index>=pageCount||c.placement.rasterPixels<400||c.placement.rasterPixels>4096{return nil,false}

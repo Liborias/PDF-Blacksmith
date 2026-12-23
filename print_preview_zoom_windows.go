@@ -22,15 +22,15 @@ func (a *app) refreshPrintPreviewZoom(d *printPreviewDialog){
  c:=&d.zoomControls
  if c.minus==0{return}
  d.viewport.normalize()
- enabled:=!d.opening&&d.session!=nil&&d.rangeError==nil
+ enabled:=!d.opening&&d.previewSideCount()>0&&d.rangeError==nil
  setEnabled(c.minus,enabled&&d.viewport.zoom>printPreviewZoomMin)
  setEnabled(c.plus,enabled&&d.viewport.zoom<printPreviewZoomMax)
  setEnabled(c.fit,enabled&&d.viewport.zoom!=printPreviewZoomMin)
  setText(c.label,fmt.Sprintf("%d %%",d.viewport.zoom))
 }
 func (a *app) changePrintPreviewZoom(d *printPreviewDialog,zoom int,x,y float64){
- if d.opening||d.session==nil||d.rangeError!=nil{return}
- d.viewport.changeZoom(d.session.metrics,d.previewCanvasRect(),float64(a.scale(12)),zoom,x,y)
+ if d.opening||d.previewSideCount()==0||d.rangeError!=nil{return}
+ d.viewport.changeZoom(d.previewMetrics(),d.previewCanvasRect(),float64(a.scale(12)),zoom,x,y)
  a.refreshPrintPreviewZoom(d)
  invalidate(d.hwnd)
 }
@@ -72,7 +72,7 @@ func (a *app) handlePrintPreviewPointer(d *printPreviewDialog,message uint32,wPa
   if c.dragging{a.stopPrintPreviewDrag(d);return true}
   return false
  }
- if d.opening||d.session==nil||d.rangeError!=nil{a.stopPrintPreviewDrag(d);return false}
+ if d.opening||d.previewSideCount()==0||d.rangeError!=nil{a.stopPrintPreviewDrag(d);return false}
  switch message{
  case 0x0201: // WM_LBUTTONDOWN
   if inside()&&d.viewport.zoom>printPreviewZoomMin{
@@ -85,7 +85,7 @@ func (a *app) handlePrintPreviewPointer(d *printPreviewDialog,message uint32,wPa
    if wParam&1==0{a.stopPrintPreviewDrag(d);return true}
    d.viewport.panX+=float64(x-c.lastX);d.viewport.panY+=float64(y-c.lastY)
    c.lastX,c.lastY=x,y
-   d.viewport.transform(d.session.metrics,b,float64(a.scale(12)))
+   d.viewport.transform(d.previewMetrics(),b,float64(a.scale(12)))
    invalidate(d.hwnd)
    return true
   }

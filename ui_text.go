@@ -137,6 +137,8 @@ const (
 	uiScalingSelection     uiMessage = "win32.ScalingSelection"
 	uiRotatingSelection    uiMessage = "win32.RotatingSelection"
 	uiSkewingSelection     uiMessage = "win32.SkewingSelection"
+	uiHandTool             uiMessage = "win32.HandTool"
+	uiHandToolOff          uiMessage = "win32.HandToolOff"
 	uiSwitchToCanvasText   uiMessage = "win32.SwitchToCanvasText"
 	uiSwitchToCanvasArrow  uiMessage = "win32.SwitchToCanvasArrow"
 	uiCanvasRectangle      uiMessage = "win32.CanvasRectangle"

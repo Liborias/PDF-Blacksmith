@@ -34,7 +34,6 @@ var (
 	compressions = []string{"auto", "flate"}
 	proofDPIs    = []int{75, 150, 300}
 	repairDPIs   = []int{300, 600}
-	colorModes   = []string{"gray", "rich_black", "k_cmyk"}
 	grayProfiles = []string{"automatic", "gamma22", "gamma18", "custom"}
 )
 
@@ -76,7 +75,11 @@ func loadExportOptions() exportOptions {
 	options.Compression = compressions[defaultIndex(compressions, options.Compression, defaults.Compression)]
 	options.ProofDPI = proofDPIs[defaultIndex(proofDPIs, options.ProofDPI, defaults.ProofDPI)]
 	options.RepairDPI = repairDPIs[defaultIndex(repairDPIs, options.RepairDPI, defaults.RepairDPI)]
-	options.ColorMode = colorModes[defaultIndex(colorModes, options.ColorMode, defaults.ColorMode)]
+	if item, ok := pdfConversionForKey(options.ColorMode); ok && item.mode != "" {
+		options.ColorMode = item.mode
+	} else {
+		options.ColorMode = defaults.ColorMode
+	}
 	options.GrayProfile = grayProfiles[defaultIndex(grayProfiles, options.GrayProfile, defaults.GrayProfile)]
 	if options.KProfile == "" {
 		options.KProfile = defaults.KProfile

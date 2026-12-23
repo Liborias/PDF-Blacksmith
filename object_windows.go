@@ -702,6 +702,7 @@ func (a *app) objectCommand(id, notification int) bool {
 	case idObjectCropRectangle, idObjectCropSquare, idObjectCropOval, idObjectCropCircle:
 		a.chooseImageCropShape(imageCropShape(id - idObjectCropRectangle))
 	case idObjectPoint, idObjectRectangle, idObjectLasso:
+		a.setHandTool(false)
 		a.cancelCanvasSelections()
 		previous := e.mode
 		e.mode = id - idObjectPoint

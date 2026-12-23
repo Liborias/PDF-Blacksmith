@@ -31,6 +31,8 @@ def unpack_runtime(artifact, sha, run):
         assert runtime.testzip() is None
         for module in (
             "engine.py",
+            "print_pdf_plan.py",
+            "print_pdf_stage.py",
             "object_group.py",
             "object_placement.py",
             "page_inventory.py",

@@ -24,6 +24,9 @@ func trackMouseLeave(hwnd uintptr) bool {
 
 func navigationButtonProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintptr) uintptr {
 	a := window
+	if d:=activePrintPreview; d!=nil && d.pdf.host!=nil && d.pdf.host.panelButtons[hwnd] {
+		a = d.pdf.host
+	}
 	switch message {
 	case 0x0200: // WM_MOUSEMOVE
 		if a.hoveredNavigation != hwnd && trackMouseLeave(hwnd) {

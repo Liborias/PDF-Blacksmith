@@ -19,6 +19,7 @@ type printNUpControls struct{
  ready bool
 }
 func (d *printPreviewDialog) nupCount()int{
+ if d.pdf.active{return d.pdf.layout.perSide}
  if d.session==nil{return 1}
  return d.session.sidePlan.columns*d.session.sidePlan.rows
 }
@@ -96,6 +97,7 @@ func (a *app) drawPrintNUpButton(d *printPreviewDialog,item *buttonDraw)bool{
  fillColor(item.dc,b,panelColor)
  rounded(item.dc,b,a.scale(6),fill,edge)
  landscape:=false
+ if d.pdf.active{landscape=d.pdf.layout.landscape}
  if d.session!=nil{m:=d.session.metrics;landscape=float64(m.paperW)/float64(m.dpiX)>float64(m.paperH)/float64(m.dpiY)}
  cols,rows,ok:=printNUpIconGrid(n,landscape)
  if ok{
@@ -126,6 +128,13 @@ func (a *app) drawPrintNUpButton(d *printPreviewDialog,item *buttonDraw)bool{
 func (a *app) refreshPrintNUpControls(d *printPreviewDialog){
  c:=&d.nupControls
  if !c.ready{return}
+ if d.pdf.active{
+  for i,h:=range c.buttons{setEnabled(h,!d.opening&&(i==0||!c.gapInvalid));invalidate(h)}
+  status:=a.uiText("win32.PrintPDF.GridHelp")
+  if getText(c.status)!=status{setText(c.status,status)}
+  a.refreshPrintNUpGapControls(d)
+  return
+ }
  active,pending:=d.nupOriginalMode!=nil,d.nupPending.results!=nil
  q:=&d.capabilityQueue
  available:=d.session!=nil&&!d.opening&&!pending&&d.rangeError==nil&&!printCopiesPending(d)&&!c.gapInvalid&&(active||q.ready&&q.capabilities.nupModeSupported)
@@ -161,6 +170,7 @@ func (a *app) handlePrintNUpCommand(d *printPreviewDialog,id int,code uintptr)bo
  i:=id-previewPrintNUpFirst
  if !d.nupControls.ready||i<0||i>=len(printNUpChoices)||code!=0{return false}
  n:=printNUpChoices[i]
+ if d.pdf.active{a.setPrintPDFGrid(d,n);return true}
  if d.session==nil||d.opening||printCopiesPending(d)||d.nupControls.gapInvalid&&n!=1{return true}
  d.nupErr=nil
  if n==1{
@@ -223,6 +233,7 @@ func (a *app) buildPrintNUpGapControls(d *printPreviewDialog,top,width int)(int,
  return top+136,c.gapLink!=0&&c.gapReset!=0&&c.gapStatus!=0
 }
 func (d *printPreviewDialog) printGapEditable()bool{
+ if d.pdf.active{return d.nupControls.ready&&d.nupCount()>1&&!d.opening}
  return d.nupControls.ready&&d.nupOriginalMode!=nil&&d.nupCount()>1&&!d.opening&&d.nupPending.results==nil&&!printCopiesPending(d)&&d.rangeError==nil
 }
 func (a *app) refreshPrintNUpGapControls(d *printPreviewDialog){
@@ -237,6 +248,8 @@ func (a *app) refreshPrintNUpGapControls(d *printPreviewDialog){
  sendMessage.Call(c.gapLink,0x00f1,checked,0)
  status:=a.uiText(uiMessage("win32.PrintDialog.NUpGapHelp"))
  if c.gapInvalid{status=a.uiText(uiMessage("win32.PrintDialog.NUpGapInvalid"))}
+ if d.pdf.active&&d.rangeError==errPrintPDFGaps{status=a.uiText("win32.PrintPDF.Gaps")}
+ if d.pdf.active&&c.gapInvalid{status=a.uiText("win32.PrintPDF.GapInput")}
  if d.nupCount()==1{status=a.uiText(uiMessage("win32.PrintDialog.NUpGapInactive"))}
  if getText(c.gapStatus)!=status{setText(c.gapStatus,status)}
 }
@@ -254,6 +267,12 @@ func (a *app) applyPrintGapDraft(d *printPreviewDialog){
  y,okY:=printGapUnitDraft(getText(c.gapEdit[1]),c.gaps.yMM,a.measurementUnit,a.uiLocale==uiCzech)
  if c.linked&&okX&&okY&&getText(c.gapEdit[0])==getText(c.gapEdit[1]){y=x}
  g:=printNUpGaps{x,y}
+ if d.pdf.active{
+  c.gapInvalid=!okX||!okY||c.linked&&x!=y
+  if !c.gapInvalid{c.gaps=g}
+  a.applyPrintRange(d)
+  return
+ }
  c.gapInvalid=true
  if okX&&okY&&(!c.linked||x==y)&&unchanged(d.session.req.Input,d.session.original){
   s:=d.session

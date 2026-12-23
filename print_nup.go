@@ -9,31 +9,54 @@ type printNUpCell struct {
  bounds printClipBounds // relative to printable DC
  placement printPlacement
 }
-type printNUpSide struct {
- cells []printNUpCell
+
+// Grid and page order are independent of device pixels and PDF points.
+type printSheetSide[C any] struct {
+	cells []C
 }
-type printNUpPlan struct {
- columns,rows int
- sides []printNUpSide
- gaps printNUpGaps // physical inter-cell spacing, not outer margins
+type printSheetPlan[C any] struct {
+	columns, rows int
+	sides         []printSheetSide[C]
+	gaps          printNUpGaps // physical inter-cell spacing, not outer margins
 }
+type printNUpSide = printSheetSide[printNUpCell]
+type printNUpPlan = printSheetPlan[printNUpCell]
 
 // Grid orientation uses physical paper dimensions, not device pixel aspect.
 // No implicit page rotation: callers supply the already rotated PDF geometry.
-func printNUpGrid(m printPaperMetrics,perSide int)(cols,rows int,ok bool){
- if !validPrintMetrics(m){return 0,0,false}
- switch perSide{
- case 1:cols,rows=1,1
- case 2:cols,rows=1,2
- case 4:cols,rows=2,2
- case 6:cols,rows=2,3
- case 9:cols,rows=3,3
- case 16:cols,rows=4,4
- default:return 0,0,false
- }
- if float64(m.paperW)/float64(m.dpiX)>float64(m.paperH)/float64(m.dpiY){cols,rows=rows,cols}
- if m.areaW<cols||m.areaH<rows{return 0,0,false}
- return cols,rows,true
+func printNUpGrid(m printPaperMetrics, perSide int) (cols, rows int, ok bool) {
+	if !validPrintMetrics(m) {
+		return 0, 0, false
+	}
+	landscape := float64(m.paperW)/float64(m.dpiX) > float64(m.paperH)/float64(m.dpiY)
+	cols, rows, ok = printSheetGrid(perSide, landscape)
+	if !ok || m.areaW < cols || m.areaH < rows {
+		return 0, 0, false
+	}
+	return cols, rows, true
+}
+
+func printSheetGrid(perSide int, landscape bool) (cols, rows int, ok bool) {
+	switch perSide {
+	case 1:
+		cols, rows = 1, 1
+	case 2:
+		cols, rows = 1, 2
+	case 4:
+		cols, rows = 2, 2
+	case 6:
+		cols, rows = 2, 3
+	case 9:
+		cols, rows = 3, 3
+	case 16:
+		cols, rows = 4, 4
+	default:
+		return 0, 0, false
+	}
+	if landscape {
+		cols, rows = rows, cols
+	}
+	return cols, rows, true
 }
 
 // Partition the printable rectangle exactly, including odd device pixels.
@@ -57,6 +80,10 @@ func (g printNUpGaps) valid()bool{
   !math.IsNaN(g.yMM)&&!math.IsInf(g.yMM,0)&&g.yMM>=0
 }
 
+func (g printNUpGaps) validFor(perSide int) bool {
+	return g.valid() && (perSide != 1 || g == (printNUpGaps{}))
+}
+
 // Reserve inter-cell gutters before partitioning the remaining pixels.
 // Require at least one device pixel per cell, check the float before
 // converting to int, and round each gap once (nearest device pixel).
@@ -72,7 +99,7 @@ func printNUpAxisGap(area,parts,dpi int,mm float64)(int,bool){
 type printNUpGridGeometry struct{width,height,cols,rows,gapX,gapY int}
 func printNUpGeometry(m printPaperMetrics,perSide int,gaps printNUpGaps)(printNUpGridGeometry,bool){
  cols,rows,ok:=printNUpGrid(m,perSide)
- if !ok||!gaps.valid()||perSide==1&&gaps!=(printNUpGaps{}){return printNUpGridGeometry{},false}
+ if !ok||!gaps.validFor(perSide){return printNUpGridGeometry{},false}
  x,okX:=printNUpAxisGap(m.areaW,cols,m.dpiX,gaps.xMM)
  y,okY:=printNUpAxisGap(m.areaH,rows,m.dpiY,gaps.yMM)
  if !okX||!okY{return printNUpGridGeometry{},false}
@@ -93,6 +120,31 @@ func (g printNUpGridGeometry) cell(slot int)printClipBounds{
  }
 }
 
+// A single page sequence and slot assignment for both device and PDF
+// coordinates. The final partial side keeps the full grid. No caller
+// receives a partial plan if any page fails validation.
+func planPrintSheets[C any](cols, rows, count int, settings printScaleSettings, gaps printNUpGaps,
+	place func(index, slot int) (C, bool)) (printSheetPlan[C], bool) {
+	n := cols * rows
+	if count < 1 || n < 1 || n > 1 && settings.mode != printScaleFit {
+		return printSheetPlan[C]{}, false
+	}
+	plan := printSheetPlan[C]{columns: cols, rows: rows, gaps: gaps}
+	for first := 0; first < count; {
+		cells := make([]C, min(n, count-first))
+		for slot := range cells {
+			cell, ok := place(first+slot, slot)
+			if !ok {
+				return printSheetPlan[C]{}, false
+			}
+			cells[slot] = cell
+		}
+		plan.sides = append(plan.sides, printSheetSide[C]{cells: cells})
+		first += len(cells)
+	}
+	return plan, true
+}
+
 // Pure geometry only. Multiple pages require fit-to-cell; an actual/custom
 // scale cannot silently become a different physical scale. The UI must
 // explicitly switch to fit or disallow the incompatible combination.
@@ -101,28 +153,28 @@ func planPrintNUp(m printPaperMetrics,dimensions [][2]float64,settings printScal
  return planPrintNUpWithGaps(m,dimensions,settings,perSide,printNUpGaps{})
 }
 
-func planPrintNUpWithGaps(m printPaperMetrics,dimensions [][2]float64,settings printScaleSettings,perSide int,gaps printNUpGaps)(printNUpPlan,bool){
- geometry,ok:=printNUpGeometry(m,perSide,gaps)
- if !ok||len(dimensions)==0||perSide>1&&settings.mode!=printScaleFit{return printNUpPlan{},false}
- result:=printNUpPlan{columns:geometry.cols,rows:geometry.rows,gaps:gaps}
- for i,d:=range dimensions{
-  slot:=i%perSide
-  if slot==0{result.sides=append(result.sides,printNUpSide{})}
-  b:=geometry.cell(slot)
-  // Reuse the single-page physical scale and raster budget with a cell
-  // as the printable area. Translate back to the original DC coordinates.
-  local:=m
-  local.offsetX+=b.left
-  local.offsetY+=b.top
-  local.areaW=b.right-b.left
-  local.areaH=b.bottom-b.top
-  p,ok:=planPrintScaled(local,d[0],d[1],settings)
-  if !ok{return printNUpPlan{},false}
-  p.x+=b.left
-  p.y+=b.top
-  // paperX/paperY already include the cell offset via local metrics.
-  side:=&result.sides[len(result.sides)-1]
-  side.cells=append(side.cells,printNUpCell{index:i,bounds:b,placement:p})
- }
- return result,true
+func planPrintNUpWithGaps(m printPaperMetrics, dimensions [][2]float64, settings printScaleSettings, perSide int, gaps printNUpGaps) (printNUpPlan, bool) {
+	geometry, ok := printNUpGeometry(m, perSide, gaps)
+	if !ok {
+		return printNUpPlan{}, false
+	}
+	return planPrintSheets(geometry.cols, geometry.rows, len(dimensions), settings, gaps, func(i, slot int) (printNUpCell, bool) {
+		d := dimensions[i]
+		b := geometry.cell(slot)
+		// Reuse the single-page physical scale and raster budget with a cell
+		// as the printable area. Translate back to the original DC coordinates.
+		local := m
+		local.offsetX += b.left
+		local.offsetY += b.top
+		local.areaW = b.right - b.left
+		local.areaH = b.bottom - b.top
+		p, ok := planPrintScaled(local, d[0], d[1], settings)
+		if !ok {
+			return printNUpCell{}, false
+		}
+		p.x += b.left
+		p.y += b.top
+		// paperX/paperY already include the cell offset via local metrics.
+		return printNUpCell{index: i, bounds: b, placement: p}, true
+	})
 }

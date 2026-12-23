@@ -77,12 +77,13 @@ func (a *app) capturePrintScaleLayout(d *printPreviewDialog,height int)bool{
   return b,true
  }
  status,ok:=bounds(c.status);if !ok{return false}
+ c.statusTop=int(status.top)
  c.downstream=nil
  h,_,_:=getWindow.Call(d.settingsContent,5) // GW_CHILD
  for count:=0;h!=0;count++{
   if count>=512{return false}
   b,ok:=bounds(h);if !ok{return false}
-  if b.top>=status.top{c.downstream=append(c.downstream,printScaleChildPosition{h,int(b.left),int(b.top)})}
+  if int(b.top)>=d.pdf.rangeTop&&(d.pdf.host==nil||!d.pdf.host.panelLabels[h]){c.downstream=append(c.downstream,printScaleChildPosition{h,int(b.left),int(b.top)})}
   h,_,_=getWindow.Call(h,2) // GW_HWNDNEXT
  }
  c.fullHeight=a.scale(height)
@@ -94,13 +95,33 @@ func (a *app) capturePrintScaleLayout(d *printPreviewDialog,height int)bool{
 func (a *app) relayoutPrintScaleControls(d *printPreviewDialog,custom bool){
  c:=&d.scaleControls
  if !c.layoutReady||c.expanded==custom{return}
- offset:=printScaleLayoutOffset(custom,c.compactDelta)
+ c.expanded=custom
+ a.layoutPrintSettings(d)
+}
+
+// Work from captured positions on every switch. Only the scale row,
+// driver-only blocks and shared output panel can change the total height.
+func (a *app) layoutPrintSettings(d *printPreviewDialog){
+ c:=&d.scaleControls
+ if !c.layoutReady{return}
+ offset:=printScaleLayoutOffset(c.expanded,c.compactDelta)
+ pdf:=&d.pdf
+ panel:=a.placePrintPDFPanel(d)
+ source,driver:=0,0
+ if pdf.active{source=pdf.orientationTop-pdf.sourceTop;driver=pdf.contentTop-pdf.driverTop}
  move:=user32.NewProc("SetWindowPos")
  for _,p:=range c.downstream{
-  move.Call(p.handle,0,uintptr(p.x),uintptr(p.y-offset),0,0,0x15) // NOSIZE | NOZORDER | NOACTIVATE
+  if (p.y>=pdf.sourceTop&&p.y<pdf.orientationTop)||(p.y>=pdf.driverTop&&p.y<pdf.contentTop){
+   showControl(p.handle,!pdf.active)
+   if pdf.active{continue}
+  }
+  y:=p.y+panel
+  if p.y>=pdf.orientationTop{y-=source}
+  if p.y>=c.statusTop{y-=offset}
+  if p.y>=pdf.contentTop{y-=driver}
+  move.Call(p.handle,0,uintptr(p.x),uintptr(y),0,0,0x15) // NOSIZE | NOZORDER | NOACTIVATE
  }
- c.expanded=custom
- d.settingsTotal=c.fullHeight-offset
+ d.settingsTotal=c.fullHeight-offset+panel-source-driver
  d.settingsOffset=clampPrintSettingsScroll(d.settingsTotal,d.settingsVisible,d.settingsOffset)
  place(d.settingsContent,0,-d.settingsOffset,a.scale(d.settingsWidth),max(d.settingsVisible,d.settingsTotal))
  if d.settingsBar!=nil{d.settingsBar.update(d.settingsTotal,d.settingsVisible,d.settingsOffset,true)}

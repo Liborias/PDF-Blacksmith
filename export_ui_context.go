@@ -1,6 +1,10 @@
 package main
 
-import "slices"
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+)
 
 // Derived from export_presets.json and engine.transform. Only the UI
 // selects effective flags; stored manual settings remain untouched.
@@ -98,4 +102,94 @@ func exportPrintNotesUI(active,ready,busy,available,selected bool)(enabled bool,
  warning="win32.ExportUI.PrintNotesLegacy"
  if !ready||!available{warning="win32.ExportUI.PrintNotesUnavailable"}else if selected{warning="win32.ExportUI.PrintNotesHelp"}
  return
+}
+
+// The menu uses stable mode IDs, never the position of a Win32 combo item.
+// Each host gets its own slice so it can add its local choices without
+// changing another panel. The empty mode is the no-conversion default.
+type pdfConversionChoice struct {
+	mode, exportKey string
+}
+
+func pdfConversionMenu(includeUnchanged bool) []pdfConversionChoice {
+	items := []pdfConversionChoice{
+		{"", ""},
+		{"gray", "k"},
+		{"rich_black", "rich_black"},
+		{"k_cmyk", "k_cmyk"},
+	}
+	if !includeUnchanged {
+		return items[1:]
+	}
+	return items
+}
+
+func pdfConversionForKey(key string) (pdfConversionChoice, bool) {
+	for _, item := range pdfConversionMenu(true) {
+		if key == item.mode || key == item.exportKey {
+			return item, true
+		}
+	}
+	return pdfConversionChoice{}, false
+}
+
+// Only the conversion part of one output operation. A zero DPI in the
+// result means "not applicable", not a value to write to export_settings.
+type pdfConversion struct {
+	mode, grayProfile, grayCustomICC, kProfile string
+	proofDPI, repairDPI                        int
+	allowRaster                                bool
+}
+
+// Resolve a fresh selection, not the last mode in the saved preferences.
+// Ignore inactive profile fields, but never silently accept an incompatible
+// conversion or raster request. ICC file access and byte checks remain with
+// the caller and the engine respectively.
+func resolvePDFConversion(preset string, outline bool, in pdfConversion) (pdfConversion, bool) {
+	if in.mode == "unchanged" {
+		in.mode = ""
+	}
+	item, ok := pdfConversionForKey(in.mode)
+	if !ok {
+		return pdfConversion{}, false
+	}
+	c := exportContext(preset, item.exportKey, outline, false, in.allowRaster)
+	if !c.valid || c.outline != outline || c.raster != in.allowRaster {
+		return pdfConversion{}, false
+	}
+	out := pdfConversion{mode: item.mode}
+	if !c.gray {
+		return out, true
+	}
+	switch in.grayProfile {
+	case "automatic", "gamma22", "gamma18":
+	case "custom":
+		path := strings.TrimSpace(strings.Trim(strings.TrimSpace(in.grayCustomICC), "\""))
+		ext := filepath.Ext(path)
+		if strings.ContainsRune(path, 0) || !(strings.EqualFold(ext, ".icc") || strings.EqualFold(ext, ".icm")) {
+			return pdfConversion{}, false
+		}
+		out.grayCustomICC = path
+	default:
+		return pdfConversion{}, false
+	}
+	out.grayProfile = in.grayProfile
+	if in.proofDPI != 75 && in.proofDPI != 150 && in.proofDPI != 300 {
+		return pdfConversion{}, false
+	}
+	out.proofDPI = in.proofDPI
+	if c.explicitK {
+		// The separate custom CMYK path belongs to the press controls.
+		if !exportCMYKKey(in.kProfile) || in.kProfile == "custom" {
+			return pdfConversion{}, false
+		}
+		out.kProfile = in.kProfile
+	}
+	if c.raster {
+		if in.repairDPI != 300 && in.repairDPI != 600 {
+			return pdfConversion{}, false
+		}
+		out.allowRaster, out.repairDPI = true, in.repairDPI
+	}
+	return out, true
 }

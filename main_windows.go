@@ -195,17 +195,15 @@ type app struct {
 	exportScope, exportRange, exportIncludeNotes, exportRemovePrintNotes                                       uintptr
 	splitScope, splitRange, splitButton, splitReport               uintptr
 	splitNames, splitSeparator, splitImport                       uintptr
-	exportFormat, exportWarning, exportColorLabel, exportColorHelp uintptr
-	profiles, pressProfiles, customICC, customBrowse               uintptr
-	grayProfileCombo, grayCustomICC, grayBrowse, kOutputProfile    uintptr
-	proofApply, grayProfileLabel, kOutputLabel                     uintptr
-	outline, decrypt, raster, visible                              uintptr
+	exportFormat, exportWarning, proofApply                        uintptr
+	exportColors, proofColors                                      pdfConversionPanel
+	saveAs                                                         saveAsPanel
+	outline, decrypt, visible                                      uintptr
 	password, cert, certPass, trust                                uintptr
 	exportReport, signReport                                       uintptr
 	runButton, scanButton, verifyButton, signButton                uintptr
-	profileChoices                                                 []profileChoice
 	exportPresets                                                  []exportPreset
-	exportOptionControls, exportOptionLabels                       [6]uintptr
+	exportOptionControls, exportOptionLabels                       [4]uintptr
 	exportManualStart                                              int
 	export                                                         exportOptions
 	lastOutput, lastPassword                                       string
@@ -462,6 +460,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.layoutAids.guideClickRelease=false
 			a.hideGuideContextStrip(false)
 			a.cancelNativeGuide()
+			a.cancelHandDrag()
 			a.cancelPageDrag()
 			a.cancelObjectGesture()
 			a.cancelCanvasSelections()

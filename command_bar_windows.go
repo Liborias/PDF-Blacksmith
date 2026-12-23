@@ -34,6 +34,7 @@ const (
 	idHeaderPageCount
 	idHeaderNextPage
 	idHeaderCollapseDocks
+	idHeaderHand
 )
 
 type commandBarButton struct {
@@ -54,6 +55,7 @@ type commandBar struct {
 	fitMode    readingZoomMode
 	overview   bool
 	areaMode   int
+	hand       bool
 	searchEdit uintptr
 	searchSync bool
 	separators []rect
@@ -67,6 +69,7 @@ var headerButtons = []commandBarButton{
 	{id: idHeaderForms, label: uiForms, menu: true},
 	{id: idHeaderHelp, label: uiHelpMenu, menu: true},
 	{id: idHeaderPointer, label: uiSwitchToCanvasText, symbol: "i-cursor"},
+	{id: idHeaderHand, label: uiHandTool, symbol: "i-hand"},
 	{id: idHeaderRectangle, label: uiCanvasRectangle, symbol: "i-rect_select"},
 	{id: idHeaderLasso, label: uiCanvasLasso, symbol: "i-lasso"},
 	{id: idToggleLayoutGrid, label: uiShowLayoutGrid, symbol: "i-toggle_grid"},
@@ -95,8 +98,11 @@ var headerButtons = []commandBarButton{
 
 func (a *app) commandBarCaption(button commandBarButton) string {
 	key := button.label
+	if button.id == idHeaderHand && a.commandBar.hand {
+		key = uiHandToolOff
+	}
 	if button.id == idHeaderPointer {
-		if _, area := a.view.canvasRegionMode(); area || a.canvasTextCursor {
+		if _, area := a.view.canvasRegionMode(); area || a.canvasTextCursor || a.commandBar.hand {
 			key = uiSwitchToCanvasArrow
 		}
 	}
@@ -219,7 +225,7 @@ func (a *app) layoutCommandBar() {
 	// native bar yet. The emergency order is used only if icons alone overflow.
 	optional := []int{idHeaderHelpIcon, idHeaderSettings, idHeaderCollapseDocks, idHeaderFitWidth, idHeaderFitPage, idToggleLayoutRulers, idToggleLayoutGrid}
 	emergency := []int{idCompareOpen, idHeaderOverview, idHeaderActualSize, idHeaderFlow,
-		idHeaderThemeMode, idHeaderLasso, idHeaderRectangle, idReaderZoomOut, idReaderZoomIn,
+		idHeaderThemeMode, idHeaderLasso, idHeaderRectangle, idHeaderHand, idReaderZoomOut, idReaderZoomIn,
 		idSearchTab, idHeaderSave, idHeaderPointer}
 	available := a.width-menuWidth-d(28)
 	separatorWidth := d(5)
@@ -367,7 +373,7 @@ func (a *app) updateCommandBar() {
 			setEnabled(control.handle, ready)
 		case idHeaderEdit:
 			setEnabled(control.handle, ready)
-		case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
+		case idHeaderPointer, idHeaderHand, idHeaderRectangle, idHeaderLasso:
 			setEnabled(control.handle, canSelect)
 			if selectionChanged {
 				invalidate(control.handle)
@@ -376,7 +382,7 @@ func (a *app) updateCommandBar() {
 		if fitChanged && (control.id == idHeaderFitPage || control.id == idHeaderFitWidth || control.id == idHeaderActualSize || control.id == idHeaderOverview || control.id == idHeaderFlow) {
 			invalidate(control.handle)
 		}
-		if control.id == idHeaderFlow || control.id == idHeaderPointer || control.id == idHeaderLasso || control.id == idHeaderFitPage {
+		if control.id == idHeaderFlow || control.id == idHeaderPointer || control.id == idHeaderHand || control.id == idHeaderLasso || control.id == idHeaderFitPage {
 			label := a.commandBarCaption(control.commandBarButton)
 			if getText(control.handle) != label {
 				setText(control.handle, label)
@@ -429,15 +435,17 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 			a.viewHover.open && a.viewHover.anchor == control.handle
 		symbol := control.symbol
 		switch control.id {
+		case idHeaderHand:
+			active = a.commandBar.hand
 		case idHeaderPointer:
-			if a.commandBar.areaMode == 0 && a.canvasTextCursor {
+			if !a.commandBar.hand && a.commandBar.areaMode == 0 && a.canvasTextCursor {
 				symbol = "i-text_caret"
 			}
-			active = a.commandBar.areaMode == 0
+			active = !a.commandBar.hand && a.commandBar.areaMode == 0
 		case idHeaderRectangle:
-			active = a.commandBar.areaMode == textRectangle
+			active = !a.commandBar.hand && a.commandBar.areaMode == textRectangle
 		case idHeaderLasso:
-			active = polygonSelectionMode(a.commandBar.areaMode)
+			active = !a.commandBar.hand && polygonSelectionMode(a.commandBar.areaMode)
 			if a.commandBar.areaMode == textCrossing {
 				symbol = "i-crossing_selection"
 			}
@@ -616,7 +624,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		// Keep hidden toolbar commands accessible, grouped without empty
 		// separators. Preserve their original actions and availability.
 		for _, group := range [][]int{
-			{idHeaderPointer, idHeaderRectangle, idHeaderLasso},
+			{idHeaderPointer, idHeaderHand, idHeaderRectangle, idHeaderLasso},
 			{idHeaderThemeMode, idHeaderSettings},
 		} {
 			start := len(entries)
@@ -633,16 +641,16 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 					}
 					icon, enabled := control.symbol, true
 					switch id {
-					case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
+					case idHeaderPointer, idHeaderHand, idHeaderRectangle, idHeaderLasso:
 						enabled = a.canUseHeaderSelection()
-						if id == idHeaderPointer && a.commandBar.areaMode == 0 && a.canvasTextCursor {
+						if id == idHeaderPointer && !a.commandBar.hand && a.commandBar.areaMode == 0 && a.canvasTextCursor {
 							icon = "i-text_caret"
 						}
 						if id == idHeaderLasso && a.commandBar.areaMode == textCrossing {
 							icon = "i-crossing_selection"
 						}
 					}
-					add(run(id, a.commandBarCaption(control.commandBarButton), enabled, false), icon)
+					add(run(id, a.commandBarCaption(control.commandBarButton), enabled, id == idHeaderHand && a.commandBar.hand), icon)
 					break
 				}
 			}
@@ -787,7 +795,7 @@ func (a *app) commandBarCommand(id, notification int) bool {
 			a.hideFileMenu(false)
 		}
 		a.togglePropertyHelp(a.headerControl(id), nil)
-	case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
+	case idHeaderPointer, idHeaderHand, idHeaderRectangle, idHeaderLasso:
 		a.setHeaderSelection(id)
 	case idHeaderFlow:
 		a.setHeaderFlow(!a.view.continuous)
@@ -835,9 +843,17 @@ func (a *app) setHeaderSelection(id int) {
 		return
 	}
 	setFocus.Call(a.window)
+	wasHand := a.commandBar.hand
+	a.setHandTool(id == idHeaderHand && !wasHand)
+	if id == idHeaderHand {
+		return
+	}
 	if id == idHeaderPointer {
 		_, area := a.view.canvasRegionMode()
 		if !area && !a.canvasTextCursor {
+			if wasHand {
+				return
+			}
 			a.activate(idTextTab)
 			a.textCommand(idTextSelectObject, 0)
 		} else if p := &a.textTool; a.mode == idTextTab && (area || p.flow.text != "" || a.view.mixed.pick.source != 0) {
@@ -938,7 +954,7 @@ func (a *app) syncHeaderPageNavigation() {
 // menus belong to different bands and do not receive these separators.
 func headerToolbarGroup(id int) int {
 	switch id {
-	case idHeaderPointer, idHeaderRectangle, idHeaderLasso:
+	case idHeaderPointer, idHeaderHand, idHeaderRectangle, idHeaderLasso:
 		return 1
 	case idToggleLayoutGrid, idToggleLayoutRulers:
 		return 2

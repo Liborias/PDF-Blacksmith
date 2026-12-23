@@ -7,9 +7,21 @@ import (
  "slices"
 )
 
-func (a *app) currentExportContext()exportUIContext{
- return exportContext(a.selectedExportPreset().Key,a.profileKey(),a.checked(a.outline),a.checked(a.decrypt),a.checked(a.raster))
+func (a *app) currentExportContext() exportUIContext {
+	return a.exportColors.state(a).context
 }
+
+func (a *app) refreshPDFPanel(tab int) {
+	switch tab {
+	case idExportTab:
+		a.refreshExportContext()
+	case idProofTab:
+		a.proofColors.refresh(a, a.proofColors.state(a))
+	case idSaveDocumentAs:
+		a.saveAs.refresh(a)
+	}
+}
+
 func validExportICCFile(path string)bool{
  ext:=strings.ToLower(filepath.Ext(path))
  if ext!=".icc"&&ext!=".icm"{return false}
@@ -26,10 +38,11 @@ func (a *app) exportPrintNoteOptionAvailable(preset string,allPages bool)bool {
  return a.view.ready()&&exportPrintNotesAvailable(preset,a.view.changed(),a.view.draft!="",allPages)
 }
 func (a *app) refreshExportContext(){
- c:=a.currentExportContext()
+ state:=a.exportColors.state(a)
+ a.exportColors.refresh(a,state)
+ c:=state.context
  setEnabled(a.outline,c.valid&&c.outlineAllowed)
  setEnabled(a.decrypt,c.valid&&c.manual)
- setEnabled(a.raster,c.valid&&c.rasterAllowed)
  for i,h:=range a.exportOptionControls{setEnabled(h,c.valid&&c.parameters[i])}
  notesAvailable:=a.exportNoteOptionAvailable(a.selectedExportPreset().Key,comboIndex(a.exportScope)==exportAllPages)
  setEnabled(a.exportIncludeNotes,notesAvailable&&!a.busy)

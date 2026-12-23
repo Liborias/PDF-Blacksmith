@@ -94,3 +94,89 @@ func TestExportDigitalNotesChoice(t *testing.T){
   if p!="export"{opt,ok:=exportNoteChoice(p,false,true,false,true);if !ok||opt!=nil{t.Fatal("hidden checkbox leaked",p)}}
  }
 }
+
+func TestPDFConversionMenu(t *testing.T) {
+	withDefault, modes := pdfConversionMenu(true), pdfConversionMenu(false)
+	want := []pdfConversionChoice{{"gray", "k"}, {"rich_black", "rich_black"}, {"k_cmyk", "k_cmyk"}}
+	if len(withDefault) != 4 || withDefault[0] != (pdfConversionChoice{}) || len(modes) != 3 {
+		t.Fatalf("unexpected menus %v, %v", withDefault, modes)
+	}
+	for i, item := range want {
+		if modes[i] != item || withDefault[i+1] != item {
+			t.Fatalf("choice %d differs across menus", i)
+		}
+	}
+	modes[0].mode = "changed"
+	if withDefault[1] != want[0] || pdfConversionMenu(false)[0] != want[0] {
+		t.Fatal("one panel mutated another panel's choices")
+	}
+}
+
+func TestPDFConversionSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		in, want pdfConversion
+	}{
+		{"default", pdfConversion{grayProfile: "gamma22", proofDPI: 150, kProfile: "fogra51"}, pdfConversion{}},
+		{"unchanged", pdfConversion{mode: "unchanged", repairDPI: 300}, pdfConversion{}},
+		{"rich", pdfConversion{mode: "rich_black", grayProfile: "custom", kProfile: "fogra39", proofDPI: 75}, pdfConversion{mode: "rich_black"}},
+		{"gray", pdfConversion{mode: "gray", grayProfile: "gamma22", grayCustomICC: "stale.icc", kProfile: "fogra39", proofDPI: 75, repairDPI: 600}, pdfConversion{mode: "gray", grayProfile: "gamma22", proofDPI: 75}},
+		{"custom", pdfConversion{mode: "k", grayProfile: "custom", grayCustomICC: "  \"My gray.ICM\" ", proofDPI: 150}, pdfConversion{mode: "gray", grayProfile: "custom", grayCustomICC: "My gray.ICM", proofDPI: 150}},
+		{"explicit", pdfConversion{mode: "k_cmyk", grayProfile: "gamma18", kProfile: "fogra51", proofDPI: 300, repairDPI: 600}, pdfConversion{mode: "k_cmyk", grayProfile: "gamma18", kProfile: "fogra51", proofDPI: 300}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := resolvePDFConversion("", false, tc.in)
+			if !ok || got != tc.want {
+				t.Fatalf("got %+v, %v, want %+v", got, ok, tc.want)
+			}
+		})
+	}
+	for _, dpi := range []int{75, 150, 300} {
+		for _, repair := range []int{300, 600} {
+			in := pdfConversion{mode: "gray", grayProfile: "automatic", proofDPI: dpi, repairDPI: repair, allowRaster: true}
+			got, ok := resolvePDFConversion("", false, in)
+			in.mode = "k"
+			alias, valid := resolvePDFConversion("", false, in)
+			if !ok || !valid || got != alias || !got.allowRaster || got.repairDPI != repair || got.proofDPI != dpi {
+				t.Fatalf("inconsistent gray settings %+v / %+v", got, alias)
+			}
+		}
+	}
+}
+
+func TestPDFConversionRejectsInvalidRequests(t *testing.T) {
+	gray := pdfConversion{mode: "gray", grayProfile: "automatic", proofDPI: 150}
+	k := pdfConversion{mode: "k_cmyk", grayProfile: "automatic", kProfile: "fogra51", proofDPI: 150}
+	raster := gray
+	raster.allowRaster, raster.repairDPI = true, 600
+	explicitRaster := k
+	explicitRaster.allowRaster, explicitRaster.repairDPI = true, 600
+	for _, tc := range []struct {
+		name, preset string
+		outline      bool
+		in           pdfConversion
+	}{
+		{"bad mode", "", false, pdfConversion{mode: "bad"}},
+		{"unknown preset", "bad", false, pdfConversion{}},
+		{"PDF/X with gray", "pdfx-4", false, gray},
+		{"press with K", "press", false, k},
+		{"copy with rich", "export", false, pdfConversion{mode: "rich_black"}},
+		{"rich with outlines", "", true, pdfConversion{mode: "rich_black"}},
+		{"raster and outlines", "", true, raster},
+		{"raster without conversion", "", false, pdfConversion{allowRaster: true, repairDPI: 300}},
+		{"raster in explicit K", "", false, explicitRaster},
+		{"invalid repair DPI", "", false, pdfConversion{mode: "gray", grayProfile: "automatic", proofDPI: 150, allowRaster: true, repairDPI: 150}},
+		{"invalid proof DPI", "", false, pdfConversion{mode: "k", grayProfile: "gamma18", proofDPI: 600}},
+		{"unknown gray profile", "", false, pdfConversion{mode: "gray", grayProfile: "bogus", proofDPI: 150}},
+		{"missing path", "", false, pdfConversion{mode: "gray", grayProfile: "custom", proofDPI: 150}},
+		{"bad extension", "", false, pdfConversion{mode: "gray", grayProfile: "custom", grayCustomICC: "profile.pdf", proofDPI: 150}},
+		{"missing target", "", false, pdfConversion{mode: "k_cmyk", grayProfile: "gamma22", proofDPI: 150}},
+		{"custom press target", "", false, pdfConversion{mode: "k_cmyk", grayProfile: "automatic", proofDPI: 150, kProfile: "custom"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, ok := resolvePDFConversion(tc.preset, tc.outline, tc.in); ok || got != (pdfConversion{}) {
+				t.Fatalf("unsafe partial result %+v, %v", got, ok)
+			}
+		})
+	}
+}
