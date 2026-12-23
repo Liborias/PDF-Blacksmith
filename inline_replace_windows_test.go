@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"syscall"
+	"testing"
+	"unsafe"
+)
 
 func TestInlineReplacementMixedAndManualStyle(t *testing.T) {
 	h := newTestRichEdit(t)
@@ -18,8 +22,20 @@ func TestInlineReplacementMixedAndManualStyle(t *testing.T) {
 	neighbour := readInlineFormat(h)
 	selectInline(h, 1, 3)
 	sendMessage.Call(h, 0x00cd, 0, 0)
+	t.Logf("mixed mask=%x diff=%x", readInlineFormat(h).mask, inlineReplacementMask(expected, readInlineFormat(h)))
+	doc := inlineTextDocument(h)
+	if doc != nil {
+		hr, _, _ := syscall.SyscallN(doc.methods[20], uintptr(unsafe.Pointer(doc)))
+		t.Logf("BeginEditCollection=%x", uint32(hr))
+		if int32(hr) == 0 {
+			syscall.SyscallN(doc.methods[21], uintptr(unsafe.Pointer(doc)))
+		}
+		doc.release()
+	}
 	e.replaceTypedCharacter('ř', func() uintptr {
 		sendMessage.Call(h, 0x0102, 'ř', 1)
+		selectInline(h, 1, 2)
+		t.Logf("native diff=%x", inlineReplacementMask(expected, readInlineFormat(h)))
 		// Force the wrong native style so the correction path is exercised.
 		a.setInlineCharacters(1, 2, normal, inlineBaseMask, true)
 		selectInline(h, 2, 2)

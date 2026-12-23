@@ -196,7 +196,20 @@ def check_block(folder, fonts):
                    "selection": selection}
     edit = dict(font="Liberation Serif", size=12, bold=False, italic=False, underline=True, block=description)
     request = dict(action="text_edit", input=str(original), output=str(output), text_fonts=str(fonts), text_edit=edit)
+    # Rasterize identical page regions before commit and after reopening.
+    previews = []
+    for zoom in (.5, 1, 1.25, 1.5, 2, 4):
+        view = {"page": 1, "region": {"zoom": zoom, "x": 0, "y": int(150*zoom),
+                                     "width": int(224*zoom), "height": int(180*zoom)}}
+        live = dispatch({**request, "action": "text_preview", "view": view}, raster=True)
+        raster = bytes(live["raster"])
+        assert raster != bytes(dispatch(dict(action="screen", input=str(original), view=view), raster=True)["raster"])
+        previews.append((view, raster))
+    assert not output.exists() and original.read_bytes() == original_bytes
     dispatch(request)
+    for view, expected in previews:
+        reopened = dispatch(dict(action="screen", input=str(output), view=view), raster=True)
+        assert expected == bytes(reopened["raster"]), view
     assert original.read_bytes() == original_bytes
     after = dispatch({**probe, "input": str(output)})["text_page"]
     with pdfium.PdfDocument(original) as a, pdfium.PdfDocument(output) as b:
