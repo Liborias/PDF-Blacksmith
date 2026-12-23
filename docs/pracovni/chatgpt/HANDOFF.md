@@ -1704,3 +1704,13 @@ Plánované čtyři kroky 297 uzavřeny. Čítač ChatGPT **4/8**. Bez pracovní
 
 ### Návrh dalšího kroku
 Po příštím povoleném společném sestavení vizuálně zkontrolovat přepis v původním katalogu, zejména přechod při prvním znaku, kurzor při zalomení a shodu po potvrzení. Do té doby další samostatný úkol podle volby uživatele. Nepřidávat umělé kroky kvůli čítači.
+
+## 23. 12. 2026 · 298 · vstupní kontrola seskupování ve Vrstvách
+
+Schváleno zahájení 298 s kontrolou větví před implementací. UI 5f9d1ad4bf00, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4, bez otevřeného PR. object_group.py a object_group_windows.go jsou shodné v Codexu a ve společném sestavení. Na samostatné UI větvi chybějí. Nepřepisovat jádro C2 ani nevytvářet druhý výběr. Hlavní větev, společná větev i Codex beze změny.
+
+Na dočasné kopii společných zdrojů prošly check_group_objects, check_shading_and_group_order a check_batch_group_members. Na nové stránce se dvěma vektory a dvěma samostatnými bloky ABC a XYZ prošlo seskupení dvou sousedních vektorů. Text + vektor i dva texty byly odmítnuty bez vzniku výstupu, originál zůstal bajtově shodný. engine.py v edit_object_document u grouping odmítá text_selection. object_group.py vyžaduje souvislou grafiku. V working_layers_windows.go je příkaz vázaný na node.Object a canGroup ověřuje sousednost grafických položek. Samotné zpřístupnění tlačítka může vynechat text. Smíšený výběr musí být zpracován celý nebo odmítnut celý. Ctrl+G chybí, Ctrl+U v document_commands_windows.go patří při psaní podtržení podle mapy v6.0.
+
+Cíl 298: vybrat více textových objektů nebo text s grafikou, seskupit, přesunout a rozdělit bez ztráty editovatelnosti textu, změny vzhledu a pořadí kresby. Navrženy čtyři funkční kroky, každý k samostatnému schválení. 298.1 kontextové zkratky pro již dostupné grafické skupiny na plátně a ve Vrstvách, zachovat podtržení, zámky, viditelnost a ochranu neúplného výběru. 298.2 ve spolupráci s Codexem C2 rozšířit společný zápis a rozdělení o celé textové objekty. 298.3 napojit smíšený výběr a kontextové menu na společnou operaci. 298.4 ověřit přesun, Zpět/Znovu, znovuotevření, editaci textu a shodu pixelů. Bez neodsouhlaseného sloučení. Při integraci zachovat změny 297.
+
+Další návrh je pouze 298.1. Tato vstupní kontrola je dokumentační. Čítač ChatGPT **4/8**, bez EXE.
