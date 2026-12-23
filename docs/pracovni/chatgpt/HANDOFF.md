@@ -1689,3 +1689,18 @@ Při budoucí schválené integraci zachovat v inlineBlockRequest volání prese
 
 ### Návrh 297.4
 Ověřit editaci více řádků, různé zoomy, výběr, kurzor, Zpět/Znovu a shodu po uložení a otevření PDF. Prověřit rychlé psaní a opožděné odpovědi. Opravit zjištěné závady v rámci kroku a oddělit skutečně provedené kontroly od neověřeného chování ve Windows.
+
+## 23. 12. 2026 · 297.4 ze 4 · oprava přepisu a závěrečné ověření
+
+Schváleno uživatelem. Výchozí UI ad53cc11b2d7, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4 beze změny. Bez otevřeného PR. Jeden funkční krok zahrnuje testy 8d6ef12152af, diagnostiku 10baa79014a4 a opravu 84ed9e68eb19. Změny pouze na chatgpt/ui-review.
+
+První dva běhy na Windows odhalily problém 297.2. Formát čtený z celého smíšeného výběru se od prvního znaku lišil v masce 0xe0000003, zatímco nativně napsaný znak měl správný styl. Dodatečná korekce jej mohla přepsat. Nyní EM_REPLACESEL přebírá styl prvního znaku jednou vratnou operací bez dodatečného přepsání stylu. Ochrana jen pro čtení zachována.
+
+[Windows, 12/12 testů](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51416973738/job/158875424941) na 84ed9e68eb19. Nový testovací workflow inline-text-tests.yml spouští pouze testy Go pro inline editaci, žádné balení aplikace. Nativní RichEdit ověřil měření účaří při zoomu, zachování kurzoru a výběru při snímání formátu, přepis včetně ruční kurzívy, okolní znaky, Zpět/Znovu a režim jen pro čtení. Rychlé psaní českého textu se simulovaným doručením rastrů v obráceném pořadí zachovalo poslední revizi. Předchozí exportní CI na ad53cc11b2d7 prošlo.
+
+Na UI i dočasné kopii společných zdrojů s úpravami 297.1–4 prošly go test -count=1 ./..., překlad testů Windows amd64 s prázdným runtime.zip a tests/check_text.py s Liberation. Víceřádkový český blok po opětovném otevření vykázal pixelovou shodu s náhledem při měřítkách PDFium 0,5 / 1 / 1,25 / 1,5 / 2 / 4. Zdroj zůstal shodný. Ověřen také git diff --check.
+
+Plánované čtyři kroky 297 uzavřeny. Čítač ChatGPT **4/8**. Bez pracovního EXE, bez sloučení. Platí integrační poznámky 297.3. Testy ověřily samostatně RichEdit a PDFium, nikoli vizuální souhru v celé aplikaci. Během čekání, aktivního rozsahu výběru nebo na stránce se skrytými objekty zůstává RichEdit. Časovač 85 ms nezaručuje stejnou dobu dokončení renderu.
+
+### Návrh dalšího kroku
+Po příštím povoleném společném sestavení vizuálně zkontrolovat přepis v původním katalogu, zejména přechod při prvním znaku, kurzor při zalomení a shodu po potvrzení. Do té doby další samostatný úkol podle volby uživatele. Nepřidávat umělé kroky kvůli čítači.
