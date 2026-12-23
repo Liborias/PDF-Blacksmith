@@ -42,6 +42,43 @@ def selection(run):
     return dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))
 
 
+def check_group_move(work, grouped, group, mixed):
+    moved, saved, split = [work / f"{grouped.stem}-{name}.pdf" for name in ("move", "save", "split")]
+    before = grouped.read_bytes()
+    result = dispatch(dict(action="object_edit", input=str(grouped), output=str(moved), page_local=True,
+                           object_edit=dict(operation="move", tokens=[group["token"]], delta=[12, 8])))
+    assert result["changed_pages"] == [1] and result["pages"] == 1
+    dispatch(dict(action="save_document", input=str(moved), output=str(saved)))
+    assert saved.read_bytes() == moved.read_bytes() and grouped.read_bytes() == before
+    reopened, = (item for item in objects(saved) if item.get("text_group"))
+    assert reopened["object_group"]
+    result = dispatch(dict(action="object_edit", input=str(saved), output=str(split), page_local=True,
+                           object_edit=dict(operation="ungroup_objects", token=reopened["token"])))
+    assert result["changed_pages"] == [1]
+    assert bitmap(saved) != bitmap(grouped) and bitmap(split) == bitmap(saved)
+
+    def translated(bounds):
+        return tuple(v + d for v, d in zip(bounds, (12, 8, 12, 8)))
+
+    for path in (saved, split):
+        with Pdf.open(path) as pdf:
+            assert not pdf.check_pdf_syntax()
+        runs = text(path)
+        assert len(runs) == 3
+        for i, (old, new) in enumerate(zip(text(grouped), runs)):
+            assert new["editable"]
+            for field in ("text", "font", "size", "fill"):
+                assert new[field] == old[field]
+            expected = translated(old["bounds"]) if i < 2 else old["bounds"]
+            assert max(abs(x-y) for x, y in zip(expected, new["bounds"])) < .001
+    panel, other = objects(work / "source.pdf")
+    assert [o["bounds"] for o in objects(split)] == [
+        translated(panel["bounds"]) if mixed else panel["bounds"], other["bounds"]]
+    selected = result["moved_selection"]
+    assert sorted(selected["text_tokens"]) == sorted(r["block_token"] for r in text(split)[:2])
+    assert selected["object_tokens"] == ([objects(split)[0]["token"]] if mixed else [])
+
+
 def check_text_groups(work, fonts=None):
     source = work / "source.pdf"
     fixture(source)
@@ -59,6 +96,7 @@ def check_text_groups(work, fonts=None):
         group, = (item for item in objects(grouped) if item["token"] in moved["object_tokens"])
         assert group["kind"] == "form" and group["object_group"] and len(objects(grouped)) == 3-len(tokens)
         assert bitmap(grouped) == pixels, case
+        check_group_move(work, grouped, group, bool(tokens))
         nodes = dispatch(dict(action="page_inventory", input=str(grouped)))["inventory"]["items"]
         node = next(n for n in nodes if n.get("object") == group["token"])
         assert node["kind"] == "object_group" and node["text_group"] and group["text_group"]
