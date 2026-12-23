@@ -188,6 +188,8 @@ def inspect_page(document, page):
                     kind = "group"
                 token = (crops[index].token if index in crops else index if index in candidates else 0) if root else 0
                 item = node(target, parent, index, kind, membership=groups, object_token=token)
+                if kind == "object_group" and xobject.get("/PBTextGroup") is True:
+                    item["text_group"] = True
                 if kind == "object_group":
                     if group_name := object_group_name(xobject):
                         item["name"] = group_name

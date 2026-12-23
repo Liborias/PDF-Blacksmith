@@ -1,0 +1,209 @@
+"""Round-trip complete text objects and mixed graphics through the document engine."""
+
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+from pikepdf import Dictionary, Name, Pdf
+from pypdfium2 import PdfDocument
+
+from engine import UserError, dispatch
+
+
+def fixture(path):
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(360, 240))
+        font = pdf.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))
+        page.Resources = Dictionary(Font=Dictionary(F=font))
+        page.Contents = pdf.make_stream(
+            b"q 0.1 0.3 0.2 0 k 24 120 175 64 re f Q\n"
+            b"BT /F 18 Tf 32 155 Td (Alpha) Tj ET\n"
+            b"BT /F 14 Tf 32 130 Td (Beta) Tj ET\n"
+            b"q 0.2 0.5 0.8 rg 180 72 44 60 re f Q\n"
+            b"BT /F 12 Tf 32 82 Td (Outside) Tj ET\n"
+        )
+        pdf.save(path)
+
+
+def bitmap(path):
+    with PdfDocument(path) as doc:
+        return doc[0].render(scale=2).to_pil().tobytes()
+
+
+def objects(path):
+    return dispatch(dict(action="object_probe", input=str(path)))["object_page"]["objects"]
+
+
+def text(path):
+    return dispatch(dict(action="text_probe", input=str(path)))["text_page"]["objects"]
+
+
+def selection(run):
+    return dict(token=run["block_token"], glyphs=list(range(len(run["glyphs"]))))
+
+
+def check_group_move(work, grouped, group, mixed):
+    moved, saved, split = [work / f"{grouped.stem}-{name}.pdf" for name in ("move", "save", "split")]
+    before = grouped.read_bytes()
+    result = dispatch(dict(action="object_edit", input=str(grouped), output=str(moved), page_local=True,
+                           object_edit=dict(operation="move", tokens=[group["token"]], delta=[12, 8])))
+    assert result["changed_pages"] == [1] and result["pages"] == 1
+    dispatch(dict(action="save_document", input=str(moved), output=str(saved)))
+    assert saved.read_bytes() == moved.read_bytes() and grouped.read_bytes() == before
+    reopened, = (item for item in objects(saved) if item.get("text_group"))
+    assert reopened["object_group"]
+    result = dispatch(dict(action="object_edit", input=str(saved), output=str(split), page_local=True,
+                           object_edit=dict(operation="ungroup_objects", token=reopened["token"])))
+    assert result["changed_pages"] == [1]
+    assert bitmap(saved) != bitmap(grouped) and bitmap(split) == bitmap(saved)
+
+    def translated(bounds):
+        return tuple(v + d for v, d in zip(bounds, (12, 8, 12, 8)))
+
+    for path in (saved, split):
+        with Pdf.open(path) as pdf:
+            assert not pdf.check_pdf_syntax()
+        runs = text(path)
+        assert len(runs) == 3
+        for i, (old, new) in enumerate(zip(text(grouped), runs)):
+            assert new["editable"]
+            for field in ("text", "font", "size", "fill"):
+                assert new[field] == old[field]
+            expected = translated(old["bounds"]) if i < 2 else old["bounds"]
+            assert max(abs(x-y) for x, y in zip(expected, new["bounds"])) < .001
+    panel, other = objects(work / "source.pdf")
+    assert [o["bounds"] for o in objects(split)] == [
+        translated(panel["bounds"]) if mixed else panel["bounds"], other["bounds"]]
+    selected = result["moved_selection"]
+    assert sorted(selected["text_tokens"]) == sorted(r["block_token"] for r in text(split)[:2])
+    assert selected["object_tokens"] == ([objects(split)[0]["token"]] if mixed else [])
+
+
+def check_text_groups(work, fonts=None):
+    source = work / "source.pdf"
+    fixture(source)
+    original, pixels = source.read_bytes(), bitmap(source)
+    first, second, outside = text(source)
+    panel, other = objects(source)
+    alpha, beta, more = map(selection, (first, second, outside))
+    req = dict(action="object_edit", input=str(source), page_local=True)
+    for case, tokens in (("text", []), ("mixed", [panel["token"]])):
+        grouped, restored = work / f"{case}.pdf", work / f"{case}-restored.pdf"
+        grouped_result = dispatch(dict(**req, output=str(grouped), text_selection=[beta, alpha],
+                                       object_edit=dict(operation="group_objects", tokens=tokens)))
+        moved = grouped_result["moved_selection"]
+        assert moved["text_tokens"] == [] and len(moved["object_tokens"]) == 1, moved
+        group, = (item for item in objects(grouped) if item["token"] in moved["object_tokens"])
+        assert group["kind"] == "form" and group["object_group"] and len(objects(grouped)) == 3-len(tokens)
+        assert bitmap(grouped) == pixels, case
+        check_group_move(work, grouped, group, bool(tokens))
+        nodes = dispatch(dict(action="page_inventory", input=str(grouped)))["inventory"]["items"]
+        node = next(n for n in nodes if n.get("object") == group["token"])
+        assert node["kind"] == "object_group" and node["text_group"] and group["text_group"]
+        assert [c["kind"] for c in node["children"]] == ["path"] * len(tokens) + ["text", "text"]
+        with Pdf.open(grouped) as pdf:
+            assert not pdf.check_pdf_syntax()
+            assert any(form.get("/PBObjectGroup") for form in pdf.pages[0].Resources.XObject.values())
+        try:
+            dispatch(dict(action="object_edit", input=str(grouped), output=str(restored),
+                          view=dict(blocked_objects=[group["token"]]),
+                          object_edit=dict(operation="ungroup_objects", token=group["token"])))
+        except UserError:
+            assert not restored.exists()
+        else:
+            raise AssertionError("locked group split")
+        split = dispatch(dict(action="object_edit", page_local=True, input=str(grouped), output=str(restored),
+                              object_edit=dict(operation="ungroup_objects", token=group["token"])))
+        assert bitmap(restored) == pixels, case
+        with Pdf.open(restored) as pdf:
+            assert not pdf.check_pdf_syntax()
+        for path in (grouped, restored):
+            runs = text(path)
+            assert [r["text"] for r in runs] == ["Alpha", "Beta", "Outside"]
+            for before, after in zip((first, second, outside), runs):
+                assert after["editable"] and after["block_token"] > 0
+                for key in ("font", "size", "fill", "bounds"):
+                    assert before[key] == after[key], (case, key, before[key], after[key])
+        selected = split["moved_selection"]
+        assert sorted(selected["text_tokens"]) == sorted(r["block_token"] for r in runs[:2]), selected
+        assert selected["object_tokens"] == [o["token"] for o in objects(restored)[:len(tokens)]], selected
+        assert [o["bounds"] for o in objects(restored)] == [panel["bounds"], other["bounds"]]
+        if fonts is not None:
+            changed = work / f"{case}-inside.pdf"
+            after = work / f"{case}-inside-split.pdf"
+            replacement = "Delší český text"
+            block = dict(text=replacement, align="left", width=230, height=46, rotation=0,
+                         leading=1.2, tracking=0, origin=[32, 172], selection=[selection(text(grouped)[0])])
+            dispatch(dict(action="text_edit", input=str(grouped), output=str(changed), text_fonts=str(fonts),
+                          text_edit=dict(font="Liberation Sans", size=18, block=block)))
+            current = next(o for o in objects(changed) if o.get("object_group"))
+            result = dispatch(dict(action="object_edit", input=str(changed), output=str(after),
+                                   object_edit=dict(operation="ungroup_objects", token=current["token"])))
+            assert bitmap(after) == bitmap(changed)
+            modified = text(after)
+            assert [r["text"] for r in modified] == [replacement, "Beta", "Outside"]
+            assert result["moved_selection"]["text_tokens"] == [r["block_token"] for r in modified[:2]]
+            edited = work / f"{case}-edited.pdf"
+            dispatch(dict(action="text_edit", input=str(restored), output=str(edited), text_fonts=str(fonts),
+                          text_edit=dict(family=0, size=18, runs=[dict(token=runs[0]["token"], text="Delta")])))
+            assert sorted(r["text"] for r in text(edited)) == ["Beta", "Delta", "Outside"]
+        assert source.read_bytes() == original
+
+    rejected = work / "rejected.pdf"
+    for tokens, sels, view in (
+        ([], [alpha, alpha], {}),
+        ([], [alpha], {}),
+        ([], [dict(alpha, glyphs=[0, 0, 1, 2, 3, 4]), beta], {}),
+        ([panel["token"]], [dict(alpha, glyphs=[0, 1])], {}),
+        ([], [beta, more], {}),  # Intervening unselected vector.
+        ([panel["token"]], [beta], {}),  # Intervening unselected text.
+        ([panel["token"]], [alpha], dict(blocked_objects=[panel["token"]])),
+        ([], [alpha, beta], dict(blocked_text=[alpha["token"]])),
+    ):
+        try:
+            dispatch(dict(**req, output=str(rejected), text_selection=sels, view=view,
+                          object_edit=dict(operation="group_objects", tokens=tokens)))
+        except UserError:
+            assert not rejected.exists() and source.read_bytes() == original
+        else:
+            raise AssertionError((tokens, sels, view))
+
+
+def check_decorated_group(work, fonts):
+    source, inserted, grouped, split = (work / f"rich-{n}.pdf" for n in range(4))
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(360, 240))
+        page.Contents = pdf.make_stream(b"q 0.2 0.5 0.8 rg 24 120 175 64 re f Q")
+        pdf.save(source)
+    content = "Příliš žluťoučký kůň"
+    block = dict(text=content, align="left", width=270, height=95, leading=1.2, tracking=0,
+                 baseline_offset=18, rotation=0, origin=[32, 172], runs=[
+                     dict(tracking=0, font="Liberation Sans", start=0, end=6, color=0x663344,
+                          bold=True, size=16, underline=True),
+                     dict(tracking=0, font="Liberation Serif", start=6, end=len(content), color=0x665500,
+                          italic=True, size=13, strike=True)])
+    dispatch(dict(action="text_edit", input=str(source), output=str(inserted), text_fonts=str(fonts),
+                  text_edit=dict(insert=True, size=16, block=block)))
+    obj = objects(inserted)[0]["token"]
+    dispatch(dict(action="object_edit", input=str(inserted), output=str(grouped),
+                  object_edit=dict(operation="group_objects", tokens=[obj]),
+                  text_selection=list(map(selection, text(inserted)))))
+    result = dispatch(dict(action="object_edit", input=str(grouped), output=str(split),
+                           object_edit=dict(operation="ungroup_objects", token=objects(grouped)[0]["token"])))
+    assert bitmap(inserted) == bitmap(grouped) == bitmap(split)
+    assert result["moved_selection"]["object_tokens"] == [objects(split)[0]["token"]]
+    for path in (grouped, split):
+        runs = text(path)
+        assert len(runs) == 2 and runs[0]["underline"] and runs[1]["strike"]
+        for before, after in zip(text(inserted), runs):
+            assert after["editable"]
+            for field in ("text", "font", "size", "fill", "bounds", "bold", "italic", "block"):
+                assert before[field] == after[field], field
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as folder:
+        check_text_groups(Path(folder), Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+        if len(sys.argv) > 1:
+            check_decorated_group(Path(folder), Path(sys.argv[1]))
+    print("Round trips for text and mixed groups passed.")

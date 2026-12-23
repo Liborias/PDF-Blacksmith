@@ -1,0 +1,27 @@
+name: Blacksmith inline text and group shortcuts
+on:
+  push:
+    branches: [chatgpt/ui-review, integration/exe-text-groups]
+    paths:
+      - '.github/workflows/inline-text-tests.yml'
+      - 'inline*.go'
+      - 'group_shortcut*.go'
+      - 'text_windows.go'
+permissions:
+  contents: read
+jobs:
+  rich-edit:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test native RichEdit without packaging the application
+        run: |
+          python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
+          go test -count=1 -v -run '^Test(Inline|GroupShortcut)' .

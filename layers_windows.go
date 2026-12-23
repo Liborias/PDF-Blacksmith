@@ -19,6 +19,7 @@ type pageInventory struct {
 }
 
 type inventoryItem struct {
+	TextGroup bool `json:"text_group,omitempty"`
 	ID, Kind, Name string
 	GroupNumber uint64 `json:"group_number"`
 	MemberOrder *layerMemberOrder `json:"member_order"`

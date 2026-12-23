@@ -1702,3 +1702,130 @@ Po ověření společného EXE je čítač u obou týmů **0/8** (před sestaven
 ### Návrh dalšího kroku · uživatelské ověření
 
 V dodaném EXE ověřit na původním katalogu převod do K a shodu uložených listů s náhledem. Ve Windows zkusit dlaň při zvětšení. Ruční průchod dialogy a tisk na fyzické tiskárně zůstávají neověřené. K úkolu 295 nejsou plánovány další funkční kroky. Případnou konkrétní závadu řešit samostatně podle výsledku.
+
+## 23. 12. 2026 · 297.1 ze 4 · poloha a měřítko živé editace
+
+Uživatel schválil první krok. Cílem 297 je upravovat existující text bez skoku po prvním znaku a po potvrzení. Plán zahrnuje 297.1 geometrii, 297.2 převzetí vzhledu, 297.3 shodu živé sazby s výstupem a 297.4 ověření více řádků, zoomu, výběru, historie a PDF. Další kroky schvalovat jednotlivě.
+
+Výchozí UI 58e9d9fb812a, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4. Bez otevřeného PR a bez běhu na kontrolovaných HEAD. Pouze UI. Po přechodu z původních pixelů na RichEdit měříme účaří přes samostatný rozsah TOM bez změny výběru. Okno se kotví podle prvního řádku PDF, vodorovně pro levé zarovnání bez pevné šířky a odsazení. Přesnější poměr zoomu kontroluje DPI a úspěch nastavení. PDF souřadnice pro zápis se nemění. Při nedostupném měření, otočení, uložených odstavcových rozestupech nebo novém rámci zůstává původní umístění.
+
+Kontroly Go 1.26.0 na UI i dočasné kopii společných zdrojů po git apply --check a aplikaci patche prošly. go test -count=1 ./... včetně 6 měřítek × 4 DPI, GOOS=windows GOARCH=amd64 go test -c -o /dev/null . s prázdným lokálním runtime.zip pro go:embed. Test RichEditu pro Windows pouze přeložen. Zbývá skutečný běh na Windows, vizuální porovnání a kontrola uloženého PDF. Žádné sloučení ani pracovní EXE. Čítač ChatGPT **1/8**.
+
+### Návrh 297.2
+Při přepsání výběru převzít font, velikost, řez a barvu prvního nahrazovaného znaku, zachovat okolní formátování i ručně zvolený styl. Respektovat souběžnou typografii Codexu.
+
+## 23. 12. 2026 · 297.2 ze 4 · styl při přepsání výběru
+
+Schváleno uživatelem. Výchozí UI cf8621f8263e, Codex 40a1b3e77c30 a společné zdroje 3bb65160e2a4 beze změny. Bez otevřeného PR nebo běhu na kontrolovaných HEAD. Změny pouze na chatgpt/ui-review.
+
+Při běžném psaní přes výběr čteme aktuální hodnoty prvního znaku z RichEditu včetně ručních změn. Po nativním WM_CHAR opravujeme jen odlišné vlastnosti nového znaku (rodina, velikost, barva, tučné, kurzíva, podtržení, přeškrtnutí a kapitálky). Oprava je součástí společného kroku Zpět přes TOM. Pokud seskupení nelze zahájit, zůstává nativní chování. Nezasahujeme do samotného kurzoru bez výběru, schránky, zkratek, odstavcových zlomů ani párů UTF-16. Žádné změny zápisu PDF nebo vyhledávání fontů.
+
+Na UI i lokální kopii společných zdrojů s patchem 297.1 a 297.2 prošly git apply --check pro nový patch na společné kopii, go test -count=1 ./... a překlad testů GOOS=windows GOARCH=amd64 go test -c -o /dev/null . (Go 1.26.0, prázdný lokální runtime.zip pro embed). Samostatná kontrola výpočtu masky na 10 kombinacích prošla. Test se skutečným RichEditem pro kombinovaný výběr, ruční kurzívu, sousední znaky a jedno Zpět byl pouze přeložen. Běh ve Windows, vizuální výsledek a uložený dokument zbývá ověřit. Bez EXE a sloučení. Čítač ChatGPT **2/8**.
+
+### Návrh 297.3
+Napojit živý náhled na stejnou sazbu jako při potvrzení, zachovat výběr a kurzor, zahazovat zastaralé výsledky a neměnit dokument před potvrzením. Respektovat rozhraní a změny Codexu ve společných zdrojích.
+
+## 23. 12. 2026 · 297.3 ze 4 · živý náhled sazby PDF
+
+Schváleno uživatelem. Výchozí UI f8736648d74b, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4. Bez otevřeného PR nebo běhu na kontrolovaných HEAD. Zápis pouze do chatgpt/ui-review.
+
+Po 85 ms klidu spustí editor přes stávající čtečku text_preview pro viditelný výřez. Náhled a potvrzení sdílejí inlineBlockRequest a apply_text_block (replace_block / insert_block). Náhled otevře samostatnou instanci zdroje, upraví ji v paměti a vykreslí stránku pomocí PDFium bez zápisu uživatelského souboru a bez změny historie. Změna obsahu, rozložení nebo rámce zneplatní starou revizi. Kontroluje se také generace dokumentu a velikost rastru. RichEdit vlastní kurzor a obsluhu myši. Při aktivním rozsahu výběru, čekání, skrytých objektech na stránce, nadlimitním výřezu nebo chybě vykreslení zůstane nativní zobrazení. Přesná poloha kurzoru při rozdílném zalomení vyžaduje kontrolu ve Windows.
+
+Testy na UI a lokální kopii společných zdrojů s kroky 297.1–3 prošly. Go 1.26 go test -count=1 ./..., GOOS=windows GOARCH=amd64 go test -c -o /dev/null . (prázdný lokální runtime.zip pro embed), PYTHONPATH=. python3 tests/check_text.py /usr/share/fonts/truetype/liberation (pikepdf 10.18.6). Shoda pixelů s potvrzeným PDF pro nahrazovanou frázi v katalogu i zalamovaný český odstavec na otočené druhé stránce přes JSON a binární odpověď. Kontrola neměnnosti zdroje a absence výstupu před potvrzením. git diff --cached --check. Windows UI nebylo spuštěno.
+
+Při budoucí schválené integraci zachovat v inlineBlockRequest volání preserveInlineGeometry z Codexu, v engine.py převzít written_block = apply_text_block(...) a v check_inserted_frame ponechat result = dispatch(request). Tyto překryvy ověřeny v dočasné kopii. První lokální přenos testu zasáhl nesprávnou funkci check_text, po přesunutí do check_inserted_frame prošla celá sada. Bez sloučení a bez pracovního EXE. Čítač ChatGPT **3/8**.
+
+### Návrh 297.4
+Ověřit editaci více řádků, různé zoomy, výběr, kurzor, Zpět/Znovu a shodu po uložení a otevření PDF. Prověřit rychlé psaní a opožděné odpovědi. Opravit zjištěné závady v rámci kroku a oddělit skutečně provedené kontroly od neověřeného chování ve Windows.
+
+## 23. 12. 2026 · 297.4 ze 4 · oprava přepisu a závěrečné ověření
+
+Schváleno uživatelem. Výchozí UI ad53cc11b2d7, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4 beze změny. Bez otevřeného PR. Jeden funkční krok zahrnuje testy 8d6ef12152af, diagnostiku 10baa79014a4 a opravu 84ed9e68eb19. Změny pouze na chatgpt/ui-review.
+
+První dva běhy na Windows odhalily problém 297.2. Formát čtený z celého smíšeného výběru se od prvního znaku lišil v masce 0xe0000003, zatímco nativně napsaný znak měl správný styl. Dodatečná korekce jej mohla přepsat. Nyní EM_REPLACESEL přebírá styl prvního znaku jednou vratnou operací bez dodatečného přepsání stylu. Ochrana jen pro čtení zachována.
+
+[Windows, 12/12 testů](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51416973738/job/158875424941) na 84ed9e68eb19. Nový testovací workflow inline-text-tests.yml spouští pouze testy Go pro inline editaci, žádné balení aplikace. Nativní RichEdit ověřil měření účaří při zoomu, zachování kurzoru a výběru při snímání formátu, přepis včetně ruční kurzívy, okolní znaky, Zpět/Znovu a režim jen pro čtení. Rychlé psaní českého textu se simulovaným doručením rastrů v obráceném pořadí zachovalo poslední revizi. Předchozí exportní CI na ad53cc11b2d7 prošlo.
+
+Na UI i dočasné kopii společných zdrojů s úpravami 297.1–4 prošly go test -count=1 ./..., překlad testů Windows amd64 s prázdným runtime.zip a tests/check_text.py s Liberation. Víceřádkový český blok po opětovném otevření vykázal pixelovou shodu s náhledem při měřítkách PDFium 0,5 / 1 / 1,25 / 1,5 / 2 / 4. Zdroj zůstal shodný. Ověřen také git diff --check.
+
+Plánované čtyři kroky 297 uzavřeny. Čítač ChatGPT **4/8**. Bez pracovního EXE, bez sloučení. Platí integrační poznámky 297.3. Testy ověřily samostatně RichEdit a PDFium, nikoli vizuální souhru v celé aplikaci. Během čekání, aktivního rozsahu výběru nebo na stránce se skrytými objekty zůstává RichEdit. Časovač 85 ms nezaručuje stejnou dobu dokončení renderu.
+
+### Návrh dalšího kroku
+Po příštím povoleném společném sestavení vizuálně zkontrolovat přepis v původním katalogu, zejména přechod při prvním znaku, kurzor při zalomení a shodu po potvrzení. Do té doby další samostatný úkol podle volby uživatele. Nepřidávat umělé kroky kvůli čítači.
+
+## 23. 12. 2026 · 298 · vstupní kontrola seskupování ve Vrstvách
+
+Schváleno zahájení 298 s kontrolou větví před implementací. UI 5f9d1ad4bf00, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4, bez otevřeného PR. object_group.py a object_group_windows.go jsou shodné v Codexu a ve společném sestavení. Na samostatné UI větvi chybějí. Nepřepisovat jádro C2 ani nevytvářet druhý výběr. Hlavní větev, společná větev i Codex beze změny.
+
+Na dočasné kopii společných zdrojů prošly check_group_objects, check_shading_and_group_order a check_batch_group_members. Na nové stránce se dvěma vektory a dvěma samostatnými bloky ABC a XYZ prošlo seskupení dvou sousedních vektorů. Text + vektor i dva texty byly odmítnuty bez vzniku výstupu, originál zůstal bajtově shodný. engine.py v edit_object_document u grouping odmítá text_selection. object_group.py vyžaduje souvislou grafiku. V working_layers_windows.go je příkaz vázaný na node.Object a canGroup ověřuje sousednost grafických položek. Samotné zpřístupnění tlačítka může vynechat text. Smíšený výběr musí být zpracován celý nebo odmítnut celý. Ctrl+G chybí, Ctrl+U v document_commands_windows.go patří při psaní podtržení podle mapy v6.0.
+
+Cíl 298: vybrat více textových objektů nebo text s grafikou, seskupit, přesunout a rozdělit bez ztráty editovatelnosti textu, změny vzhledu a pořadí kresby. Navrženy čtyři funkční kroky, každý k samostatnému schválení. 298.1 kontextové zkratky pro již dostupné grafické skupiny na plátně a ve Vrstvách, zachovat podtržení, zámky, viditelnost a ochranu neúplného výběru. 298.2 ve spolupráci s Codexem C2 rozšířit společný zápis a rozdělení o celé textové objekty. 298.3 napojit smíšený výběr a kontextové menu na společnou operaci. 298.4 ověřit přesun, Zpět/Znovu, znovuotevření, editaci textu a shodu pixelů. Bez neodsouhlaseného sloučení. Při integraci zachovat změny 297.
+
+Další návrh je pouze 298.1. Tato vstupní kontrola je dokumentační. Čítač ChatGPT **4/8**, bez EXE.
+
+## 23. 12. 2026 · 298.1 ze 4 · Ctrl+G a Ctrl+U pro grafické skupiny
+
+Schváleno uživatelem. Výchozí UI 52132f1f57df, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4. Implementace d2f9ab122962 v group_shortcut_windows.go a workspace_windows.go. Test group_shortcut_windows_test.go a rozšíření .github/workflows/inline-text-tests.yml. Pouze UI, bez sloučení a bez pracovního EXE. Čítač ChatGPT **5/8**.
+
+Klávesy ve WM_KEYDOWN vedou na existující objectCommand podle ID povoleného tlačítka v panelu Objektů. Tlačítka se identifikují podle stabilních klíčů win32.properties.GroupObjects a win32.properties.UngroupObjects. Při zaměření panelu Vrstvy musí aktivní řádek patřit do výběru na aktuální stránce. Ctrl+U při psaní zůstává podtržení. Ochrana neaktuálního výběru, smíšeného obsahu, zámků, skrytých položek, widgetů, ořezu a probíhajících gest. Bez příkazů jádra C2 na samostatné UI větvi se klávesy nepřebírají. V budoucí integraci zachovat registraci obou tlačítek v panelItems a uiLabels.
+
+[Windows 13/13](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51419263480/job/158883341505) včetně směrování na nativních testovacích tlačítkách a seznamu a regresí RichEditu. Na UI i dočasné kopii společných zdrojů prošly go test -count=1 ./... a překlad testů pro Windows amd64 s prázdným runtime.zip. Patch Go se aplikoval bez konfliktu. Sedm kontrol check_objects.py na místní společné kopii prošlo (skupiny, pořadí, vnoření, vložení, vyjmutí a více členů). git diff --check čistý. Celou cestu klávesnice → panel Objektů → změna PDF ověřit v příštím povoleném společném sestavení.
+
+### Návrh 298.2
+V koordinaci s Codexem C2 rozšířit zápis a rozdělení skupiny o celé textové objekty, samostatně i s grafikou. Zachovat upravitelný text, zdroje písem, vzhled, pořadí kresby a ochranu zamčených a skrytých členů. Ověřit shodu po rozdělení a znovuotevření. Neumožnit částečnou operaci. Navázat na stávající jádro, bez přepisu jiných větví. UI smíšeného výběru následuje v 298.3.
+
+## 23. 12. 2026 · 298.2 ze 4 · jádro textových a smíšených skupin
+
+Schváleno uživatelem. Výchozí UI f94753782cc7, Codex 40a1b3e77c30, společné zdroje 3bb65160e2a4 beze změny. Bez otevřeného PR. Commit 82619c6571f2 na chatgpt/ui-review. Spolupráce s agentem Codex C2 na nezávislých testech. Bez zápisu do ostatních větví, bez sloučení nebo pracovního EXE. Čítač ChatGPT **6/8**.
+
+Nový text_group.py, napojení engine.py, package_runtime.py, object_edit.py a page_inventory.py, testy tests/check_text_groups.py. Příkaz object_edit/group_objects přijímá object_edit.tokens pro grafiku (i prázdné) a text_selection s celými sadami indexů glyfů a block_token jako token. Pracuje se souvislým úsekem příkazů stránky. Form XObject se značkami PBObjectGroup a PBTextGroup zachovává původní operátory i zdroje písem. ungroup_objects přijímá token skupiny. Obě operace vracejí moved_selection a při místní změně přemapování pracovních položek. Vracené grafické členy po rozdělení již nezahrnují podtržení textu. Předávat view.blocked_objects a view.blocked_text pro zámky a skrytí.
+
+Omezení: celé objekty na hlavní úrovni stránky, bez posunu přes cizí kresbu, bez oddělování neúplných BT–ET a bloků Blacksmithu. Nejde o seskupení libovolných částí textu nebo přes hranice vrstev. Uživatel příkazy z UI pro text zatím nevyvolá. Zachovat ochranu 298.1 do napojení 298.3.
+
+Vyzkoušená integrace na dočasné kopii společných zdrojů: ponechat původní grafické operace C2 v engine.edit_object_document. V jeho větvi elif grouping před původní kontrolou text_selection importovat edit_text_group, is_text_group z text_group. Pro group_objects s text_selection nebo ungroup_objects při is_text_group(page, operators, edit) volat moved, working_remap = edit_text_group(document, page, operators, edit, request.get("text_selection"), view). Ostatní případy včetně rename_object_group jdou beze změn stávající cestou C2. Použít stávající bohatší object_edit.py a page_inventory.py z C2, v package_runtime.py přidat text_group.py ke všem současným modulům. Neměnit cizí větve bez schválení.
+
+Na UI i dočasné společné kopii prošly go test ./... a check_text_groups.py, check_objects.py, check_reader_layers.py, check_text.py s Liberation dle potřeby. Ověřeno otevření, editovatelnost uvnitř skupiny, změna textu po rozdělení, zachování sousedních objektů, fontů, barev, podtržení, přeškrtnutí a zamítnutí neúplných, nesouvislých a blokovaných výběrů bez zápisu výstupu. Shoda pixelů PDFium, nezávisle Poppler a čtyři desky Ghostscript tiffsep při 144 dpi pro osm souborů ve dvou sadách. git diff --check čistý.
+
+Oprava téhož kroku: při přímé editaci se původně náhrada vložila na stránku mimo skupinu. V text_block.py a text_group.py se nově při náhradě uvnitř jedné PBTextGroup upraví její samostatná kopie, doplní písma a hranice pro delší text. Při rozdělení se nevracejí prázdné TJ z odstraněného textu. Při integraci promítnout tyto změny do text_block.py s ponecháním návratové hodnoty C2. V UI i dočasné společné verzi znovu prošly všechny čtyři sady Python a Go testy. Přidány kontroly nahrazení uvnitř obou typů skupin a členství po rozdělení. Nezávislé srovnání rozšířeno celkem na 12 souborů ve čtyřech sadách včetně delší náhrady. [Windows exportní CI před opravou zápisu uvnitř skupiny](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51420898038) prošlo. Nešlo o test nového ovládání ve Windows.
+
+### Návrh 298.3
+Napojit smíšený a čistě textový výběr celých objektů na plátně a ve Vrstvách na group_objects a ungroup_objects. Sjednotit kontextovou nabídku a Ctrl+G/Ctrl+U, zachovat podtržení při psaní, kontrolovat všechny členy a předat zámky do jádra. Ponechat 298.4 pro přesuny, historii a konečné ověření.
+
+## 23. 12. 2026 · 298.3 ze 4 · ovládání textových a smíšených skupin
+
+Schváleno uživatelem. Výchozí UI 3bf1dccb54c9, změna [0c2d23b02ca7](https://github.com/Liborias/PDF-Blacksmith/commit/0c2d23b02ca7d3f955e6cca215e780210c701862). Čítač ChatGPT **7/8**. Bez pracovního EXE, sloučení a zásahů do Codexu nebo společné větve.
+
+Na plátně a ve Vrstvách použít Ctrl+G pro celé textové nebo smíšené výběry, Ctrl+U pro rozdělení vybrané PBTextGroup, stejné akce v kontextové nabídce. V editoru textu Ctrl+U nadále podtrhuje. Ověřují se glyfy, celé uložené bloky, zámky, viditelnost, řádek a revize stránky včetně druhé kontroly po zavření nabídky. Zachována omezení jádra z 298.2 včetně souvislého pořadí kresby. Grafické příkazy z 298.1 zůstávají oddělené.
+
+Prošly [testy Windows RichEdit a zkratek](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51423019681), go test ./..., kompilace testů Windows amd64, git diff --check a check_text_groups.py s kontrolou příznaku text_group v inventáři i sondě. Na dočasné kopii společných zdrojů 3bb65160e2a4 s předchozími úpravami také prošly lokální testy Go, kompilace testů Windows a check_text_groups.py. Ruční průchod aplikací ve Windows zatím neproběhl.
+
+Pro budoucí schválenou integraci zachovat položky a ikony C2 v layerWorkMenu, použít groupPopup(a.view, true, at, width, items, icons...) a v cyklu voleb vynechat idObjectGroup a idObjectUngroup při dostupné textGroupAction(true), aby nebyly zdvojené. Zachovat mapování uiLayerObjectGroup a názvy skupin C2, doplnit text_group v obou Python modulech i Go strukturách.
+
+### Návrh 298.4
+Ověřit a případně opravit přesun textových a smíšených skupin jako celku, Zpět/Znovu, uložení a opětovné otevření včetně následného rozdělení. Po ověření uzavřít úkol 298 a při splnění pravidel navrhnout samostatný sestavovací milník.
+
+## 23. 12. 2026 · 298.4 ze 4 · přesun skupin, historie a opětovné otevření
+
+Schváleno uživatelem. Výchozí UI fe3cea3a9e6f, [testy 776f5e34e5ad](https://github.com/Liborias/PDF-Blacksmith/commit/776f5e34e5ad962711992f21365b91a858095674). Codex 40a1b3e77c30 a společné zdroje 3bb65160e2a4 beze změny. Bez otevřeného PR, sloučení a sestavení pracovního EXE.
+
+Rozšířen tests/check_text_groups.py pro obě skupiny. Operace move jedním tokenem, posun 12 a 8 pt, save_document, nové načtení, kontrola polohy a stylů textu, grafiky a sousedů, rozdělení, výběr členů, syntaxe PDF a shoda vykreslení PDFium před rozdělením a po něm. group_shortcut_history_windows_test.go pokrývá výpočet posunu ve čtyřech rotacích a panel Historie ve všech pozicích mezi výchozím PDF, skupinou, přesunem a rozdělením.
+
+Na UI i dočasné společné kopii prošly Python s Liberation, go test ./... a kompilace testů Windows amd64. Doplňková lokální zkouška oddělená od GUI použila části funkcí undo, undoDocumentDraft, swapLocalVersion, isVersion a redoDocument pro místní verze, se zástupnými funkcemi rozhraní. Tři návraty a tři opakování obnovily očekávané soubory a obraz stránky pro oba případy v obou kopiích. Ruční ovládání v EXE neověřeno. git diff --check čistý.
+
+[Windows CI](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51423790866) prošlo včetně nativních testů RichEdit a skupin. Zkoušky neodhalily nutnost opravy aplikačního kódu. Úkol 298 uzavřen ve schváleném rozsahu s omezeními 298.2. Čítač ChatGPT **8/8** (297.1–4 a 298.1–4), bez resetu do ověření společného milníku.
+
+### Návrh dalšího kroku · příprava společného sestavovacího milníku
+Podle BUILD_COORDINATION.md zkontrolovat aktuální stav obou větví a poslední společné sestavení, porovnat zdroje, vypsat zahrnuté změny, možné konflikty a řešení pro společné pracovní EXE. Návrh předložit uživateli před integrací. Samotné začlenění a sestavení až po schválení konkrétního návrhu.
+
+## 23. 12. 2026 · Návrh společného EXE 297–298 · čeká na schválení
+
+UI 48ba3b86451893d50b93ab38f233db27e03f23f9 (kód 776f5e34e5ad, Windows CI 51423790866 úspěšné), Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb beze změny. Společný předek UI a Codexu 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl 254/44 commitů. Proti integration/exe-pdf-output 3bb65160e2a420ab8a6b6be42933a7e2ca56e1ea je předek 1e78e5e0b4769f648aab219fded7ea21f12c0316, rozdíl 17/71. Bez otevřeného PR a bez push běhu na třech HEAD. Lokálně připravené předání odpovídá vzdálenému souboru, cizí nepublikované změny nelze ověřit. Poslední artefakt 17675464869 dostupný, pouze do 296.
+
+Po schválení znovu ověřit HEAD, vytvořit zálohu a integration/exe-text-groups z 3bb65160e2a4. Zachovat společné zdroje včetně C5, připojit UI včetně předání s historií. Převzít 297.1–4 (ukotvení, styl, náhled, přepis) a 298.1–4 (zkratky, textové a smíšené skupiny, Vrstvy, přesun a historie). Platí omezení 298.2, F1 ponechat pozastavené.
+
+Překryvy obou stran nejsou automaticky konflikty. V engine.py zachovat společné směrování včetně výstupu, rozlišit text_group a původní object_group. V object_edit.py, page_inventory.py, text_block.py, package_runtime.py a tests/check_text.py zachovat stávající operace i balení a testy nových modulů. V inline_{format,paint,text}_windows.go, text_windows.go, ui_text.go a viewer_windows.go zachovat editaci Codexu i nový náhled. V {layers,working_layers,object,workspace}_windows.go zachovat identitu vrstev, skupiny, příkazy a zkratky bez duplicit. HANDOFF spojit chronologicky. Zahrnout i inline-text-tests.yml. Předchozí zkoušky dočasné kopie nenahrazují kontrolu výsledné integrace.
+
+Ověřit Go, Windows RichEdit a skupiny, integritu PDF, export a regresní testy, sestavit x64, ověřit stažený ZIP, původ, moduly a běh EXE, předat přímý odkaz a zapsat výsledky oběma týmům. Bez integrace a nového EXE v této přípravě. ChatGPT 8/8, Codex 0/8 do ověření. Další krok ke schválení je provedení tohoto návrhu.
+
+## 23. 12. 2026 · Schválená integrace 297 a 298
+Záloha backup/before-text-groups-3bb65160, větev integration/exe-text-groups. Ověřit společný kód a následně balíček pro Windows. Čítač 8/8 do ověření.

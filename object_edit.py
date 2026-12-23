@@ -361,6 +361,8 @@ def describe_objects(page, operators, candidates, *, outlines=True, widgets=True
                     form = page.resources.get("/XObject", {}).get(str(name))
                     if isinstance(form, pdf.Stream) and form.get("/PBObjectGroup") is True:
                         obj["object_group"] = True
+                        if form.get("/PBTextGroup") is True:
+                            obj["text_group"] = True
                         if group_name := object_group_name(form):
                             obj["group_name"] = group_name
                 if mask and outlines:

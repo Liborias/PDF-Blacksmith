@@ -219,7 +219,7 @@ func (a *app) documentMouseContext(msg *winMessage) bool {
 		return false
 	}
 	if msg.wParam&3==0 && a.guideMouseContext(v,p) {return true}
-	if v == a.view && a.mode == idTextTab && a.inlineFrameAt(v.textAt(p.x, p.y)) >= 0 && !a.inlineDirty() {
+	if v == a.view && a.mode == idTextTab && a.inlineFrameAt(v.textAt(p.x, p.y)) >= 0 && !a.inlineDirty() && a.textGroupAction(false) == nil {
 		a.editFrameAt(v.textAt(p.x, p.y))
 		a.trackDocumentContext(v, p, a.inlineCurrent() != nil)
 	} else {
@@ -266,7 +266,7 @@ func (a *app) trackDocumentContext(v *documentView, pos point, editing bool) {
 		}
 	}
 	user32.NewProc("ClientToScreen").Call(a.window, uintptr(unsafe.Pointer(&pos)))
-	if index := a.trackPopupAt(pos, width, items, icons...); index >= 0 {
+	if index := a.groupPopup(v, false, pos, width, items, icons...); index >= 0 {
 		a.doDocumentCommand(v, commands[index], editing)
 	}
 }

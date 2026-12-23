@@ -488,11 +488,12 @@ def remove_glyphs(entry, step, advances, chosen):
     return instruction("TJ", pdf.Array(output))
 
 
-def strip_selection(document, page, selected, *, palette=None, embedded=None, requested=()):
+def strip_selection(document, page, selected, *, palette=None, embedded=None, requested=(), group_target=None):
     from embedded_fonts import embedded_truetype, unicode_codes
     from text_edit import source_objects, source_stretch, text_tree
 
-    _, sources = text_tree(page)
+    roots = {} if group_target is not None else None
+    page_ops, sources = text_tree(page, form_roots=roots)
     objects = source_objects(page, sources)
     if not isinstance(selected, list) or not 1 <= len(selected) <= 4000:
         raise TextError("Vyberte platnou oblast textu.")
@@ -545,6 +546,9 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
             strike_edits[token] = strike_fragment(
                 operators, marks, len(advances), set(range(len(advances)))-raw_glyphs)
 
+    if group_target is not None:
+        from text_group import replacement_target
+        group_target["target"] = replacement_target(page, page_ops, sources, roots, replacements)
     original, _ = text_tree(page, document, replacements=replacements, discard=discard, strike_edits=strike_edits)
     group = max((run["block"]["id"] for run in objects if run["block"]), default=0) + 1
     return original, first_color, group
@@ -555,11 +559,16 @@ def replace_block(document, page, edits, font_dir):
     palette, embedded = {}, {}
     requested = {run.get("font") for run in block.get("runs", []) if isinstance(run.get("font"), str)
                  and re.fullmatch(r"PB[0-9a-f]{16}", run["font"])}
+    target = {}
     original, color, group = strip_selection(document, page, block.get("selection"), palette=palette,
-                                             embedded=embedded, requested=requested)
+                                             embedded=embedded, requested=requested, group_target=target)
     if group > 2**31 - 1:
         raise TextError("Na stránce nelze vytvořit další editovatelný blok.")
     commands = block_commands(document, page, block, edits, font_dir, color, group, palette, embedded)
+    if commands and target["target"]:
+        from text_group import write_group_replacement
+        write_group_replacement(document, page, original, commands, target["target"], group)
+        return group
     combined = [instruction("q"), *original, instruction("Q"), *commands] if commands else original
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(combined))
     return group if commands else 0

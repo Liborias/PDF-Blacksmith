@@ -177,7 +177,14 @@ type uiTranslation struct {
 }
 
 // Strings specific to the Win32 shell that have no corresponding prototype key.
+const (
+	uiGroupSelection uiMessage = "win32.selection.Group"
+	uiSplitSelection uiMessage = "win32.selection.Ungroup"
+)
+
 var win32Translations = map[uiMessage]uiTranslation{
+	uiGroupSelection: {Czech: "Seskupit objekty", English: "Group objects"},
+	uiSplitSelection: {Czech: "Rozdělit skupinu", English: "Ungroup objects"},
 	uiBookmarkNew: {Czech: "Nová záložka…", English: "New bookmark…"},
 	uiBookmarkAdd: {Czech: "Přidat záložku", English: "Add bookmark"},
 	uiBookmarkTree: {Czech: "Strom záložek", English: "Bookmark tree"},

@@ -73,6 +73,7 @@ type objectEditRequest struct {
 }
 
 type pdfObject struct {
+	TextGroup bool `json:"text_group,omitempty"`
 	Token     int
 	Kind      string
 	Bounds    searchRect

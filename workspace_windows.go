@@ -1770,7 +1770,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if a.guideInspectorEscape(msg){return true}
 	if a.footerPageInput(msg) { return true }
 	if msg.wParam==0x0d && a.comparisonSearchChanged(msg.window) {return true}
-	if a.layerKey(msg) {
+	if a.groupKey(msg) || a.layerKey(msg) {
 		return true
 	}
 	if msg.wParam == 0x1b && (msg.window == a.window && a.cancelCanvasSelections() || a.cancelPageDrag()) {

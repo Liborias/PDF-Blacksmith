@@ -967,6 +967,12 @@ def write_page_edits(pdf, src, password, pending, view):
                              subset_attributes(pdf), pending, keep_document_options=True)
 
 
+def apply_text_block(pdf, page, edits, models):
+    from text_block import insert_block, replace_block
+    edit_block = insert_block if edits.get("insert") is True else replace_block
+    return edit_block(pdf, page, edits, models)
+
+
 def edit_text_document(src, request):
     from text_edit import TextError, describe_text, replace_runs
     from working_view import capture_working_targets, remap_working_targets
@@ -977,6 +983,28 @@ def edit_text_document(src, request):
         if type(number) is not int or not 1 <= number <= len(pdf.pages):
             raise UserError("Vyberte existující stránku PDF.")
         return pdf.pages[number-1]
+
+    models = request.get("text_fonts") or Path(__file__).resolve().parent / "text-fonts"
+    if request["action"] == "text_preview":
+        from working_view import copy_view_catalog
+        if not view.get("region") or view.get("hidden_objects"):
+            raise UserError("Pro tento výřez není náhled textu dostupný.")
+        # Always open a private document. Neither the reader cache nor the
+        # user's draft may acquire new fonts, changed streams or annotations.
+        with open_pdf(src, password) as pdf:
+            try:
+                apply_text_block(pdf, selected(pdf), request["text_edit"], models)
+            except TextError as exc:
+                raise UserError(str(exc)) from exc
+            with pikepdf.Pdf.new() as preview:
+                preview.add_pages_from(pdf, [view.get("page", 1)-1], forms="preserve", outlines="ignore")
+                copy_view_catalog(pdf, preview)
+                buffer = BytesIO()
+                preview.save(buffer)
+                rendered = render_screen(preview, buffer.getvalue(), {**view, "page": 1}, "")
+                if rendered is None:
+                    raise UserError("Náhled textu nelze vykreslit.")
+                return rendered
 
     if request["action"] in ("text_probe", "text_background"):
         with open_pdf(src, password) as pdf:
@@ -1005,7 +1033,6 @@ def edit_text_document(src, request):
                 raise UserError("Podklad textu se nepodařilo vykreslit.")
             return rendered
     source_state = src.stat()
-    models = request.get("text_fonts") or Path(__file__).resolve().parent / "text-fonts"
     with output_file(src, request) as pending:
         with open_pdf(src, password) as pdf:
             cleared = prepare_edit(pdf, request)
@@ -1015,9 +1042,7 @@ def edit_text_document(src, request):
                 edits = request.get("text_edit", {})
                 written_block = 0
                 if "block" in edits:
-                    from text_block import insert_block, replace_block
-                    edit_block = insert_block if edits.get("insert") is True else replace_block
-                    written_block = edit_block(pdf, page, edits, models)
+                    written_block = apply_text_block(pdf, page, edits, models)
                 else:
                     replace_runs(pdf, selected(pdf), edits, models)
             except TextError as exc:
@@ -1137,14 +1162,20 @@ def edit_object_document(src, request):
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                 elif grouping:
-                    from object_group import group_objects, rename_object_group, ungroup_objects
-                    if request.get("text_selection"):
-                        raise ObjectError("Vyberte grafické objekty nebo jejich skupinu.")
-                    group_edit = {"group_objects": group_objects, "ungroup_objects": ungroup_objects,
-                                  "rename_object_group": rename_object_group}[operation]
-                    moved, working_remap = group_edit(
-                        document, page, operators, list(draws(page, operators)), edit,
-                        view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                    from text_group import edit_text_group, is_text_group
+                    if ((operation == "group_objects" and request.get("text_selection")) or
+                            (operation == "ungroup_objects" and is_text_group(page, operators, edit))):
+                        moved, working_remap = edit_text_group(document, page, operators, edit,
+                                                              request.get("text_selection"), view)
+                    else:
+                        from object_group import group_objects, rename_object_group, ungroup_objects
+                        if request.get("text_selection"):
+                            raise ObjectError("Vyberte grafické objekty nebo jejich skupinu.")
+                        group_edit = {"group_objects": group_objects, "ungroup_objects": ungroup_objects,
+                                      "rename_object_group": rename_object_group}[operation]
+                        moved, working_remap = group_edit(
+                            document, page, operators, list(draws(page, operators)), edit,
+                            view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
                 elif operation in {"move_selection", "scale_selection", "rotate_selection", "skew_selection", "flip_selection"}:
                     from text_move import transform_selection
                     moved = transform_selection(document, page, operators, list(draws(page, operators)),
@@ -1990,7 +2021,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None):
                  "split": split_document, "ocr": ocr_document, "insert_pages": insert_document_pages,
                  "insert_probe": inspect_insertion_colors,
                  "text_probe": edit_text_document, "text_edit": edit_text_document,
-                 "text_background": edit_text_document, "object_probe": edit_object_document,
+                 "text_preview": edit_text_document, "text_background": edit_text_document, "object_probe": edit_object_document,
                  "object_snapshot": edit_object_document, "object_crop_preview": edit_object_document,
                  "object_crop_motion_preview": edit_object_document, "object_drag_preview": edit_object_document,
                  "object_edit": edit_object_document}.get(request.get("action"))

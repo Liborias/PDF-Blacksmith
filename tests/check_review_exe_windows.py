@@ -34,6 +34,8 @@ def unpack_runtime(artifact, sha, run):
             "print_pdf_plan.py",
             "print_pdf_stage.py",
             "object_group.py",
+            "text_group.py",
+            "text_block.py",
             "object_placement.py",
             "page_inventory.py",
             "split_name_import.py",

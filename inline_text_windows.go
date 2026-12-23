@@ -39,6 +39,7 @@ type inlineTextEditor struct {
 	visible               bool
 	foreground            uintptr
 	background            uintptr
+	live                  inlinePDFPreview
 	backdrop              *printBitmap
 	backdropRegion        screenRegion
 	backdropRequested     bool
@@ -199,6 +200,7 @@ func (a *app) saveInlineWithContinuation(next func(int)) bool {
 
 func (a *app) clearInlineFrames() {
 	e := &a.textTool.inline
+	e.discardPreview()
 	e.frames, e.active = nil, -1
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
@@ -304,6 +306,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	if index < 0 || index >= len(e.frames) {
 		return
 	}
+	e.discardPreview()
 	frame := &e.frames[index]
 	e.active, e.loading, e.fixedWidth, e.pixels = index, true, false, 0
 	e.hasExtraTypography, e.typographySpans = false, nil
@@ -551,6 +554,7 @@ func (a *app) layoutInlineEditor() {
 		}
 		return
 	}
+	e.discardPreview()
 	area, source := v.textSheetAt(0, 0, p.pick.source)
 	if source == 0 || v.generation != p.pick.generation || a.full || a.commandBar.hand || p.dim[0] <= 0 || a.mode != idTextTab || v.contentMove.activePixels(a.scale(4)) {
 		if e.visible {
@@ -595,7 +599,7 @@ func (a *app) layoutInlineEditor() {
 	// Set the width first so RichEdit reports the current number of wrapped lines.
 	height := max(1, e.rect.bottom-e.rect.top)
 	box.bottom = box.top + height
-	if box != e.rect {
+	if box.right-box.left != e.rect.right-e.rect.left {
 		place(e.handle, int(box.left), int(box.top), int(box.right-box.left), int(height))
 	}
 	lines, _, _ := sendMessage.Call(e.handle, 0x00ba, 0, 0) // EM_GETLINECOUNT
@@ -607,7 +611,9 @@ func (a *app) layoutInlineEditor() {
 	}
 	wantedHeight += int32(math.Ceil(paragraphHeight * scale))
 	wantedHeight = max(wantedHeight, int32(math.Ceil((e.sourceBounds[3]-top)*scale))+padding*3)
-	box.bottom = min(area.bottom+1, box.top+wantedHeight)
+	box.bottom = box.top + wantedHeight
+	box = a.anchorInlinePreview(frame, box, scale)
+	box.bottom = min(area.bottom+1, box.bottom)
 	e.bounds = searchRect{left, top, left + width, min(p.dim[1], top+float64(wantedHeight)/scale)}
 	clip := intersectInlineRect(box, intersectInlineRect(v.viewport, area))
 	if clip.right <= clip.left || clip.bottom <= clip.top {
@@ -630,6 +636,7 @@ func (a *app) layoutInlineEditor() {
 		e.visible = true
 		showWindow.Call(e.handle, 5)
 	}
+	e.queuePreview()
 	if !e.fixedWidth {
 		value := formatTextNumber(math.Floor(width*100) / 100)
 		if getText(p.width) != value {
@@ -676,6 +683,7 @@ func (a *app) inlineControlChange(handle uintptr) {
 	if e.loading || a.inlineCurrent() == nil {
 		return
 	}
+	e.discardPreview()
 	if handle == p.wordSpace {
 		e.wordSpacePending = true
 		if a.activeTab != nil {

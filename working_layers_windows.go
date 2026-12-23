@@ -129,6 +129,7 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 			{idObjectGroup, uiGroupObjects, !inSelection || !e.canGroup()},
 			{idObjectUngroup, uiUngroupObjects, node.Kind != "object_group"},
 		} {
+            if (option.id==idObjectGroup || option.id==idObjectUngroup) && a.textGroupAction(true)!=nil {continue}
 			items = append(items, popupItem{label: a.uiText(option.label), disabled: blocked || option.disabled})
 			commands = append(commands, func() { a.layerObjectCommand(row, option.id) })
 		}
@@ -147,7 +148,7 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 		for _, item := range items {
 			width = max(width, (96*a.captionWidth(item.label, a.normalFont)+a.dpi-1)/a.dpi+36)
 		}
-		if index := a.trackPopupAt(at, width, items, icons...); index >= 0 && commands[index] != nil {
+		if index := a.groupPopup(a.view, true, at, width, items, icons...); index >= 0 && commands[index] != nil {
 			commands[index]()
 		}
 	}
