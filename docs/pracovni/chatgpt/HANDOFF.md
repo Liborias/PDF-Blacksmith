@@ -1768,3 +1768,13 @@ Na UI i dočasné společné kopii prošly Python s Liberation, go test ./... a 
 
 ### Návrh dalšího kroku · příprava společného sestavovacího milníku
 Podle BUILD_COORDINATION.md zkontrolovat aktuální stav obou větví a poslední společné sestavení, porovnat zdroje, vypsat zahrnuté změny, možné konflikty a řešení pro společné pracovní EXE. Návrh předložit uživateli před integrací. Samotné začlenění a sestavení až po schválení konkrétního návrhu.
+
+## 23. 12. 2026 · Návrh společného EXE 297–298 · čeká na schválení
+
+UI 48ba3b86451893d50b93ab38f233db27e03f23f9 (kód 776f5e34e5ad, Windows CI 51423790866 úspěšné), Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb beze změny. Společný předek UI a Codexu 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl 254/44 commitů. Proti integration/exe-pdf-output 3bb65160e2a420ab8a6b6be42933a7e2ca56e1ea je předek 1e78e5e0b4769f648aab219fded7ea21f12c0316, rozdíl 17/71. Bez otevřeného PR a bez push běhu na třech HEAD. Lokálně připravené předání odpovídá vzdálenému souboru, cizí nepublikované změny nelze ověřit. Poslední artefakt 17675464869 dostupný, pouze do 296.
+
+Po schválení znovu ověřit HEAD, vytvořit zálohu a integration/exe-text-groups z 3bb65160e2a4. Zachovat společné zdroje včetně C5, připojit UI včetně předání s historií. Převzít 297.1–4 (ukotvení, styl, náhled, přepis) a 298.1–4 (zkratky, textové a smíšené skupiny, Vrstvy, přesun a historie). Platí omezení 298.2, F1 ponechat pozastavené.
+
+Překryvy obou stran nejsou automaticky konflikty. V engine.py zachovat společné směrování včetně výstupu, rozlišit text_group a původní object_group. V object_edit.py, page_inventory.py, text_block.py, package_runtime.py a tests/check_text.py zachovat stávající operace i balení a testy nových modulů. V inline_{format,paint,text}_windows.go, text_windows.go, ui_text.go a viewer_windows.go zachovat editaci Codexu i nový náhled. V {layers,working_layers,object,workspace}_windows.go zachovat identitu vrstev, skupiny, příkazy a zkratky bez duplicit. HANDOFF spojit chronologicky. Zahrnout i inline-text-tests.yml. Předchozí zkoušky dočasné kopie nenahrazují kontrolu výsledné integrace.
+
+Ověřit Go, Windows RichEdit a skupiny, integritu PDF, export a regresní testy, sestavit x64, ověřit stažený ZIP, původ, moduly a běh EXE, předat přímý odkaz a zapsat výsledky oběma týmům. Bez integrace a nového EXE v této přípravě. ChatGPT 8/8, Codex 0/8 do ověření. Další krok ke schválení je provedení tohoto návrhu.
