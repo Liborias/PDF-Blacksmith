@@ -1755,3 +1755,16 @@ Pro budoucí schválenou integraci zachovat položky a ikony C2 v layerWorkMenu,
 
 ### Návrh 298.4
 Ověřit a případně opravit přesun textových a smíšených skupin jako celku, Zpět/Znovu, uložení a opětovné otevření včetně následného rozdělení. Po ověření uzavřít úkol 298 a při splnění pravidel navrhnout samostatný sestavovací milník.
+
+## 23. 12. 2026 · 298.4 ze 4 · přesun skupin, historie a opětovné otevření
+
+Schváleno uživatelem. Výchozí UI fe3cea3a9e6f, [testy 776f5e34e5ad](https://github.com/Liborias/PDF-Blacksmith/commit/776f5e34e5ad962711992f21365b91a858095674). Codex 40a1b3e77c30 a společné zdroje 3bb65160e2a4 beze změny. Bez otevřeného PR, sloučení a sestavení pracovního EXE.
+
+Rozšířen tests/check_text_groups.py pro obě skupiny. Operace move jedním tokenem, posun 12 a 8 pt, save_document, nové načtení, kontrola polohy a stylů textu, grafiky a sousedů, rozdělení, výběr členů, syntaxe PDF a shoda vykreslení PDFium před rozdělením a po něm. group_shortcut_history_windows_test.go pokrývá výpočet posunu ve čtyřech rotacích a panel Historie ve všech pozicích mezi výchozím PDF, skupinou, přesunem a rozdělením.
+
+Na UI i dočasné společné kopii prošly Python s Liberation, go test ./... a kompilace testů Windows amd64. Doplňková lokální zkouška oddělená od GUI použila části funkcí undo, undoDocumentDraft, swapLocalVersion, isVersion a redoDocument pro místní verze, se zástupnými funkcemi rozhraní. Tři návraty a tři opakování obnovily očekávané soubory a obraz stránky pro oba případy v obou kopiích. Ruční ovládání v EXE neověřeno. git diff --check čistý.
+
+[Windows CI](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51423790866) prošlo včetně nativních testů RichEdit a skupin. Zkoušky neodhalily nutnost opravy aplikačního kódu. Úkol 298 uzavřen ve schváleném rozsahu s omezeními 298.2. Čítač ChatGPT **8/8** (297.1–4 a 298.1–4), bez resetu do ověření společného milníku.
+
+### Návrh dalšího kroku · příprava společného sestavovacího milníku
+Podle BUILD_COORDINATION.md zkontrolovat aktuální stav obou větví a poslední společné sestavení, porovnat zdroje, vypsat zahrnuté změny, možné konflikty a řešení pro společné pracovní EXE. Návrh předložit uživateli před integrací. Samotné začlenění a sestavení až po schválení konkrétního návrhu.
