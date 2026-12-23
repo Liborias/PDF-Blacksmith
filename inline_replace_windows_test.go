@@ -1,0 +1,45 @@
+package main
+
+import "testing"
+
+func TestInlineReplacementMixedAndManualStyle(t *testing.T) {
+	h := newTestRichEdit(t)
+	var a app
+	e := &a.textTool.inline
+	e.handle = h
+	setText(h, "ABCD")
+	normal := inlineTextRun{Font: "Arial", Size: 10, Color: 0x102030}
+	accent := inlineTextRun{Font: "Times New Roman", Size: 17, Color: 0x335599, Bold: true}
+	a.setInlineCharacters(0, 4, normal, inlineBaseMask, true)
+	a.setInlineCharacters(1, 2, accent, inlineBaseMask, true)
+	a.setInlineCharacters(1, 2, inlineTextRun{Italic: true}, inlineItalic, true)
+	expected := readInlineFormat(h)
+	selectInline(h, 0, 1)
+	neighbour := readInlineFormat(h)
+	selectInline(h, 1, 3)
+	sendMessage.Call(h, 0x00cd, 0, 0)
+	e.replaceTypedCharacter('ř', func() uintptr {
+		sendMessage.Call(h, 0x0102, 'ř', 1)
+		// Force the wrong native style so the correction path is exercised.
+		a.setInlineCharacters(1, 2, normal, inlineBaseMask, true)
+		selectInline(h, 2, 2)
+		return 0
+	})
+	if start, end := inlineSelection(h); start != 2 || end != 2 || a.inlineValue() != "AřD" {
+		t.Fatalf("replacement %q, caret %d..%d", a.inlineValue(), start, end)
+	}
+	for i, want := range []inlineCharFormat{neighbour, expected, neighbour} {
+		selectInline(h, i, i+1)
+		if diff := inlineReplacementMask(want, readInlineFormat(h)); diff != 0 {
+			t.Fatalf("character %d differs in fields %#x", i, diff)
+		}
+	}
+	sendMessage.Call(h, 0x00c7, 0, 0) // EM_UNDO
+	if a.inlineValue() != "ABCD" {
+		t.Fatalf("one undo returned %q", a.inlineValue())
+	}
+	selectInline(h, 1, 2)
+	if inlineReplacementMask(expected, readInlineFormat(h)) != 0 {
+		t.Fatal("undo lost manual style")
+	}
+}

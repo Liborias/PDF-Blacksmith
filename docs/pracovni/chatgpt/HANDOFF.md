@@ -1665,3 +1665,14 @@ Kontroly Go 1.26.0 na UI i dočasné kopii společných zdrojů po git apply --c
 
 ### Návrh 297.2
 Při přepsání výběru převzít font, velikost, řez a barvu prvního nahrazovaného znaku, zachovat okolní formátování i ručně zvolený styl. Respektovat souběžnou typografii Codexu.
+
+## 23. 12. 2026 · 297.2 ze 4 · styl při přepsání výběru
+
+Schváleno uživatelem. Výchozí UI cf8621f8263e, Codex 40a1b3e77c30 a společné zdroje 3bb65160e2a4 beze změny. Bez otevřeného PR nebo běhu na kontrolovaných HEAD. Změny pouze na chatgpt/ui-review.
+
+Při běžném psaní přes výběr čteme aktuální hodnoty prvního znaku z RichEditu včetně ručních změn. Po nativním WM_CHAR opravujeme jen odlišné vlastnosti nového znaku (rodina, velikost, barva, tučné, kurzíva, podtržení, přeškrtnutí a kapitálky). Oprava je součástí společného kroku Zpět přes TOM. Pokud seskupení nelze zahájit, zůstává nativní chování. Nezasahujeme do samotného kurzoru bez výběru, schránky, zkratek, odstavcových zlomů ani párů UTF-16. Žádné změny zápisu PDF nebo vyhledávání fontů.
+
+Na UI i lokální kopii společných zdrojů s patchem 297.1 a 297.2 prošly git apply --check pro nový patch na společné kopii, go test -count=1 ./... a překlad testů GOOS=windows GOARCH=amd64 go test -c -o /dev/null . (Go 1.26.0, prázdný lokální runtime.zip pro embed). Samostatná kontrola výpočtu masky na 10 kombinacích prošla. Test se skutečným RichEditem pro kombinovaný výběr, ruční kurzívu, sousední znaky a jedno Zpět byl pouze přeložen. Běh ve Windows, vizuální výsledek a uložený dokument zbývá ověřit. Bez EXE a sloučení. Čítač ChatGPT **2/8**.
+
+### Návrh 297.3
+Napojit živý náhled na stejnou sazbu jako při potvrzení, zachovat výběr a kurzor, zahazovat zastaralé výsledky a neměnit dokument před potvrzením. Respektovat rozhraní a změny Codexu ve společných zdrojích.

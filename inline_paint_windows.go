@@ -15,6 +15,12 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 	a := window
 	if a != nil {
 		e := &a.textTool.inline
+		if message == 0x0102 && e.visible && !e.loading && e.handle == hwnd { // WM_CHAR
+			return e.replaceTypedCharacter(wParam, func() uintptr {
+				result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
+				return result
+			})
+		}
 		if message == 0x0008 { // WM_KILLFOCUS
 			e.caretHidden = false
 			if e.visible && !a.textSettingsFocus(wParam) && wParam != 0 {

@@ -7,20 +7,26 @@ import (
 	"unsafe"
 )
 
-func TestInlineNativeBaselineKeepsSelection(t *testing.T) {
+func newTestRichEdit(t *testing.T) uintptr {
+	t.Helper()
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	t.Cleanup(runtime.UnlockOSThread)
 	dll, err := syscall.LoadDLL("Msftedit.dll")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dll.Release()
+	t.Cleanup(func() { dll.Release() })
 	h, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(wideString("RICHEDIT50W"))), 0,
 		0x80000000|0x0044, 0, 0, 640, 240, 0, 0, 0, 0)
 	if h == 0 {
 		t.Fatal(err)
 	}
-	defer destroyWindow.Call(h)
+	t.Cleanup(func() { destroyWindow.Call(h) })
+	return h
+}
+
+func TestInlineNativeBaselineKeepsSelection(t *testing.T) {
+	h := newTestRichEdit(t)
 	setText(h, "Příliš žluťoučký")
 	selectInline(h, 2, 5)
 	var a app
