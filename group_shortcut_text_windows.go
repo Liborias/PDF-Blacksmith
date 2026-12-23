@@ -68,6 +68,10 @@ func (a *app) textGroupAction(layer bool) *textGroupPlan {
 		}
 	}
 	s := v.captureCanvasSelection()
+	if len(s.objects) != 0 && s.page == nil && s.mixed.pick.source == 0 {
+		// An incomplete object selection can still carry the previous text flow.
+		return nil
+	}
 	source := s.pick.source
 	if source < 1 || source > len(v.rotations) || s.pick.box != v.box() || layer && source != a.layers.key.source {
 		return nil

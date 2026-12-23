@@ -142,6 +142,10 @@ func TestGroupShortcutWholeObjects(t *testing.T) {
 	a.objects.pick = pick
 	a.objects.items = []pdfObject{{Token: 44, TextGroup: true}}
 	row.TextGroup = true
+	if a.textGroupAction(false) != nil {
+		t.Fatal("object selection without a loaded page")
+	}
+	a.objects.page = &objectPage{}
 	for _, layer := range []bool{false, true} {
 		if p := a.textGroupAction(layer); p == nil || p.edit.Operation != "ungroup_objects" || p.edit.Token != 44 {
 			t.Fatal("split", layer)
