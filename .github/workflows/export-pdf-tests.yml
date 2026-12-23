@@ -31,6 +31,10 @@ on:
       - 'tests/check_page_geometry.py'
       - 'engine.py'
       - 'runtime_windows.go'
+      - 'export_progress*.go'
+      - 'pdf_conversion_panel_windows*.go'
+      - 'print_output*.go'
+      - 'tests/check_print_outputs.py'
       - 'export_target_worker.go'
       - 'export_target_worker_test.go'
       - 'tests/check_export_probe_engine.py'
@@ -182,7 +186,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|PrintLeafPictograms|PrintPictogram|PrintTicket|ComparisonDocumentLabels|PrintScale|PrintNUp|PrintContextHelpLocalization|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutGrid|LayoutRuler|LayoutGuides|ReaderPageGeometry|PrintChoiceDisabledPalette|PrintDuplexLabelLocalization)' ./...
+          go test -run 'Test(ExportProgress|Print|MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|ComparisonDocumentLabels|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutGrid|LayoutRuler|LayoutGuides|ReaderPageGeometry)' ./...
       - name: Install pinned PDF dependency
         run: |
           set -euo pipefail
@@ -207,6 +211,19 @@ jobs:
           & $gs --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "BLACKSMITH_TEST_GS=$gs" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Check out the verified C5 engine beside the UI
+        uses: actions/checkout@v4
+        with:
+          ref: f4f45110c9c7aaed3b4c98f537c923efaeda57e9
+          path: .c5-engine
+          persist-credentials: false
+      - name: Exercise Win32 print preview and save with the C5 process
+        shell: pwsh
+        run: |
+          $gsRoot = Split-Path (Split-Path $env:BLACKSMITH_TEST_GS -Parent) -Parent
+          Copy-Item -Recurse $gsRoot .c5-engine/ghostscript
+          $env:BLACKSMITH_TEST_C5 = (Resolve-Path .c5-engine/engine.py).Path
+          go test -count=1 -v -run '^TestPrintNUpPDFTargetWindow$' .
       - name: Run real PDF integration tests (no skips)
         run: |
           python - <<'PY'

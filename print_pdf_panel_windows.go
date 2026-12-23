@@ -158,8 +158,10 @@ func (a *app) refreshPrintPDFControls(d *printPreviewDialog) {
 			a.setPrintDialogTooltip(d, d.properties, title)
 		}
 	}
-	status := a.uiText("win32.PrintPDF.PreviewOnly")
-	if d.listLoading {
+	status := a.uiText("win32.PrintPDF.Content")
+	if d.previewReady() && !d.printPDFPlanReady() {
+		status = a.uiText("win32.PrintPDF.PreviewOnly")
+	} else if d.listLoading {
 		status = a.uiText("win32.PrintDialog.LoadingPrinters")
 	}
 	if getText(d.capabilityStatus) != status {
@@ -176,7 +178,6 @@ func (a *app) refreshPrintPDFControls(d *printPreviewDialog) {
 
 func (a *app) setPrintPDFPresentation(d *printPreviewDialog) {
 	p := &d.pdf
-	showControl(d.print, !p.active)
 	top, height := 102, 42
 	if p.active {
 		height = 68

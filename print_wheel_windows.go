@@ -35,6 +35,7 @@ func (d *printPreviewDialog) printComboDropped()bool{
  return false
 }
 func (a *app) routePrintWheel(d *printPreviewDialog,wParam,lParam uintptr)bool{
+ if d.pdf.saving!=nil{return true}
  x,y:=printPreviewMousePoint(lParam)
  pt:=struct{x,y int32}{int32(x),int32(y)}
  if ok,_,_:=user32.NewProc("ScreenToClient").Call(d.hwnd,uintptr(unsafe.Pointer(&pt)));ok==0{return false}

@@ -19,6 +19,7 @@ import (
 const (
  previewPrintOK=1
  previewPrintCancel=2
+ previewPDFSaved=3
  previewPrintPrev=10
  previewPrintNext=11
  previewPrintRetry=12
@@ -203,8 +204,13 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   if dc!=0 {a.paintPrintPreview(dc,d);user32.NewProc("EndPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))}
   return 1
  case 0x0113: // WM_TIMER: consume at most one completed raster on UI thread
+  if wParam==1 && d.pdf.saving!=nil {a.pollPrintPDFSave(d);return 1}
   if wParam==1 {a.pollPrintPrinterList(d);a.pollPrintCapabilities(d);a.pollPrintNUpSession(d);a.pollPrintPreview(d);a.revealPrintSettingsFocus(d);return 1}
  case wmCommand:
+  if d.pdf.saving!=nil {
+   if int(wParam&0xffff)==previewPrintCancel&&wParam>>16==0 {a.stopPrintPDFSave(d)}
+   return 1
+  }
   if d.opening {return 1}
   if d.setup&&a.handlePrintPDFPanel(d,int(wParam&0xffff),int(wParam>>16&0xffff),lParam){return 1}
   if d.pdf.active{
@@ -214,7 +220,12 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
    case previewPrintProperties:
     if code==0&&len(d.printers)==0{a.loadPrintPrinterList(d)}
     return 1
-   case previewPrintOK,previewPrintPaper,previewPrintPortrait,previewPrintLandscape,previewPrintSource,
+   case previewPrintOK:
+    if code==0&&lParam==d.print&&a.printPDFCanSave(d){
+     a.printPDFSaveError(d,a.beginPrintPDFSave(d,nil,nil))
+    }
+    return 1
+   case previewPrintPaper,previewPrintPortrait,previewPrintLandscape,previewPrintSource,
     previewPrintCopies,previewPrintApplyCopies,previewPrintRevertCopies,previewPrintCopiesUp,previewPrintCopiesDown,
     previewPrintCollate,previewPrintSimplex,previewPrintLongEdge,previewPrintShortEdge,previewPrintColor,previewPrintMono,previewPrintResolution:
     return 1
@@ -279,12 +290,14 @@ func printPreviewProc(hwnd uintptr,message uint32,wParam,lParam uintptr) uintptr
   }
   return 1
  case 0x0002: // WM_DESTROY
+  if s:=d.pdf.saving;s!=nil&&s.write!=nil {_=s.write.cancel()}
   user32.NewProc("KillTimer").Call(hwnd,1)
   a.stopPrintPreviewDrag(d)
   a.releasePrintDialogTooltips(d)
   a.releasePrintSettingsViewport(d)
   return 0
  case wmClose:
+  if d.pdf.saving!=nil {a.stopPrintPDFSave(d);return 1}
   if d.opening {return 1}
   d.cancelPrintPDFPreparation()
   user32.NewProc("EndDialog").Call(hwnd,previewPrintCancel)
@@ -613,7 +626,7 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
   setEnabled(d.printerCombo,!d.opening)
   pdf:=d.printerIndex>=0 && d.printerIndex<len(d.printers) && isMicrosoftPDFPrinter(d.printers[d.printerIndex].name)
   caption:=a.uiText(uiPrint)
-  if pdf {caption=a.uiText(uiMessage("win32.PrintDialog.SavePDF"))}
+  if d.pdf.active||pdf {caption=a.uiText(uiMessage("win32.PrintDialog.SavePDF"))}
   if getText(d.print)!=caption{setText(d.print,caption);invalidate(d.print);a.setPrintDialogTooltip(d,d.print,caption)}
   if !d.pdf.active{setEnabled(d.properties,!d.opening && !d.listLoading && d.printerIndex>=0 && d.printerIndex<len(d.printers))}
   setEnabled(d.cancel,!d.opening)
@@ -671,7 +684,11 @@ func (a *app) refreshPrintPreview(d *printPreviewDialog) {
  setText(d.count,count)
  setEnabled(d.prev,d.index>0)
  setEnabled(d.next,d.index+1<d.previewSideCount())
- setEnabled(d.print,!d.pdf.active && !d.opening && printPreviewRenderable(m,d.previewCanvasRect(),float64(a.scale(12))) && !printCopiesPending(d) && d.previewCanSubmit())
+ if d.pdf.active {
+  setEnabled(d.print,a.printPDFCanSave(d))
+ }else{
+  setEnabled(d.print,!d.opening && printPreviewRenderable(m,d.previewCanvasRect(),float64(a.scale(12))) && !printCopiesPending(d) && d.previewCanSubmit())
+ }
  setEnabled(d.retry,d.failed && !d.running)
  invalidate(d.hwnd)
 }
@@ -783,7 +800,7 @@ func (a *app) pollPrintPreview(d *printPreviewDialog) {
  }
 }
 
-// Capture only the active PDF controls. This does not enable submission.
+// Capture only the active PDF controls. The probe verifies the chosen target.
 // Preview slices are immutable snapshots replaced on each range change.
 func (a *app) capturePrintPDF(d *printPreviewDialog) (printPDFSnapshot, printPDFPreview, error) {
 	var empty printPDFSnapshot
@@ -899,8 +916,8 @@ func (s printPDFSupport) confirmed(expected int) bool {
 	return expected > 0 && s.count == expected && !s.unknown
 }
 
-// Readiness for future C5 integration only. Never authorize a printer
-// submission or replace capturePrintPDF and source/target validation.
+// Readiness for the internal PDF target only. The printer submission
+// guard is independent and never accepts this target.
 func (d *printPreviewDialog) printPDFPlanReady() bool {
 	return d != nil && d == activePrintPreview && d.setup && d.pdf.active &&
 		d.planV1 && d.planV1Generation == d.generation && !d.opening &&

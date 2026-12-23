@@ -111,7 +111,7 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	a.pollPrintPrinterList(d)
 	p, h := &d.pdf.colors, d.pdf.host
 	if !d.pdf.active || d.session != nil || d.printerIndex != -1 || d.previewSideCount() != 5 ||
-		visible(d.print) || visible(d.copyControls.edit) || visible(d.paperControls.source) || !visible(p.mode.handle) ||
+		!visible(d.print) || printPDFEnabled(d.print) || visible(d.copyControls.edit) || visible(d.paperControls.source) || !visible(p.mode.handle) ||
 		p.mode.key() != "" || getText(p.mode.handle) != a.uiText(uiKeepColors) || a.export != defaults || len(a.choices) != 0 ||
 		!slices.Equal(p.mode.keys, []string{"", "k", "rich_black", "k_cmyk"}) || !slices.Equal(p.mode.control.icons, []string{"i-color_profile", "i-convert_gray", "i-convert_k", "i-convert_k"}) {
 		t.Fatal("no-device target", a.dpi, a.uiLocale, d.pdf.active, d.previewSideCount(), p.mode.key(), getText(p.mode.handle))
@@ -260,13 +260,18 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	reject("custom gray without ICC")
 	change(p.gray, "gamma22")
 	change(p.target, "fogra39")
-	if d.printPDFPlanReady() || !d.previewReady() {
+	if d.printPDFPlanReady() || !d.previewReady() || printPDFEnabled(d.print) ||
+		getText(d.capabilityStatus) != a.uiText("win32.PrintPDF.PreviewOnly") {
 		t.Fatal("legacy preview")
 	}
 	confirmed = true
 	ready()
-	if !d.printPDFPlanReady() || d.previewCanSubmit() || visible(d.print) {
-		t.Fatal("confirmed preview must not enable submission")
+	if !d.printPDFPlanReady() || d.previewCanSubmit() || !visible(d.print) || !printPDFEnabled(d.print) ||
+		getText(d.print) != a.uiText("win32.PrintDialog.SavePDF") || getText(d.capabilityStatus) != a.uiText("win32.PrintPDF.Content") {
+		t.Fatal("only internal PDF save may be enabled")
+	}
+	if symbol, _, _ := a.printDialogActionSymbol(d, d.print); symbol != "i-save" {
+		t.Fatal("missing save icon")
 	}
 	d.planV1Generation--
 	if d.printPDFPlanReady() {
@@ -281,6 +286,7 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	confirmed = true
 	ready()
 	testPrintPDFProbe(t, a, d, change)
+	testPrintPDFSave(t, a, d)
 	k := capture("k_cmyk")
 	if k.Conversion.KProfile != "fogra39" || k.Conversion.GrayProfile != "gamma22" ||
 		k.Conversion.AllowRaster || k.Conversion.RepairDPI != 0 || !k.Forms || !k.Notes ||
@@ -360,6 +366,16 @@ func testPrintPDFControls(t *testing.T, a *app) {
 	if d.printPDFPlanReady() {
 		t.Fatal("system target accepted PDF capability")
 	}
+	// A normal Windows queue must still submit a one-up printer plan,
+	// with no PDF save action or internal destination.
+	d.printers[0].name = "Office printer"
+	ready()
+	if !d.previewCanSubmit() || a.printPDFCanSave(d) || !printPDFEnabled(d.print) || getText(d.print)!=a.uiText(uiPrint) {
+		t.Fatal("system print unavailable", d.rangeError)
+	}
+	if symbol,_,_:=a.printDialogActionSymbol(d,d.print); symbol!="i-print" {t.Fatal("wrong printer icon")}
+	if _,reqs,ok:=d.previewRequests(); !ok||len(reqs)!=1||len(reqs[0].PrintPlan)!=0||reqs[0].Output!="" {t.Fatal("PDF plan leaked to driver")}
+	d.running=true
 	sendMessage.Call(d.printerCombo, 0x014e, 0, 0)
 	command(previewPrintPrinter, 1, d.printerCombo)
 	if d.session != nil || d.pdf.device != system || d.previewSideCount() != 2 || d.scaleSettings.mode != printScaleActual ||
@@ -378,6 +394,9 @@ func testPrintPDFControls(t *testing.T, a *app) {
 		t.Fatal("missing source geometry")
 	}
 	reject("invalid geometry")
+	if engine := os.Getenv("BLACKSMITH_TEST_C5"); engine != "" && a.dpi == 96 && a.uiLocale == uiCzech {
+		testPrintPDFEngine(t, a, d, engine)
+	}
 }
 
 func checkPrintPDFCanvas(t *testing.T, a *app, d *printPreviewDialog) {
@@ -776,6 +795,10 @@ func testPrintPDFProbe(t *testing.T, a *app, d *printPreviewDialog, change func(
 	checkReentry("tab", errPrintOutputChanged,
 		func() { a.activeTab = &documentTab{content: view.documentContent} },
 		func() { a.activeTab = tab })
+	order := slices.Clone(view.order)
+	checkReentry("order", errPrintPDFVersion,
+		func() { view.order[0],view.order[1] = view.order[1],view.order[0] },
+		func() { view.order = order })
 	content := d.printContent
 	setContent := func(c printContentOptions) {
 		d.printContent = c

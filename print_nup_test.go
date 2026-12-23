@@ -126,7 +126,8 @@ func TestPrintNUpGapsRejectInvalid(t *testing.T){
 }
 
 // The same source bytes and JSON are consumed by the C5 acceptance case.
-func TestPrintNUpPDFReferenceV1(t *testing.T) {
+func printPDFReferenceSnapshot(t *testing.T) printPDFSnapshot {
+	t.Helper()
 	s := printPDFSnapshot{
 		path: "testdata/print_pdf_v1/source.pdf",
 		layout: printPDFLayout{format: 1, landscape: true, perSide: 4},
@@ -148,6 +149,11 @@ func TestPrintNUpPDFReferenceV1(t *testing.T) {
 		s.geometry = append(s.geometry, geo)
 		s.positions = append(s.positions, i)
 	}
+	return s
+}
+
+func TestPrintNUpPDFReferenceV1(t *testing.T) {
+	s := printPDFReferenceSnapshot(t)
 	shown, ok := s.layout.preview(s.pages, s.positions, s.geometry, s.scale, s.gaps)
 	if !ok {
 		t.Fatal("invalid 4+1 plan")

@@ -13,6 +13,7 @@ import (
 // Only the UI owns the active probe. Worker fields are read after delivery.
 type printPDFProbe struct {
 	key exportProbeKey
+	content exportContentSnapshot[int, pdfBookmark]
 	dest printPDFDestination
 	input printPDFSnapshot
 	shown printPDFPreview
@@ -120,7 +121,7 @@ func (a *app) startPrintPDFProbe(d *printPreviewDialog, initialDir string,
 	key := exportProbeKey{Generation: a.exportProbeSerial, Revision: d.generation,
 		Document: dest.original, Source: input.path, Original: original, Destination: dest.target.path}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &printPDFProbe{key: key, password: d.req.PDFPassword, dest: dest, input: input, shown: shown, cancel: cancel}
+	p := &printPDFProbe{key: key, content: a.view.exportContentSnapshot(), password: d.req.PDFPassword, dest: dest, input: input, shown: shown, cancel: cancel}
 	d.pdfProbe = p
 	p.result = startExportTargetProbe(ctx, key, func(ctx context.Context, k exportProbeKey) (json.RawMessage, error) {
 		plan, err := input.encodeContext(ctx, shown)
@@ -185,7 +186,7 @@ func (a *app) finishPrintPDFProbe(d *printPreviewDialog, p *printPDFProbe, confi
 			return false
 		}
 		input, shown, err := a.capturePrintPDF(d)
-		return err == nil && reflect.DeepEqual(input, p.input) && reflect.DeepEqual(shown, p.shown)
+		return err == nil && p.content.equal(a.view.exportContentSnapshot()) && reflect.DeepEqual(input, p.input) && reflect.DeepEqual(shown, p.shown)
 	}
 	approval, err := result.approvalFor(p.key)
 	if err != nil {

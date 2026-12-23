@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 )
@@ -27,6 +28,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+	CancelFile string `json:"cancel_file,omitempty"`
  PrintPlan json.RawMessage `json:"print_plan,omitempty"`
 	SaveAsCopy bool `json:"save_as_copy,omitempty"`
  IncludeNotes *bool `json:"include_notes,omitempty"`
@@ -170,6 +172,9 @@ func appRuntime() (string, error) {
 	if err := unpackRuntime(stage); err != nil {
 		return "", err
 	}
+	if packagedPrintPDF() && !printPDFModulesReady(stage) {
+		return "", errors.New("Chybí součásti pro tisk do PDF.")
+	}
 	if err := os.WriteFile(filepath.Join(stage, "ready"), nil, 0600); err != nil {
 		return "", err
 	}
@@ -177,6 +182,32 @@ func appRuntime() (string, error) {
 		return "", err
 	}
 	return target, nil
+}
+
+// Preview-only packages predate C5. Once the bundle ships either print
+// module, both must be present in the extracted runtime, even on cache hits.
+var printPDFModules = [...]string{"print_pdf_plan.py", "print_pdf_stage.py"}
+
+var packagedPrintPDF = sync.OnceValue(func() bool {
+	files, err := zip.NewReader(bytes.NewReader(runtimeZip), int64(len(runtimeZip)))
+	if err == nil {
+		for _, file := range files.File {
+			if file.Name == printPDFModules[0] || file.Name == printPDFModules[1] {
+				return true
+			}
+		}
+	}
+	return false
+})
+
+func printPDFModulesReady(path string) bool {
+	for _, name := range printPDFModules {
+		info, err := os.Stat(filepath.Join(path, name))
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func runtimeReady(path string) bool {
@@ -191,7 +222,7 @@ func runtimeReady(path string) bool {
 			return false
 		}
 	}
-	return true
+	return !packagedPrintPDF() || printPDFModulesReady(path)
 }
 
 func unpackRuntime(stage string) error {
@@ -253,15 +284,32 @@ func runOperation(req request) response {
 }
 
 func runOperationContext(ctx context.Context, req request) response {
-	cmd, err := engineCommandContext(ctx)
+	return runOperationWithProgress(ctx, req, nil)
+}
+
+func runOperationWithProgress(ctx context.Context, req request, report func(exportProgressEvent)) response {
+	var args []string
+	if report != nil {
+		args = append(args, "--export-progress")
+	}
+	cmd, err := engineCommandContext(ctx, args...)
 	if err != nil {
 		return operationError(err.Error())
 	}
+	return executeEngineOperation(ctx, cmd, req, report)
+}
+
+func executeEngineOperation(ctx context.Context, cmd *exec.Cmd, req request, report func(exportProgressEvent)) response {
 	payload, err := json.Marshal(req)
 	if err != nil {
 		return operationError(err.Error())
 	}
 	cmd.Stdin = bytes.NewReader(payload)
+	var progress *exportProgressWriter
+	if report != nil {
+		progress = &exportProgressWriter{report: report}
+		cmd.Stderr = progress
+	}
 	output, err := cmd.Output()
 	if ctx.Err() == context.Canceled {
 		return operationError("Úprava textu byla přerušena. Rozpracovaný text zůstal v otevřené kartě.")
@@ -270,7 +318,17 @@ func runOperationContext(ctx context.Context, req request) response {
 		return operationError("Úprava textu trvala příliš dlouho. Rozpracovaný text zůstal v otevřené kartě.")
 	}
 	if err != nil {
-		return operationError(fmt.Sprintf("Zpracování PDF se nepodařilo spustit.\n%v", err))
+		if progress == nil {
+			return operationError(fmt.Sprintf("Zpracování PDF se nepodařilo spustit.\n%v", err))
+		}
+		message := fmt.Sprintf("Zpracování PDF skončilo chybou.\n%v", err)
+		if !progress.overflow && !bytes.HasPrefix(progress.line, []byte(exportProgressPrefix)) {
+			progress.diagnostics = append(progress.diagnostics, progress.line...)
+		}
+		if diagnostic := strings.TrimSpace(string(progress.diagnostics)); diagnostic != "" {
+			message += "\n" + diagnostic
+		}
+		return operationError(message)
 	}
 	var result response
 	if err := json.Unmarshal(output, &result); err != nil {

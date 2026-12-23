@@ -12,7 +12,7 @@ import (
 	"unsafe"
 )
 
-// Exercise all three property panels on the Win32 UI thread. No PDF engine,
+// Exercise all four conversion panels on the Win32 UI thread. No PDF engine,
 // printer, file picker, user preferences or visible desktop is required.
 func TestExportContextHelpLocalizationPDFPanels(t *testing.T) {
 	runtime.LockOSThread()
@@ -55,6 +55,15 @@ func TestExportContextHelpLocalizationPDFPanels(t *testing.T) {
 	a.beginPanel(idSaveDocumentAs)
 	a.saveAs.build(a, catalog)
 	e, p, s := &a.exportColors, &a.proofColors, &a.saveAs.colors
+	d := &printPreviewDialog{hwnd: h, settingsContent: h}
+	if !a.buildPrintPDFPanel(d) {
+		t.Fatal("print conversion panel")
+	}
+	printPanel, host := &d.pdf.colors, d.pdf.host
+	if !slices.Equal(printPanel.mode.keys, s.mode.keys) || !slices.Equal(printPanel.mode.control.icons, s.mode.control.icons) ||
+		!slices.Equal(printPanel.mode.control.names, s.mode.control.names) || printPanel.mode.handle == s.mode.handle {
+		t.Fatal("print menu differs")
+	}
 	if !slices.Equal(s.mode.keys, e.mode.keys[:4]) || s.mode.key() != "" || s.mode.handle == e.mode.handle || s.mode.handle == p.mode.handle {
 		t.Fatal("Save As must start with preserve colors and own its controls")
 	}
@@ -99,12 +108,23 @@ func TestExportContextHelpLocalizationPDFPanels(t *testing.T) {
 		setText(panel.grayFile.path, "  \""+profile+"\"  ")
 		panel.target.selectKey("fogra39")
 	}
+	setText(printPanel.grayFile.path, profile)
+	printPanel.target.selectKey("fogra39")
 	for _, mode := range pdfConversionMenu(false) {
 		for _, gray := range grayProfiles {
 			for i, dpi := range proofDPIs {
 				for _, repair := range []int{0, 300, 600} {
 					if repair != 0 && mode.mode != "gray" {
 						continue
+					}
+					printPanel.mode.selectKey(mode.exportKey)
+					printPanel.gray.selectKey(gray)
+					host.choices[printPanel.proof].selectIndex(i)
+					host.choices[printPanel.repair].selectIndex(slices.Index(repairDPIs, repair))
+					host.setChecked(printPanel.raster, repair != 0)
+					printChoice, ok := printPanel.selection(host, printPanel.state(host))
+					if !ok {
+						t.Fatal("print choice", mode, gray, dpi, repair)
 					}
 					var first request
 					for _, panel := range []*pdfConversionPanel{e, p, s} {
@@ -121,6 +141,9 @@ func TestExportContextHelpLocalizationPDFPanels(t *testing.T) {
 						chooseCombo(panel.repair, slices.Index(repairDPIs, repair))
 						a.setChecked(panel.raster, repair != 0)
 						state := panel.state(a)
+						if choice, ok := panel.selection(a, state); !ok || choice != printChoice {
+							t.Fatal("print choice differs", choice, printChoice)
+						}
 						checkPDFPanelRows(t, a, tab, panel, mode.mode, gray, repair != 0)
 						req := request{OpenResult: panel == p, View: &viewRequest{HidePlates: []string{"C"}, ProofProfile: "fogra52", ProofDisplay: "gray"}}
 						if panel == e {

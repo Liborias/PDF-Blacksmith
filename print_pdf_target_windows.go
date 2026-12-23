@@ -16,6 +16,7 @@ type printTargetOptions struct {
 }
 
 type printPDFTarget struct {
+	saving   *printPDFSave
 	active   bool
 	geometry []readerPageGeometry
 	layout   printPDFLayout
