@@ -7,6 +7,8 @@ import datetime
 import math
 import struct
 from decimal import Decimal
+from functools import lru_cache, partial
+from itertools import product
 from pathlib import Path
 from zlib import compress
 
@@ -473,13 +475,200 @@ def gray_to_explicit_k(pdf):
     return vector_count, image_count
 
 
+def _sampled_gray_tint(function, components):
+    """Read the linear one-output tint table that pdfwrite emits for DeviceN."""
+    if (not isinstance(function, pikepdf.Stream) or function.get("/FunctionType") != 0
+            or function.get("/Order", 1) != 1):
+        return None
+    try:
+        sizes = tuple(function["/Size"])
+        bits = function["/BitsPerSample"]
+        domain = tuple(map(float, function["/Domain"]))
+        gray_range = tuple(map(float, function["/Range"]))
+        encode = tuple(map(float, function.get("/Encode", [v for size in sizes for v in (0, size - 1)])))
+        decode = tuple(map(float, function.get("/Decode", gray_range)))
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    if (len(sizes) != components or any(type(size) is not int or size < 1 for size in sizes)
+            or type(bits) is not int or bits not in (1, 2, 4, 8, 12, 16, 24, 32)
+            or len(domain) != len(encode) or len(domain) != components * 2
+            or len(gray_range) != 2 or len(decode) != 2
+            or not all(map(math.isfinite, (*domain, *gray_range, *encode, *decode)))
+            or any(low >= high for low, high in zip(domain[::2], domain[1::2]))
+            or gray_range[0] > gray_range[1]):
+        return None
+    try:
+        samples = function.read_bytes()
+    except pikepdf.PdfError:
+        return None
+    if len(samples) != (math.prod(sizes) * bits + 7) // 8:
+        return None
+    maximum_sample = (1 << bits) - 1
+
+    def interpolate(values):
+        axes, stride = [], 1
+        # In a sampled PDF function the first input varies fastest.
+        for i, (value, size) in enumerate(zip(values, sizes, strict=True)):
+            low, high = domain[2*i:2*i + 2]
+            start, end = encode[2*i:2*i + 2]
+            fraction = (min(high, max(low, float(value))) - low) / (high - low)
+            coordinate = min(size - 1, max(0, start + fraction * (end - start)))
+            index = int(coordinate)
+            weight = coordinate - index
+            neighbors = [(index * stride, 1 - weight)]
+            if weight:
+                neighbors.append(((index + 1) * stride, weight))
+            axes.append(neighbors)
+            stride *= size
+
+        sample = 0.0
+        for corner in product(*axes):
+            first = sum(offset for offset, _ in corner) * bits
+            last = first + bits
+            packed = int.from_bytes(samples[first // 8:(last + 7) // 8], "big")
+            value = (packed >> (-last % 8)) & maximum_sample
+            sample += value * math.prod(weight for _, weight in corner)
+
+        gray = decode[0] + sample / maximum_sample * (decode[1] - decode[0])
+        gray = min(gray_range[1], max(gray_range[0], gray))
+        return [round(min(1, max(0, gray)), 8)]
+
+    return interpolate
+
+
+def _device_n_gray_table(space):
+    if not isinstance(space, pikepdf.Array) or len(space) not in (4, 5):
+        return None
+    kind, inks, alternate, function = space[:4]
+    if (kind != pikepdf.Name.DeviceN or alternate != pikepdf.Name.DeviceGray
+            or not isinstance(inks, pikepdf.Array) or not len(inks)
+            or not all(isinstance(ink, pikepdf.Name) and str(ink) not in ("/None", "/All") for ink in inks)):
+        return None
+    table = _sampled_gray_tint(function, len(inks))
+    return (len(inks), table) if table is not None else None
+
+
+def _device_n_image_to_gray(pdf, image, components, tint):
+    """Convert the original samples without compositing an opacity mask."""
+    from PIL import Image
+
+    width, height, bits = (image.get(key) for key in ("/Width", "/Height", "/BitsPerComponent"))
+    soft_mask = image.get("/SMask")
+    if (type(width) is not int or type(height) is not int or min(width, height) < 1
+            or type(bits) is not int or bits not in (1, 2, 4, 8)
+            or image.get("/SMaskInData", 0)
+            or isinstance(soft_mask, pikepdf.Stream) and "/Matte" in soft_mask):
+        return False
+    row_samples = width * components
+    row_bytes = (row_samples * bits + 7) // 8
+    pixel_limit = Image.MAX_IMAGE_PIXELS
+    if pixel_limit is not None and (width * height > pixel_limit or row_bytes * height > 4 * pixel_limit):
+        return False
+
+    maximum_sample = (1 << bits) - 1
+    color_key = image.get("/Mask")
+    key_ranges = ()
+    if isinstance(color_key, pikepdf.Array):
+        if len(color_key) != 2 * components or any(type(value) is not int for value in color_key):
+            return False
+        key_ranges = tuple(zip(color_key[::2], color_key[1::2], strict=True))
+        if any(not 0 <= low <= high <= maximum_sample for low, high in key_ranges):
+            return False
+    try:
+        decoded = tuple(map(float, image.get("/Decode") or (0, 1) * components))
+        samples = image.read_bytes(decode_level=pikepdf.StreamDecodeLevel.all)
+    except (TypeError, ValueError, OverflowError, pikepdf.PdfError):
+        return False
+    if (len(decoded) != 2 * components or not all(map(math.isfinite, decoded))
+            or len(samples) != row_bytes * height):
+        return False
+
+    levels = tuple((start, (end - start) / maximum_sample)
+                   for start, end in zip(decoded[::2], decoded[1::2], strict=True))
+
+    @lru_cache(maxsize=16384)
+    def gray_value(pixel):
+        inputs = [start + scale * sample for (start, scale), sample in zip(levels, pixel, strict=True)]
+        return round(tint(inputs)[0] * 255)
+
+    unpack = None
+    if bits < 8:
+        unpack = tuple(bytes((byte >> shift) & maximum_sample for shift in range(8 - bits, -1, -bits))
+                       for byte in range(256))
+    gray = bytearray(width * height)
+    mask_stride = (width + 7) // 8
+    stencil = bytearray(mask_stride * height) if key_ranges else None
+    for y in range(height):
+        row = samples[y * row_bytes:(y + 1) * row_bytes]
+        if unpack is not None:
+            row = b"".join(unpack[byte] for byte in row)[:row_samples]
+        for x in range(width):
+            pixel = row[x * components:(x + 1) * components]
+            gray[y * width + x] = gray_value(pixel)
+            if stencil is not None and all(low <= value <= high for (low, high), value in
+                                           zip(key_ranges, pixel, strict=True)):
+                stencil[y * mask_stride + x // 8] |= 128 >> (x % 8)
+
+    if stencil is not None:
+        # A multi-channel color key cannot be carried over by matching Gray samples.
+        image.Mask = pdf.make_stream(compress(stencil), Filter=pikepdf.Name.FlateDecode,
+                                     Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image,
+                                     Width=width, Height=height, ImageMask=True, BitsPerComponent=1,
+                                     Interpolate=bool(image.get("/Interpolate", False)))
+    image.write(compress(gray), filter=pikepdf.Name.FlateDecode)
+    image.ColorSpace = pikepdf.Name.DeviceGray
+    image.BitsPerComponent = 8
+    if "/Decode" in image:
+        del image["/Decode"]
+    return True
+
+
+def convert_device_n_images(pdf):
+    """Resolve Gray-alternate DeviceN images still painted after pdfwrite."""
+    images, protected = {}, set()
+    for obj in _walk_streams(pdf, colored_tiles=True):
+        candidates = {}
+        for name, image in obj.get("/Resources", {}).get("/XObject", {}).items():
+            if not isinstance(image, pikepdf.Stream) or image.get("/Subtype") != pikepdf.Name.Image:
+                continue
+            for key in ("/Mask", "/SMask"):
+                if isinstance(mask := image.get(key), pikepdf.Stream):
+                    protected.add(mask.objgen)
+            space = image.get("/ColorSpace")
+            if (not image.get("/ImageMask", False) and isinstance(space, pikepdf.Array)
+                    and len(space) and space[0] == pikepdf.Name.DeviceN):
+                candidates[name] = image
+        if candidates:
+            for args, op in pikepdf.parse_content_stream(obj):
+                if str(op) == "Do" and len(args) == 1:
+                    image = candidates.get(str(args[0]))
+                    if image is not None:
+                        images[image.objgen] = image
+
+    if not images:
+        return False
+    # Keep a shared image's data when a transparency mask uses the same object.
+    mask_roots = (group for obj in _walk_streams(pdf, colored_tiles=True) for group in _soft_mask_roots(obj))
+    for obj in _walk_content_roots(mask_roots, colored_tiles=True, soft_masks=True):
+        protected.update(image.objgen for image in obj.get("/Resources", {}).get("/XObject", {}).values()
+                         if isinstance(image, pikepdf.Stream) and image.get("/Subtype") == pikepdf.Name.Image)
+    changed = False
+    for ident, image in images.items():
+        if ident in protected:
+            continue
+        if table := _device_n_gray_table(image.ColorSpace):
+            changed = _device_n_image_to_gray(pdf, image, *table) or changed
+    return changed
+
+
 def convert_spot_vectors(pdf, space="Gray"):
-    """Resolve simple vector tints when pdfwrite retains a Separation in the output space."""
+    """Resolve vector tints when pdfwrite retains named inks with a process alternate."""
     channels, paints = {"Gray": (1, ("g", "G")), "RGB": (3, ("rg", "RG")), "CMYK": (4, ("k", "K"))}[space]
     device = pikepdf.Name("/Device" + space)
     visited = set()
 
-    def process_tint(spot, value):
+    def process_tint(spot, tints):
+        value, = tints
         domain = spot.get("/Domain", [0, 1])
         tint = min(float(domain[1]), max(float(domain[0]), float(value)))
         weight = tint ** float(spot["/N"])
@@ -491,19 +680,31 @@ def convert_spot_vectors(pdf, space="Gray"):
             result.append(round(min(high, max(low, a + weight * (b-a))), 8))
         return result
 
+    def paint_tint(spot, tints=None):
+        components, apply = spot
+        if tints is None:
+            tints = (1,) * components
+        if len(tints) != components:
+            raise ColorConversionError("Nesouhlasí počet složek přímé barvy v PDF.")
+        return apply(tints)
+
     def walk(obj, resources):
         if obj.objgen in visited:
             return False
         visited.add(obj.objgen)
         spots = {}
-        for name, space in resources.get("/ColorSpace", {}).items():
-            if (isinstance(space, pikepdf.Array) and len(space) == 4
-                    and space[0] == pikepdf.Name.Separation
-                    and space[1] != pikepdf.Name("/None")
-                    and space[2] == device and isinstance(space[3], pikepdf.Dictionary)
-                    and space[3].get("/FunctionType") == 2
-                    and len(space[3].get("/C0", [])) == len(space[3].get("/C1", [])) == channels):
-                spots[name] = space[3]
+        for name, color_space in resources.get("/ColorSpace", {}).items():
+            if not isinstance(color_space, pikepdf.Array) or len(color_space) not in (4, 5):
+                continue
+            kind, inks, alternate, function = color_space[:4]
+            if alternate != device:
+                continue
+            if (kind == pikepdf.Name.Separation and len(color_space) == 4 and inks != pikepdf.Name("/None")
+                    and isinstance(function, pikepdf.Dictionary) and function.get("/FunctionType") == 2
+                    and len(function.get("/C0", [])) == len(function.get("/C1", [])) == channels):
+                spots[name] = 1, partial(process_tint, function)
+            elif kind == pikepdf.Name.DeviceN and (table := _device_n_gray_table(color_space)):
+                spots[name] = table
 
         changed = False
         if spots:
@@ -521,18 +722,18 @@ def convert_spot_vectors(pdf, space="Gray"):
                 elif command == "CS":
                     stroke = spots.get(str(args[0]))
                     if stroke is not None:
-                        instr = (process_tint(stroke, 1), pikepdf.Operator(paints[1]))
+                        instr = (paint_tint(stroke), pikepdf.Operator(paints[1]))
                         local_change = True
                 elif command == "cs":
                     fill = spots.get(str(args[0]))
                     if fill is not None:
-                        instr = (process_tint(fill, 1), pikepdf.Operator(paints[0]))
+                        instr = (paint_tint(fill), pikepdf.Operator(paints[0]))
                         local_change = True
                 elif command in ("SC", "SCN") and stroke is not None:
-                    instr = (process_tint(stroke, args[0]), pikepdf.Operator(paints[1]))
+                    instr = (paint_tint(stroke, args), pikepdf.Operator(paints[1]))
                     local_change = True
                 elif command in ("sc", "scn") and fill is not None:
-                    instr = (process_tint(fill, args[0]), pikepdf.Operator(paints[0]))
+                    instr = (paint_tint(fill, args), pikepdf.Operator(paints[0]))
                     local_change = True
                 elif command in ("G", "RG", "K"):
                     stroke = None
