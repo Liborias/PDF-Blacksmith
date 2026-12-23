@@ -11,6 +11,13 @@ func (a *app) groupKey(msg *winMessage) bool {
 	if (msg.wParam != 'G' && msg.wParam != 'U') || !keyDown(0x11) || keyDown(0x10) || keyDown(0x12) {
 		return false
 	}
+	layer := msg.window == a.layers.list
+	if msg.window != 0 && msg.lParam&(1<<30) == 0 && (layer || msg.window == a.window || msg.window == a.textTool.inline.handle && msg.wParam == 'G') {
+		if plan := a.textGroupAction(layer); plan != nil && (msg.wParam == 'G') == (plan.edit.Operation == "group_objects") {
+			a.runTextGroup(plan)
+			return true
+		}
+	}
 	id := a.groupShortcutID(msg)
 	return id != 0 && a.objectCommand(id, 0)
 }

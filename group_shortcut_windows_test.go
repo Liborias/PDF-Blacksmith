@@ -85,3 +85,70 @@ func TestGroupShortcutContext(t *testing.T) {
 		t.Fatal("Ctrl+U lost underline")
 	}
 }
+
+func TestGroupShortcutWholeObjects(t *testing.T) {
+	parent := newTestRichEdit(t)
+	a := &app{window: parent, mode: idTextTab, view: &documentView{generation: 3}}
+	old := window
+	window = a
+	t.Cleanup(func() { window = old })
+	v := a.view
+	v.app = a
+	v.order, v.rotations = []int{1}, []int{0}
+	pick := textSelection{source: 1, generation: 3, box: "crop"}
+	model := &textPage{Objects: []textRun{{BlockToken: 11, Editable: true, Glyphs: make([]textGlyph, 2)}, {BlockToken: 22, Editable: true, Glyphs: make([]textGlyph, 1)}}}
+	gs := []layoutGlyph{{}, {index: 1}, {run: 1}}
+	a.textTool.pick, a.textTool.model = pick, model
+	a.textTool.flow = textFlow{text: "abc", paragraphs: [][]textLine{{{glyphs: gs}}}}
+	if p := a.textGroupAction(false); p == nil || len(p.selection) != 2 || p.edit.Operation != "group_objects" {
+		t.Fatal("text group")
+	}
+	for _, bad := range [][]layoutGlyph{gs[1:], {gs[0], gs[0], gs[2]}, {{run: 4}}, {{index: -1}}} {
+		if completeGroupText(model, bad) != nil {
+			t.Fatal("invalid glyphs accepted")
+		}
+	}
+	v.mixed = mixedCanvasSelection{pick: pick, text: model, glyphs: gs[:2], items: []pdfObject{{Token: 33}}}
+	if p := a.textGroupAction(false); p == nil || len(p.selection) != 1 || len(p.edit.Tokens) != 1 || p.edit.Tokens[0] != 33 {
+		t.Fatal("mixed group")
+	}
+	model.Objects[0].Block = &storedTextBlock{ID: 1}
+	model.Objects[1].Block = model.Objects[0].Block
+	if a.textGroupAction(false) != nil {
+		t.Fatal("partial stored block")
+	}
+	model.Objects[1].Block = nil
+	v.workingPages = map[int]map[inventoryTarget]workingItemState{1: {{text: 11}: workLocked}}
+	if a.textGroupAction(false) != nil {
+		t.Fatal("locked text")
+	}
+	v.workingPages = nil
+	list, _, _ := createWindow.Call(0, uintptr(unsafe.Pointer(wideString("LISTBOX"))), 0, wsChild, 0, 0, 100, 100, parent, 903, 0, 0)
+	a.layers.list = list
+	a.layers.key = layerPageKey{a.activeTab, 1, 3}
+	row := &inventoryItem{Object: 33}
+	a.layers.rows = []layerTreeRow{{item: row}}
+	sendMessage.Call(list, 0x0180, 0, uintptr(unsafe.Pointer(wideString("shape"))))
+	sendMessage.Call(list, 0x0186, 0, 0)
+	if a.textGroupAction(true) == nil {
+		t.Fatal("mixed layer")
+	}
+	row.Object = 44
+	if a.textGroupAction(true) != nil {
+		t.Fatal("unrelated layer")
+	}
+	v.mixed = mixedCanvasSelection{}
+	a.mode = idObjectsTab
+	a.objects.pick = pick
+	a.objects.items = []pdfObject{{Token: 44, TextGroup: true}}
+	row.TextGroup = true
+	for _, layer := range []bool{false, true} {
+		if p := a.textGroupAction(layer); p == nil || p.edit.Operation != "ungroup_objects" || p.edit.Token != 44 {
+			t.Fatal("split", layer)
+		}
+	}
+	v.generation++
+	if a.textGroupAction(false) != nil || a.textGroupAction(true) != nil {
+		t.Fatal("stale revision")
+	}
+}

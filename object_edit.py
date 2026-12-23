@@ -345,6 +345,8 @@ def describe_objects(page, operators, candidates, *, outlines=True, widgets=True
                     form = page.resources.XObject[operators[draw.first].operands[0]]
                     if form.get("/PBObjectGroup") is True:
                         obj["object_group"] = True
+                        if form.get("/PBTextGroup") is True:
+                            obj["text_group"] = True
                 if mask and outlines:
                     obj["image_mask"] = {"source_bounds": polygon_bounds(mask.source_outline()),
                                          "outline": mask.outline, "shape": mask.shape,

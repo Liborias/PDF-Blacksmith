@@ -18,6 +18,7 @@ type pageInventory struct {
 }
 
 type inventoryItem struct {
+	TextGroup bool `json:"text_group,omitempty"`
 	ID, Kind, Name string
 	Object, Text   int // Existing object and text probe tokens in this page revision.
 	Layers         []string
@@ -280,7 +281,7 @@ func (a *app) appendLayerRows() {
 }
 
 var layerItemNames = map[string]uiMessage{
-	"path": uiVectorShape, "image": uiLayerImage, "form": uiPDFGroup, "group": uiLayerTransparencyGroup,
+	"path": uiVectorShape, "image": uiLayerImage, "form": uiPDFGroup, "object_group": uiPDFGroup, "group": uiLayerTransparencyGroup,
 	"text": uiText, "hidden_text": uiLayerHiddenText, "widget": uiLayerWidget, "shading": uiLayerShading,
 }
 

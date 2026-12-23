@@ -184,6 +184,8 @@ def inspect_page(document, page):
                     kind = "group"
                 token = crops[index].token if index in crops else index if index in candidates else 0
                 item = node(target, parent, index, kind, membership=groups, object_token=token)
+                if kind == "object_group" and xobject.get("/PBTextGroup") is True:
+                    item["text_group"] = True
                 if subtype == pdf.Name.Form:
                     identity = key(xobject)
                     if (identity in ancestors or len(ancestors) >= MAX_DEPTH or "/Ref" in xobject

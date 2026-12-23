@@ -84,7 +84,7 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 	}
 	if len(items) > 0 {
 		user32.NewProc("ClientToScreen").Call(a.layers.list, uintptr(unsafe.Pointer(&at)))
-		if index := a.trackPopupAt(at, 205, items); index >= 0 {
+		if index := a.groupPopup(a.view, true, at, 205, items); index >= 0 {
 			a.toggleWorkingLayer(row, commands[index])
 		}
 	}

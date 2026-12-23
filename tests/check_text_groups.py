@@ -61,7 +61,7 @@ def check_text_groups(work, fonts=None):
         assert bitmap(grouped) == pixels, case
         nodes = dispatch(dict(action="page_inventory", input=str(grouped)))["inventory"]["items"]
         node = next(n for n in nodes if n.get("object") == group["token"])
-        assert node["kind"] == "object_group"
+        assert node["kind"] == "object_group" and node["text_group"] and group["text_group"]
         assert [c["kind"] for c in node["children"]] == ["path"] * len(tokens) + ["text", "text"]
         with Pdf.open(grouped) as pdf:
             assert not pdf.check_pdf_syntax()
