@@ -91,6 +91,20 @@ def check_text_groups(work, fonts=None):
         assert selected["object_tokens"] == [o["token"] for o in objects(restored)[:len(tokens)]], selected
         assert [o["bounds"] for o in objects(restored)] == [panel["bounds"], other["bounds"]]
         if fonts is not None:
+            changed = work / f"{case}-inside.pdf"
+            after = work / f"{case}-inside-split.pdf"
+            replacement = "Delší český text"
+            block = dict(text=replacement, align="left", width=230, height=46, rotation=0,
+                         leading=1.2, tracking=0, origin=[32, 172], selection=[selection(text(grouped)[0])])
+            dispatch(dict(action="text_edit", input=str(grouped), output=str(changed), text_fonts=str(fonts),
+                          text_edit=dict(font="Liberation Sans", size=18, block=block)))
+            current = next(o for o in objects(changed) if o.get("object_group"))
+            result = dispatch(dict(action="object_edit", input=str(changed), output=str(after),
+                                   object_edit=dict(operation="ungroup_objects", token=current["token"])))
+            assert bitmap(after) == bitmap(changed)
+            modified = text(after)
+            assert [r["text"] for r in modified] == [replacement, "Beta", "Outside"]
+            assert result["moved_selection"]["text_tokens"] == [r["block_token"] for r in modified[:2]]
             edited = work / f"{case}-edited.pdf"
             dispatch(dict(action="text_edit", input=str(restored), output=str(edited), text_fonts=str(fonts),
                           text_edit=dict(family=0, size=18, runs=[dict(token=runs[0]["token"], text="Delta")])))

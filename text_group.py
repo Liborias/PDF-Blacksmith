@@ -6,7 +6,7 @@ import pikepdf as pdf
 from object_edit import (ObjectError, STATE, TEXT, draws, object_form, selected_bounds,
                          selected_draws)
 from text_edit import (IDENTITY, TextError, compose, describe_text, instruction,
-                       invert, pikepdf_operators, strike_marks, transform_point, underline_marks)
+                       invert, pikepdf_operators, show_items, strike_marks, transform_point, underline_marks)
 
 INVALID = "Vyberte celé sousedící textové objekty a odemčenou grafiku na jedné stránce."
 
@@ -192,7 +192,9 @@ def split_text(page, ops, candidates, edit, view):
     start = item.first + len(prefix)
     page.obj.Resources = resources
     content = [*ops[:item.first], *prefix, *children, instruction("Q"), *ops[item.end:]]
-    text = [start+i for i, op in enumerate(children, 1) if str(op.operator) in ("Tj", "TJ")]
+    text = [start+i for i, op in enumerate(children, 1)
+            if str(op.operator) in ("Tj", "TJ") and
+            any(isinstance(value, pdf.String) and bytes(value) for value in show_items(op))]
     decorations = {index for token in text
                    for marks in (underline_marks(children, token-start), strike_marks(children, token-start))
                    for index in marks}
@@ -229,3 +231,73 @@ def edit_text_group(document, page, ops, edit, selection, view):
              for key in view.get("track_working_tokens", ())
              if key < 0 or (0 < key <= len(ops) and id(ops[key-1]) in positions)}
     return moved, remap
+
+
+def replacement_target(page, ops, sources, roots, tokens):
+    """Locate the edited occurrence before text_tree clones the selected Form."""
+    owners = {roots.get(t, 0) for t in tokens}
+    groups = [i for i in owners if i and is_text_group(page, ops, {"token": i})]
+    if not groups:
+        return None
+    if len(owners) != 1 or len({id(sources[t][0]) for t in tokens}) != 1:
+        raise TextError("Upravujte vždy text z jedné skupiny.")
+    root = groups[0]
+    first = min(tokens, key=lambda t: sources[t][1])
+    form = page.resources.XObject[ops[root-1].operands[0]]
+    if pdf.unparse_content_stream(sources[first][0]) != pdf.unparse_content_stream(pikepdf_operators(form)):
+        raise TextError("Nejprve vyberte text přímo uvnitř skupiny.")
+    return root, sources[first][1], sources[first][4]
+
+
+def write_group_replacement(document, page, original, commands, target, group):
+    # Only the cloned occurrence may change. The original resource can still
+    # be referenced by other groups or pages.
+    root, show, outer = target
+    call = original[root-1]
+    if not isinstance(call, tuple) or str(call[1]) != "Do":
+        raise TextError("Výskyt skupiny se změnil.")
+    form = page.resources.XObject[call[0][0]]
+    if form.get("/PBTextGroup") is not True:
+        raise TextError("Nelze určit cílovou skupinu.")
+    children = pikepdf_operators(form)
+    matrix, stack, marks = outer, [], 0
+    for pos, op in enumerate(children, 1):
+        name = str(op.operator)
+        if name == "q":
+            stack.append(matrix)
+        elif name == "Q" and stack:
+            matrix = stack.pop()
+        elif name == "cm":
+            matrix = compose(matrix, tuple(map(float, op.operands)))
+        elif name in ("BDC", "BMC"):
+            marks += 1
+        elif name == "EMC":
+            marks -= 1
+        if pos >= show and name in ("ET", "EMC") and not marks:
+            break
+    else:
+        raise TextError("Nelze zachovat pořadí textu ve skupině.")
+    resources = pdf.Dictionary(form.Resources)
+    fonts = pdf.Dictionary(resources.get("/Font", {}))
+    for operands, operator in commands:
+        if str(operator) == "Tf":
+            key = operands[0]
+            font = page.resources.Font[key]
+            if key in fonts and fonts[key] != font:
+                raise TextError("Název písma je ve skupině již obsazen.")
+            fonts[key] = font
+    resources.Font = fonts
+    form.Resources = resources
+    local = [instruction("q"), instruction("cm", *invert(matrix)), *commands, instruction("Q")]
+    form.write(pdf.unparse_content_stream([*children[:pos], *local, *children[pos:]]))
+    page.obj.Contents = document.make_stream(pdf.unparse_content_stream(original))
+    # A longer replacement may extend beyond the old Form crop.
+    boxes = [r["bounds"] for r in describe_text(page)["objects"]
+             if r.get("block") and r["block"]["id"] == group]
+    if boxes:
+        to_form = invert(outer)
+        points = [transform_point(to_form, (x, y)) for l, b, r, t in boxes
+                  for x in (l-1, r+1) for y in (b-1, t+1)]
+        xs, ys = zip(*points)
+        l, b, r, t = map(float, form.BBox)
+        form.BBox = pdf.Array([min(l, *xs), min(b, *ys), max(r, *xs), max(t, *ys)])
