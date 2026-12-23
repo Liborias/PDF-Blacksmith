@@ -42,4 +42,29 @@ func TestInlineReplacementMixedAndManualStyle(t *testing.T) {
 	if inlineReplacementMask(expected, readInlineFormat(h)) != 0 {
 		t.Fatal("undo lost manual style")
 	}
+	sendMessage.Call(h, 0x0454, 0, 0) // EM_REDO
+	if a.inlineValue() != "AřD" {
+		t.Fatalf("redo returned %q", a.inlineValue())
+	}
+	selectInline(h, 1, 2)
+	if inlineReplacementMask(expected, readInlineFormat(h)) != 0 {
+		t.Fatal("redo lost typed style")
+	}
+}
+
+func TestInlineSnapshotPreservesCaretAndSelection(t *testing.T) {
+	h := newTestRichEdit(t)
+	var a app
+	a.textTool.inline.handle = h
+	setText(h, "Žlutý\r\nDruhý řádek")
+	content := a.inlineValue()
+	for _, span := range [][2]int{{0, 0}, {3, 10}, {8, 8}, {16, 16}} {
+		selectInline(h, span[0], span[1])
+		if len(a.inlineRuns(content)) == 0 {
+			t.Fatal("empty snapshot")
+		}
+		if start, end := inlineSelection(h); start != span[0] || end != span[1] || a.inlineValue() != content {
+			t.Fatalf("snapshot changed %v into %d..%d", span, start, end)
+		}
+	}
 }
