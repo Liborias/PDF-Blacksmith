@@ -179,8 +179,11 @@ func (a *app) syncInlineControls(edited uintptr) {
 	start, end := inlineSelection(e.handle)
 	// Without a character selection the Typography commands address the active frame.
 	content := a.inlineValue()
-	clicked := start == end && e.pristine && e.clickedRun != nil && e.clickedOffset == start
-	wholeFrame := !clicked && start == end && content != ""
+	var insertion *inlineTextRun
+	if start == end && (e.clickedRun != nil || e.sourceInsert != nil) {
+		insertion, _ = e.insertionAt(content,start)
+	}
+	wholeFrame := insertion == nil && start == end && content != ""
 	if wholeFrame {
 		sendMessage.Call(e.handle, 0x000b, 0, 0) // WM_SETREDRAW
 		selectInline(e.handle, 0, -1)
@@ -197,10 +200,8 @@ func (a *app) syncInlineControls(edited uintptr) {
 		selectInline(e.handle, start, end)
 		sendMessage.Call(e.handle, 0x000b, 1, 0)
 	}
-	if clicked {
-		format = e.characterFormat(*e.clickedRun, inlineBaseMask|inlineExtraMask)
-	} else if start == end && e.sourceInsert != nil && start == e.sourceInsert.at + len(utf16.Encode([]rune(content))) - len(utf16.Encode([]rune(e.original))) && e.sourceInsertionRuns(content) != nil {
-		format = e.characterFormat(e.sourceInsert.style, inlineBaseMask|inlineExtraMask)
+	if insertion != nil {
+		format = e.characterFormat(*insertion, inlineBaseMask|inlineExtraMask)
 	}
 	e.mixedFormat = inlineBaseMask &^ format.mask
 	metrics := e.typographyFromFormat(format)
@@ -310,6 +311,7 @@ func (a *app) stepInlineSizes(larger bool) {
 		}
 	})
 	if len(changes) > 0 {
+		e.clickedRun, e.sourceInsert = nil, nil
 		sendMessage.Call(e.handle, 0x0458, 0, 0) // EM_STOPGROUPTYPING
 		var endCollection func()
 		if len(changes) > 1 {

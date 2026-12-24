@@ -8,10 +8,15 @@ import "unsafe"
 func (e *inlineTextEditor) replaceTypedCharacter(ch uintptr, native func() uintptr) uintptr {
 	h := e.handle
 	start, end := inlineSelection(h)
-	clicked := e.clickedRun
+	var clicked *inlineTextRun
+	var runs []inlineTextRun
+	var content string
+	if start == end && inlinePrintableUnit(ch) && (e.clickedRun != nil || e.sourceInsert != nil) {
+		content = e.value()
+		clicked, runs = e.insertionAt(content, start)
+	}
 	e.clickedRun = nil
-	insert := clicked != nil && e.pristine && start == end && start == e.clickedOffset &&
-		inlinePrintableUnit(ch)
+	insert := clicked != nil
 	if !insert && !inlineTypedReplacement(ch, start, end) {
 		return native()
 	}
@@ -20,10 +25,17 @@ func (e *inlineTextEditor) replaceTypedCharacter(ch uintptr, native func() uintp
 		return native()
 	}
 	if insert {
-		e.sourceInsert = &inlineInsertion{start, *clicked}
-		// Apply the resolved PDF word style immediately before native input.
+		continuing := e.sourceInsert != nil && clicked == &e.sourceInsert.style
+		if !continuing {
+			e.sourceInsert = &inlineInsertion{at: start, style: *clicked, base: content, runs: runs}
+		}
+		// Reapply only when necessary to preserve native undo coalescing.
 		format := e.characterFormat(*clicked, inlineBaseMask|inlineExtraMask)
-		sendMessage.Call(h, 0x0444, 1, uintptr(unsafe.Pointer(&format)))
+		current := readInlineFormat(h)
+		if !continuing || current.face != format.face || current.height != format.height ||
+			(current.effects^format.effects)&(inlineBold|inlineItalic) != 0 {
+			sendMessage.Call(h, 0x0444, 1, uintptr(unsafe.Pointer(&format)))
+		}
 		return native()
 	}
 	text := [2]uint16{uint16(ch), 0}

@@ -4,7 +4,7 @@ on:
     types: [opened]
     branches: [codex/ui-palette-v6]
   push:
-    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names, integration/exe-object-groups, integration/exe-prepress-tac, integration/exe-pdf-output, integration/exe-text-groups, integration/exe-text-fixes, integration/exe-text-viewport]
+    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names, integration/exe-object-groups, integration/exe-prepress-tac, integration/exe-pdf-output, integration/exe-text-groups, integration/exe-text-fixes, integration/exe-text-viewport, integration/exe-text-baseline]
     paths:
       - docs/pracovni/chatgpt/BUILD_REQUEST.txt
       - docs/pracovni/codex/BUILD_REQUEST.txt
@@ -35,7 +35,7 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/integration/exe-object-groups ] ||
              [ "$GITHUB_REF" = refs/heads/integration/exe-prepress-tac ] ||
              [ "$GITHUB_REF" = refs/heads/integration/exe-pdf-output ] ||
-             [ "$GITHUB_REF" = refs/heads/integration/exe-text-groups ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-fixes ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-viewport ]; then
+             [ "$GITHUB_REF" = refs/heads/integration/exe-text-groups ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-fixes ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-viewport ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-baseline ]; then
             # The regional mirror stalled on optional GUI dependencies.
             if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
               sudo sed -i -E 's#https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' /etc/apt/sources.list.d/ubuntu.sources
@@ -73,7 +73,7 @@ jobs:
 
   verify-object-groups:
     name: Verify the native Windows review executable
-    if: github.ref == 'refs/heads/integration/exe-object-groups' || github.ref == 'refs/heads/integration/exe-prepress-tac' || github.ref == 'refs/heads/integration/exe-pdf-output' || github.ref == 'refs/heads/integration/exe-text-groups' || github.ref == 'refs/heads/integration/exe-text-fixes' || github.ref == 'refs/heads/integration/exe-text-viewport'
+    if: github.ref == 'refs/heads/integration/exe-object-groups' || github.ref == 'refs/heads/integration/exe-prepress-tac' || github.ref == 'refs/heads/integration/exe-pdf-output' || github.ref == 'refs/heads/integration/exe-text-groups' || github.ref == 'refs/heads/integration/exe-text-fixes' || github.ref == 'refs/heads/integration/exe-text-viewport' || github.ref == 'refs/heads/integration/exe-text-baseline'
     needs: build
     runs-on: windows-latest
     timeout-minutes: 18
@@ -131,6 +131,6 @@ jobs:
         run: |
           ./verified-runtime/python.exe -B tests/check_review_exe_windows.py split "review-output/PDFBlacksmith-review-${GITHUB_SHA:0:12}.exe"
       - name: Exercise all three separation conversions from the review EXE
-        if: github.ref == 'refs/heads/integration/exe-prepress-tac' || github.ref == 'refs/heads/integration/exe-pdf-output' || github.ref == 'refs/heads/integration/exe-text-groups' || github.ref == 'refs/heads/integration/exe-text-fixes' || github.ref == 'refs/heads/integration/exe-text-viewport'
+        if: github.ref == 'refs/heads/integration/exe-prepress-tac' || github.ref == 'refs/heads/integration/exe-pdf-output' || github.ref == 'refs/heads/integration/exe-text-groups' || github.ref == 'refs/heads/integration/exe-text-fixes' || github.ref == 'refs/heads/integration/exe-text-viewport' || github.ref == 'refs/heads/integration/exe-text-baseline'
         run: |
           ./verified-runtime/python.exe -B tests/check_review_exe_windows.py separation "review-output/PDFBlacksmith-review-${GITHUB_SHA:0:12}.exe"

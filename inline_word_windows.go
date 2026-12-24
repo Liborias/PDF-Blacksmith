@@ -9,16 +9,24 @@ import (
 type inlineInsertion struct {
 	at    int
 	style inlineTextRun
+	// On a second insertion elsewhere the last verified text, including
+	// its PDF font IDs, becomes the base for the next edit.
+	base string
+	runs []inlineTextRun
 }
 
 // A PDF word can be composed of several show instructions, including a
 // previously inserted character in a substitute font. Count the whole word.
 // At a tie keep the side of the boundary actually clicked.
 func (e *inlineTextEditor) wordStyle(hit int, clicked *inlineTextRun) *inlineTextRun {
-	if e.original == "" {
+	return inlineWordStyle(e.original, e.sourceRuns, hit, clicked)
+}
+
+func inlineWordStyle(content string, runs []inlineTextRun, hit int, clicked *inlineTextRun) *inlineTextRun {
+	if content == "" {
 		return clicked
 	}
-	left, right := inlineClickRange(e.original, hit, 2)
+	left, right := inlineClickRange(content, hit, 2)
 	if hit < left || hit >= right {
 		return clicked
 	}
@@ -28,7 +36,7 @@ func (e *inlineTextEditor) wordStyle(hit int, clicked *inlineTextRun) *inlineTex
 		bold, italic bool
 	}
 	counts := map[face]int{}
-	for _, r := range e.sourceRuns {
+	for _, r := range runs {
 		n := min(right, r.End) - max(left, r.Start)
 		if n <= 0 || r.Font == "" || r.Size <= 0 {
 			continue
@@ -48,26 +56,67 @@ func (e *inlineTextEditor) wordStyle(hit int, clicked *inlineTextRun) *inlineTex
 // reports its display fallback. Any other edit uses native formatting.
 func (e *inlineTextEditor) sourceInsertionRuns(content string) []inlineTextRun {
 	ins := e.sourceInsert
-	if ins == nil || len(e.sourceRuns) == 0 || ins.at < 0 {
+	if ins == nil || ins.at < 0 {
 		return nil
 	}
-	before, after := utf16.Encode([]rune(e.original)), utf16.Encode([]rune(content))
+	base, runs := e.original, e.sourceRuns
+	if ins.runs != nil {
+		base, runs = ins.base, ins.runs
+	}
+	if len(runs) == 0 {
+		return nil
+	}
+	before, after := utf16.Encode([]rune(base)), utf16.Encode([]rune(content))
 	at, n := ins.at, len(after)-len(before)
-	if n <= 0 || at > len(before) || e.sourceRuns[len(e.sourceRuns)-1].End != len(before) ||
+	if n <= 0 || at > len(before) || runs[len(runs)-1].End != len(before) ||
 		!slices.Equal(before[:at], after[:at]) || !slices.Equal(before[at:], after[at+n:]) {
 		return nil
 	}
 	var result []inlineTextRun
-	for _, r := range e.sourceRuns {
+	for _, r := range runs {
 		if r.Start < at {
 			result = appendInlineRun(result, r, r.Start, min(r.End, at))
 		}
 	}
 	result = appendInlineRun(result, ins.style, at, at+n)
-	for _, r := range e.sourceRuns {
+	for _, r := range runs {
 		if r.End > at {
 			result = appendInlineRun(result, r, max(at, r.Start)+n, r.End+n)
 		}
 	}
 	return result
+}
+
+// Resolve the current UTF-16 position without selecting the whole control.
+// Reading RichEdit's substituted display font here would lose the PDF face.
+func (e *inlineTextEditor) insertionAt(content string, at int) (*inlineTextRun, []inlineTextRun) {
+	if e.pristine && (content == e.original || e.original == "") && e.clickedRun != nil && e.clickedOffset == at {
+		return e.clickedRun, e.sourceRuns
+	}
+	runs := e.sourceInsertionRuns(content)
+	if runs == nil {
+		if !e.pristine || content != e.original {
+			return nil, nil
+		}
+		runs = e.sourceRuns
+	}
+	if len(runs) == 0 || at < 0 || at > runs[len(runs)-1].End {
+		return nil, nil
+	}
+	if ins := e.sourceInsert; ins != nil && content != e.original {
+		base := e.original
+		if ins.runs != nil {
+			base = ins.base
+		}
+		if at == ins.at+runs[len(runs)-1].End-len(utf16.Encode([]rune(base))) {
+			return &ins.style, runs
+		}
+	}
+	hit := min(at, runs[len(runs)-1].End-1)
+	for i := range runs {
+		if r := &runs[i]; hit >= r.Start && hit < r.End {
+			return inlineWordStyle(content, runs, hit, r), runs
+		}
+	}
+	return nil, nil
 }
