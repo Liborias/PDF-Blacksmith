@@ -1795,3 +1795,16 @@ Kontrola společného kódu 3af372f5c163 (zdroj EXE před požadavkem na sestave
 ### Návrh dalšího kroku 297.5 · kliknutí a psaní bez označení
 Navodit kliknutí a psaní na začátku, uvnitř a konci textu včetně různých stylů, ověřit skutečné písmo a velikost v PDF i RichEdit, opravit dědění stylu bez potlačení ruční volby. Testovat nativní vstup a výsledek po uložení. Pokud je dostupná, použít původní stránku se zachovanými fonty.
 Navazující samostatné kroky 297.6 stabilní vykreslení při rychlém psaní a výpadku náhledu, 297.7 shoda kliknutí a výšky kurzoru při různém zoomu a DPI, 298.5 sjednotit příkaz a dostupnost pro Ctrl+G, Objekty a Vrstvy a ověřit skutečný výběr titulku a obrázku všemi cestami včetně rozdělení po otevření. Bez změny pořadí kresby, při nepodporované kombinaci uvést konkrétní důvod. Uzavřít až po ruční kontrole. Čítač 0/8, bez nové kompilace EXE.
+
+
+## 24. 12. 2026 · 297.5 · styl při vložení za kurzor
+Schváleno. UI a08e1c373f70 → [19b15f641bd5](https://github.com/Liborias/PDF-Blacksmith/commit/19b15f641bd548a88297eb580abdf8360d59ec4d), společné předání 1922920578e0, Codex 40a1b3e77c30. Před změnou bez otevřeného PR. Bez sloučení a nového EXE. Jde o opravu 297, čítač 0/8.
+
+Při kliknutí do původního textu uchovat styl zasaženého znaku podle rozsahu UTF-16. Při prvním běžném WM_CHAR bez výběru a beze změny polohy jej nastavit na kurzor těsně před nativním vstupem. Změna stylu nebo barvy ruší přenos. Přepis označení, zkratky, dvojice náhradních kódů a nové rámečky mají původní obsluhu. Není řešena náhrada znaků chybějících v podmnožině fontu ani opakovaný klik do rozpracované sazby.
+
+[Windows CI](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51540295219) prošlo včetně TestInlineClickInsertStyle (souřadnice začátku, vnitřku, konce a obou stran hranice stylů, WM_CHAR, řez, font, velikost, barva a Undo). Na UI i dočasné společné kopii prošly go test ./..., kompilace testů Windows amd64 a git diff --check. Při integraci zachovat glyph.glyph.bounds ve výpočtu a v nové testovací sadě použít glyph: layoutGlyph{bounds: ...} místo přímého bounds ve struktuře inlineGlyphPosition. Zachovat předchozí ochranu skupin.
+
+Autor dodal soukromou vzorovou stranu, nepřidávat do repozitáře. Na obou kopiích samostatná kontrola přes text_probe a text_edit s vložením malého c do nadpisu na pozicích 0, 3 a 18. Po otevření výstupů zachován MyriadWebPro-Bold, barva, velikost 26 pt po zaokrouhlení na dvacetiny bodu, syntaxe bez chyb. Písmo a velikost zadány v požadavku podle zdroje, není to průchod přes GUI. Pro 298.5 ověřeno na společné kopii, že nadpis XERIS vrací editable=false, block_token=0 a prázdné face. completeGroupText takový výběr odmítá. Zjistit proč ještě před úpravou tlačítek, nevynucovat editovatelnost naslepo.
+
+### Návrh 297.6
+Stabilizovat vykreslování při rychlém psaní, nedostupném, opožděném či chybném náhledu PDF. Zkontrolovat změny mezi původní stránkou, RichEdit a náhledem včetně udržení viditelného aktuálního textu. Poté samostatně 297.7 a 298.5. Ruční kontrola v příštím společném EXE zůstává otevřená.
