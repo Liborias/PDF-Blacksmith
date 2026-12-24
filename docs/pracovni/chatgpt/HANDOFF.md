@@ -1819,3 +1819,13 @@ Po změně textu dostává okno buď přímo platný náhled, nebo podklad a sou
 
 ### Návrh 297.7
 Prověřit polohu a výšku kurzoru při kliknutí i po začátku psaní, zejména přechod mezi původními znaky PDF a RichEdit, na různých zvětšeních a DPI. Potom 298.5 podle nálezu XERIS.
+
+## 24. 12. 2026 · 297.7 · kurzor při kliknutí a opakovaných editacích
+Autor upřesnil, že se kurzor zmenší a posune nad řádek hlavně po několika úpravách různých textů. UI 541867682839 → c7974884ab92 → 40eeb02b3bbe → [a6fddf50bca7](https://github.com/Liborias/PDF-Blacksmith/commit/a6fddf50bca71b77abe47a1a90a08c57137e148e). Codex 40a1b3e77c30 a společné zdroje 1922920578e0, bez otevřeného PR při zahájení. Oprava 297, čítač 0/8, bez nové integrace na GitHubu nebo sestavení pracovního EXE.
+
+U vodorovné sazby původní pozice podle počátků znaků PDF, výška podle velikosti písma s rozdělením 80/20 kolem účaří. Původní zvýraznění výběru zachováno. Při psaní měřit účaří pomocí samostatného rozsahu TOM v aktuální UTF-16 pozici. Vlastní blikání podle Windows, při nedostupném měření nebo indexech a posunech záloha v RichEdit. Při přechodu mezi bloky obnovit výchozí formát, koncovou značku, posun okna a měřítko. Odložené změny z wmInlineLayout ověřit podle serial. Při příští integraci zachovat rozšířené inlineGlyphPosition.glyph a original, přidat cell, zachovat fokus a transformace výběru společné verze i úpravy 297.5–6. Přenést i změnu obsluhy wmInlineLayout v main_windows.go.
+
+Go test ./..., kompilace testů Windows amd64 i git diff --check prošly na UI a dočasné společné kopii. [Nativní testy Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51547060853) zahrnují 24 cyklů použití stejného RichEdit (9 a 26 pt, před přepnutím 7 pt horní index, posun, Zpět a Znovu), kliknutí, psaní a odmítnutí staré zprávy. Lokální výpočet izolovanými funkcemi nad znaky nadpisu vzorové stránky před a po vložení c ověřil 888 kombinací pozic, šesti měřítek a čtyř hodnot DPI (simulace 96 až 192). Na dočasných kopiích přes společný engine osm střídavých zápisů nadpisu a popisku COMFORT s opětovným načtením, účaří bez posunu a zadané velikosti zachovány. [Kontrola exportu PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51547060843) prošla. Soukromé soubory nenahrány. Původní problém po delším ručním používání nebyl přímo reprodukován. Ověřit v příštím EXE včetně přechodu mezi texty a monitory.
+
+### Návrh 298.5
+Prověřit příčinu chybějícího block_token a editable=false u XERIS, ověřit skutečný výběr s obrázkem a sjednotit Ctrl+G, Objekty i Vrstvy včetně rozdělení po otevření. Zachovat bezpečné pořadí kresby a ochranu PDF. Při nepodporované kombinaci uvést konkrétní důvod.
