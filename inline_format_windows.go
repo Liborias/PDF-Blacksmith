@@ -57,6 +57,10 @@ type inlineTextRun struct {
 }
 
 func (a *app) inlineValue() string {
+	return a.textTool.inline.value()
+}
+
+func (e *inlineTextEditor) value() string {
 	// RichEdit counts one UTF-16 unit per paragraph break internally.
 	const capacity = 8002
 	buf := make([]uint16, capacity)
@@ -65,7 +69,7 @@ func (a *app) inlineValue() string {
 		defaultChar, used      uintptr
 	}
 	request := getTextEx{bytes: capacity * 2, codePage: 1200}
-	sendMessage.Call(a.textTool.inline.handle, 0x045e, uintptr(unsafe.Pointer(&request)), uintptr(unsafe.Pointer(&buf[0])))
+	sendMessage.Call(e.handle, 0x045e, uintptr(unsafe.Pointer(&request)), uintptr(unsafe.Pointer(&buf[0])))
 	return strings.ReplaceAll(syscall.UTF16ToString(buf), "\r", "\n")
 }
 

@@ -191,7 +191,7 @@ func (a *app) clearInlineFrames() {
 	e.visible, e.pristine, e.mouseSelecting = false, false, false
 	e.mixedFormat = 0
 	e.glyphPositions = nil
-	e.sourceRuns, e.clickedRun = nil, nil
+	e.sourceRuns, e.clickedRun, e.sourceInsert = nil, nil, nil
 	if e.handle != 0 {
 		showWindow.Call(e.handle, 0)
 	}
@@ -717,7 +717,7 @@ func (a *app) resumeTextPick(pick textSelection) func() {
 		if position < 0 || position >= len(a.view.order) {
 			return
 		}
-		pick.source, pick.generation, pick.mode = a.view.order[position], a.view.generation, textBlock
+		pick.source, pick.generation = a.view.order[position], a.view.generation
 		a.selectText(pick)
 	}
 }

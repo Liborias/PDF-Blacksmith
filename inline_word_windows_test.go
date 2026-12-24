@@ -13,7 +13,7 @@ func TestInlineWordPDFStyle(t *testing.T) {
 		if s.Font != bold.Font || !s.Bold || s.Size != 26 {
 			t.Fatal(i, s)
 		}
-		e.sourceInsert = &inlineInsertion{i, *s}
+		e.sourceInsert = &inlineInsertion{at: i, style: *s}
 	}
 	e.sourceInsert.at = 4
 	runs := e.sourceInsertionRuns("😀Cečín ík")

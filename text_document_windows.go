@@ -371,7 +371,9 @@ func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, rotation 
 		}
 		return textFlow{text: value.String(), bounds: line.bounds, paragraphs: [][]textLine{{line}}}, nil
 	}
-	if pick.mode == textBlock || pick.caretGesture {
+	// A point edit must not acquire the baseline of a nearby title just
+	// because both rows share a margin. Stored blocks were resolved above.
+	if pick.paragraphRequested || pick.mode == textBlock && !pick.automatic && !pick.caretGesture {
 		return paragraphOrCellAt(glyphs, seed, pick.paragraphRequested), nil
 	}
 	// One PDF show instruction can cover several columns. Pick the connected
