@@ -1860,3 +1860,15 @@ Ověřena shoda 29 souborů s lokální kopií. Windows 51551188266 a export 515
 
 ### Další krok
 Ruční průchod v tomto EXE zatím neověřen. Opakovaně střídat různě velké texty, kliknout dovnitř a psát, sledovat font, velikost, účaří kurzoru a blikání. Ověřit XERIS a obrázek přes Ctrl+G, nástroj Objekt i Vrstvy, přesun, historii, uložení, otevření a Ctrl+U.
+
+## 24. 12. 2026 · 297.8 a 298.6 · opravy po ruční zkoušce 5220bd6bb396
+
+UI 03c6cfde4b46 → [64528b8ac87b](https://github.com/Liborias/PDF-Blacksmith/commit/64528b8ac87bf030ccdac674209f5c676434e883). Codex 40a1b3e77c30. Příští společnou verzi stavět na integration/exe-text-fixes 2d8eb46735c7. Opravy stávajících kroků, čítače 0/8, bez nové integrace či EXE. F1 pozastaveno.
+
+Zkouška autora ukázala Calibri v Ceníku, kurzor nad vybraným slovem, růžové stopy do lišty a rozdílné cíle Vrstvy a plátna po seskupení. Doplněna pravidla v CODEX_MASTER_v6.0.md. Při kliknutí vyhodnotit celé slovo v UTF-16, většinový font, řez a velikost. Při shodě hlasů zachovat zasažený znak. Během souvislého vložení zachovat klíče původních PDF fontů i při náhradě v RichEdit. Změna formátu má přednost, složitější změny používají nativní čtení. Dvojklik šipkou aktivuje textový kurzor, běžný dvojklik textovým kurzorem zůstává pro slovo. Přesahy aktivního editoru směrovat zpět na plátno, měřit šířku bez přesunu okna, přemístit bez kopírování pixelů a překreslit po nastavení ořezu. Při další integraci zachovat ovládání úchytů Codexu, inlineGlyphPosition.glyph a transformace výběru.
+
+Text ve vnořené průhlednosti po seskupení ztrácel group_owner. Dočasný průzkum PDFium nyní sleduje nadřazený výskyt PBTextGroup přes více úrovní. Vnořený text ve Vrstvách směrovat na tentýž kořen jako na plátně, nezapočítat do cizího samostatného textu. Samostatnou úpravu obsahu vnořeného Form tím nepovolovat. Zachovat MemberOrder a přetahování na společné větvi.
+[Windows RichEdit a skupiny](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51584557518) prošly včetně TestInlineWordAfterNativeFallback, TestInlineWordPDFStyle a TestInlineGroupedTextIdentity. Na UI i lokální společné kopii prošly Go, kompilace testů Windows x64, check_text_groups, check_page_inventory, osm střídavých zápisů a kontrola XERIS při 100/200/400 %. Na místním vzorku výskyt 831/563/9 po přesunu a znovuotevření 833/563/9, jiný text Armatury 627 samostatný. Ceník v PDF Myriad Web Pro Bold 26 pt. Ruční průchod v novém Windows EXE zatím neověřen.
+
+### Návrh dalšího kroku
+Doplnit nativní test průchodu přes skutečné zprávy myši a vykreslení okna při 221 %. Střídat Ceník a sousední řádek, ověřit polohu kurzoru, dvojklik a nedotčené pixely nad plátnem, obousměrně vyzkoušet skupinu z panelu i přes titulek. Před případným předčasným EXE samostatně schválit výjimku a integraci.
