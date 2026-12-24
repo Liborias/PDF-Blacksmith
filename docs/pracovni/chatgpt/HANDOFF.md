@@ -1937,3 +1937,12 @@ Uživatel po 6287bd3a2686 potvrdil zlepšení a nahlásil černý blikající ku
 
 ### Další krok
 Po schválení uživatelem přenést pouze 297.11 na aktuální integration/exe-text-baseline se zachováním odlišností a připravit mimořádné pracovní EXE. Ověřit střídání buněk, psaní a kliknutí zpět do řádku při 221 %, zvlášť po smazání a nahrazení výběru.
+
+## 24. 12. 2026 · Společné pracovní EXE 297.11
+
+Schválená výjimka pro dvojitý kurzor a velikost písma při vkládání do řádku tabulky. UI 05528b60e7f6cf6a2b508ab348d6335ebdc52b94, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, merge-base 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl UI +281 / Codex +44. Navázáno na edb1c072efcdeb5d9ddbe582c6de50aca802bebc se stejným Codexem. Přeneseno šest souborů změny 0788ad5ccaf1406556c6233bf9be252c8cee3716. Překryv inline_original_windows.go řešen zachováním vykreslení výběru i mimo fokus a potlačením systémového kurzoru pouze v aktivním editoru. Znovu nepřenášet 297.11. Žádné sloučení celých větví, žádná aktivace rozpracovaných funkcí.
+
+Integrace a11ecfa66b452aecd09bddd9c247b57061fa622a, build 21739a049c0fd922b56c2b49bd0df23d10d8c51e, větev integration/exe-text-baseline. [Kontrola ve Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51635218611) úspěšná. PDFBlacksmith-review-21739a049c0f.exe, 77 598 208 B, SHA-256 1be405b1d0ae124f9fb916117a1113542aa4412ca1a0812a34f51c7bcfe54b21. Go a kompilace testů Windows x64 prošly, zdrojová UI sada 30/30, stažený balíček a moduly ověřeny, 172/172 regresí PDF, skupiny, nativní rozdělení a tři režimy separací prošly. F1 pozastaveno, čítače 0/8, bez veřejného vydání.
+
+### Další krok
+Ruční zkouška v uživatelově PDF při 221 %. Střídat tučné a běžné řádky, vrátit kurzor kliknutím, vložit znaky, smazat a přepsat výběr. Ověřit jediný kurzor a velikost textu při psaní i po znovuotevření. Přesná kresba z vloženého písma se uplatní při jednoduchém vložení, pro složitější úpravy zůstává standardní cesta.
