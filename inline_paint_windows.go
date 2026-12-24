@@ -29,7 +29,16 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 				return result
 			})
 		}
+		if hwnd == e.handle && message == 0x0113 && wParam == inlineCaretTimer {
+			if e.caretBlink.active {
+				e.caretBlink.off = !e.caretBlink.off
+				invalidate(hwnd)
+			}
+			return 0
+		}
 		if message == 0x0008 { // WM_KILLFOCUS
+			e.stopCaretBlink()
+			invalidate(hwnd)
 			e.caretHidden = false
 			if e.visible && !a.textSettingsFocus(wParam) && wParam != 0 {
 				postMessage.Call(a.window, wmInlineCommit, uintptr(e.serial), 0)
@@ -87,15 +96,13 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 						if e.pristine {
 							copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
 								uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
+							e.stopCaretBlink()
 							a.paintOriginalInline(dc)
 						} else {
-							if e.caretHidden {
-								user32.NewProc("ShowCaret").Call(hwnd)
-								e.caretHidden = false
-							}
 							if !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
 								sendMessage.Call(hwnd, 0x0318, dc, 4|8)
 							}
+							a.paintTypingCaret(dc)
 						}
 						user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 						return 0

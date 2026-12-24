@@ -56,6 +56,8 @@ type inlineTextEditor struct {
 	sourceRuns            []inlineTextRun
 	clickedRun            *inlineTextRun
 	clickedOffset         int
+	caretAffinity         int
+	caretBlink            inlineCaretBlink
 	pristine, caretHidden bool
 	mouseSelecting        bool
 	mouseAnchor           int
@@ -183,6 +185,7 @@ func (a *app) clearInlineFrames() {
 	e.serial++
 	e.capture.close()
 	e.composite.close()
+	e.stopCaretBlink()
 	e.visible, e.pristine, e.mouseSelecting = false, false, false
 	e.mixedFormat = 0
 	e.glyphPositions = nil
@@ -512,6 +515,7 @@ func (a *app) layoutInlineEditor() {
 	if frame == nil || !frame.editable || e.loading || e.handle == 0 {
 		if e.visible && frame != nil && !frame.editable {
 			showWindow.Call(e.handle, 0)
+			e.stopCaretBlink()
 			e.visible = false
 		}
 		return
@@ -521,6 +525,7 @@ func (a *app) layoutInlineEditor() {
 	if source == 0 || v.generation != p.pick.generation || a.full || a.commandBar.hand || p.dim[0] <= 0 || a.mode != idTextTab || v.contentMove.activePixels(a.scale(4)) {
 		if e.visible {
 			showWindow.Call(e.handle, 0)
+			e.stopCaretBlink()
 			e.visible = false
 		}
 		return
@@ -581,6 +586,7 @@ func (a *app) layoutInlineEditor() {
 	if clip.right <= clip.left || clip.bottom <= clip.top {
 		if e.visible {
 			showWindow.Call(e.handle, 0)
+			e.stopCaretBlink()
 			e.visible = false
 		}
 		return
