@@ -1883,3 +1883,16 @@ Rozsah je kontrola zpráv, dat a vykreslení ve skrytém okně se syntetickými 
 
 ### Návrh dalšího kroku
 Po schválení výjimky při 0/8 připravit návrh mimořádného společného Windows EXE pro 297.8–9 a 298.6–7. Porovnat větve a souběžné změny, předložit konkrétní integraci ke schválení. Ručně ověřit na skutečném PDF při 221 % a uživatelově DPI.
+
+## 24. 12. 2026 · Návrh mimořádného EXE 297.8–9 a 298.6–7
+
+Autor schválil výjimku z intervalu při 0/8 a přípravu návrhu. Vlastní sloučení čeká na schválení. UI 67b51e64f3cb82518a987ecf46f1e8d78ba83cc9 (poslední kód 5badf62fe52edb3f5d3696352ef6bf0b2852a14b), Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společný základ integration/exe-text-fixes 2d8eb46735c7327dc03893cd55b17868a2b75aa9. UI a Codex mají předka 5bfa563a42ec6340253be85bccd13ce04aa69464, samostatně 274 a 44 commitů. UI a společná větev mají předka b7625b5210ba98a06eab35f2b0c0e87426d1f01e, samostatně 6 a 80 commitů. Codex je celý ve společném základu. Od EXE 5220bd6bb396 (51551625829) tam přibyla jen dvě předání. Bez otevřeného PR a aktivního běhu push na těchto hlavách. V dostupné pracovní kopii se všech 19 souborů UI mimo HANDOFF shoduje s GitHubem. Lokální společná kopie obsahuje dříve vyzkoušené úpravy. Nepublikovanou práci na jiném počítači nelze ověřit.
+
+Po souhlasu vytvořit backup/before-viewport-2d8eb467 a integration/exe-text-viewport z 2d8eb46735c7, připojit historii UI včetně tohoto předání. Ponechat main a kód obou pracovních větví oddělené. Zahrnout převzetí písma ze slova, dvojklik, ořez editoru, identitu textu ve skupině, doplněnou specifikaci a nativní testy. Neotvírat F1 ani měnit ochrany výstupu PDF.
+
+Kontrola git apply --check proti společnému kódu ukázala tři soubory vyžadující přizpůsobení. V inline_paint_windows.go zachovat přednost úchytů, otáčení a paintSelectionTransformFrame uvnitř ořezu. V layers_windows.go doplnit selectionObject při zachování MemberOrder, výběru členů, přetahování a zámků. V page_inventory.py přidat selection_group na vnořené texty, zachovat pořadí a cesty členů. Další společné cesty canvas_content_windows.go, canvas_selection_windows.go, inline_format_windows.go, inline_original_windows.go, inline_text_windows.go, text_document_windows.go a text_edit.py prošly kontrolou přenosu. Zachovat inlineGlyphPosition.glyph a original. Sladit oba záznamy v HANDOFF, doplnit filtry nové větve pro testy i následnou kontrolu EXE.
+
+Úspěšné UI kontroly 51584557518 a 51586876774 (26/26). Dříve prošly Go a překlad testů Windows x64 v obou kopiích. Po schválení zopakovat společné testy na Windows, kontrolu exportu, lokálně vzorek XERIS a Ceník. Po úspěchu vyžádat Windows x64, ověřit stažený ZIP, SHA-256, moduly, PDF regrese, skupiny, rozdělení a separace. Předat přímý odkaz, zaznamenat do obou předání. Ručně ověřit při 221 % na skutečné stránce. Čítače 0/8.
+
+### Návrh dalšího kroku
+Po schválení této konkrétní kombinace provést integraci, kontroly a sestavení v jednom kroku.
