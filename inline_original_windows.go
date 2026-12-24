@@ -55,10 +55,8 @@ func (a *app) paintOriginalInline(dc uintptr) {
 	if focus != e.handle {
 		return
 	}
-	if !e.caretHidden {
-		hide := user32.NewProc("HideCaret")
-		hidden, _, _ := hide.Call(e.handle)
-		e.caretHidden = hidden != 0
+	if e.handle != 0 {
+		e.suppressNativeCaret()
 	}
 	start, end := inlineSelection(e.handle)
 	var caret rect
@@ -98,10 +96,10 @@ func (a *app) paintOriginalInline(dc uintptr) {
 func (a *app) originalInlineMouse(message uint32, x, y int32) bool {
  e:=&a.textTool.inline
  if message==0x0215 {e.mouseSelecting=false;return false}
- if !e.pristine {return false}
+ if !e.pristine && len(e.rowStops)==0 {return false}
  switch message {
  case 0x0201,0x0203:
-  offset:=a.originalInlinePosition(x,y)
+  offset:=a.inlineMouseOffset(x,y)
   now,_,_:=user32.NewProc("GetMessageTime").Call()
   delay,_,_:=user32.NewProc("GetDoubleClickTime").Call()
   shift:=keyDown(0x10)
@@ -128,7 +126,7 @@ func (a *app) originalInlineMouse(message uint32, x, y int32) bool {
   return true
  case 0x0200,0x0202:
   if e.mouseSelecting {
-   offset:=a.originalInlinePosition(x,y)
+   offset:=a.inlineMouseOffset(x,y)
    left,right:=min(e.mouseAnchor,offset),max(e.mouseAnchor,offset)
    if e.mousePhase>1 {
     l,r:=inlineClickRange(a.inlineValue(),offset,e.mousePhase)

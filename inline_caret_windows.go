@@ -63,8 +63,8 @@ func (a *app) typingCaret() (rect, bool) {
 	}
 	f := readInlineFormat(e.handle)
 	if ins := e.sourceInsert; ins != nil && start > ins.at {
-		if runs := e.sourceInsertionRuns(a.inlineValue()); len(runs)>0 {
-			for _,r := range runs {
+		if runs := e.sourceInsertionRuns(a.inlineValue()); len(runs) > 0 {
+			for _, r := range runs {
 				if r.Start < start && start <= r.End {
 					f = e.characterFormat(r, inlineBaseMask|inlineExtraMask)
 					break
@@ -92,6 +92,13 @@ func (a *app) paintTypingCaret(dc uintptr) {
 		return
 	}
 	r, ok := a.typingCaret()
+	if len(e.rowStops) > 0 {
+		start, end := inlineSelection(e.handle)
+		if start == end && start >= 0 && start < len(e.rowStops) {
+			r = e.rowStops[start]
+			ok = true
+		}
+	}
 	if !ok {
 		e.stopCaretBlink()
 		if e.caretHidden {
@@ -100,13 +107,7 @@ func (a *app) paintTypingCaret(dc uintptr) {
 		}
 		return
 	}
-	if !e.caretHidden {
-		hidden, _, _ := user32.NewProc("HideCaret").Call(e.handle)
-		if hidden == 0 {
-			return
-		}
-		e.caretHidden = true
-	}
+	e.suppressNativeCaret()
 	b := &e.caretBlink
 	start, _ := inlineSelection(e.handle)
 	if !b.active || b.area != r || b.offset != start {
@@ -133,6 +134,7 @@ func (a *app) loadInlineFrameText(content string, runs []inlineTextRun) {
 		user32.NewProc("ShowCaret").Call(e.handle)
 		e.caretHidden = false
 	}
+	e.rowStops = nil
 	e.dpi, e.textPixels = 0, 0
 	e.mouseSelecting = false
 	setText(e.handle, multiline(content))
@@ -144,4 +146,27 @@ func (a *app) loadInlineFrameText(content string, runs []inlineTextRun) {
 	selectInline(e.handle, 0, 0)
 	var origin point
 	sendMessage.Call(e.handle, 0x04de, 0, uintptr(unsafe.Pointer(&origin))) // EM_SETSCROLLPOS
+}
+
+// RichEdit can recreate or show its caret after a character or a format
+// change. HideCaret is counted, so only hide a newly visible native caret.
+func (e *inlineTextEditor) suppressNativeCaret() {
+	var info struct {
+		size, flags                               uint32
+		active, focus, capture, menu, move, caret uintptr
+		bounds                                    rect
+	}
+	info.size = uint32(unsafe.Sizeof(info))
+	tid, _, _ := kernel32.NewProc("GetCurrentThreadId").Call()
+	ok, _, _ := user32.NewProc("GetGUIThreadInfo").Call(tid, uintptr(unsafe.Pointer(&info)))
+	if ok != 0 {
+		if info.caret != e.handle || info.flags&1 == 0 {
+			return
+		} // GUI_CARETBLINKING
+	} else if e.caretHidden {
+		return
+	}
+	if hidden, _, _ := user32.NewProc("HideCaret").Call(e.handle); hidden != 0 {
+		e.caretHidden = true
+	}
 }

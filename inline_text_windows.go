@@ -18,6 +18,7 @@ type inlineTextFrame struct {
 }
 
 type inlineTextEditor struct {
+	rowStops []rect
 	sourceInsert *inlineInsertion
 	handle                uintptr
 	frames                []inlineTextFrame
