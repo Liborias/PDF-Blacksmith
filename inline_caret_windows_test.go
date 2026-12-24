@@ -117,3 +117,18 @@ func TestInlineCaretAcrossFrameEdits(t *testing.T) {
 		sendMessage.Call(h, 0x0102, '2', 1)
 	}
 }
+
+func TestInlineCaretRejectsPreviousFrameLayout(t *testing.T) {
+	var a app
+	a.busy = true
+	e := &a.textTool.inline
+	e.serial, e.layoutPosted = 42, true
+	a.receiveInlineLayout(a.textTool.baselineShift, 41)
+	if !e.layoutPosted {
+		t.Fatal("late baseline update consumed new frame layout")
+	}
+	a.receiveInlineLayout(e.handle, 42)
+	if e.layoutPosted {
+		t.Fatal("current frame layout ignored")
+	}
+}

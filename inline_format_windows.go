@@ -510,6 +510,14 @@ func (a *app) formatInlineParagraph(style inlineTextStyle) {
 	selectInline(e.handle, start, end)
 }
 
+// Do not apply a delayed size or baseline command to a different PDF frame.
+func (a *app) receiveInlineLayout(control, serial uintptr) {
+	e := &a.textTool.inline
+	if e.layoutPosted && uintptr(e.serial) == serial {
+		a.finishInlineLayout(control)
+	}
+}
+
 func (a *app) finishInlineLayout(control uintptr) {
 	p, e := &a.textTool, &a.textTool.inline
 	e.layoutPosted = false

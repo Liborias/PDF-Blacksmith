@@ -526,7 +526,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		a.commitInlineOnBlur(wParam)
 		return 0
 	case wmInlineLayout:
-		a.finishInlineLayout(wParam)
+		a.receiveInlineLayout(wParam, lParam)
 		return 0
 	case wmPropertyReadoutLayout:
 		a.propertyLayoutQueued = false

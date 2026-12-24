@@ -183,6 +183,7 @@ func (a *app) clearInlineFrames() {
 	e.frames, e.active = nil, -1
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
+	e.layoutPosted = false
 	e.capture.close()
 	e.composite.close()
 	e.stopCaretBlink()
@@ -299,6 +300,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.mixedFormat = 0
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
+	e.layoutPosted = false
 	e.clickSeries=inlineClickSeries{}
 	e.mousePhase=0
 	if frame.newBounds != nil {
@@ -683,7 +685,7 @@ func (a *app) inlineControlChange(handle uintptr) {
 		}
 		if !e.layoutPosted {
 			e.layoutPosted = true
-			postMessage.Call(a.window, wmInlineLayout, handle, 0)
+			postMessage.Call(a.window, wmInlineLayout, handle, uintptr(e.serial))
 		}
 	}
 }
