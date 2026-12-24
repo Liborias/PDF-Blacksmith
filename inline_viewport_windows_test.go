@@ -97,11 +97,25 @@ func TestInlineMouseViewport221(t *testing.T) {
 			gdi32.NewProc("RestoreDC").Call(target.dc, saved)
 		}
 		paint()
-		cx := int32(math.Round(float64(34)*2.21 + 1e-8))
+		cx := int32(math.Round(34 * 2.21))
 		if pixel(cx, y) != uintptr(selectionColor.win()) || pixel(cx+1, y) != uintptr(paper.win()) {
 			t.Fatalf("caret frame %d at %d,%d pixels %x %x", i, cx, y, pixel(cx, y), pixel(cx+1, y))
 		}
-		selectInline(h, 0, len(line))
+		// Inspect the whole visible stem, including both ends at the viewport edge.
+		first := int32(math.Round(top * 2.21))
+		last := first + int32(math.Round(size*2.21))
+		for yy := int32(0); yy < 180; yy++ {
+			want := yy >= max(first, v.viewport.top) && yy < last
+			if (pixel(cx, yy) == selectionColor.win()) != want {
+				t.Fatalf("frame %d caret y=%d expected %d..%d", i, yy, first, last)
+			}
+		}
+		e.clickSeries = inlineClickSeries{}
+		sendMessage.Call(h, 0x0203, 1, pt)
+		sendMessage.Call(h, 0x0202, 0, pt)
+		if l, r := inlineSelection(h); l != 0 || r != len(line) {
+			t.Fatalf("text double click %d..%d", l, r)
+		}
 		paint()
 		if pixel(x, y) == uintptr(paper.win()) || pixel(x, y) == uintptr(bar.win()) {
 			t.Fatal("missing tint", i)
@@ -126,6 +140,9 @@ func TestInlineCaptionLayerRoundTrip(t *testing.T) {
 	}
 	defer destroyWindow.Call(list)
 	a := &app{dpi: 96, mode: idObjectsTab, window: host}
+	old := window
+	window = a
+	defer func() { window = old }()
 	v := &documentView{app: a}
 	a.view = v
 	v.order, v.rotations = []int{1}, []int{0}
