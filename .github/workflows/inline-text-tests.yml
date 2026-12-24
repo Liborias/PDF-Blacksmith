@@ -1,7 +1,7 @@
 name: Blacksmith inline text and group shortcuts
 on:
   push:
-    branches: [chatgpt/ui-review, integration/exe-text-groups, integration/exe-text-fixes]
+    branches: [chatgpt/ui-review, integration/exe-text-groups, integration/exe-text-fixes, integration/exe-text-viewport]
     paths:
       - '.github/workflows/inline-text-tests.yml'
       - 'inline*.go'

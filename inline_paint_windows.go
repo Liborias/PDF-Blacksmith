@@ -64,6 +64,23 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 				}
 			}
 			_, selectingArea := view.canvasRegionMode()
+			if !selectingArea && (message == 0x0201 || message == 0x0203) && canvasSelectionChange() == replaceSelection && !keyDown(0x12) {
+				pick := view.textAt(x,y)
+				// A tall RichEdit window may cover the next PDF line. Never snap
+				// a click there back onto the previous source frame.
+				if e.pristine && pick.source != 0 && a.inlineFrameAt(pick) != e.active {
+					if view.canvasPointer(message,x,y) { return 0 }
+				}
+				if message == 0x0203 && !a.canvasTextCursor && a.textTool.mode == textObject {
+					a.canvasTextCursor = true
+					a.textTool.explicitParagraph = false
+					a.syncTextSelectionModes()
+					e.clickSeries = inlineClickSeries{}
+					if a.originalInlineMouse(0x0201,x,y) { return 0 }
+					result,_,_:=defSubclass.Call(hwnd,0x0201,wParam,lParam)
+					return result
+				}
+			}
 			ordinaryText:=a.canvasTextCursor && !selectingArea && a.textTool.mode==textObject && !keyDown(0x11) && !keyDown(0x12)
 			// Native RichEdit handles keyboard and ordinary modified-text
 			// selection; the pristine PDF overlay uses glyph coordinates.
@@ -103,23 +120,7 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 					var info paintInfo
 					dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 					if dc != 0 {
-						x, y := clip.left-e.rect.left, clip.top-e.rect.top
-						if e.pristine {
-							copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
-								uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
-							e.stopCaretBlink()
-							a.paintOriginalInline(dc)
-							saved, _, _ := gdi32.NewProc("SaveDC").Call(dc)
-							surfaceOrigin.Call(dc, uintptr(-e.rect.left), uintptr(-e.rect.top), 0)
-							a.view.paintSelectionTransformFrame(dc)
-							gdi32.NewProc("RestoreDC").Call(dc, saved)
-
-						} else {
-							if !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
-								sendMessage.Call(hwnd, 0x0318, dc, 4|8)
-							}
-							a.paintTypingCaret(dc)
-						}
+						a.paintInlineWindow(dc)
 						user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 						return 0
 					}
@@ -231,4 +232,30 @@ func (e *inlineTextEditor) paintInlineComposite(dc, canvas uintptr, viewport rec
 	}
 	ok, _, _ := copySurface.Call(dc, uintptr(x), uintptr(y), w, h, dst, 0, 0, 0x00cc0020)
 	return ok != 0
+}
+
+// Paint in child coordinates with the same viewport clip for the original
+// page, live preview, selection and caret.
+func (a *app) paintInlineWindow(dc uintptr) {
+	e, surface := &a.textTool.inline, &a.view.canvas
+	hwnd, clip := e.handle, e.clip
+	w, h := clip.right-clip.left, clip.bottom-clip.top
+	x, y := clip.left-e.rect.left, clip.top-e.rect.top
+	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(x), uintptr(y), uintptr(x+w), uintptr(y+h))
+	if e.pristine {
+		copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
+			uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
+		e.stopCaretBlink()
+		a.paintOriginalInline(dc)
+		saved, _, _ := gdi32.NewProc("SaveDC").Call(dc)
+		surfaceOrigin.Call(dc, uintptr(-e.rect.left), uintptr(-e.rect.top), 0)
+		a.view.paintSelectionTransformFrame(dc)
+		gdi32.NewProc("RestoreDC").Call(dc, saved)
+
+	} else {
+		if !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
+			sendMessage.Call(hwnd, 0x0318, dc, 4|8)
+		}
+		a.paintTypingCaret(dc)
+	}
 }

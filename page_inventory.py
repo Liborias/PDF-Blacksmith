@@ -222,6 +222,13 @@ def inspect_page(document, page):
                             from text_group import is_caption
                             if is_caption(xobject):
                                 children[0]["object"] = token
+                        if root and token and item.get("text_group"):
+                            pending = children.copy()
+                            while pending:
+                                child = pending.pop()
+                                if child["kind"] == "text":
+                                    child["selection_group"] = token
+                                pending.extend(child.get("children", ()))
                         item["children"] = children
 
         if (root or orderable) and candidates:

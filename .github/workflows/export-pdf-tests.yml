@@ -1,7 +1,7 @@
 name: Blacksmith PDF export integration
 on:
   push:
-    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-prepress-tac, integration/exe-pdf-output, integration/exe-text-groups, integration/exe-text-fixes]
+    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-prepress-tac, integration/exe-pdf-output, integration/exe-text-groups, integration/exe-text-fixes, integration/exe-text-viewport]
     paths:
       - '.github/workflows/export-pdf-tests.yml'
       - 'export_inventory.py'

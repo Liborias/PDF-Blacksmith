@@ -69,7 +69,7 @@ func (a *app) layerRowHover(message uint32,wParam,lParam uintptr) {
 		object,text:=0,0
 		hidden:=false
 		if row.item!=nil {
-			object,text=row.item.Object,row.item.Text
+			object,text=row.item.selectionObject(),row.item.Text
 			hidden=row.item.Kind=="hidden_text"
 		}
 		if state := a.workingRowState(row); state != 0 {

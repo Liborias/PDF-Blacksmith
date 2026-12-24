@@ -135,9 +135,17 @@ func (v *documentView) finishCanvasRegion(page *objectPage, pick textSelection) 
 		selectedGlyphs = text.glyphsForInventory(glyphs, pick.inventory.text)
 	} else if pick.region() {
 		selectedGlyphs = glyphsInRegion(glyphs, dim, pick)
+		// The containing object already participates in the region hit test.
+		selectedGlyphs = slices.DeleteFunc(selectedGlyphs, func(g layoutGlyph) bool {
+			return text.Objects[g.run].SelectionGroup != 0
+		})
 	} else if pick.inventory.object == 0 {
 		flow, _ := textAtPoint(text, glyphs, dim, rotation, pick)
-		selectedGlyphs = flow.glyphs()
+		if owner := text.hitGroup(glyphs, dim, pick); owner > 0 {
+			pick.inventory = inventoryTarget{object: owner}
+		} else {
+			selectedGlyphs = flow.glyphs()
+		}
 	}
 	objectRotation := (page.Rotation + v.rotations[pick.source-1] + 360) % 360
 	var selectedObjects []pdfObject

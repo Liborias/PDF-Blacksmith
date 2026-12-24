@@ -18,6 +18,7 @@ type inlineTextFrame struct {
 }
 
 type inlineTextEditor struct {
+	sourceInsert *inlineInsertion
 	handle                uintptr
 	frames                []inlineTextFrame
 	active                int
@@ -340,6 +341,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	content, runs := a.initialInlineContent(frame)
 	e.sourceRuns, e.clickedRun = runs, nil
 	e.original = content
+	e.sourceInsert = nil
 	sendMessage.Call(e.handle, 0x00cf, 0, 0)
 	a.loadInlineFrameText(content, runs)
 	for _, run := range runs {
@@ -613,7 +615,8 @@ func (a *app) layoutInlineEditor() {
 	height := max(1, e.rect.bottom-e.rect.top)
 	box.bottom = box.top + height
 	if box.right-box.left != e.rect.right-e.rect.left {
-		place(e.handle, int(box.left), int(box.top), int(box.right-box.left), int(height))
+		// Measure in place without moving pixels from the previous page or toolbar.
+		user32.NewProc("SetWindowPos").Call(e.handle, 0, 0, 0, uintptr(box.right-box.left), uintptr(height), 0x011e)
 	}
 	lines, _, _ := sendMessage.Call(e.handle, 0x00ba, 0, 0) // EM_GETLINECOUNT
 	lines = max(lines, uintptr(strings.Count(content, "\n")+1))
@@ -628,24 +631,7 @@ func (a *app) layoutInlineEditor() {
 	box = a.anchorInlinePreview(frame, box, scale)
 	box.bottom = min(area.bottom+1, box.bottom)
 	e.bounds = searchRect{left, top, left + width, min(p.dim[1], top+float64(wantedHeight)/scale)}
-	clip := intersectInlineRect(box, intersectInlineRect(v.viewport, area))
-	if clip.right <= clip.left || clip.bottom <= clip.top {
-		if e.visible {
-			showWindow.Call(e.handle, 0)
-			e.stopCaretBlink()
-			e.visible = false
-		}
-		return
-	}
-	if e.rect != box || e.clip != clip || !e.visible {
-		place(e.handle, int(box.left), int(box.top), int(box.right-box.left), int(box.bottom-box.top))
-		region, _, _ := gdi32.NewProc("CreateRectRgn").Call(uintptr(clip.left-box.left), uintptr(clip.top-box.top),
-			uintptr(clip.right-box.left), uintptr(clip.bottom-box.top))
-		if ok, _, _ := user32.NewProc("SetWindowRgn").Call(e.handle, region, 1); ok == 0 {
-			gdiDelete.Call(region)
-		}
-		e.rect, e.clip = box, clip
-	}
+	if !v.positionInlineWindow(e,box,area) { return }
 	if !e.visible {
 		e.visible = true
 		showWindow.Call(e.handle, 5)
@@ -803,4 +789,39 @@ func (a *app) resumeCaretGesture(pick textSelection) {
  }
  invalidate(e.handle)
  a.syncInlineControls(0)
+}
+
+func (v *documentView) positionInlineWindow(e *inlineTextEditor, box, area rect) bool {
+	clip := intersectInlineRect(box, intersectInlineRect(v.viewport, area))
+	if clip.right <= clip.left || clip.bottom <= clip.top {
+		if e.visible {
+			showWindow.Call(e.handle, 0)
+			e.stopCaretBlink()
+			e.visible = false
+		}
+		return false
+	}
+	if e.rect != box || e.clip != clip || !e.visible {
+		// SWP_NOCOPYBITS | SWP_NOREDRAW | SWP_NOACTIVATE | SWP_NOZORDER.
+		// Commit the child geometry and region together before either window paints.
+		previous := e.clip
+		region, _, _ := gdi32.NewProc("CreateRectRgn").Call(uintptr(clip.left-box.left), uintptr(clip.top-box.top),
+			uintptr(clip.right-box.left), uintptr(clip.bottom-box.top))
+		ok := uintptr(0)
+		if region != 0 {
+			ok, _, _ = user32.NewProc("SetWindowPos").Call(e.handle, 0, uintptr(box.left), uintptr(box.top), uintptr(box.right-box.left), uintptr(box.bottom-box.top), 0x011c)
+			if ok != 0 { ok, _, _ = user32.NewProc("SetWindowRgn").Call(e.handle, region, 0) }
+		}
+		if ok == 0 {
+			if region != 0 { gdiDelete.Call(region) }
+			showWindow.Call(e.handle, 0)
+			e.visible = false
+			v.invalidateCanvas()
+			return false
+		}
+		e.rect, e.clip = box, clip
+		if previous != (rect{}) { v.invalidateOverlay(previous) }
+		invalidate(e.handle)
+	}
+	return true
 }
