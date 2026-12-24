@@ -1829,3 +1829,9 @@ Ověřit Go, Windows RichEdit a skupiny, integritu PDF, export a regresní testy
 
 ## 23. 12. 2026 · Schválená integrace 297 a 298
 Záloha backup/before-text-groups-3bb65160, větev integration/exe-text-groups. Ověřit společný kód a následně balíček pro Windows. Čítač 8/8 do ověření.
+
+## 24. 12. 2026 · Společný milník 297–298 ověřen
+[ZIP pro Windows x64](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51533695417/artifacts/17745968374) do 23. 1. 2027 08:14 SEČ. PDFBlacksmith-review-a9849f9d8eec.exe, SHA-256 f431c4d1cbef5477cf7e7e8ea2a65083d084d2facaa4ed47a4c2cec62192c604.
+UI da2eac980333bda40497afc170d99d198c64c386, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společný základ 3bb65160e2a420ab8a6b6be42933a7e2ca56e1ea. Integrace 019de9c4b2bf604807b114d133150fabb63e7c32, oprava 3af372f5c163d9b81ba6e9d54eae4136e12be996, sestavení a9849f9d8eec93b75fc4e4a764ed015432eba453 na integration/exe-text-groups. Pro další společné EXE vycházet z této větve. Pracovní větve zůstávají oddělené.
+297 živá editace a 298 skupiny v rozsahu 298.2. Společná historie výběru mohla při chybějící stránce objektů převzít starý text. Ochrana a rozšířený test jsou pouze na integraci, zachovat při dalším vývoji. Go, lokální testy textu, objektů a vrstev, export 51425329704 a po opravě RichEdit a skupiny 51425798214 prošly. [Kontrola sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51533695417) ověřila stažený balíček, moduly, 172/172 testů PDF, skupiny, rozdělení a tři režimy separací. Oba čítače 0/8. Bez veřejného vydání.
+Další krok je ruční ověření živého přepisu, Ctrl+G, přesunu, historie, uložení a Ctrl+U po otevření na vlastním PDF. Tento ruční průchod není ověřen.
