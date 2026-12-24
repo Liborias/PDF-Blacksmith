@@ -64,3 +64,56 @@ func TestInlineTypingCaretNative(t *testing.T) {
 		}
 	}
 }
+
+func TestInlineCaretAcrossFrameEdits(t *testing.T) {
+	h := newTestRichEdit(t)
+	var a app
+	a.dpi = 96
+	e := &a.textTool.inline
+	e.handle = h
+	e.clip = rect{right: 640, bottom: 240}
+	var first rect
+	for i := 0; i < 24; i++ {
+		run := inlineTextRun{Font: "Arial", Size: 26, Bold: true, End: 4}
+		zoom := 2.
+		if i%2 != 0 {
+			run.Font, run.Size, run.Bold = "Times New Roman", 9, false
+			if i%4 == 1 {
+				zoom = 1
+			}
+		}
+		e.loading = true
+		a.loadInlineFrameText("Text", []inlineTextRun{run})
+		a.setInlineCharacters(0, 4, run, inlineBaseMask|inlineExtraMask, true)
+		selectInline(h, 0, 0)
+		sendMessage.Call(h, 0x00cd, 0, 0)
+		e.loading = false
+		a.zoomInlineEditor(zoom)
+		sendMessage.Call(h, 0x0102, 'c', 1)
+		r, ok := a.typingCaret()
+		if !ok || r.bottom-r.top != int32(zoom*run.Size) {
+			t.Fatalf("frame %d: %+v ok=%v format=%+v", i, r, ok, readInlineFormat(h))
+		}
+		if i == 0 {
+			first = r
+		}
+		if i%2 == 0 && r != first {
+			t.Fatalf("caret drift after frame %d: %+v -> %+v", i, first, r)
+		}
+		sendMessage.Call(h, 0x00c7, 0, 0)
+		if a.inlineValue() != "Text" {
+			t.Fatal("undo crossed frames")
+		}
+		sendMessage.Call(h, 0x0454, 0, 0)
+		if a.inlineValue() != "cText" {
+			t.Fatal("redo lost input")
+		}
+		selectInline(h, 5, 5)
+		if end, ok := a.typingCaret(); !ok || end.top != r.top {
+			t.Fatalf("frame %d end %+v vs %+v", i, end, r)
+		}
+		// Leave a raised, small insertion format at the end of the old frame.
+		a.setInlineCharacters(5, 5, inlineTextRun{Font: "Arial", Size: 7, Script: scriptSuper, BaselineShift: 4}, inlineBaseMask, true)
+		sendMessage.Call(h, 0x0102, '2', 1)
+	}
+}

@@ -1,6 +1,9 @@
 package main
 
-import "math"
+import (
+	"math"
+	"unsafe"
+)
 
 // A glyph's ink can be much smaller than its advance, especially a space.
 // Use adjacent origins on one row, leaving selection highlighting unchanged.
@@ -108,4 +111,27 @@ func (a *app) paintTypingCaret(dc uintptr) {
 	if !b.off {
 		fillColor(dc, r, selectionColor)
 	}
+}
+
+// A single RichEdit HWND serves many PDF frames. WM_SETTEXT alone does not
+// initialise its default style, paragraph end, scroll position or zoom cache.
+// This runs only during frame load, before source runs and undo initialisation.
+func (a *app) loadInlineFrameText(content string, runs []inlineTextRun) {
+	e := &a.textTool.inline
+	e.stopCaretBlink()
+	if e.caretHidden {
+		user32.NewProc("ShowCaret").Call(e.handle)
+		e.caretHidden = false
+	}
+	e.dpi, e.textPixels = 0, 0
+	e.mouseSelecting = false
+	setText(e.handle, multiline(content))
+	if len(runs) > 0 {
+		base := runs[0]
+		base.Script, base.BaselineShift = 0, 0
+		a.formatEmptyTextFrame(base, inlineBaseMask|inlineExtraMask)
+	}
+	selectInline(e.handle, 0, 0)
+	var origin point
+	sendMessage.Call(e.handle, 0x04de, 0, uintptr(unsafe.Pointer(&origin))) // EM_SETSCROLLPOS
 }

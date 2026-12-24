@@ -313,7 +313,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.sourceRuns, e.clickedRun = runs, nil
 	e.original = content
 	sendMessage.Call(e.handle, 0x00cf, 0, 0)
-	setText(e.handle, multiline(e.original))
+	a.loadInlineFrameText(content, runs)
 	for _, run := range runs {
 		e.hasExtraTypography = e.hasExtraTypography || run.WordSpace != 0 || run.HorizontalScale != 0 && run.HorizontalScale != 100
 		if _, ok := e.wordSpaceTag(run.WordSpace); !ok {
