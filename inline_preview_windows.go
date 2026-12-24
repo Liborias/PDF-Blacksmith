@@ -65,6 +65,10 @@ func (a *app) finishInlinePreview(job readerJob) {
 		len(b.pixels) != 4*b.width*b.height {
 		return
 	}
+	// An empty raster is not a usable replacement for visible native text.
+	if !inlinePreviewHasDetail(b.pixels) && a.inlineValue() != "" {
+		return
+	}
 	e.live.image = b
 	invalidate(e.handle)
 }

@@ -70,40 +70,36 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 			return 0
 		}
 		surface := &a.view.canvas
-		if message == wmPaint && e.visible && surface.complete {
+		if e.visible && surface.complete && hwnd == e.handle && (message == wmPaint || message == 0x0014) {
 			clip := e.clip
-			width, height := clip.right-clip.left, clip.bottom-clip.top
-			if e.capture.ensure(surface.dc, width, height) {
-				var info paintInfo
-				dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
-				if dc != 0 {
-					x, y := clip.left-e.rect.left, clip.top-e.rect.top
-					copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(width), uintptr(height), surface.dc,
-						uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
-					if e.pristine {
-						a.paintOriginalInline(dc)
+			w, h := clip.right-clip.left, clip.bottom-clip.top
+			if w > 0 && h > 0 && (e.pristine || (e.capture.ensure(surface.dc, w, h) && e.composite.ensure(surface.dc, w, h))) {
+				// Let WM_PRINTCLIENT clear its own memory DC, never the visible child.
+				if message == 0x0014 {
+					if wParam != e.capture.dc {
+						return 1
+					}
+				} else {
+					var info paintInfo
+					dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
+					if dc != 0 {
+						x, y := clip.left-e.rect.left, clip.top-e.rect.top
+						if e.pristine {
+							copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
+								uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
+							a.paintOriginalInline(dc)
+						} else {
+							if e.caretHidden {
+								user32.NewProc("ShowCaret").Call(hwnd)
+								e.caretHidden = false
+							}
+							if !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
+								sendMessage.Call(hwnd, 0x0318, dc, 4|8)
+							}
+						}
 						user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 						return 0
 					}
-					if e.caretHidden {
-						user32.NewProc("ShowCaret").Call(hwnd)
-						e.caretHidden = false
-					}
-					if e.paintPDFPreview(dc, x, y) {
-						user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
-						return 0
-					}
-					key := e.background
-					fillColor(e.capture.dc, rect{right: width, bottom: height},
-						paletteColor{uint8(key), uint8(key >> 8), uint8(key >> 16)})
-					saved, _, _ := gdi32.NewProc("SaveDC").Call(e.capture.dc)
-					surfaceOrigin.Call(e.capture.dc, uintptr(-x), uintptr(-y), 0)
-					sendMessage.Call(hwnd, 0x0318, e.capture.dc, 4|8) // WM_PRINTCLIENT, PRF_CLIENT | PRF_ERASEBKGND
-					gdi32.NewProc("RestoreDC").Call(e.capture.dc, saved)
-					transparentBlt.Call(dc, uintptr(x), uintptr(y), uintptr(width), uintptr(height),
-						e.capture.dc, 0, 0, uintptr(width), uintptr(height), key)
-					user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
-					return 0
 				}
 			}
 		}
@@ -186,4 +182,30 @@ func (a *app) paintInlineBackdrop(dc uintptr, area rect, lines []searchRect, toP
 		paper := sample(box)
 		fillColor(dc, box, paletteColor{uint8(paper), uint8(paper >> 8), uint8(paper >> 16)})
 	}
+}
+
+// Build the native fallback off screen. The user must never see the bare
+// backdrop between copying the page and drawing the current characters.
+func (e *inlineTextEditor) paintInlineComposite(dc, canvas uintptr, viewport rect) bool {
+	c := e.clip
+	w, h := uintptr(c.right-c.left), uintptr(c.bottom-c.top)
+	x, y := c.left-e.rect.left, c.top-e.rect.top
+	dst, src := e.composite.dc, e.capture.dc
+	if ok, _, _ := copySurface.Call(dst, 0, 0, w, h, canvas, uintptr(c.left-viewport.left), uintptr(c.top-viewport.top), 0x00cc0020); ok == 0 {
+		return false
+	}
+	key := e.background
+	fillColor(src, rect{right: int32(w), bottom: int32(h)}, paletteColor{uint8(key), uint8(key >> 8), uint8(key >> 16)})
+	saved, _, _ := gdi32.NewProc("SaveDC").Call(src)
+	if saved == 0 {
+		return false
+	}
+	surfaceOrigin.Call(src, uintptr(-x), uintptr(-y), 0)
+	sendMessage.Call(e.handle, 0x0318, src, 4|8)
+	gdi32.NewProc("RestoreDC").Call(src, saved)
+	if ok, _, _ := transparentBlt.Call(dst, 0, 0, w, h, src, 0, 0, w, h, key); ok == 0 {
+		return false
+	}
+	ok, _, _ := copySurface.Call(dc, uintptr(x), uintptr(y), w, h, dst, 0, 0, 0x00cc0020)
+	return ok != 0
 }

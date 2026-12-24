@@ -43,7 +43,7 @@ type inlineTextEditor struct {
 	backdrop              *printBitmap
 	backdropRegion        screenRegion
 	backdropRequested     bool
-	capture               viewportSurface
+	capture, composite    viewportSurface
 	serial                uint64
 	rect, pageArea, clip  rect
 	dpi, pixels           int
@@ -182,6 +182,7 @@ func (a *app) clearInlineFrames() {
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
 	e.capture.close()
+	e.composite.close()
 	e.visible, e.pristine, e.mouseSelecting = false, false, false
 	e.mixedFormat = 0
 	e.glyphPositions = nil
