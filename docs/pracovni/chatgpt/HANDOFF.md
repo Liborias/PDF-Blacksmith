@@ -1808,3 +1808,14 @@ Autor dodal soukromou vzorovou stranu, nepřidávat do repozitáře. Na obou kop
 
 ### Návrh 297.6
 Stabilizovat vykreslování při rychlém psaní, nedostupném, opožděném či chybném náhledu PDF. Zkontrolovat změny mezi původní stránkou, RichEdit a náhledem včetně udržení viditelného aktuálního textu. Poté samostatně 297.7 a 298.5. Ruční kontrola v příštím společném EXE zůstává otevřená.
+
+
+## 24. 12. 2026 · 297.6 · vykreslení během psaní
+Schváleno, UI ea174e8865bd → [90b2e5b545fb](https://github.com/Liborias/PDF-Blacksmith/commit/90b2e5b545fbcc11fc10f117aab02ee1de21ae12), Codex 40a1b3e77c30, společná větev 1922920578e0. Před změnou bez otevřeného PR. Oprava 297, čítač 0/8, bez integrace na GitHubu a bez pracovního EXE.
+
+Po změně textu dostává okno buď přímo platný náhled, nebo podklad a současný obraz RichEdit složené v paměti jedním přenosem na obrazovku. Potlačeno samostatné mazání pozadí při vlastním vykreslení, při selhání skládání zůstává nativní vykreslení. Jednobarevný snímek při neprázdném textu se nepřijme. Ochrana proti starým výsledkům zachována. Při další integraci v inline_paint_windows.go zachovat kurzory, změnu velikosti a transformace výběru ze společné verze včetně paintSelectionTransformFrame.
+
+[Windows CI](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51544354086) prošlo včetně rychlého psaní, opožděných a jednobarevných výsledků a testu pixelů RichEdit na šedém pozadí při psaní i po smazání. Na UI a lokální společné kopii prošly go test ./..., kompilace testů Windows amd64 a git diff --check. Na každé kopii 18/18 shod rastru text_preview s otevřením upravených kopií z 297.5 (znak c v nadpisu na pozicích 0, 3 a 18, zoom 50/100/125/150/200/400 %), vždy odlišné od původní stránky. Soukromé soubory nezahrnuty. Testy neprokazují plynulost celého GUI ani detekci chybějícího textu na členitém pozadí. Ověřit ručně v příštím společném EXE.
+
+### Návrh 297.7
+Prověřit polohu a výšku kurzoru při kliknutí i po začátku psaní, zejména přechod mezi původními znaky PDF a RichEdit, na různých zvětšeních a DPI. Potom 298.5 podle nálezu XERIS.
