@@ -1872,3 +1872,14 @@ Text ve vnořené průhlednosti po seskupení ztrácel group_owner. Dočasný pr
 
 ### Návrh dalšího kroku
 Doplnit nativní test průchodu přes skutečné zprávy myši a vykreslení okna při 221 %. Střídat Ceník a sousední řádek, ověřit polohu kurzoru, dvojklik a nedotčené pixely nad plátnem, obousměrně vyzkoušet skupinu z panelu i přes titulek. Před případným předčasným EXE samostatně schválit výjimku a integraci.
+
+## 24. 12. 2026 · 297.9 a 298.7 · nativní regrese kliknutí, ořezu a výběru
+
+UI b85dc5458c63 → d4e64e036cca → [5badf62fe52e](https://github.com/Liborias/PDF-Blacksmith/commit/5badf62fe52edb3f5d3696352ef6bf0b2852a14b). Codex 40a1b3e77c30. Dosavadní společný základ integration/exe-text-fixes 2d8eb46735c7. Ověření oprav při čítačích 0/8, bez nové integrace, sestavení pracovního EXE ani zásahu do F1.
+
+TestInlineMouseViewport221 používá skrytý nativní RichEdit s produkční obsluhou myši, zprávy WM_LBUTTONDOWN, WM_LBUTTONDBLCLK a WM_LBUTTONUP, 24 střídání připravených řádků Ceník a Armatury při 221 % a 96 DPI. Ověřuje přechod ze šipky na kurzor, pozici UTF-16, písmo a velikost na místě vložení, výšku i polohu viditelné části kurzoru, výběr slova a odstín výběru. V GDI bitmapě se porovnávají všechny pixely pásu 320 × 40 nad dokumentem. Umístění okna a vykreslení sdílí test s aplikací přes positionInlineWindow a paintInlineWindow. Při další integraci v paintInlineWindow zachovat paintSelectionTransformFrame a v testu používat initialInlineContent pro obě verze geometrie.
+TestInlineCaptionLayerRoundTrip používá skutečný seznam Win32, souřadnice řádků a předem připravený model stránky. Samostatný Text 5 (627) a vnořený Text 9 (833/563/9) míří na rozdílné cíle. Zásah titulku na plátně vrací stejnou skupinu 833 jako řádek a po výběru odpovídá zvýraznění ve Vrstvách. První běh odhalil chybějící vazbu window v testovací aplikaci, opravena s obnovou původního stavu. [Windows 51586876774](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51586876774) prošlo 26/26, lokálně obě verze go test ./..., kompilace testů Windows x64 a git diff --check.
+Rozsah je kontrola zpráv, dat a vykreslení ve skrytém okně se syntetickými daty. Netestuje celý běžící EXE, skutečnou horní lištu, systémovou myš ani uživatelský PDF soubor na Windows.
+
+### Návrh dalšího kroku
+Po schválení výjimky při 0/8 připravit návrh mimořádného společného Windows EXE pro 297.8–9 a 298.6–7. Porovnat větve a souběžné změny, předložit konkrétní integraci ke schválení. Ručně ověřit na skutečném PDF při 221 % a uživatelově DPI.
