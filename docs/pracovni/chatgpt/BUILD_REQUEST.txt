@@ -33,3 +33,5 @@ Joint Windows x64 review build for PDF output 295 and the hand tool 296. Verifie
 Joint Windows x64 review 297–298, source 3af372f5c163d9b81ba6e9d54eae4136e12be996. Native groups and inline tests 51425798214 and PDF integration 51425329704 passed. Verify bundled modules, PDF regressions, split and separations.
 
 2026-12-24 Approved exceptional joint Windows x64 review for 297.5–7 and 298.5. Integration e648112106d30913cc5a0689045557736b2bdb3d from 1922920578e0136123492ac4ac8ba81e88de6e71 and UI b7625b5210ba98a06eab35f2b0c0e87426d1f01e including Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb. Windows 51551188266 and PDF integration 51551188280 passed. Verify downloaded package, modules, PDF regressions, split and separations.
+
+2026-12-24 Approved exceptional joint Windows x64 review for 297.8–9 and 298.6–7. Integration 1b38f11b3ef8e9278a625d094c7f2186041f30bd from 2d8eb46735c7327dc03893cd55b17868a2b75aa9 and UI bb654674d54e1473d749b78e4953e3a2583c0151 including Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb. Checks 51594938996 and 51594939013 passed. Verify downloaded package, modules, PDF regressions, split and separations.
