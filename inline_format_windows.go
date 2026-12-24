@@ -342,6 +342,7 @@ func (a *app) formatEmptyTextFrame(style inlineTextRun, mask uint32) {
 }
 
 func (a *app) changeInlineCharacters(mask uint32) {
+	a.textTool.inline.clickedRun = nil
 	e := &a.textTool.inline
 	frame := a.inlineCurrent()
 	if frame == nil || !frame.editable || a.busy {
@@ -535,6 +536,7 @@ func (a *app) finishInlineLayout(control uintptr) {
 // Apply ink through the same RichEdit selection and serialized run path as
 // existing character formatting. Preserve all unrelated character attributes.
 func (a *app) changeInlineInk(ink uint32) {
+	a.textTool.inline.clickedRun = nil
  e:=&a.textTool.inline
  frame:=a.inlineCurrent()
  if frame==nil || !frame.editable || a.busy {return}

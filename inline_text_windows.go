@@ -53,6 +53,9 @@ type inlineTextEditor struct {
 	textPixels            float64
 	fontHandles           map[string]uintptr
 	glyphPositions        []inlineGlyphPosition
+	sourceRuns            []inlineTextRun
+	clickedRun            *inlineTextRun
+	clickedOffset         int
 	pristine, caretHidden bool
 	mouseSelecting        bool
 	mouseAnchor           int
@@ -182,6 +185,7 @@ func (a *app) clearInlineFrames() {
 	e.visible, e.pristine, e.mouseSelecting = false, false, false
 	e.mixedFormat = 0
 	e.glyphPositions = nil
+	e.sourceRuns, e.clickedRun = nil, nil
 	if e.handle != 0 {
 		showWindow.Call(e.handle, 0)
 	}
@@ -302,6 +306,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.initialStyle = a.inlineStyle()
 	e.previewStyle = inlineTextStyle{}
 	content, runs := a.initialInlineContent(frame)
+	e.sourceRuns, e.clickedRun = runs, nil
 	e.original = content
 	sendMessage.Call(e.handle, 0x00cf, 0, 0)
 	setText(e.handle, multiline(e.original))

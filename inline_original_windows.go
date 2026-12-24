@@ -11,23 +11,33 @@ type inlineGlyphPosition struct {
 
 func (a *app) originalInlinePosition(x, y int32) int {
 	p, e := &a.textTool, &a.textTool.inline
+	e.clickedRun = nil
 	w, h := float64(e.pageArea.right-e.pageArea.left), float64(e.pageArea.bottom-e.pageArea.top)
 	if w <= 0 || h <= 0 {
 		return 0
 	}
 	docX := float64(x-e.pageArea.left) * p.dim[0] / w
 	docY := float64(y-e.pageArea.top) * p.dim[1] / h
-	result, best := 0, math.Inf(1)
+	result, hit, best := 0, -1, math.Inf(1)
 	for _, glyph := range e.glyphPositions {
 		box := glyph.bounds
 		dy := max(0, box[1]-docY, docY-box[3])
 		dx := max(0, box[0]-docX, docX-box[2])
 		distance := dy*4 + dx
 		if distance < best {
-			best, result = distance, glyph.start
+			best, result, hit = distance, glyph.start, glyph.start
 			if docX > (box[0]+box[2])/2 {
 				result = glyph.end
 			}
+		}
+	}
+	// The two sides of a style boundary share a UTF-16 insertion offset.
+	// Keep the glyph actually clicked, even if the caret lands after it.
+	for i := range e.sourceRuns {
+		run := &e.sourceRuns[i]
+		if run.Start <= hit && hit < run.End {
+			e.clickedRun, e.clickedOffset = run, result
+			break
 		}
 	}
 	return result
