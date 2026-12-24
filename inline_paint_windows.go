@@ -109,19 +109,7 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 					var info paintInfo
 					dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 					if dc != 0 {
-						x, y := clip.left-e.rect.left, clip.top-e.rect.top
-						gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(x), uintptr(y), uintptr(x+w), uintptr(y+h))
-						if e.pristine {
-							copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
-								uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
-							e.stopCaretBlink()
-							a.paintOriginalInline(dc)
-						} else {
-							if !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
-								sendMessage.Call(hwnd, 0x0318, dc, 4|8)
-							}
-							a.paintTypingCaret(dc)
-						}
+						a.paintInlineWindow(dc)
 						user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 						return 0
 					}
@@ -233,4 +221,25 @@ func (e *inlineTextEditor) paintInlineComposite(dc, canvas uintptr, viewport rec
 	}
 	ok, _, _ := copySurface.Call(dc, uintptr(x), uintptr(y), w, h, dst, 0, 0, 0x00cc0020)
 	return ok != 0
+}
+
+// Paint in child coordinates with the same viewport clip for the original
+// page, live preview, selection and caret.
+func (a *app) paintInlineWindow(dc uintptr) {
+	e, surface := &a.textTool.inline, &a.view.canvas
+	hwnd, clip := e.handle, e.clip
+	w, h := clip.right-clip.left, clip.bottom-clip.top
+	x, y := clip.left-e.rect.left, clip.top-e.rect.top
+	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(x), uintptr(y), uintptr(x+w), uintptr(y+h))
+	if e.pristine {
+		copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
+			uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
+		e.stopCaretBlink()
+		a.paintOriginalInline(dc)
+	} else {
+		if !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
+			sendMessage.Call(hwnd, 0x0318, dc, 4|8)
+		}
+		a.paintTypingCaret(dc)
+	}
 }
