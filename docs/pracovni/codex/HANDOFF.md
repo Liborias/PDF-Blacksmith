@@ -581,3 +581,12 @@ Ověřena shoda 29 souborů s lokální kopií. Windows 51551188266 a export 515
 
 ### Další krok
 Ruční průchod v tomto EXE zatím neověřen. Opakovaně střídat různě velké texty, kliknout dovnitř a psát, sledovat font, velikost, účaří kurzoru a blikání. Ověřit XERIS a obrázek přes Ctrl+G, nástroj Objekt i Vrstvy, přesun, historii, uložení, otevření a Ctrl+U.
+
+## 24. 12. 2026 · Ověřené společné EXE 297.8–9 a 298.6–7
+
+[ZIP pro Windows x64](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51595366178/artifacts/17770633926) do 23. 1. 2027 14:33 SEČ. PDFBlacksmith-review-60ff82f72960.exe, SHA-256 5ed87f6044f77be498c9247a5bda21ccc62c3d384fe65831ee23f8527ae20eae.
+Autor schválil výjimku a integraci. Oba čítače 0/8. UI bb654674d54e1473d749b78e4953e3a2583c0151, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb obsažen v základu 2d8eb46735c7327dc03893cd55b17868a2b75aa9 se zálohou backup/before-viewport-2d8eb467. Integrace 1b38f11b3ef8e9278a625d094c7f2186041f30bd, sestavení 60ff82f72960a0983eb5bf8a195d12fa9d26f68e. Příště vycházet z integration/exe-text-viewport. Bez změny kódu pracovních větví nebo main, bez veřejného vydání. F1 zůstává pozastaveno.
+Zahrnuto dědění písma ze slova, dvojklik, ořez editoru, směrování výběru vnořeného textu na skupinu a testy 221 %. Zachovány ovládací úchyty, transformace výběru a pořadí členů skupiny. Ověřena shoda 22 změněných souborů s místním stromem, Go a překlad testů Windows x64. Lokální vzorek XERIS po přesunu, uložení a otevření, rozdělení a osm střídavých úprav textů prošly. Windows 51594938996 prošlo 26/26, export 51594939013 prošlo 172/172. [Kontrola staženého balíčku](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51595366178) ověřila kontrolní součet, přibalené moduly, 172/172 regresí PDF, textové a smíšené skupiny, rozdělení souboru a tři režimy separací.
+
+### Další krok
+Ruční zkouška v této verzi na uživatelském PDF při 221 % a běžném DPI. Střídat Ceník a sousední řádky, prověřit řez, polohu kurzoru, dvojklik a přechod přes okraj horní lišty. U XERIS prověřit výběr přes titulek, obrázek a Vrstvy, přesun a znovuotevření. Nativní test používá skrytý editor a syntetické řádky, ruční průchod není potvrzen.
