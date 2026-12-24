@@ -1918,3 +1918,13 @@ Při přesunu kurzoru do jiné části rozepsaného řádku zachovat dosud ově�
 
 ### Návrh dalšího kroku
 Po výslovném schválení výjimky 0/8 připravit konkrétní návrh společného ověřovacího EXE pro 297.10. Před sloučením porovnat zdroje, zachovat změny Codexu a schválit kombinaci. V novém sestavení ověřit na původní stránce i na dříve upravené kopii, zda se Calibri objeví už v panelu, jen při psaní nebo i v uloženém PDF.
+
+## 24. 12. 2026 · Společné ověřovací EXE 297.10
+
+[ZIP pro Windows x64](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51610458541/artifacts/17777933912) do 23. 1. 2027 16:03 SEČ. PDFBlacksmith-review-6287bd3a2686.exe, SHA-256 84055f322e5925a23297b3e9a5b54108bc667a83a24e52f1036db3872c089bc1.
+Na výslovnou žádost o mimořádné EXE pro 297.10 při 0/8 použita samostatná sestavovací větev integration/exe-text-baseline ze společné e126561cc01e7fd78e1d4f436bf494044b61dbcc včetně Codexu 40a1b3e77c30d9a11f0000268492f342dee4b4eb. Záloha backup/before-baseline-e126561c. Z UI 786900c547a71220b7eb5df96922a21b7fbd684b přenesena jediná změna kódu 29ce4faece8fef85ad6e40e42726092cdcc32016 beze změny jako patch. Žádné sloučení historií pracovních větví. UI a Codex mají předka 5bfa563a42ec6340253be85bccd13ce04aa69464, samostatně 278 a 44 commitů. UI a společná větev předek bb654674d54e1473d749b78e4953e3a2583c0151, samostatně 3 a 84. Bez otevřeného PR a probíhajícího push na zdrojích při porovnání. Překryvy inline_format_windows.go, inline_text_windows.go a text_document_windows.go prošly kontrolou přenosu oběma směry. Při další integraci neduplikovat 297.10. Společný commit e5104deb7e86e3a9f8e1b243c49c8dfa1e009d90, sestavení 6287bd3a2686bb22b12b8151e0d8f8c29d441194. Výchozí větev pro příští EXE integration/exe-text-baseline. Bez veřejného vydání, F1 pozastaveno, čítače 0/8.
+
+Běžné kliknutí do původního textu zachová samostatný řádek, opakované vkládání převezme písmo i při přesunu kurzoru. Dříve uložené bloky zůstávají celé. Lokální Go, kompilace testů Windows x64 a 8 střídavých zápisů do kopie vzorku se zachováním účaří a písem prošly. Windows 51610009324 prošlo 28/28, export 51610009374 prošlo 172/172. [Kontrola staženého balíčku](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51610458541) potvrdila SHA-256 a moduly, 172/172 regresí PDF, skupiny, rozdělení a všechny tři režimy separací.
+
+### Další krok
+Ruční ověření při 221 % nejdříve na původní stránce a poté na dříve upravené kopii. Střídat Ceník a Armatury, měnit pozici kurzoru, ověřit písmo při psaní i po uložení a otevření. Ruční průchod v tomto sestavení na uživatelově počítači zbývá.
