@@ -23,6 +23,9 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 			}
 			return 0
 		}
+		if hwnd==e.handle && e.visible && e.caretHidden && (message==0x0102 || message==0x0100 || message==0x0113 || message==0x0202) {
+			defer func(){ if e.caretHidden && e.visible && e.handle==hwnd { e.suppressNativeCaret() } }()
+		}
 		if message == 0x0102 && e.visible && !e.loading && e.handle == hwnd { // WM_CHAR
 			return e.replaceTypedCharacter(wParam, func() uintptr {
 				result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
@@ -122,6 +125,9 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 					if dc != 0 {
 						a.paintInlineWindow(dc)
 						user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
+						if e.caretHidden || e.caretBlink.area.bottom>e.caretBlink.area.top || e.pristine {
+							e.suppressNativeCaret()
+						}
 						return 0
 					}
 				}
@@ -242,6 +248,7 @@ func (a *app) paintInlineWindow(dc uintptr) {
 	w, h := clip.right-clip.left, clip.bottom-clip.top
 	x, y := clip.left-e.rect.left, clip.top-e.rect.top
 	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(x), uintptr(y), uintptr(x+w), uintptr(y+h))
+	e.rowStops=nil
 	if e.pristine {
 		copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
 			uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
@@ -253,7 +260,7 @@ func (a *app) paintInlineWindow(dc uintptr) {
 		gdi32.NewProc("RestoreDC").Call(dc, saved)
 
 	} else {
-		if !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
+		if !a.paintEmbeddedRow(dc,x,y) && !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
 			sendMessage.Call(hwnd, 0x0318, dc, 4|8)
 		}
 		a.paintTypingCaret(dc)
