@@ -1928,3 +1928,12 @@ Běžné kliknutí do původního textu zachová samostatný řádek, opakované
 
 ### Další krok
 Ruční ověření při 221 % nejdříve na původní stránce a poté na dříve upravené kopii. Střídat Ceník a Armatury, měnit pozici kurzoru, ověřit písmo při psaní i po uložení a otevření. Ruční průchod v tomto sestavení na uživatelově počítači zbývá.
+
+## 24. 12. 2026 · 297.11 · Dvojí kurzor a velikost při psaní v tabulce
+
+Uživatel po 6287bd3a2686 potvrdil zlepšení a nahlásil černý blikající kurzor vedle vínového a zvětšení písma. UI commit 0788ad5ccaf1406556c6233bf9be252c8cee3716. Kontrola vlastníka a viditelnosti systémového kurzoru po zprávách RichEdit a po EndPaint brání opětovnému zobrazení a opakovanému načítání HideCaret. Jednoduché vkládání do jednolitého latinkového řádku načteného z vloženého písma používá společné pozice pro kreslení, výběr, kliknutí i kurzor. Šířku už obsahuje privátní font. Pro chybějící znaky, složité formátování a změny mimo ověřené vložení zůstává standardní cesta RichEdit a PDF náhledu.
+
+[Windows 30/30](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51622330507) včetně obnovení nativního kurzoru a změření řádku při 221 %. Lokálně Go i kompilace testů Windows x64 na UI i pracovní kopii společné větve. Soukromá příloha pouze lokálně. Čtyři výřezy řádků na každé variantě, celkem osm zápisů a opětovných načtení. Myriad Web Pro regular i bold, 6,5 pt a počátek řádku zachovány. Odchylka na konci vloženého znaku proti výpočtu z hmtx pod 0,007 pt. Nativní test používá Arial, vizuální výsledek na soukromém PDF ve Windows zbývá ověřit. Bez EXE a změny vzdálené integrace, F1 pozastaveno, čítače 0/8.
+
+### Další krok
+Po schválení uživatelem přenést pouze 297.11 na aktuální integration/exe-text-baseline se zachováním odlišností a připravit mimořádné pracovní EXE. Ověřit střídání buněk, psaní a kliknutí zpět do řádku při 221 %, zvlášť po smazání a nahrazení výběru.
