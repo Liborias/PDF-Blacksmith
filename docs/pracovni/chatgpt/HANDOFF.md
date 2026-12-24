@@ -1905,3 +1905,16 @@ Zahrnuto dědění písma ze slova, dvojklik, ořez editoru, směrování výbě
 
 ### Další krok
 Ruční zkouška v této verzi na uživatelském PDF při 221 % a běžném DPI. Střídat Ceník a sousední řádky, prověřit řez, polohu kurzoru, dvojklik a přechod přes okraj horní lišty. U XERIS prověřit výběr přes titulek, obrázek a Vrstvy, přesun a znovuotevření. Nativní test používá skrytý editor a syntetické řádky, ruční průchod není potvrzen.
+
+## 24. 12. 2026 · 297.10 · účaří při běžném kliknutí a opakované vkládání
+
+Autor na 60ff82f72960 pozoruje přeskok Armatury do Ceníku, kurzor nahoře a náhradní Calibri. Přiložený EXE ověřen místně podle SHA-256 5ed87f6044f77be498c9247a5bda21ccc62c3d384fe65831ee23f8527ae20eae. Jde o předchozí sestavení, nikoli záznam obrazovky. UI 3db10ec493a2 → [29ce4faece8f](https://github.com/Liborias/PDF-Blacksmith/commit/29ce4faece8fef85ad6e40e42726092cdcc32016). Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společný základ integration/exe-text-viewport e126561cc01e7fd78e1d4f436bf494044b61dbcc. Bez dalšího sestavení a integrace. Oprava 297, čítače 0/8, F1 pozastaveno.
+
+Z místní vzorové stránky byly získány skutečné souřadnice znaků. Dosavadní paragraphOrCellAt pro prostý klik spojil nadpis s podtitulem na stejném okraji. Výchozí účaří 61,680 pt od horního okraje místo 99,948 pt při kliknutí do druhého řádku. Po opravě textAtPoint při běžném kliknutí na původní vodorovný PDF text vybírá jen souvislý řádek se všemi řezy. Při návratu po uložení zachovat režim výběru. Výslovný odstavec a již uložené bloky zůstávají celé. Starší dokument se sloučeným uloženým blokem se automaticky nerozděluje.
+
+Při přesunu kurzoru do jiné části rozepsaného řádku zachovat dosud ověřené úseky a klíče PDF fontů. Při další tisknutelné klávese kontrolovat font, velikost a řez RichEdit. Během známého vložení nevybírat kvůli panelu celý rámec. Neodvozovat styl po neodpovídající změně obsahu, chránit ruční změny velikosti. Přesná příčina případného nahrazení Myriadu v konkrétním uživatelském prostředí není doložena.
+
+[Windows 51598336002](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51598336002) prošlo 28/28, včetně TestInlinePointEditKeepsClickedBaseline se dvěma sousedními řádky a TestInlinePDFStyleAfterMovingInsertion se záměrně dosazeným Calibri a opakovaným přesunem kurzoru. Lokálně Go, kompilace testů Windows x64 na UI i společné kopii a git diff --check. Na vzorku kontrola bodového výběru nad souřadnicemi PDF a samostatná kontrola 8 střídavých zápisů enginem do kopie. Účaří 797,248 a 758,980 pt odspodu stabilní, Myriad a sousední řádek zachovány. Soukromá data neopustila pracovní prostředí. Ruční GUI s konkrétním Myriad Web Pro nebylo testováno.
+
+### Návrh dalšího kroku
+Po výslovném schválení výjimky 0/8 připravit konkrétní návrh společného ověřovacího EXE pro 297.10. Před sloučením porovnat zdroje, zachovat změny Codexu a schválit kombinaci. V novém sestavení ověřit na původní stránce i na dříve upravené kopii, zda se Calibri objeví už v panelu, jen při psaní nebo i v uloženém PDF.
