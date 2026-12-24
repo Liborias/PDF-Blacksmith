@@ -53,6 +53,7 @@ func (block *storedTextBlock) paragraphOffset(paragraph int) float64 {
 }
 
 type textRun struct {
+ SelectionGroup int `json:"selection_group"`
 	GroupOwner int `json:"group_owner"`
 	BlockToken              int `json:"block_token"`
 	Editable                bool
@@ -268,6 +269,14 @@ func (a *app) matchTextSelection(v *documentView, model *textPage, pick textSele
 	} else {
 		flow, stored = textAtPoint(model, glyphs, dim, rotation, pick)
 	}
+	if pick.inventory == (inventoryTarget{}) && !pick.region() && (stored == nil || !a.canvasTextCursor) {
+		if owner := model.hitGroup(glyphs, dim, pick); owner > 0 {
+			pick.inventory = inventoryTarget{object: owner}
+			pick.insertPoint, pick.caretGesture = false, false
+			v.requestObjects(pick)
+			return
+		}
+	}
 	if flow.text != "" {
 		pick.insertPoint = false
 	}
@@ -320,17 +329,28 @@ func (a *app) matchTextSelection(v *documentView, model *textPage, pick textSele
 
 func (model *textPage) glyphsForInventory(glyphs []layoutGlyph, token int) []layoutGlyph {
 	return slices.DeleteFunc(glyphs, func(glyph layoutGlyph) bool {
-		return model.Objects[glyph.run].BlockToken != token
+		return model.Objects[glyph.run].SelectionGroup != 0 || model.Objects[glyph.run].BlockToken != token
 	})
 }
 
-func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, rotation int, pick textSelection) (textFlow, *storedTextBlock) {
+func hitTextGlyph(glyphs []layoutGlyph, dim textPoint, pick textSelection) int {
 	bounds := make([]searchRect, len(glyphs))
 	for i, g := range glyphs {
 		bounds[i] = g.bounds
 	}
-	hit := textHit(bounds, textPoint{pick.point[0] * dim[0], pick.point[1] * dim[1]},
+	return textHit(bounds, textPoint{pick.point[0] * dim[0], pick.point[1] * dim[1]},
 		textPoint{pick.tolerance[0] * dim[0], pick.tolerance[1] * dim[1]})
+}
+
+func (model *textPage) hitGroup(glyphs []layoutGlyph, dim textPoint, pick textSelection) int {
+	if hit := hitTextGlyph(glyphs, dim, pick); hit >= 0 {
+		return model.Objects[glyphs[hit].run].SelectionGroup
+	}
+	return 0
+}
+
+func textAtPoint(model *textPage, glyphs []layoutGlyph, dim textPoint, rotation int, pick textSelection) (textFlow, *storedTextBlock) {
+	hit := hitTextGlyph(glyphs, dim, pick)
 	if hit < 0 {
 		return textFlow{}, nil
 	}

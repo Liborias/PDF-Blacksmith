@@ -102,6 +102,12 @@ def check_caption_group(work):
         dispatch(dict(**group_request, output=str(grouped),
                       text_selection=[dict(token=label["token"], glyphs=glyphs)]))
         untouched, group = objects(grouped)
+        assert text(grouped)[0]["selection_group"] == group["token"]
+        items = dispatch(dict(action="page_inventory", input=str(grouped)))["inventory"]["items"]
+        nested = next(x for x in items if x.get("text_group"))
+        caption = next(x for x in nested["children"] if x["kind"] == "group")
+        assert caption["children"][0]["selection_group"] == nested["object"] == group["token"]
+        assert not any(x["kind"] == "text" for x in items)
         assert group["text_group"] and untouched["bounds"] == other["bounds"] and bitmap(grouped) == bitmap(src)
         split = work / f"caption-split-{i}.pdf"
         result = dispatch(dict(action="object_edit", input=str(grouped), output=str(split),

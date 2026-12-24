@@ -228,7 +228,13 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 			return true
 		}
 		if pick.source != 0 && !polygonSelectionMode(mode) {
-			v.selectCanvasPoint(pick, true)
+			if !region && !a.canvasTextCursor && pick.change == replaceSelection && !keyDown(0x12) &&
+				(a.mode == idObjectsTab || a.mode == idBrowseTab || a.mode == idTextTab && mode == textObject) {
+				pick.mode, pick.caretGesture, pick.automatic = textObject, true, true
+				v.dispatchCanvasSelection(pick)
+			} else {
+				v.selectCanvasPoint(pick, true)
+			}
 		}
 		return true
 	}

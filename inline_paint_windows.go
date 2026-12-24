@@ -53,6 +53,23 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 			view := a.view
 			x, y := int32(int16(lParam))+e.rect.left, int32(int16(lParam>>16))+e.rect.top
 			_, selectingArea := view.canvasRegionMode()
+			if !selectingArea && (message == 0x0201 || message == 0x0203) && canvasSelectionChange() == replaceSelection && !keyDown(0x12) {
+				pick := view.textAt(x,y)
+				// A tall RichEdit window may cover the next PDF line. Never snap
+				// a click there back onto the previous source frame.
+				if e.pristine && pick.source != 0 && a.inlineFrameAt(pick) != e.active {
+					if view.canvasPointer(message,x,y) { return 0 }
+				}
+				if message == 0x0203 && !a.canvasTextCursor && a.textTool.mode == textObject {
+					a.canvasTextCursor = true
+					a.textTool.explicitParagraph = false
+					a.syncTextSelectionModes()
+					e.clickSeries = inlineClickSeries{}
+					if a.originalInlineMouse(0x0201,x,y) { return 0 }
+					result,_,_:=defSubclass.Call(hwnd,0x0201,wParam,lParam)
+					return result
+				}
+			}
 			ordinaryText:=a.canvasTextCursor && !selectingArea && a.textTool.mode==textObject && !keyDown(0x11) && !keyDown(0x12)
 			// Native RichEdit handles keyboard and ordinary modified-text
 			// selection; the pristine PDF overlay uses glyph coordinates.
@@ -93,6 +110,7 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 					dc, _, _ := user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
 					if dc != 0 {
 						x, y := clip.left-e.rect.left, clip.top-e.rect.top
+						gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(x), uintptr(y), uintptr(x+w), uintptr(y+h))
 						if e.pristine {
 							copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
 								uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)

@@ -618,7 +618,11 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                 # The containing transparency Form is selectable as one object.
                 # Tag the occurrence only in the private PDFium probe.
                 container = xobjects.get(str(operands[0]))
-                if isinstance(container, pdf.Stream) and "/Group" in container:
+                if isinstance(container, pdf.Stream) and container.get("/PBTextGroup") is True:
+                    output.extend((instruction("BDC", pdf.Name.Span, pdf.Dictionary(PBSelectionGroup=index)),
+                                   op, instruction("EMC")))
+                    changed = True
+                elif isinstance(container, pdf.Stream) and "/Group" in container:
                     output.extend((instruction("BDC", pdf.Name.Span, pdf.Dictionary(PBCaptionOwner=index)),
                                    op, instruction("EMC")))
                 else:
@@ -787,6 +791,16 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 size=size, tracking=tracking, bold=bold, italic=italic,
                                 underline=bool(token and has_underline(operator_list, index)),
                                 strike=bool(token and strike_marks(operator_list, index))))
+            # Bind nested glyphs to this occurrence, never to a sibling's operator index.
+            ancestor = text.container
+            for _ in range(text.level):
+                if ancestor is None:
+                    break
+                group = integer_marks(ancestor, ("PBSelectionGroup",)).get("PBSelectionGroup")
+                if group:
+                    objects[-1]["selection_group"] = group
+                    break
+                ancestor = ancestor.container
             if not token and text.level == 1 and text.container is not None:
                 owner = integer_marks(text.container, ("PBCaptionOwner",)).get("PBCaptionOwner")
                 if owner:

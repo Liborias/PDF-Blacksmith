@@ -20,13 +20,10 @@ func (e *inlineTextEditor) replaceTypedCharacter(ch uintptr, native func() uintp
 		return native()
 	}
 	if insert {
-		// The controls inspect the whole frame and restore the caret, which
-		// may reset its insertion format. Apply the source only once, just
-		// before native typing, and never override an intervening edit.
-		if changed, _, _ := sendMessage.Call(h, 0x00c6, 0, 0); changed == 0 {
-			format := e.characterFormat(*clicked, inlineBaseMask|inlineExtraMask)
-			sendMessage.Call(h, 0x0444, 1, uintptr(unsafe.Pointer(&format)))
-		}
+		e.sourceInsert = &inlineInsertion{start, *clicked}
+		// Apply the resolved PDF word style immediately before native input.
+		format := e.characterFormat(*clicked, inlineBaseMask|inlineExtraMask)
+		sendMessage.Call(h, 0x0444, 1, uintptr(unsafe.Pointer(&format)))
 		return native()
 	}
 	text := [2]uint16{uint16(ch), 0}

@@ -17,7 +17,13 @@ type pageInventory struct {
 	Limited bool
 }
 
+func (node *inventoryItem) selectionObject() int {
+	if node.SelectionGroup > 0 { return node.SelectionGroup }
+	return node.Object
+}
+
 type inventoryItem struct {
+	SelectionGroup int `json:"selection_group"`
 	TextGroup bool `json:"text_group,omitempty"`
 	ID, Kind, Name string
 	Object, Text   int // Existing object and text probe tokens in this page revision.
@@ -269,7 +275,7 @@ func (a *app) appendLayerRows() {
                     row.label += " · " + a.uiText(uiWorkingLocked)
                 }
 				// Full text remains in the native list for accessibility.
-				if layerItemUnavailable(row.branch,item.Object,item.Text) {
+				if layerItemUnavailable(row.branch,item.selectionObject(),item.Text) {
 					row.label += " · " + a.uiText(uiLayerItemUnavailable)
 				}
 				p.rows = append(p.rows, row)
@@ -305,10 +311,10 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	fillColor(item.dc,bounds,panelColor)
 	if item.itemID>=uint32(len(p.rows)) { return true }
 	row:=p.rows[item.itemID]
-	selected:=row.item!=nil && layerCanvasSelected(row.item.Object,row.item.Text,p.objects,p.text)
-	unavailable:=row.item!=nil && layerItemUnavailable(row.branch,row.item.Object,row.item.Text)
+	selected:=row.item!=nil && layerCanvasSelected(row.item.selectionObject(),row.item.Text,p.objects,p.text)
+	unavailable:=row.item!=nil && layerItemUnavailable(row.branch,row.item.selectionObject(),row.item.Text)
 	// Native list focus is not equivalent to actual canvas selection.
-	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected,item.state&1!=0)
+	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected,false)
 	fillColor(item.dc,bounds,style.fill)
 	d:=a.scale
 	if style.accent && bounds.bottom-bounds.top>int32(d(4)) {
@@ -485,11 +491,11 @@ func (a *app) layerKey(msg *winMessage) bool {
 
 func (a *app) selectLayerItem(row layerTreeRow) {
 	node, v := row.item, a.view
-	if node == nil || a.busy || v.overview || !v.ready() || node.workingActions() == 0 || a.workingRowState(row) != 0 {
+	if node == nil || a.busy || v.overview || !v.ready() || (node.workingActions() == 0 && node.SelectionGroup == 0) || a.workingRowState(row) != 0 || (node.SelectionGroup > 0 && v.workingPages[a.layers.key.source][inventoryTarget{object:node.SelectionGroup}] != 0) {
 		return
 	}
 	pick := v.canvasPick()
-	pick.source, pick.mode, pick.inventory = a.layers.key.source, textObject, inventoryTarget{node.Object, node.Text}
+	pick.source, pick.mode, pick.inventory = a.layers.key.source, textObject, inventoryTarget{node.selectionObject(), node.Text}
 	pick.automatic = true
 	pick.combined = pick.change != replaceSelection && v.hasCanvasSelection(pick)
 	v.dispatchCanvasSelection(pick)
@@ -511,6 +517,10 @@ func (a *app) syncLayerSelection() {
 			objects[item.Token] = true
 		}
 		for _, glyph := range glyphs {
+			if owner := page.Objects[glyph.run].SelectionGroup; owner > 0 {
+				objects[owner] = true
+				continue
+			}
 			if owner := page.Objects[glyph.run].GroupOwner; owner > 0 {
 				objects[owner] = true
 			}

@@ -42,7 +42,7 @@ func (a *app) originalInlinePosition(x, y int32) int {
 	for i := range e.sourceRuns {
 		run := &e.sourceRuns[i]
 		if run.Start <= hit && hit < run.End {
-			e.clickedRun, e.clickedOffset = run, result
+			e.clickedRun, e.clickedOffset = e.wordStyle(hit, run), result
 			break
 		}
 	}

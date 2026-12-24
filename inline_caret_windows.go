@@ -62,6 +62,16 @@ func (a *app) typingCaret() (rect, bool) {
 		return rect{}, false
 	}
 	f := readInlineFormat(e.handle)
+	if ins := e.sourceInsert; ins != nil && start > ins.at {
+		if runs := e.sourceInsertionRuns(a.inlineValue()); len(runs)>0 {
+			for _,r := range runs {
+				if r.Start < start && start <= r.End {
+					f = e.characterFormat(r, inlineBaseMask|inlineExtraMask)
+					break
+				}
+			}
+		}
+	}
 	if f.height <= 0 || f.effects&inlineScript != 0 || f.offset != 0 {
 		return rect{}, false
 	}

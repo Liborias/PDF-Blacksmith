@@ -352,6 +352,7 @@ func (a *app) formatEmptyTextFrame(style inlineTextRun, mask uint32) {
 
 func (a *app) changeInlineCharacters(mask uint32) {
 	a.textTool.inline.clickedRun = nil
+	a.textTool.inline.sourceInsert = nil
 	e := &a.textTool.inline
 	frame := a.inlineCurrent()
 	if frame == nil || !frame.editable || a.busy {
@@ -436,6 +437,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 
 func (a *app) inlineRuns(content string) []inlineTextRun {
 	e := &a.textTool.inline
+	if runs := e.sourceInsertionRuns(content); runs != nil { return runs }
 	length := len(utf16.Encode([]rune(content)))
 	if length == 0 {
 		return nil
@@ -554,6 +556,7 @@ func (a *app) finishInlineLayout(control uintptr) {
 // existing character formatting. Preserve all unrelated character attributes.
 func (a *app) changeInlineInk(ink uint32) {
 	a.textTool.inline.clickedRun = nil
+	a.textTool.inline.sourceInsert = nil
  e:=&a.textTool.inline
  frame:=a.inlineCurrent()
  if frame==nil || !frame.editable || a.busy {return}

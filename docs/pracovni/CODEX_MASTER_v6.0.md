@@ -246,3 +246,10 @@ Dynamická CZ/EN vysvětlivka přímo pod volbou režimu: Kompozitní – výsle
 
 ### Zjednodušení separací – schváleno 29. 11. 2026
 Pouze dva uživatelské režimy: Barevné separace (výchozí), Stupně šedi – separace. Všechny desky zapnuté v barevném režimu = kompozitní náhled; zachovat původní backend full raster. Výběr všech desek nezávislý na režimu. Odstranit globální očička, akce Jen tato v řádku, opakování obnoví předchozí výběr. Zachovat přímé barvy, pokrytí, dynamické vysvětlivky a neměnit PDF.
+
+### Upřesnění výběru a editace textu z 24. 12. 2026
+
+- Dvojklik šipkou bez modifikátorů na editovatelný text aktivuje textový kurzor v místě kliknutí. Při aktivním textovém kurzoru dvojklik vybírá slovo. Úchyty, ořez, laso a zamčené objekty si ponechávají své chování.
+- Při vložení převzít písmo, řez a velikost z celého slova. Při smíšené sazbě bez většiny rozhoduje zasažený znak. Ruční změna formátu má přednost.
+- Kliknutí šipkou na text nebo obrázek smíšené skupiny vybere skupinu. Vnořený text patří ve Vrstvách pod skupinu. Cíl výběru na plátně a v panelu se určuje podle výskytu v aktuální revizi stránky. Číslo v popisku slouží pouze pro zobrazení.
+- Omezit vykreslení výběru, úchytů a kurzoru na viditelnou plochu dokumentu i během změny rozměrů nebo posunu editoru.
