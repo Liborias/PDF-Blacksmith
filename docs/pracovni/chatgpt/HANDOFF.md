@@ -1911,3 +1911,49 @@ Ověřena shoda 29 souborů s lokální kopií. Windows 51551188266 a export 515
 
 ### Další krok
 Ruční průchod v tomto EXE zatím neověřen. Opakovaně střídat různě velké texty, kliknout dovnitř a psát, sledovat font, velikost, účaří kurzoru a blikání. Ověřit XERIS a obrázek přes Ctrl+G, nástroj Objekt i Vrstvy, přesun, historii, uložení, otevření a Ctrl+U.
+
+## 24. 12. 2026 · 297.8 a 298.6 · opravy po ruční zkoušce 5220bd6bb396
+
+UI 03c6cfde4b46 → [64528b8ac87b](https://github.com/Liborias/PDF-Blacksmith/commit/64528b8ac87bf030ccdac674209f5c676434e883). Codex 40a1b3e77c30. Příští společnou verzi stavět na integration/exe-text-fixes 2d8eb46735c7. Opravy stávajících kroků, čítače 0/8, bez nové integrace či EXE. F1 pozastaveno.
+
+Zkouška autora ukázala Calibri v Ceníku, kurzor nad vybraným slovem, růžové stopy do lišty a rozdílné cíle Vrstvy a plátna po seskupení. Doplněna pravidla v CODEX_MASTER_v6.0.md. Při kliknutí vyhodnotit celé slovo v UTF-16, většinový font, řez a velikost. Při shodě hlasů zachovat zasažený znak. Během souvislého vložení zachovat klíče původních PDF fontů i při náhradě v RichEdit. Změna formátu má přednost, složitější změny používají nativní čtení. Dvojklik šipkou aktivuje textový kurzor, běžný dvojklik textovým kurzorem zůstává pro slovo. Přesahy aktivního editoru směrovat zpět na plátno, měřit šířku bez přesunu okna, přemístit bez kopírování pixelů a překreslit po nastavení ořezu. Při další integraci zachovat ovládání úchytů Codexu, inlineGlyphPosition.glyph a transformace výběru.
+
+Text ve vnořené průhlednosti po seskupení ztrácel group_owner. Dočasný průzkum PDFium nyní sleduje nadřazený výskyt PBTextGroup přes více úrovní. Vnořený text ve Vrstvách směrovat na tentýž kořen jako na plátně, nezapočítat do cizího samostatného textu. Samostatnou úpravu obsahu vnořeného Form tím nepovolovat. Zachovat MemberOrder a přetahování na společné větvi.
+[Windows RichEdit a skupiny](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51584557518) prošly včetně TestInlineWordAfterNativeFallback, TestInlineWordPDFStyle a TestInlineGroupedTextIdentity. Na UI i lokální společné kopii prošly Go, kompilace testů Windows x64, check_text_groups, check_page_inventory, osm střídavých zápisů a kontrola XERIS při 100/200/400 %. Na místním vzorku výskyt 831/563/9 po přesunu a znovuotevření 833/563/9, jiný text Armatury 627 samostatný. Ceník v PDF Myriad Web Pro Bold 26 pt. Ruční průchod v novém Windows EXE zatím neověřen.
+
+### Návrh dalšího kroku
+Doplnit nativní test průchodu přes skutečné zprávy myši a vykreslení okna při 221 %. Střídat Ceník a sousední řádek, ověřit polohu kurzoru, dvojklik a nedotčené pixely nad plátnem, obousměrně vyzkoušet skupinu z panelu i přes titulek. Před případným předčasným EXE samostatně schválit výjimku a integraci.
+
+## 24. 12. 2026 · 297.9 a 298.7 · nativní regrese kliknutí, ořezu a výběru
+
+UI b85dc5458c63 → d4e64e036cca → [5badf62fe52e](https://github.com/Liborias/PDF-Blacksmith/commit/5badf62fe52edb3f5d3696352ef6bf0b2852a14b). Codex 40a1b3e77c30. Dosavadní společný základ integration/exe-text-fixes 2d8eb46735c7. Ověření oprav při čítačích 0/8, bez nové integrace, sestavení pracovního EXE ani zásahu do F1.
+
+TestInlineMouseViewport221 používá skrytý nativní RichEdit s produkční obsluhou myši, zprávy WM_LBUTTONDOWN, WM_LBUTTONDBLCLK a WM_LBUTTONUP, 24 střídání připravených řádků Ceník a Armatury při 221 % a 96 DPI. Ověřuje přechod ze šipky na kurzor, pozici UTF-16, písmo a velikost na místě vložení, výšku i polohu viditelné části kurzoru, výběr slova a odstín výběru. V GDI bitmapě se porovnávají všechny pixely pásu 320 × 40 nad dokumentem. Umístění okna a vykreslení sdílí test s aplikací přes positionInlineWindow a paintInlineWindow. Při další integraci v paintInlineWindow zachovat paintSelectionTransformFrame a v testu používat initialInlineContent pro obě verze geometrie.
+TestInlineCaptionLayerRoundTrip používá skutečný seznam Win32, souřadnice řádků a předem připravený model stránky. Samostatný Text 5 (627) a vnořený Text 9 (833/563/9) míří na rozdílné cíle. Zásah titulku na plátně vrací stejnou skupinu 833 jako řádek a po výběru odpovídá zvýraznění ve Vrstvách. První běh odhalil chybějící vazbu window v testovací aplikaci, opravena s obnovou původního stavu. [Windows 51586876774](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51586876774) prošlo 26/26, lokálně obě verze go test ./..., kompilace testů Windows x64 a git diff --check.
+Rozsah je kontrola zpráv, dat a vykreslení ve skrytém okně se syntetickými daty. Netestuje celý běžící EXE, skutečnou horní lištu, systémovou myš ani uživatelský PDF soubor na Windows.
+
+### Návrh dalšího kroku
+Po schválení výjimky při 0/8 připravit návrh mimořádného společného Windows EXE pro 297.8–9 a 298.6–7. Porovnat větve a souběžné změny, předložit konkrétní integraci ke schválení. Ručně ověřit na skutečném PDF při 221 % a uživatelově DPI.
+
+## 24. 12. 2026 · Návrh mimořádného EXE 297.8–9 a 298.6–7
+
+Autor schválil výjimku z intervalu při 0/8 a přípravu návrhu. Vlastní sloučení čeká na schválení. UI 67b51e64f3cb82518a987ecf46f1e8d78ba83cc9 (poslední kód 5badf62fe52edb3f5d3696352ef6bf0b2852a14b), Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společný základ integration/exe-text-fixes 2d8eb46735c7327dc03893cd55b17868a2b75aa9. UI a Codex mají předka 5bfa563a42ec6340253be85bccd13ce04aa69464, samostatně 274 a 44 commitů. UI a společná větev mají předka b7625b5210ba98a06eab35f2b0c0e87426d1f01e, samostatně 6 a 80 commitů. Codex je celý ve společném základu. Od EXE 5220bd6bb396 (51551625829) tam přibyla jen dvě předání. Bez otevřeného PR a aktivního běhu push na těchto hlavách. V dostupné pracovní kopii se všech 19 souborů UI mimo HANDOFF shoduje s GitHubem. Lokální společná kopie obsahuje dříve vyzkoušené úpravy. Nepublikovanou práci na jiném počítači nelze ověřit.
+
+Po souhlasu vytvořit backup/before-viewport-2d8eb467 a integration/exe-text-viewport z 2d8eb46735c7, připojit historii UI včetně tohoto předání. Ponechat main a kód obou pracovních větví oddělené. Zahrnout převzetí písma ze slova, dvojklik, ořez editoru, identitu textu ve skupině, doplněnou specifikaci a nativní testy. Neotvírat F1 ani měnit ochrany výstupu PDF.
+
+Kontrola git apply --check proti společnému kódu ukázala tři soubory vyžadující přizpůsobení. V inline_paint_windows.go zachovat přednost úchytů, otáčení a paintSelectionTransformFrame uvnitř ořezu. V layers_windows.go doplnit selectionObject při zachování MemberOrder, výběru členů, přetahování a zámků. V page_inventory.py přidat selection_group na vnořené texty, zachovat pořadí a cesty členů. Další společné cesty canvas_content_windows.go, canvas_selection_windows.go, inline_format_windows.go, inline_original_windows.go, inline_text_windows.go, text_document_windows.go a text_edit.py prošly kontrolou přenosu. Zachovat inlineGlyphPosition.glyph a original. Sladit oba záznamy v HANDOFF, doplnit filtry nové větve pro testy i následnou kontrolu EXE.
+
+Úspěšné UI kontroly 51584557518 a 51586876774 (26/26). Dříve prošly Go a překlad testů Windows x64 v obou kopiích. Po schválení zopakovat společné testy na Windows, kontrolu exportu, lokálně vzorek XERIS a Ceník. Po úspěchu vyžádat Windows x64, ověřit stažený ZIP, SHA-256, moduly, PDF regrese, skupiny, rozdělení a separace. Předat přímý odkaz, zaznamenat do obou předání. Ručně ověřit při 221 % na skutečné stránce. Čítače 0/8.
+
+### Návrh dalšího kroku
+Po schválení této konkrétní kombinace provést integraci, kontroly a sestavení v jednom kroku.
+
+
+## 24. 12. 2026 · Ověřené společné EXE 297.8–9 a 298.6–7
+
+[ZIP pro Windows x64](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51595366178/artifacts/17770633926) do 23. 1. 2027 14:33 SEČ. PDFBlacksmith-review-60ff82f72960.exe, SHA-256 5ed87f6044f77be498c9247a5bda21ccc62c3d384fe65831ee23f8527ae20eae.
+Autor schválil výjimku a integraci. Oba čítače 0/8. UI bb654674d54e1473d749b78e4953e3a2583c0151, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb obsažen v základu 2d8eb46735c7327dc03893cd55b17868a2b75aa9 se zálohou backup/before-viewport-2d8eb467. Integrace 1b38f11b3ef8e9278a625d094c7f2186041f30bd, sestavení 60ff82f72960a0983eb5bf8a195d12fa9d26f68e. Příště vycházet z integration/exe-text-viewport. Bez změny kódu pracovních větví nebo main, bez veřejného vydání. F1 zůstává pozastaveno.
+Zahrnuto dědění písma ze slova, dvojklik, ořez editoru, směrování výběru vnořeného textu na skupinu a testy 221 %. Zachovány ovládací úchyty, transformace výběru a pořadí členů skupiny. Ověřena shoda 22 změněných souborů s místním stromem, Go a překlad testů Windows x64. Lokální vzorek XERIS po přesunu, uložení a otevření, rozdělení a osm střídavých úprav textů prošly. Windows 51594938996 prošlo 26/26, export 51594939013 prošlo 172/172. [Kontrola staženého balíčku](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51595366178) ověřila kontrolní součet, přibalené moduly, 172/172 regresí PDF, textové a smíšené skupiny, rozdělení souboru a tři režimy separací.
+
+### Další krok
+Ruční zkouška v této verzi na uživatelském PDF při 221 % a běžném DPI. Střídat Ceník a sousední řádky, prověřit řez, polohu kurzoru, dvojklik a přechod přes okraj horní lišty. U XERIS prověřit výběr přes titulek, obrázek a Vrstvy, přesun a znovuotevření. Nativní test používá skrytý editor a syntetické řádky, ruční průchod není potvrzen.
