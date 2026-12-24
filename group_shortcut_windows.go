@@ -12,7 +12,7 @@ func (a *app) groupKey(msg *winMessage) bool {
 		return false
 	}
 	layer := msg.window == a.layers.list
-	if msg.window != 0 && msg.lParam&(1<<30) == 0 && (layer || msg.window == a.window || msg.window == a.textTool.inline.handle && msg.wParam == 'G') {
+	if msg.window != 0 && msg.lParam&(1<<30) == 0 && (layer || msg.window == a.window || msg.window == a.objects.group || msg.window == a.objects.ungroup || msg.window == a.textTool.inline.handle && msg.wParam == 'G') {
 		if plan := a.textGroupAction(layer); plan != nil && (msg.wParam == 'G') == (plan.edit.Operation == "group_objects") {
 			a.runTextGroup(plan)
 			return true

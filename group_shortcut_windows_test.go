@@ -133,6 +133,39 @@ func TestGroupShortcutWholeObjects(t *testing.T) {
 	if a.textGroupAction(true) == nil {
 		t.Fatal("mixed layer")
 	}
+	// A transparency caption can be selected as glyphs, via the parent
+	// layer, or by a rectangle containing both representations.
+	a.mode = idObjectsTab
+	caption := &textPage{Objects: []textRun{{GroupOwner: 71, Glyphs: make([]textGlyph, 2)}}}
+	for _, withForm := range []bool{false, true} {
+		v.mixed.text = caption
+		v.mixed.items = []pdfObject{{Token: 33}}
+		if withForm {
+			v.mixed.items = append(v.mixed.items, pdfObject{Token: 71, Caption: true})
+		}
+		for _, target := range []int{33, 71} {
+			row.Object = target
+			for _, layer := range []bool{false, true} {
+				plan := a.textGroupAction(layer)
+				if !plan.matchesGroupCommand(idObjectGroup) || plan.matchesGroupCommand(idObjectUngroup) || plan.edit.Grouping != "caption" || len(plan.edit.Tokens) != 2 || len(plan.selection) != 1 || plan.selection[0].Token != 71 || len(plan.selection[0].Glyphs) != 2 {
+					t.Fatalf("caption plan %+v", plan)
+				}
+			}
+		}
+	}
+	v.workingPages = map[int]map[inventoryTarget]workingItemState{1: {{object: 71}: workLocked}}
+	if a.textGroupAction(false) != nil || a.textGroupAction(true) != nil {
+		t.Fatal("locked caption")
+	}
+	v.workingPages = nil
+	v.mixed = mixedCanvasSelection{}
+	a.objects.page = &objectPage{}
+	a.objects.pick = pick
+	a.objects.items = []pdfObject{{Token: 33}, {Token: 71, Caption: true}}
+	if plan := a.textGroupAction(true); !plan.matchesGroupCommand(idObjectGroup) || plan.selection[0].Glyphs != nil {
+		t.Fatal("form selected from layers")
+	}
+	a.objects.page = nil
 	row.Object = 44
 	if a.textGroupAction(true) != nil {
 		t.Fatal("unrelated layer")
@@ -142,6 +175,10 @@ func TestGroupShortcutWholeObjects(t *testing.T) {
 	a.objects.pick = pick
 	a.objects.items = []pdfObject{{Token: 44, TextGroup: true}}
 	row.TextGroup = true
+	if a.textGroupAction(false) != nil {
+		t.Fatal("object selection without a loaded page")
+	}
+	a.objects.page = &objectPage{}
 	for _, layer := range []bool{false, true} {
 		if p := a.textGroupAction(layer); p == nil || p.edit.Operation != "ungroup_objects" || p.edit.Token != 44 {
 			t.Fatal("split", layer)

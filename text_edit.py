@@ -614,6 +614,15 @@ def text_tree(page, document=None, *, probe=False, replacements=None, discard=()
                 properties = transform_block_properties(operands[1], blocks[group])
                 output.append(instruction("BDC", operands[0], properties))
                 changed = True
+            elif probe and not parents and name == "Do" and isinstance(xobjects, pdf.Dictionary):
+                # The containing transparency Form is selectable as one object.
+                # Tag the occurrence only in the private PDFium probe.
+                container = xobjects.get(str(operands[0]))
+                if isinstance(container, pdf.Stream) and "/Group" in container:
+                    output.extend((instruction("BDC", pdf.Name.Span, pdf.Dictionary(PBCaptionOwner=index)),
+                                   op, instruction("EMC")))
+                else:
+                    output.append(op)
             elif probe and token is not None:
                 output.extend((instruction("BDC", pdf.Name.Span, pdf.Dictionary(PBTextToken=token)),
                                op, instruction("EMC")))
@@ -778,6 +787,10 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 size=size, tracking=tracking, bold=bold, italic=italic,
                                 underline=bool(token and has_underline(operator_list, index)),
                                 strike=bool(token and strike_marks(operator_list, index))))
+            if not token and text.level == 1 and text.container is not None:
+                owner = integer_marks(text.container, ("PBCaptionOwner",)).get("PBCaptionOwner")
+                if owner:
+                    objects[-1]["group_owner"] = owner
             if horizontal_scale != 100:
                 objects[-1]["horizontal_scale"] = horizontal_scale
             if -5 <= word_spacing <= 40 and word_spacing:

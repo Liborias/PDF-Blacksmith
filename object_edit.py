@@ -347,6 +347,10 @@ def describe_objects(page, operators, candidates, *, outlines=True, widgets=True
                         obj["object_group"] = True
                         if form.get("/PBTextGroup") is True:
                             obj["text_group"] = True
+                    if isinstance(form, pdf.Stream) and "/Group" in form:
+                        from text_group import is_caption
+                        if is_caption(form):
+                            obj["caption"] = True
                 if mask and outlines:
                     obj["image_mask"] = {"source_bounds": polygon_bounds(mask.source_outline()),
                                          "outline": mask.outline, "shape": mask.shape,

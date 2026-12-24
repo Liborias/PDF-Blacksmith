@@ -33,6 +33,11 @@ const (
 	idObjectCropZoomIn
 )
 
+const (
+	idObjectGroup = 533+iota
+	idObjectUngroup
+)
+
 type objectEditRequest struct {
 	Operation  string      `json:"operation,omitempty"`
 	Grouping   string      `json:"grouping,omitempty"`
@@ -53,6 +58,7 @@ type objectEditRequest struct {
 }
 
 type pdfObject struct {
+	Caption bool `json:"caption,omitempty"`
 	TextGroup bool `json:"text_group,omitempty"`
 	Token     int
 	Kind      string
@@ -83,7 +89,7 @@ type objectPage struct {
 }
 
 type objectEditor struct {
-	info, copy, paste, duplicate, remove, undo uintptr
+	info, copy, paste, duplicate, remove, undo, group, ungroup uintptr
 	actionHeader, actionHelp uintptr
 	actionMask uint8
 	page                                       *objectPage
@@ -134,7 +140,9 @@ func (a *app) buildObjectPanel() {
 	e.duplicate = a.uiTextIconButton(uiObjectDuplicateKey, idObjectDuplicate, 96, 198, 34)
 	e.remove = a.uiTextIconButton(uiObjectRemoveKey, idObjectDelete, 136, 198, 34)
 	e.undo = a.uiTextIconButton(uiObjectUndoKey, idObjectUndo, 176, 198, 34)
-	a.addPropertyIconHelpRow(236, uiObjectActionsHelp, []propertyIconHelpItem{
+	e.group = a.uiTextIconButton(uiGroupSelection, idObjectGroup, 16, 236, 145)
+	e.ungroup = a.uiTextIconButton(uiSplitSelection, idObjectUngroup, 169, 236, 145)
+	a.addPropertyIconHelpRow(272, uiObjectActionsHelp, []propertyIconHelpItem{
 		{e.copy, "i-copy", uiIconHelpObjectCopy},
 		{e.paste, "i-paste", uiIconHelpObjectPaste},
 		{e.duplicate, "i-duplicate", uiIconHelpObjectDuplicate},
@@ -181,6 +189,9 @@ func (a *app) updateObjectActions() {
 	setEnabled(e.duplicate, artwork)
 	setEnabled(e.remove, artwork)
 	setEnabled(e.undo, ready && a.canDocumentCommand(a.view, docUndo, false))
+	plan := a.textGroupAction(false)
+	setEnabled(e.group, ready && plan.matchesGroupCommand(idObjectGroup))
+	setEnabled(e.ungroup, ready && plan.matchesGroupCommand(idObjectUngroup))
 	canCrop := a.canCropImage()
 	setEnabled(e.cropTool, canCrop)
 	a.setChecked(e.cropTool, e.crop.active)
@@ -562,6 +573,12 @@ func (a *app) copySelectedObject() {
 }
 
 func (a *app) objectCommand(id, notification int) bool {
+	if notification == 0 && a.mode == idObjectsTab && (id == idObjectGroup || id == idObjectUngroup) {
+		if plan := a.textGroupAction(false); plan.matchesGroupCommand(id) {
+			a.runTextGroup(plan)
+			return true
+		}
+	}
 	if a.mode == idObjectsTab && id == idObjectCropMoveMode && notification == 1 {
 		setFocus.Call(a.window)
 		a.updateObjectActions()

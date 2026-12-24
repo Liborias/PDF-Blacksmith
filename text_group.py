@@ -1,4 +1,4 @@
-"""Lossless grouping of complete, adjacent text and graphics on a PDF page."""
+"""Group complete text and graphics, keeping transparency Forms intact."""
 from math import isfinite
 
 import pikepdf as pdf
@@ -86,8 +86,101 @@ def paint_span(ops, runs, items):
     return start, stop+1, covered
 
 
+def is_caption(form):
+    if "/Group" not in form or "/Ref" in form or form.get("/Subtype") != pdf.Name.Form:
+        return False
+    try:
+        names = [str(op.operator) for op in pikepdf_operators(form)]
+    except (pdf.PdfError, ValueError, TypeError):
+        return False
+    return (names.count("Tj")+names.count("TJ") == 1 and
+            not (set(names) - STATE - TEXT - {"BMC", "BDC", "EMC"}))
+
+
+def caption_group(document, page, ops, candidates, edit, selection, blocked):
+    # A caption is a complete, single-show transparency Form. Never turn its
+    # child into editable page text or move unrelated paints with it.
+    items = selected_draws(candidates, edit)
+    if len(items) < 2 or any(item.token in blocked for item in items):
+        raise ObjectError("Vyberte alespoň dva odemčené objekty.")
+    captions = {r["group_owner"]: r for r in describe_text(page)["objects"] if r.get("group_owner")}
+    if not isinstance(selection, list) or not selection:
+        raise ObjectError(INVALID)
+    members = {item.token: item for item in items}
+    for part in selection:
+        token = part.get("token") if isinstance(part, dict) else None
+        if type(token) is not int or token not in captions or token not in members or members[token].kind != "form":
+            raise ObjectError("Titulek není samostatným objektem na této stránce.")
+        glyphs = part.get("glyphs")
+        if glyphs is not None and (not isinstance(glyphs, list) or any(type(i) is not int for i in glyphs)
+                                   or sorted(glyphs) != list(range(len(captions[token]["glyphs"])))):
+            raise ObjectError("Pro seskupení vyberte celý titulek.")
+        form = page.resources.XObject[ops[token-1].operands[0]]
+        if not is_caption(form):
+            raise ObjectError("Skupina průhlednosti obsahuje další kresbu. Vyberte ji celou ve Vrstvách.")
+    return project_group(document, page, ops, candidates, items, {})
+
+
+def project_group(document, page, ops, candidates, items, runs):
+    """Keep the original order inside a group, but allow it to come forward."""
+    from object_edit import ObjectDraw, isolated_paint, omit_draws
+    paints = list(items)
+    boxes = [selected_bounds(page, ops, candidates, items)[0]]
+    # Move only self-contained text objects. Leave the state changes in the
+    # page for following text, removing just the selected show instructions.
+    if runs:
+        begin = None
+        found = set()
+        for i, op in enumerate(ops):
+            name = str(op.operator)
+            if name == "BT":
+                begin = i
+            elif name == "ET" and begin is not None:
+                chunk = ops[begin:i+1]
+                shows = [j+1 for j in range(begin, i) if str(ops[j].operator) in ("Tj", "TJ")]
+                if any(k in runs for k in shows):
+                    if (not all(k in runs for k in shows) or
+                            any(runs[k].get("block") or underline_marks(ops,k) or strike_marks(ops,k) for k in shows) or
+                            any(str(o.operator) not in TEXT for o in chunk) or
+                            not any(str(o.operator) == "Tf" for o in ops[begin:shows[0]-1]) or
+                            any(str(o.operator) == "Tr" and int(o.operands[0]) >= 4 for o in chunk)):
+                        raise ObjectError("Vyberte celý samostatný textový blok bez textového ořezu a dekorací.")
+                    paints.append(ObjectDraw(begin, i+1, "text", IDENTITY))
+                    found.update(shows)
+                begin = None
+        if found != set(runs):
+            raise ObjectError(INVALID)
+        boxes.extend(r["bounds"] for r in runs.values())
+    bounds = [min(b[0] for b in boxes), min(b[1] for b in boxes),
+              max(b[2] for b in boxes), max(b[3] for b in boxes)]
+    paints = isolated_paint(ops, sorted(paints, key=lambda item: item.first))
+    # Do not duplicate structural tags for unrelated paragraphs.
+    cleaned = []
+    for op in paints:
+        args, name = op
+        if str(name) == "BDC" and len(args) == 2 and isinstance(args[1], pdf.Dictionary) and "/MCID" in args[1]:
+            op = instruction("BMC", pdf.Name.Artifact)
+        cleaned.append(op)
+    resources = pdf.Dictionary(page.resources)
+    l, b, r, t = bounds
+    form = object_form(document, resources, (l-1,b-1,r+1,t+1), cleaned)
+    form.PBObjectGroup = form.PBTextGroup = True
+    if not runs:
+        form.PBCaptionGroup = True
+    page.obj.Resources = pdf.Dictionary(resources)
+    page.obj.Resources.XObject = pdf.Dictionary(resources.get("/XObject", {}))
+    key = page.add_resource(form, pdf.Name.XObject, prefix="PBGroup")
+    # Start with a clean graphics state. The group becomes the frontmost paint.
+    removed = {id(ops[k-1]) for k in runs}
+    remaining = [op for op in omit_draws(ops, items) if id(op) not in removed]
+    content = [instruction("q"), *remaining, instruction("Q"), instruction("Do", key)]
+    return content, {"object_tokens": [len(content)], "text_tokens": []}
+
+
 def group_text(document, page, ops, candidates, edit, selection, view):
     blocked = set(view.get("blocked_objects", ())) | set(view.get("blocked_text", ()))
+    if edit.get("grouping") == "caption":
+        return caption_group(document, page, ops, candidates, edit, selection, blocked)
     runs = text_members(page, ops, selection, blocked)
     has_graphics = "token" in edit or edit.get("tokens", []) != []
     items = selected_draws(candidates, edit) if has_graphics else []
@@ -96,6 +189,10 @@ def group_text(document, page, ops, candidates, edit, selection, view):
     start, end, covered = paint_span(ops, runs, items)
     if any(i+1 in blocked for i in covered):
         raise ObjectError(INVALID)
+    if items and any(i not in covered and i+1 not in runs and
+                     str(ops[i].operator) in {"Tj", "TJ", "Do", "sh", "INLINE IMAGE", "S", "s", "f", "F", "f*", "B", "B*", "b", "b*"}
+                     for i in range(start, end)):
+        return project_group(document, page, ops, candidates, items, runs)
     matrix, stack = IDENTITY, []
     for op in ops[:start]:
         name = str(op.operator)
@@ -184,7 +281,7 @@ def split_text(page, ops, candidates, edit, view):
         depth += (name == "q") - (name == "Q")
         if depth < 0:
             raise ObjectError(INVALID)
-    if depth or not any(str(op.operator) in ("Tj", "TJ") for op in children):
+    if depth or (form.get("/PBCaptionGroup") is not True and not any(str(op.operator) in ("Tj", "TJ") for op in children)):
         raise ObjectError(INVALID)
     prefix = [instruction("q")]
     if "/Matrix" in form:

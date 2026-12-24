@@ -53,6 +53,7 @@ func (block *storedTextBlock) paragraphOffset(paragraph int) float64 {
 }
 
 type textRun struct {
+	GroupOwner int `json:"group_owner"`
 	BlockToken              int `json:"block_token"`
 	Editable                bool
 	WholeRunOnly            bool `json:"whole_run_only"`
