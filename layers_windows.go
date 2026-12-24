@@ -569,6 +569,9 @@ func (a *app) syncLayerSelection() {
 			objects[item.Token] = true
 		}
 		for _, glyph := range glyphs {
+			if owner := page.Objects[glyph.run].GroupOwner; owner > 0 {
+				objects[owner] = true
+			}
 			if token := page.Objects[glyph.run].BlockToken; token != 0 {
 				texts[token] = true
 			}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"unicode/utf16"
 )
 
@@ -94,6 +95,23 @@ func (a *app) textGroupAction(layer bool) *textGroupPlan {
 		plan.edit = objectEditRequest{Operation: "ungroup_objects", Token: items[0].Token}
 		return plan
 	}
+	if parts, ok := captionMembers(model, glyphs, items); ok {
+		for _, part := range parts {
+			if states[inventoryTarget{object: part.Token}] != 0 {
+				return nil
+			}
+			matched = matched || row.Object == part.Token
+			if !slices.Contains(plan.edit.Tokens, part.Token) {
+				plan.edit.Tokens = append(plan.edit.Tokens, part.Token)
+			}
+		}
+		if !matched || len(plan.edit.Tokens) < 2 {
+			return nil
+		}
+		plan.selection = parts
+		plan.edit.Operation, plan.edit.Grouping = "group_objects", "caption"
+		return plan
+	}
 	plan.selection = completeGroupText(model, glyphs)
 	if len(plan.selection) == 0 || len(plan.selection)+len(items) < 2 {
 		return nil
@@ -160,4 +178,38 @@ func (a *app) groupPopup(v *documentView, layer bool, at point, width int, items
 		a.runTextGroup(plan)
 	}
 	return -1
+}
+
+func (p *textGroupPlan) matchesGroupCommand(id int) bool {
+	return p != nil && (id == idObjectGroup && p.edit.Operation == "group_objects" || id == idObjectUngroup && p.edit.Operation == "ungroup_objects")
+}
+
+// A caption may be selected as text, as its Form in Layers, or both.
+// Its token always refers to the page paint, never to an editable text run.
+func captionMembers(model *textPage, glyphs []layoutGlyph, items []pdfObject) ([]glyphSelection, bool) {
+	var parts []glyphSelection
+	byToken := map[int]int{}
+	for _, g := range glyphs {
+		if model == nil || g.run < 0 || g.run >= len(model.Objects) {
+			return nil, false
+		}
+		r := model.Objects[g.run]
+		if r.GroupOwner <= 0 || g.index < 0 || g.index >= len(r.Glyphs) {
+			return nil, false
+		}
+		n, found := byToken[r.GroupOwner]
+		if !found {
+			n = len(parts)
+			byToken[r.GroupOwner] = n
+			parts = append(parts, glyphSelection{Token: r.GroupOwner})
+		}
+		parts[n].Glyphs = append(parts[n].Glyphs, g.index)
+	}
+	for _, item := range items {
+		if _, ok := byToken[item.Token]; item.Caption && !ok {
+			byToken[item.Token] = len(parts)
+			parts = append(parts, glyphSelection{Token: item.Token})
+		}
+	}
+	return parts, len(parts) > 0
 }

@@ -73,6 +73,7 @@ type objectEditRequest struct {
 }
 
 type pdfObject struct {
+	Caption bool `json:"caption,omitempty"`
 	TextGroup bool `json:"text_group,omitempty"`
 	Token     int
 	Kind      string
@@ -228,8 +229,9 @@ func (a *app) updateObjectActions() {
 	flipEnabled := artwork && !a.full && !e.crop.active
 	setEnabled(e.flipHorizontal, flipEnabled)
 	setEnabled(e.flipVertical, flipEnabled)
-	setEnabled(e.group, flipEnabled && e.canGroup())
-	setEnabled(e.ungroup, flipEnabled && e.canUngroup())
+	plan := a.textGroupAction(false)
+	setEnabled(e.group, ready && plan.matchesGroupCommand(idObjectGroup) || flipEnabled && e.canGroup())
+	setEnabled(e.ungroup, ready && plan.matchesGroupCommand(idObjectUngroup) || flipEnabled && e.canUngroup())
 	singleGraphic := artwork && len(e.items) == 1
 	setEnabled(e.orderFront, singleGraphic && flipEnabled && e.selected.FrontNeighbor != 0)
 	setEnabled(e.orderBack, singleGraphic && flipEnabled && e.selected.BackNeighbor != 0)
@@ -632,6 +634,12 @@ func (a *app) copySelectedObject() {
 }
 
 func (a *app) objectCommand(id, notification int) bool {
+	if notification == 0 && a.mode == idObjectsTab && (id == idObjectGroup || id == idObjectUngroup) {
+		if plan := a.textGroupAction(false); plan.matchesGroupCommand(id) {
+			a.runTextGroup(plan)
+			return true
+		}
+	}
 	if a.mode == idObjectsTab && id == idObjectCropMoveMode && notification == 1 {
 		setFocus.Call(a.window)
 		a.updateObjectActions()

@@ -218,6 +218,10 @@ def inspect_page(document, page):
                     except (pdf.PdfError, TypeError, ValueError):
                         limited = True
                     if children:
+                        if root and token and kind == "group" and len(children) == 1 and children[0]["kind"] == "text":
+                            from text_group import is_caption
+                            if is_caption(xobject):
+                                children[0]["object"] = token
                         item["children"] = children
 
         if (root or orderable) and candidates:

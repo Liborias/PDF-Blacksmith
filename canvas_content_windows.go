@@ -63,6 +63,7 @@ func (v *documentView) clearMixedSelection() bool {
 	}
 	v.mixed = mixedCanvasSelection{}
 	a := v.app
+	a.updateObjectActions()
 	a.syncLayerSelection()
 	switch old.tool {
 	case idTextTab:
@@ -233,6 +234,7 @@ func (v *documentView) applyMixedSelection(text *textPage, page *objectPage, pic
 
 func (v *documentView) reportMixedSelection() {
 	a, selection := v.app, v.mixed
+	a.updateObjectActions()
 	a.syncLayerSelection()
 	report := a.objects.info
 	if selection.pick.tool == idTextTab {

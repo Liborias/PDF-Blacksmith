@@ -43,7 +43,7 @@ type inlineTextEditor struct {
 	backdrop              *printBitmap
 	backdropRegion        screenRegion
 	backdropRequested     bool
-	capture               viewportSurface
+	capture, composite    viewportSurface
 	serial                uint64
 	rect, pageArea, clip  rect
 	dpi, pixels           int
@@ -53,6 +53,11 @@ type inlineTextEditor struct {
 	textPixels            float64
 	fontHandles           map[string]uintptr
 	glyphPositions        []inlineGlyphPosition
+	sourceRuns            []inlineTextRun
+	clickedRun            *inlineTextRun
+	clickedOffset         int
+	caretAffinity         int
+	caretBlink            inlineCaretBlink
 	pristine, caretHidden bool
 	mouseSelecting        bool
 	mouseAnchor           int
@@ -204,10 +209,14 @@ func (a *app) clearInlineFrames() {
 	e.frames, e.active = nil, -1
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
+	e.layoutPosted = false
 	e.capture.close()
+	e.composite.close()
+	e.stopCaretBlink()
 	e.visible, e.pristine, e.mouseSelecting = false, false, false
 	e.mixedFormat = 0
 	e.glyphPositions = nil
+	e.sourceRuns, e.clickedRun = nil, nil
 	if e.handle != 0 {
 		showWindow.Call(e.handle, 0)
 	}
@@ -317,6 +326,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.mixedFormat = 0
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
+	e.layoutPosted = false
 	e.clickSeries=inlineClickSeries{}
 	e.mousePhase=0
 	if frame.newBounds != nil {
@@ -328,9 +338,10 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.initialStyle = a.inlineStyle()
 	e.previewStyle = inlineTextStyle{}
 	content, runs := a.initialInlineContent(frame)
+	e.sourceRuns, e.clickedRun = runs, nil
 	e.original = content
 	sendMessage.Call(e.handle, 0x00cf, 0, 0)
-	setText(e.handle, multiline(e.original))
+	a.loadInlineFrameText(content, runs)
 	for _, run := range runs {
 		e.hasExtraTypography = e.hasExtraTypography || run.WordSpace != 0 || run.HorizontalScale != 0 && run.HorizontalScale != 100
 		if _, ok := e.wordSpaceTag(run.WordSpace); !ok {
@@ -550,6 +561,7 @@ func (a *app) layoutInlineEditor() {
 	if frame == nil || !frame.editable || e.loading || e.handle == 0 {
 		if e.visible && frame != nil && !frame.editable {
 			showWindow.Call(e.handle, 0)
+			e.stopCaretBlink()
 			e.visible = false
 		}
 		return
@@ -559,6 +571,7 @@ func (a *app) layoutInlineEditor() {
 	if source == 0 || v.generation != p.pick.generation || a.full || a.commandBar.hand || p.dim[0] <= 0 || a.mode != idTextTab || v.contentMove.activePixels(a.scale(4)) {
 		if e.visible {
 			showWindow.Call(e.handle, 0)
+			e.stopCaretBlink()
 			e.visible = false
 		}
 		return
@@ -619,6 +632,7 @@ func (a *app) layoutInlineEditor() {
 	if clip.right <= clip.left || clip.bottom <= clip.top {
 		if e.visible {
 			showWindow.Call(e.handle, 0)
+			e.stopCaretBlink()
 			e.visible = false
 		}
 		return
@@ -715,7 +729,7 @@ func (a *app) inlineControlChange(handle uintptr) {
 		}
 		if !e.layoutPosted {
 			e.layoutPosted = true
-			postMessage.Call(a.window, wmInlineLayout, handle, 0)
+			postMessage.Call(a.window, wmInlineLayout, handle, uintptr(e.serial))
 		}
 	}
 }

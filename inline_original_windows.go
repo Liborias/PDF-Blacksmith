@@ -6,29 +6,45 @@ const wmInlineCommit = 0x801a
 
 type inlineGlyphPosition struct {
 	start, end, line int
+	cell searchRect
 	glyph            layoutGlyph
 	original         bool
 }
 
 func (a *app) originalInlinePosition(x, y int32) int {
 	p, e := &a.textTool, &a.textTool.inline
+	e.clickedRun = nil
+	e.caretAffinity = -1
 	w, h := float64(e.pageArea.right-e.pageArea.left), float64(e.pageArea.bottom-e.pageArea.top)
 	if w <= 0 || h <= 0 {
 		return 0
 	}
 	docX := float64(x-e.pageArea.left) * p.dim[0] / w
 	docY := float64(y-e.pageArea.top) * p.dim[1] / h
-	result, best := 0, math.Inf(1)
+	result, hit, best := 0, -1, math.Inf(1)
 	for _, glyph := range e.glyphPositions {
 		box := glyph.glyph.bounds
+		if glyph.cell[3] > glyph.cell[1] {
+			box = glyph.cell
+		}
 		dy := max(0, box[1]-docY, docY-box[3])
 		dx := max(0, box[0]-docX, docX-box[2])
 		distance := dy*4 + dx
 		if distance < best {
-			best, result = distance, glyph.start
+			best, result, hit = distance, glyph.start, glyph.start
 			if docX > (box[0]+box[2])/2 {
 				result = glyph.end
 			}
+		}
+	}
+	e.caretAffinity = hit
+	// The two sides of a style boundary share a UTF-16 insertion offset.
+	// Keep the glyph actually clicked, even if the caret lands after it.
+	for i := range e.sourceRuns {
+		run := &e.sourceRuns[i]
+		if run.Start <= hit && hit < run.End {
+			e.clickedRun, e.clickedOffset = run, result
+			break
 		}
 	}
 	return result
@@ -43,10 +59,6 @@ func (a *app) paintOriginalInline(dc uintptr) {
 		e.caretHidden = hidden != 0
 	}
 	start, end := inlineSelection(e.handle)
-	toLocal := func(x, y float64) point {
-		pos := screenTextPoint(e.pageArea, textPoint{x / p.dim[0], y / p.dim[1]})
-		return point{pos.x - e.rect.left, pos.y - e.rect.top}
-	}
 	var caret rect
 	// The child DC already contains the original PDF pixels. Blend over
 	// those pixels rather than replacing them or drawing an underline.
@@ -56,11 +68,12 @@ func (a *app) paintOriginalInline(dc uintptr) {
 	lastLine := -1
 	for _,glyph:=range e.glyphPositions {
 		box:=glyph.glyph.bounds
-		top,bottom:=toLocal(box[0],box[1]),toLocal(box[2],box[3])
 		if start==end && start>=glyph.start {
-			x:=bottom.x
-			if start==glyph.start {x=top.x}
-			caret=rect{x,top.y,x+int32(max(1,a.scale(1))),bottom.y}
+			if glyph.cell[3]>glyph.cell[1] {box=glyph.cell}
+			x:=box[2]
+			if start==glyph.start {x=box[0]}
+			caret=a.sourceCaret(box,x)
+			if start==e.clickedOffset && glyph.start==e.caretAffinity && start<=glyph.end {break}
 		}
 		if start!=end && start<glyph.end && end>glyph.start && box[2]>box[0] && box[3]>box[1] {
 			if run[2]>run[0] && (glyph.line!=lastLine || box[0]>run[2]+.35) {

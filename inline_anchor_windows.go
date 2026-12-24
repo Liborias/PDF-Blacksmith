@@ -8,14 +8,18 @@ import (
 
 // Query a separate range so measuring cannot change the selection or undo stack.
 func inlineNativeBaseline(handle uintptr) (point, bool) {
+	return inlineBaselineAt(handle, 0)
+}
+
+func inlineBaselineAt(handle uintptr, offset int) (point, bool) {
 	doc := inlineTextDocument(handle)
 	if doc == nil {
 		return point{}, false
 	}
 	defer doc.release()
 	var start *richTextInterface
-	hr, _, _ := syscall.SyscallN(doc.methods[24], uintptr(unsafe.Pointer(doc)), 0, 0,
-		uintptr(unsafe.Pointer(&start))) // ITextDocument::Range(0,0)
+	hr, _, _ := syscall.SyscallN(doc.methods[24], uintptr(unsafe.Pointer(doc)), uintptr(offset), uintptr(offset),
+		uintptr(unsafe.Pointer(&start))) // ITextDocument::Range(offset,offset)
 	if int32(hr) != 0 || start == nil {
 		return point{}, false
 	}

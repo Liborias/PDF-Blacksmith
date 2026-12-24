@@ -74,6 +74,7 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 	var content strings.Builder
 	var runs []inlineTextRun
 	p.inline.glyphPositions = nil
+	p.inline.caretAffinity = -1
 	offset, row := 0, 0
 	appendText := func(value string, glyph layoutGlyph) {
 		source := p.model.Objects[glyph.run]
@@ -93,6 +94,14 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 		if !strings.HasPrefix(value, "\n") {
 			p.inline.glyphPositions = append(p.inline.glyphPositions,
 				inlineGlyphPosition{start: offset, end: offset + length, line: row, glyph: glyph, original: value == glyph.text})
+			if value == glyph.text && glyph.index >= 0 && glyph.index < len(source.Glyphs) &&
+				math.Abs(math.Remainder(source.angle()-float64(p.rotation),360)) < .01 {
+				box := p.model.Boxes[p.pick.box]
+				if box[2]>box[0] && box[3]>box[1] {
+					pos := pdfPointToText(source.Glyphs[glyph.index].Origin,box,p.rotation)
+					setInlineCell(p.inline.glyphPositions,pos[0]*p.dim[0],pos[1]*p.dim[1],glyph.em,glyph.bounds[2])
+				}
+			}
 		}
 		offset += length
 	}
@@ -342,6 +351,7 @@ func (a *app) formatEmptyTextFrame(style inlineTextRun, mask uint32) {
 }
 
 func (a *app) changeInlineCharacters(mask uint32) {
+	a.textTool.inline.clickedRun = nil
 	e := &a.textTool.inline
 	frame := a.inlineCurrent()
 	if frame == nil || !frame.editable || a.busy {
@@ -500,6 +510,14 @@ func (a *app) formatInlineParagraph(style inlineTextStyle) {
 	selectInline(e.handle, start, end)
 }
 
+// Do not apply a delayed size or baseline command to a different PDF frame.
+func (a *app) receiveInlineLayout(control, serial uintptr) {
+	e := &a.textTool.inline
+	if e.layoutPosted && uintptr(e.serial) == serial {
+		a.finishInlineLayout(control)
+	}
+}
+
 func (a *app) finishInlineLayout(control uintptr) {
 	p, e := &a.textTool, &a.textTool.inline
 	e.layoutPosted = false
@@ -535,6 +553,7 @@ func (a *app) finishInlineLayout(control uintptr) {
 // Apply ink through the same RichEdit selection and serialized run path as
 // existing character formatting. Preserve all unrelated character attributes.
 func (a *app) changeInlineInk(ink uint32) {
+	a.textTool.inline.clickedRun = nil
  e:=&a.textTool.inline
  frame:=a.inlineCurrent()
  if frame==nil || !frame.editable || a.busy {return}

@@ -93,3 +93,46 @@ func TestInlineReplacementReadOnly(t *testing.T) {
 		t.Fatal("read-only selection changed")
 	}
 }
+
+func TestInlineClickInsertStyle(t *testing.T) {
+	for _, tc := range []struct {
+		x        int32
+		pos, run int
+	}{{1, 0, 0}, {9, 1, 0}, {11, 1, 1}, {21, 2, 1}, {29, 3, 1}} {
+		h := newTestRichEdit(t)
+		var a app
+		p := &a.textTool
+		e := &p.inline
+		e.handle, e.pristine = h, true
+		e.pageArea = rect{right: 100, bottom: 100}
+		p.dim = textPoint{100, 100}
+		e.sourceRuns = []inlineTextRun{{Start: 0, End: 1, Font: "Arial", Size: 10, Color: 0x111111}, {Start: 1, End: 3, Font: "Times New Roman", Size: 26, Bold: true, Color: 0x332211}}
+		setText(h, "ABC")
+		for _, r := range e.sourceRuns {
+			a.setInlineCharacters(r.Start, r.End, r, inlineBaseMask, true)
+		}
+		for i := 0; i < 3; i++ {
+			e.glyphPositions = append(e.glyphPositions, inlineGlyphPosition{start: i, end: i + 1, glyph: layoutGlyph{bounds: searchRect{float64(i * 10), 0, float64(i*10 + 10), 10}}})
+		}
+		pos := a.originalInlinePosition(tc.x, 5)
+		if pos != tc.pos {
+			t.Fatal(pos)
+		}
+		selectInline(h, pos, pos)
+		sendMessage.Call(h, 0x00cd, 0, 0)
+		e.replaceTypedCharacter('c', func() uintptr { sendMessage.Call(h, 0x0102, 'c', 1); return 0 })
+		if a.inlineValue() != "ABC"[:pos]+"c"+"ABC"[pos:] {
+			t.Fatal(a.inlineValue())
+		}
+		selectInline(h, pos, pos+1)
+		got := readInlineFormat(h)
+		want := e.characterFormat(e.sourceRuns[tc.run], inlineBaseMask)
+		if mask := inlineReplacementMask(want, got); mask != 0 {
+			t.Fatalf("x=%d mask=%x size=%d face=%v", tc.x, mask, got.height, got.face)
+		}
+		sendMessage.Call(h, 0x00c7, 0, 0)
+		if a.inlineValue() != "ABC" {
+			t.Fatal("undo")
+		}
+	}
+}

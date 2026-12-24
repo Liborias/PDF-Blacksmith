@@ -79,7 +79,48 @@ def check_group_move(work, grouped, group, mixed):
     assert selected["object_tokens"] == ([objects(split)[0]["token"]] if mixed else [])
 
 
+def check_caption_group(work):
+    src = work / "transparency.pdf"
+    with Pdf.new() as doc:
+        page = doc.add_blank_page(page_size=(360, 240))
+        font = doc.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))
+        caption = doc.make_stream(b"BT /F 16 Tf 30 180 Td (Caption) Tj ET",
+                                  Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 360, 240],
+                                  Group=Dictionary(S=Name.Transparency),
+                                  Resources=Dictionary(Font=Dictionary(F=font)))
+        page.Resources = Dictionary(XObject=Dictionary(Label=caption))
+        page.Contents = doc.make_stream(b"q 0.3 g 20 40 170 80 re f Q 260 40 10 10 re f /Label Do")
+        doc.save(src)
+    row, = text(src)
+    panel, other, label = objects(src)
+    assert label["caption"] and row["group_owner"] == label["token"] and not row["editable"]
+    group_request = dict(action="object_edit", input=str(src), page_local=True,
+                         object_edit=dict(operation="group_objects", grouping="caption",
+                                          tokens=[panel["token"], label["token"]]))
+    for i, glyphs in enumerate((list(range(len(row["glyphs"]))), None)):
+        grouped = work / f"caption-{i}.pdf"
+        dispatch(dict(**group_request, output=str(grouped),
+                      text_selection=[dict(token=label["token"], glyphs=glyphs)]))
+        untouched, group = objects(grouped)
+        assert group["text_group"] and untouched["bounds"] == other["bounds"] and bitmap(grouped) == bitmap(src)
+        split = work / f"caption-split-{i}.pdf"
+        result = dispatch(dict(action="object_edit", input=str(grouped), output=str(split),
+                               object_edit=dict(operation="ungroup_objects", token=group["token"])))
+        assert len(result["moved_selection"]["object_tokens"]) == 2 and bitmap(split) == bitmap(src)
+        assert text(split)[0]["group_owner"] == objects(split)[-1]["token"]
+    for glyphs, hidden in (([0], []), (None, [label["token"]])):
+        rejected = work / "bad-caption.pdf"
+        try:
+            dispatch(dict(**group_request, output=str(rejected), view=dict(blocked_objects=hidden),
+                          text_selection=[dict(token=label["token"], glyphs=glyphs)]))
+        except UserError:
+            assert not rejected.exists()
+        else:
+            raise AssertionError("partial or blocked caption grouped")
+
+
 def check_text_groups(work, fonts=None):
+    check_caption_group(work)
     source = work / "source.pdf"
     fixture(source)
     original, pixels = source.read_bytes(), bitmap(source)
@@ -149,6 +190,15 @@ def check_text_groups(work, fonts=None):
             assert sorted(r["text"] for r in text(edited)) == ["Beta", "Delta", "Outside"]
         assert source.read_bytes() == original
 
+    projected = work / "front.pdf"
+    dispatch(dict(**req, output=str(projected), text_selection=[beta],
+                  object_edit=dict(operation="group_objects", tokens=[panel["token"]])))
+    assert sorted(r["text"] for r in text(projected)) == ["Alpha", "Beta", "Outside"]
+    group, = (r for r in objects(projected) if r.get("text_group"))
+    again = work / "front-split.pdf"
+    dispatch(dict(action="object_edit", input=str(projected), output=str(again),
+                  object_edit=dict(operation="ungroup_objects", token=group["token"])))
+    assert bitmap(again) == bitmap(projected)
     rejected = work / "rejected.pdf"
     for tokens, sels, view in (
         ([], [alpha, alpha], {}),
@@ -156,7 +206,7 @@ def check_text_groups(work, fonts=None):
         ([], [dict(alpha, glyphs=[0, 0, 1, 2, 3, 4]), beta], {}),
         ([panel["token"]], [dict(alpha, glyphs=[0, 1])], {}),
         ([], [beta, more], {}),  # Intervening unselected vector.
-        ([panel["token"]], [beta], {}),  # Intervening unselected text.
+        ([panel["token"]], [beta], dict(blocked_text=[beta["token"]])),
         ([panel["token"]], [alpha], dict(blocked_objects=[panel["token"]])),
         ([], [alpha, beta], dict(blocked_text=[alpha["token"]])),
     ):
