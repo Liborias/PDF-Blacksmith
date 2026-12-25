@@ -18,6 +18,8 @@ type inlineTextFrame struct {
 }
 
 type inlineTextEditor struct {
+	oriented *orientedInline
+	orientedClip [4]point
 	rowStops []rect
 	sourceInsert *inlineInsertion
 	handle                uintptr
@@ -219,6 +221,7 @@ func (a *app) clearInlineFrames() {
 	e.visible, e.pristine, e.mouseSelecting = false, false, false
 	e.mixedFormat = 0
 	e.rowStops = nil
+	e.oriented=nil
 	e.glyphPositions = nil
 	e.sourceRuns, e.clickedRun, e.sourceInsert = nil, nil, nil
 	if e.handle != 0 {
@@ -342,6 +345,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.initialStyle = a.inlineStyle()
 	e.previewStyle = inlineTextStyle{}
 	content, runs := a.initialInlineContent(frame)
+	e.oriented=nil
 	e.sourceRuns, e.clickedRun = runs, nil
 	e.original = content
 	e.sourceInsert = nil
@@ -610,6 +614,8 @@ func (a *app) layoutInlineEditor() {
 			desired = max(18, desired)
 		}
 	}
+	if a.layoutOriented(frame,style,content,scale) {return}
+	e.oriented=nil
 	left, width := inlineHorizontal(e.sourceBounds, e.leftLimit, e.rightLimit, max(1, desired), style.alignment)
 	top := max(0., min(e.sourceBounds[1], e.firstBaseline-.9*e.initialStyle.size))
 	padding := int32(max(1, a.scale(1)))
@@ -811,12 +817,15 @@ func (v *documentView) positionInlineWindow(e *inlineTextEditor, box, area rect)
 		}
 		return false
 	}
-	if e.rect != box || e.clip != clip || !e.visible {
+	var shape [4]point
+	if e.oriented!=nil {shape=e.oriented.quad(e.oriented.extent,box)}
+	if e.rect != box || e.clip != clip || !e.visible || e.orientedClip!=shape {
 		// SWP_NOCOPYBITS | SWP_NOREDRAW | SWP_NOACTIVATE | SWP_NOZORDER.
 		// Commit the child geometry and region together before either window paints.
 		previous := e.clip
 		region, _, _ := gdi32.NewProc("CreateRectRgn").Call(uintptr(clip.left-box.left), uintptr(clip.top-box.top),
 			uintptr(clip.right-box.left), uintptr(clip.bottom-box.top))
+		if region!=0 && e.oriented!=nil {e.oriented.clipWindow(region,box)}
 		ok := uintptr(0)
 		if region != 0 {
 			ok, _, _ = user32.NewProc("SetWindowPos").Call(e.handle, 0, uintptr(box.left), uintptr(box.top), uintptr(box.right-box.left), uintptr(box.bottom-box.top), 0x011c)
@@ -829,7 +838,7 @@ func (v *documentView) positionInlineWindow(e *inlineTextEditor, box, area rect)
 			v.invalidateCanvas()
 			return false
 		}
-		e.rect, e.clip = box, clip
+		e.rect, e.clip, e.orientedClip = box, clip, shape
 		if previous != (rect{}) { v.invalidateOverlay(previous) }
 		invalidate(e.handle)
 	}

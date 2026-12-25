@@ -595,6 +595,19 @@ def check_small_caps(folder, fonts):
         name, _ = embed_face(document, page, face, ["b"])
         embedded_font = page.Resources.Font[name]
         alias, _, data = embedded_truetype(embedded_font, unicode_codes(embedded_font))
+        # A condensed screen copy keeps the writer's character map, ID,
+        # advances and outlines without the original grid-fitting program.
+        codes = unicode_codes(embedded_font)
+        writer = embedded_truetype(embedded_font, codes, .73)
+        screen = embedded_truetype(embedded_font, codes, .73, screen=True)
+        assert writer[:2] == screen[:2]
+        with TTFont(BytesIO(writer[2])) as saved, TTFont(BytesIO(screen[2])) as live:
+            assert saved.getBestCmap() == live.getBestCmap()
+            assert saved["hmtx"].metrics == live["hmtx"].metrics
+            assert not {"fpgm", "prep", "cvt "}.intersection(live.keys())
+            for key in live.getGlyphOrder():
+                assert not getattr(live["glyf"][key], "program", None)
+                assert saved["glyf"][key].getCoordinates(saved["glyf"])[0] == live["glyf"][key].getCoordinates(live["glyf"])[0]
         recovered = block_face(alias, {}, fonts, data)
         assert small_cap_glyphs(recovered, "b")["b"].glyph == "B"
 

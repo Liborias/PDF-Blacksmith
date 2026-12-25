@@ -787,7 +787,7 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                         stretch = source_stretch(matrix, horizontal_scale)
                         font_key = key, stretch
                         if font_key not in embedded:
-                            embedded[font_key] = embedded_truetype(source, codes, stretch)
+                            embedded[font_key] = embedded_truetype(source, codes, stretch, screen=True)
                         if embedded[font_key] is not None:
                             face, display, data = embedded[font_key]
                             font_catalog.setdefault(face, {"name": display, "data": b64encode(data).decode("ascii")})

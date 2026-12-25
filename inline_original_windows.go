@@ -5,6 +5,8 @@ import "math"
 const wmInlineCommit = 0x801a
 
 type inlineGlyphPosition struct {
+	origin textPoint
+	hasOrigin bool
 	start, end, line int
 	cell searchRect
 	glyph            layoutGlyph
@@ -15,6 +17,7 @@ func (a *app) originalInlinePosition(x, y int32) int {
 	p, e := &a.textTool, &a.textTool.inline
 	e.clickedRun = nil
 	e.caretAffinity = -1
+	if e.oriented!=nil {return e.oriented.hit(e,x,y)}
 	w, h := float64(e.pageArea.right-e.pageArea.left), float64(e.pageArea.bottom-e.pageArea.top)
 	if w <= 0 || h <= 0 {
 		return 0
@@ -94,7 +97,7 @@ func (a *app) paintOriginalInline(dc uintptr) {
 func (a *app) originalInlineMouse(message uint32, x, y int32) bool {
  e:=&a.textTool.inline
  if message==0x0215 || message==0x001f {e.mouseSelecting=false;return false}
- if !e.pristine && len(e.rowStops)==0 {return false}
+ if e.oriented==nil && !e.pristine && len(e.rowStops)==0 {return false}
  switch message {
  case 0x0201,0x0203:
   offset:=a.inlineMouseOffset(x,y)

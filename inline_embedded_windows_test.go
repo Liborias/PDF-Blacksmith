@@ -86,4 +86,44 @@ func TestInlineNarrowRowCaret(t *testing.T) {
 	if l, r := inlineSelection(h); l != 3 || r != 3 {
 		t.Fatal(l, r)
 	}
+
+	// Distinct pixels identify the PDF frame even with a range selected.
+	setFocus.Call(h)
+	selectInline(h, 1, 3)
+	b := &printBitmap{width: 442, height: 221, pixels: make([]byte, 442*221*4)}
+	for i := range b.pixels {
+		b.pixels[i] = 193
+	}
+	e.live.image = b
+	if !a.paintEmbeddedRow(target.dc, 0, 0) {
+		t.Fatal("range lost PDF preview")
+	}
+	pixel := func(x, y int32) uintptr {
+		col, _, _ := gdi32.NewProc("GetPixel").Call(target.dc, uintptr(x), uintptr(y))
+		return col
+	}
+	x0, y0 := e.rowStops[1].left, e.rowStops[1].top+1
+	if pixel(x0-1, y0) != 0xc1c1c1 || pixel(x0+1, y0) == 0xc1c1c1 || pixel(e.rowStops[3].left, y0) != 0xc1c1c1 {
+		t.Fatal("selection changed pixels outside its range or disappeared")
+	}
+	if l, r := inlineSelection(h); l != 1 || r != 3 {
+		t.Fatal("selection moved", l, r)
+	}
+	e.discardPreview()
+	fillColor(a.view.canvas.dc, e.clip, paletteColor{255, 255, 255})
+	selectInline(h, 2, 2)
+	if !a.paintEmbeddedRow(target.dc, 0, 0) || pixel(0, 0) != 0xffffff {
+		t.Fatal("stale PDF frame")
+	}
+	ink := false
+	for y := e.rowStops[0].top; y < e.rowStops[0].bottom; y++ {
+		for x := e.rowStops[0].left; x < e.rowStops[5].left; x++ {
+			if pixel(x, y) != 0xffffff {
+				ink = true
+			}
+		}
+	}
+	if !ink {
+		t.Fatal("missing typing raster")
+	}
 }
