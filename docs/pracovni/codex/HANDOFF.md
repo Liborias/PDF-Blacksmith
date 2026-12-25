@@ -618,3 +618,12 @@ Integrace f3d2e83786fb7755ad50ce22535c95951e1e5b36, build e25263300a68681ac91847
 
 ### Další krok
 Ruční ověření uživatelem při 221 %. Volit šipku a textový kurzor, dvojklikem přejít na text, zkontrolovat první znak, přepsání, smazání a změnu řádku. Po několika editacích přejít přes miniaturu na první stránku, zkontrolovat běžný výběr, Shift, Ctrl a Escape z plochy, vrstev i textu. Chování na konkrétním PDF ve Windows zbývá ověřit.
+
+## 25. 12. 2026 · Společné pracovní EXE 297.13 a 297.14
+
+Na výslovnou žádost uživatele mimořádné sestavení. UI 89ed762441072abfb5bf24843d1523f5a602d335, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, merge-base 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl UI +289 / Codex +44. Základ ead5a2015bc7f56fd38410e1016159af68becf8a. Přeneseno 12 souborů z 4f8b52b21f4506ada0f001d2c033e81929d1ccb8 a 35fbd72c7a63e9af03952b2e73d4919cb471d67c. V inline_format_windows.go zachován úplný záznam glyfu a nová poloha, v inline_text_windows.go zachováno preserveInlineGeometry včetně měřítka a zkosení. Znovu nepřenášet 297.13 ani 297.14. Bez sloučení celých větví a aktivace nedokončených funkcí.
+
+Integrace f4bbc34c72be3d641559f20727071da139134c3d, build 66aec87bb415fbc259156901f7d58942a36e2370, větev integration/exe-text-baseline. [Kontrola ve Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51845562652) úspěšná. PDFBlacksmith-review-66aec87bb415.exe, 77 641 216 B, SHA-256 8c0c4290fbcb72cee4225e2f9a92e7a0399fdd23f48d7ab5c6a6e050fbfb401a. Go a kompilace testů Windows x64 prošly, zdrojová UI sada 35/35, balíček a moduly ověřeny, 172/172 regresí PDF, skupiny, nativní rozdělení a tři režimy separací prošly. Na místní společné kopii ověřeny tři svislé popisky, dva šikmé úhly a řádek 002610699 při 221 % a 525 %. F1 pozastaveno, čítače 0/8, bez veřejného vydání.
+
+### Další krok
+Ruční ověření uživatelem ve Windows. Zkontrolovat vzhled řádku 002610699 během psaní a při výběru, dále kliknutí, polohu kurzoru, označení a přepis svislých popisků a šikmého textu. Porovnat po zavření a otevření kopie. Vizuální shoda přechodných snímků na počítači uživatele zbývá ověřit.
