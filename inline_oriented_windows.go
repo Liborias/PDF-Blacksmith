@@ -203,6 +203,9 @@ func (a *app) layoutOriented(frame *inlineTextFrame, style inlineTextStyle, cont
 		e.visible = true
 		showWindow.Call(e.handle, 5)
 	}
+	// Equal length replacements and angle-preserving changes can leave
+	// both the window bounds and its region unchanged.
+	invalidate(e.handle)
 	if e.live.image == nil {
 		e.queuePreview()
 	}
@@ -264,6 +267,10 @@ func (a *app) paintOriented(dc uintptr, x, y int32) {
 	b := e.live.image
 	done := !e.pristine && !e.layoutPosted && b != nil && b.width == int(w) && b.height == int(h) && drawBitmap(target, b, int(c.left-box.left), int(c.top-box.top), int(w), int(h)) > 0
 	if !done {
+		if v.canvas.dc == 0 {
+			// No valid background yet. The next canvas paint invalidates us.
+			return
+		}
 		copySurface.Call(target, uintptr(c.left-box.left), uintptr(c.top-box.top), uintptr(w), uintptr(h), v.canvas.dc, uintptr(c.left-v.viewport.left), uintptr(c.top-v.viewport.top), 0x00cc0020)
 		if !e.pristine {
 			o.draft(target, box)

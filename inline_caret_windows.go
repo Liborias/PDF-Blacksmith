@@ -108,7 +108,9 @@ func (a *app) paintTypingCaret(dc uintptr) {
 		return
 	}
 	e.suppressNativeCaret()
-	if e.showBlinkFrame(r) {fillColor(dc,r,selectionColor)}
+	if e.showBlinkFrame(r) {
+		fillColor(dc, r, selectionColor)
+	}
 }
 
 func (e *inlineTextEditor) showBlinkFrame(r rect) bool {
@@ -117,7 +119,10 @@ func (e *inlineTextEditor) showBlinkFrame(r rect) bool {
 	if !b.active || b.area != r || b.offset != start {
 		e.stopCaretBlink()
 		delay, _, _ := user32.NewProc("GetCaretBlinkTime").Call()
-		if delay > 0 && uint32(delay) != 0xffffffff {
+		if delay == 0 || uint32(delay) == 0xffffffff {
+			delay = 530
+		}
+		if delay > 0 {
 			timer, _, _ := user32.NewProc("SetTimer").Call(e.handle, inlineCaretTimer, delay, 0)
 			b.active = timer != 0
 		}

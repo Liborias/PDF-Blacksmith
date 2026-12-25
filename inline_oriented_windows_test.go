@@ -10,6 +10,13 @@ func TestInlineOrientedTyping(t *testing.T) {
 	a := &app{dpi: 96, mode: idTextTab}
 	v := &documentView{app: a, viewport: rect{0, 0, 500, 500}}
 	a.view = v
+	old := window
+	window = a
+	defer func() { window = old }()
+	if ok, _, err := comctl32.NewProc("SetWindowSubclass").Call(h, inlinePaintSubclass, 1, 0); ok == 0 {
+		t.Fatal(err)
+	}
+	defer comctl32.NewProc("RemoveWindowSubclass").Call(h, inlinePaintSubclass, 1)
 	p := &a.textTool
 	p.dim = textPoint{250, 250}
 	p.pick.box = "crop"
@@ -65,7 +72,26 @@ func TestInlineOrientedTyping(t *testing.T) {
 		}
 		setFocus.Call(h)
 		selectInline(h, 1, 1)
-		e.replaceTypedCharacter('D', func() uintptr { sendMessage.Call(h, 0x0102, 'D', 1); return 0 })
+		// Exercise the real child-window print path on an incomplete surface.
+		paint := func() { sendMessage.Call(h, 0x0318, target.dc, 4|8) }
+		paint()
+		if !e.caretBlink.active || e.caretBlink.off {
+			t.Fatal("no blinking insertion point before typing", angle)
+		}
+		if angle == 90 && e.caretBlink.area.right-e.caretBlink.area.left < 20 {
+			t.Fatal("vertical caret before typing")
+		}
+		sendMessage.Call(h, 0x0113, inlineCaretTimer, 0)
+		paint()
+		if !e.caretBlink.off {
+			t.Fatal("repaint reset the timer")
+		}
+		sendMessage.Call(h, 0x0113, inlineCaretTimer, 0)
+		paint()
+		if e.caretBlink.off {
+			t.Fatal("caret failed to return")
+		}
+		sendMessage.Call(h, 0x0102, 'D', 1)
 		e.pristine = false
 		if e.value() != "ADBC" || !a.layoutOriented(&frame, e.initialStyle, e.value(), 2) {
 			t.Fatal(angle, e.value())
@@ -77,15 +103,20 @@ func TestInlineOrientedTyping(t *testing.T) {
 		if angle == 90 && e.rect.bottom-e.rect.top <= e.rect.right-e.rect.left {
 			t.Fatal("horizontal editor", e.rect)
 		}
-		a.paintInlineWindow(target.dc)
+		paint()
+		top, bottom := int32(500), int32(0)
 		ink := 0
 		for y := int32(0); y < e.rect.bottom-e.rect.top; y++ {
 			for x := int32(0); x < e.rect.right-e.rect.left; x++ {
 				color, _, _ := gdi32.NewProc("GetPixel").Call(target.dc, uintptr(x), uintptr(y))
 				if color == 0 {
 					ink++
+					top, bottom = min(top, y), max(bottom, y)
 				}
 			}
+		}
+		if angle == 90 && bottom-top < 36 {
+			t.Fatal("ink does not follow vertical line", top, bottom)
 		}
 		if ink < 8 {
 			t.Fatal("missing rotated text", angle, ink)
