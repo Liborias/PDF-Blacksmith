@@ -1957,3 +1957,12 @@ Po umístění kurzoru se formát vybraného slova přenese do prázdného rozsa
 
 ### Další krok
 Po schválení společné mimořádné EXE z integration/exe-text-baseline s oběma změnami 297.12, zachovat odlišnosti větve Codex. Ručně ověřit první znak a přechod na jiný řádek, návrat na první stránku přes miniaturu, výběr bez modifikátorů i se Shift a Ctrl a Escape z plochy, vrstev a editoru.
+
+## 25. 12. 2026 · Společné pracovní EXE 297.12
+
+Výslovná žádost o mimořádné sestavení po opravách výběru a formátování. UI 7f722f2e392bd21509cf68399271ec3218772534, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, merge-base 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl UI +285 / Codex +44. Základ 881a8b4d0846d8aad716ddb36776ad84140abcdc. Přeneseno 19 souborů z a74b5c55f39e202091104df9df94c7b05c34ef7e a 5d7e6b805fdda5452a438c75e124cedf1caa9e72. V command_bar_windows.go ponechán saveInlineBeforeToolChange a samostatná volba šipky a textového kurzoru. Znovu nepřenášet 297.12. Bez sloučení celých větví a aktivace nedokončených funkcí.
+
+Integrace f3d2e83786fb7755ad50ce22535c95951e1e5b36, build e25263300a68681ac91847f6e0c78824240f2697, větev integration/exe-text-baseline. [Kontrola ve Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51843205694) úspěšná. PDFBlacksmith-review-e25263300a68.exe, 77 609 472 B, SHA-256 6abe46485e507ffb4c76f700ddcc7a90c13540b323cc1012b2dcfae6438a0ecc. Go a kompilace testů Windows x64 prošly, zdrojová UI sada 34/34, stažený balíček a moduly ověřeny, 172/172 regresí PDF, skupiny, nativní rozdělení a tři režimy separací prošly. F1 pozastaveno, čítače 0/8, bez veřejného vydání.
+
+### Další krok
+Ruční ověření uživatelem při 221 %. Volit šipku a textový kurzor, dvojklikem přejít na text, zkontrolovat první znak, přepsání, smazání a změnu řádku. Po několika editacích přejít přes miniaturu na první stránku, zkontrolovat běžný výběr, Shift, Ctrl a Escape z plochy, vrstev i textu. Chování na konkrétním PDF ve Windows zbývá ověřit.
