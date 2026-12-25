@@ -38,6 +38,7 @@ func (e *inlineTextEditor) replaceTypedCharacter(ch uintptr, native func() uintp
 		}
 		return native()
 	}
+	e.rememberRemoval(start, end)
 	text := [2]uint16{uint16(ch), 0}
 	sendMessage.Call(h, 0x00c2, 1, uintptr(unsafe.Pointer(&text[0]))) // EM_REPLACESEL, undoable
 	return 0

@@ -16,10 +16,10 @@ func TestHeaderToolbarHand(t *testing.T) {
 		if button.id != idHeaderHand {
 			continue
 		}
-		if hand.id != 0 || i == 0 || i+1 == len(headerButtons) ||
-			headerButtons[i-1].id != idHeaderPointer || headerButtons[i+1].id != idHeaderRectangle ||
+		if hand.id != 0 || i < 2 || i+1 == len(headerButtons) ||
+			headerButtons[i-2].id != idHeaderPointer || headerButtons[i-1].id != idHeaderTextCursor || headerButtons[i+1].id != idHeaderRectangle ||
 			headerToolbarGroup(button.id) != headerToolbarGroup(idHeaderPointer) || button.menu {
-			t.Fatal("expected a single hand button between the arrow and rectangle")
+			t.Fatal("expected a single hand button between the text cursor and rectangle")
 		}
 		hand = button
 	}

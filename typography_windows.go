@@ -201,6 +201,7 @@ func (a *app) syncInlineControls(edited uintptr) {
 		sendMessage.Call(e.handle, 0x000b, 1, 0)
 	}
 	if insertion != nil {
+		defer e.prepareInsertion(*insertion,start)
 		format = e.characterFormat(*insertion, inlineBaseMask|inlineExtraMask)
 	}
 	e.mixedFormat = inlineBaseMask &^ format.mask
@@ -311,6 +312,7 @@ func (a *app) stepInlineSizes(larger bool) {
 		}
 	})
 	if len(changes) > 0 {
+		e.discardPreview()
 		e.clickedRun, e.sourceInsert = nil, nil
 		sendMessage.Call(e.handle, 0x0458, 0, 0) // EM_STOPGROUPTYPING
 		var endCollection func()

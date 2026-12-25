@@ -26,6 +26,11 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 		if hwnd==e.handle && e.visible && e.caretHidden && (message==0x0102 || message==0x0100 || message==0x0113 || message==0x0202) {
 			defer func(){ if e.caretHidden && e.visible && e.handle==hwnd { e.suppressNativeCaret() } }()
 		}
+		if message==0x0100 && (wParam==0x2e || wParam==8) && e.visible && !e.loading && e.handle==hwnd && !keyDown(0x11) && !keyDown(0x10) {
+			l,r:=inlineSelection(hwnd)
+			if l==r {if wParam==8 {l--} else {r++}}
+			e.rememberRemoval(l,r)
+		}
 		if message == 0x0102 && e.visible && !e.loading && e.handle == hwnd { // WM_CHAR
 			return e.replaceTypedCharacter(wParam, func() uintptr {
 				result, _, _ := defSubclass.Call(hwnd, uintptr(message), wParam, lParam)
@@ -40,6 +45,7 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 			return 0
 		}
 		if message == 0x0008 { // WM_KILLFOCUS
+			e.endInlineMouse()
 			e.stopCaretBlink()
 			invalidate(hwnd)
 			e.caretHidden = false
@@ -74,8 +80,9 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 				if e.pristine && pick.source != 0 && a.inlineFrameAt(pick) != e.active {
 					if view.canvasPointer(message,x,y) { return 0 }
 				}
-				if message == 0x0203 && !a.canvasTextCursor && a.textTool.mode == textObject {
+				if message == 0x0203 && !a.canvasTextCursor && (a.textTool.mode == textObject || a.textTool.mode == textBlock) {
 					a.canvasTextCursor = true
+					a.textTool.mode = textObject
 					a.textTool.explicitParagraph = false
 					a.syncTextSelectionModes()
 					e.clickSeries = inlineClickSeries{}

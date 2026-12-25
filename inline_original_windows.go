@@ -93,7 +93,7 @@ func (a *app) paintOriginalInline(dc uintptr) {
 
 func (a *app) originalInlineMouse(message uint32, x, y int32) bool {
  e:=&a.textTool.inline
- if message==0x0215 {e.mouseSelecting=false;return false}
+ if message==0x0215 || message==0x001f {e.mouseSelecting=false;return false}
  if !e.pristine && len(e.rowStops)==0 {return false}
  switch message {
  case 0x0201,0x0203:
@@ -148,7 +148,7 @@ func (a *app) textSettingsFocus(handle uintptr) bool {
 	if handle == a.textTool.inline.handle {
 		return true
 	}
-	for _, id := range []int{idHeaderPointer, idHeaderHand, idHeaderRectangle, idHeaderLasso} {
+	for _, id := range []int{idHeaderPointer, idHeaderTextCursor, idHeaderHand, idHeaderRectangle, idHeaderLasso} {
 		if button := a.headerControl(id); button != 0 && handle == button {
 			return true
 		}

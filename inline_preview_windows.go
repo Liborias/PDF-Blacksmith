@@ -73,7 +73,7 @@ func (a *app) finishInlinePreview(job readerJob) {
 	invalidate(e.handle)
 }
 
-// RichEdit owns the blinking caret, hit testing and selection feedback.
+// Keep the verified PDF frame when focus leaves the editor.
 // While a range is selected keep its native highlight and drag behavior.
 func (e *inlineTextEditor) paintPDFPreview(dc uintptr, x, y int32) bool {
 	b := e.live.image
@@ -82,7 +82,9 @@ func (e *inlineTextEditor) paintPDFPreview(dc uintptr, x, y int32) bool {
 	}
 	start, end := inlineSelection(e.handle)
 	if start != end {
-		return false
+		if focus, _, _ := user32.NewProc("GetFocus").Call(); focus == e.handle {
+			return false
+		}
 	}
 	return drawBitmap(dc, b, int(x), int(y), b.width, b.height) > 0
 }

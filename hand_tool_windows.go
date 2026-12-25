@@ -18,7 +18,7 @@ func (a *app) setHandTool(enabled bool) {
 	a.updateCommandBar()
 	for _, control := range a.commandBar.controls {
 		switch control.id {
-		case idHeaderPointer, idHeaderHand, idHeaderRectangle, idHeaderLasso:
+		case idHeaderPointer, idHeaderTextCursor, idHeaderHand, idHeaderRectangle, idHeaderLasso:
 			invalidate(control.handle)
 		}
 	}
