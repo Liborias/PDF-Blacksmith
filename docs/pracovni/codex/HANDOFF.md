@@ -627,3 +627,12 @@ Integrace f4bbc34c72be3d641559f20727071da139134c3d, build 66aec87bb415fbc2591569
 
 ### Další krok
 Ruční ověření uživatelem ve Windows. Zkontrolovat vzhled řádku 002610699 během psaní a při výběru, dále kliknutí, polohu kurzoru, označení a přepis svislých popisků a šikmého textu. Porovnat po zavření a otevření kopie. Vizuální shoda přechodných snímků na počítači uživatele zbývá ověřit.
+
+## 25. 12. 2026 · společné kontrolní EXE po opravě 297.14
+
+Na výslovnou žádost autora po ruční zkoušce 66aec87bb415. UI 7a67b4abd6811da020b209779dff04d51aaef421 (oprava 6fc027c5bb31), Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společný základ 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl UI/Codex 292/44. Z obnovitelného edb5549161d8 přeneseno sedm souborů do f48da3e96fb5b19878438f0e16959cbde9328173 se zachováním geometrie, výběru a skupin v inline_text, inline_original a inline_paint. [Windows RichEdit a skupiny 36/36](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51847531853), včetně blikání před vložením znaku a orientace při překreslení.
+
+[Společné sestavení a kontrola](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51847670457) 21505dafd120b4f97ae84d52e176563b6ff5977f, integration/exe-text-baseline. PDFBlacksmith-review-21505dafd120.exe, 77 642 752 B, SHA-256 3ad4fddc7b67bd268eda7111fac21140da3b818961627b4ec8e756d35fc25ebf. Kontrola x64, ZIP, součtu, vložených modulů, 172 regresí PDF, skupin, rozdělení a tří režimů separací prošla. Bez sloučení pracovních větví a bez veřejného vydání. Čítače 0/8, oprava stejného kroku. F1 pozastaveno.
+
+### Další krok
+Ruční ověření ve Windows v tomto EXE. Kliknout před E ve svislém popisku, ověřit blikání vodorovné čáry, přidat e, označit část, porovnat během psaní a po znovuotevření. Přesná příčina původního jevu na zařízení uživatele zatím nepotvrzena.
