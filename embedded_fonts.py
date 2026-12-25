@@ -47,7 +47,7 @@ def unicode_codes(font):
     return result
 
 
-def embedded_truetype(font, codes, stretch=1.):
+def embedded_truetype(font, codes, stretch=1., *, screen=False):
     """Return an SFNT with a real Unicode map and a family private to this process."""
     try:
         descendant = font.DescendantFonts[0]
@@ -87,7 +87,8 @@ def embedded_truetype(font, codes, stretch=1.):
         pdf_name = str(font.BaseFont).lstrip("/")
         ps_name = re.sub(r"^[A-Z]{6}\+", "", pdf_name)
         real_family = tt["name"].getBestFamilyName() if "name" in tt else None
-        if real_family and re.fullmatch(r"PB[0-9a-f]{16}", real_family):
+        reopened = bool(real_family and re.fullmatch(r"PB[0-9a-f]{16}", real_family))
+        if reopened:
             real_family = None
         family = real_family or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", ps_name)
         digest = sha256(data)
@@ -110,10 +111,16 @@ def embedded_truetype(font, codes, stretch=1.):
                              fsSelection=(32 if bold else 0) | int(italic) or 64)
         if "post" not in tt:
             builder.setupPost(keepGlyphNames=False, italicAngle=-12 if italic else 0)
-        if stretch != 1.:
+        if stretch != 1. or (screen and reopened):
             glyf = tt["glyf"]
             for name in glyphs:
                 glyph = glyf[name]
+                # Instructions in the original subset refer to unscaled
+                # control points. Only the private Win32 face drops them.
+                if screen:
+                    glyph.removeHinting()
+                if stretch == 1.:  # Already scaled in a previously saved frame.
+                    continue
                 if glyph.isComposite():
                     for part in glyph.components:
                         if hasattr(part, "x"):
@@ -123,6 +130,11 @@ def embedded_truetype(font, codes, stretch=1.):
                     glyph.coordinates.toInt()
                 width, bearing = tt["hmtx"][name]
                 tt["hmtx"][name] = max(0, min(65535, round(width*stretch))), round(bearing*stretch)
+            if screen:
+                for table in ("fpgm", "prep", "cvt ", "hdmx", "LTSH", "VDMX"):
+                    if table in tt:
+                        del tt[table]
+                tt["maxp"].maxSizeOfInstructions = 0
         output = BytesIO()
         tt.save(output)
         return alias, family, output.getvalue()

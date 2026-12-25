@@ -93,13 +93,11 @@ func (a *app) paintEmbeddedRow(dc uintptr, x, y int32) bool {
 		return false
 	}
 	stops := make([]rect, len(units)+1)
-	dx := make([]int32, len(units))
+	origins := make([]float64, len(stops))
 	at := first[0]
 	for i := range stops {
 		stops[i] = a.sourceCaret(first, at)
-		if i > 0 {
-			dx[i-1] = stops[i].left - stops[i-1].left
-		}
+		origins[i] = at * e.textPixels
 		if i < len(widths) {
 			at += float64(widths[i])*s.Size/1000 + s.Tracking
 		}
@@ -108,38 +106,82 @@ func (a *app) paintEmbeddedRow(dc uintptr, x, y int32) bool {
 	if start < 0 || end < start || end >= len(stops) {
 		return false
 	}
-	if e.paintPDFPreview(dc, x, y) {
-		e.rowStops = stops
-		return true
+	// The selection is an overlay. It must not switch an already rendered
+	// PDF row back to the native text rasterizer.
+	b := e.live.image
+	ready := b != nil && !e.layoutPosted && b.width == int(e.clip.right-e.clip.left) && b.height == int(e.clip.bottom-e.clip.top)
+	if !ready || drawBitmap(dc, b, int(x), int(y), b.width, b.height) <= 0 {
+		if !a.paintRowDraft(dc, x, y, s, units, origins) {
+			return false
+		}
 	}
-	font := rowFont(s, max(1, int32(math.Round(s.Size*e.textPixels))))
-	if font == 0 {
-		return false
-	}
-	defer gdiDelete.Call(font)
-	saved, _, _ := gdi32.NewProc("SaveDC").Call(dc)
-	if saved == 0 {
-		return false
-	}
-	defer gdi32.NewProc("RestoreDC").Call(dc, saved)
-	c, v := e.clip, a.view
-	copied, _, _ := copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(c.right-c.left), uintptr(c.bottom-c.top), v.canvas.dc, uintptr(c.left-v.viewport.left), uintptr(c.top-v.viewport.top), 0x00cc0020)
-	if copied == 0 {
-		return false
-	}
-	gdiSelect.Call(dc, font)
-	gdi32.NewProc("SetBkMode").Call(dc, 1)
-	gdi32.NewProc("SetTextColor").Call(dc, uintptr(s.Color))
-	gdi32.NewProc("SetTextAlign").Call(dc, 24)
-	baseline := e.pageArea.top - e.rect.top + int32(math.Round(e.firstBaseline*float64(e.pageArea.bottom-e.pageArea.top)/a.textTool.dim[1]))
-	drawn, _, _ := gdi32.NewProc("ExtTextOutW").Call(dc, uintptr(stops[0].left), uintptr(baseline), 0, 0, uintptr(unsafe.Pointer(&units[0])), uintptr(len(units)), uintptr(unsafe.Pointer(&dx[0])))
-	if drawn == 0 {
-		return false
-	}
-	if start != end {
+	focus, _, _ := user32.NewProc("GetFocus").Call()
+	if start != end && focus == e.handle {
 		box := rect{stops[start].left, stops[start].top, stops[end].left, stops[end].bottom}
 		paintTextSelectionTint(dc, box, []searchRect{{0, 0, 1, 1}}, textPoint{1, 1})
 	}
 	e.rowStops = stops
 	return true
+}
+
+// Supersample the transient row on the same backdrop before presenting
+// it. Avoid a frame with only the background between successive characters.
+func (a *app) paintRowDraft(dc uintptr, x, y int32, s inlineTextRun, units []uint16, origins []float64) bool {
+	e, v := &a.textTool.inline, a.view
+	c := e.clip
+	w, h := c.right-c.left, c.bottom-c.top
+	if w <= 0 || h <= 0 {
+		return false
+	}
+	scale := int32(1)
+	if int64(w)*int64(h) <= 512*1024 && w <= 4096 && h <= 1024 && s.Size*e.textPixels <= 96 {
+		scale = 4
+	}
+	var draft viewportSurface
+	if !draft.ensure(dc, w*scale, h*scale) {
+		return false
+	}
+	defer draft.close()
+	stretch := gdi32.NewProc("StretchBlt")
+	gdi32.NewProc("SetStretchBltMode").Call(draft.dc, 3)
+	ok, _, _ := stretch.Call(draft.dc, 0, 0, uintptr(w*scale), uintptr(h*scale), v.canvas.dc, uintptr(c.left-v.viewport.left), uintptr(c.top-v.viewport.top), uintptr(w), uintptr(h), 0x00cc0020)
+	if ok == 0 {
+		return false
+	}
+	font := rowFont(s, max(1, int32(math.Round(s.Size*e.textPixels*float64(scale)))))
+	if font == 0 {
+		return false
+	}
+	defer gdiDelete.Call(font)
+	old, _, _ := gdiSelect.Call(draft.dc, font)
+	if old == 0 {
+		return false
+	}
+	defer gdiSelect.Call(draft.dc, old)
+	gdi32.NewProc("SetBkMode").Call(draft.dc, 1)
+	gdi32.NewProc("SetTextColor").Call(draft.dc, uintptr(s.Color))
+	gdi32.NewProc("SetTextAlign").Call(draft.dc, 24)
+	baseline := (e.pageArea.top-c.top)*scale + int32(math.Round(e.firstBaseline*float64(e.pageArea.bottom-e.pageArea.top)*float64(scale)/a.textTool.dim[1]))
+	// Round positions only at the raster scale, including fractional advances.
+	dx := make([]int32, len(units))
+	origin := int32(math.Round(origins[0] * float64(scale)))
+	prev := origin
+	for i := range dx {
+		next := int32(math.Round(origins[i+1] * float64(scale)))
+		dx[i] = next - prev
+		prev = next
+	}
+	drawn, _, _ := gdi32.NewProc("ExtTextOutW").Call(draft.dc, uintptr((e.pageArea.left-c.left)*scale+origin), uintptr(baseline), 0, 0, uintptr(unsafe.Pointer(&units[0])), uintptr(len(units)), uintptr(unsafe.Pointer(&dx[0])))
+	if drawn == 0 {
+		return false
+	}
+	saved, _, _ := gdi32.NewProc("SaveDC").Call(dc)
+	if saved == 0 {
+		return false
+	}
+	defer gdi32.NewProc("RestoreDC").Call(dc, saved)
+	gdi32.NewProc("SetStretchBltMode").Call(dc, 4) // HALFTONE
+	gdi32.NewProc("SetBrushOrgEx").Call(dc, 0, 0, 0)
+	ok, _, _ = stretch.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), draft.dc, 0, 0, uintptr(w*scale), uintptr(h*scale), 0x00cc0020)
+	return ok != 0
 }
