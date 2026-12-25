@@ -1966,3 +1966,14 @@ Integrace f3d2e83786fb7755ad50ce22535c95951e1e5b36, build e25263300a68681ac91847
 
 ### Další krok
 Ruční ověření uživatelem při 221 %. Volit šipku a textový kurzor, dvojklikem přejít na text, zkontrolovat první znak, přepsání, smazání a změnu řádku. Po několika editacích přejít přes miniaturu na první stránku, zkontrolovat běžný výběr, Shift, Ctrl a Escape z plochy, vrstev i textu. Chování na konkrétním PDF ve Windows zbývá ověřit.
+
+## 25. 12. 2026 · 297.13 · Kresba zúženého písma při psaní
+
+Po testu e25263300a68 uživatel ukázal rozdíl v řádku 002610699. Commit 4f8b52b21f4506ada0f001d2c033e81929d1ccb8. Při vodorovném zúžení obrysů se nyní ze soukromé obrazovkové kopie odstraní původní instrukce pro zarovnání na pixely. Zápis PDF používá dosavadní font. Jednoduchý řádek se při čekání na PDF vykreslí do vyrovnávací paměti až ve čtyřnásobném rozlišení. Označení úseku zůstává přes hotový náhled PDF a nevrací se k nativnímu písmu. [Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51844762866) prošlo. Na UI i místní integraci prošel check_text.py, Go a sestavení testů Windows x64. V soukromé kopii přiložené stránky se po vložení 1, 17 a 44 znaků při 221 % i 525 % shodoval dokončený náhled po pixelech se zobrazením uloženého PDF. Mezisnímek při psaní není tímto porovnáním pokryt. Další požadavek uživatele přišel již během práce, pokračování 297.14.
+
+## 25. 12. 2026 · 297.14 · Orientovaná editace textu
+
+Commit 35fbd72c7a63e9af03952b2e73d4919cb471d67c. Požadavek uživatele zachovat při přímé editaci svislého i šikmého textu směr řádku. Převod z os PDF do obrazovky podle úhlu textu a natočení stránky, umístění a ořez editoru, převod kliknutí a tažení zpět na pozici v textu, otočená kresba, kurzor kolmý na účaří a otočené zvýraznění výběru. Uložení zachovává dosavadní geometrii jednotlivých větví. [Windows 35/35](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51845214458) včetně testu s Arial při 90°, 270°, 180°, 31,75° a 327,5°. Lokální Go a kompilace testů Windows x64 v obou stromech prošly. U soukromé přílohy v obou variantách ověřeny změny EAN - kód, cena bez a DPH Kč při 90° a dvě zkušební šikmé varianty. Ověřen úhel, poloha počátku účaří, Myriad, změněný obsah, shoda hotového náhledu s uloženou a otevřenou kopií a nezměněný originál. Složitá sazba, automatické zalomení a přesný vzhled během psaní na uživatelově zařízení čekají na vizuální kontrolu.
+
+### Další krok
+Po schválení mimořádné pracovní EXE se změnami 297.13 i 297.14 nad integration/exe-text-baseline. Zachovat odlišnosti Codexu v ukládání geometrie, transformacích a skupinách. Bez nového sestavení v tomto kroku, vzdálená integrace beze změny. F1 pozastaveno, čítače 0/8.
