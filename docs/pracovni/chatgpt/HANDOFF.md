@@ -1986,3 +1986,12 @@ Integrace f4bbc34c72be3d641559f20727071da139134c3d, build 66aec87bb415fbc2591569
 
 ### Další krok
 Ruční ověření uživatelem ve Windows. Zkontrolovat vzhled řádku 002610699 během psaní a při výběru, dále kliknutí, polohu kurzoru, označení a přepis svislých popisků a šikmého textu. Porovnat po zavření a otevření kopie. Vizuální shoda přechodných snímků na počítači uživatele zbývá ověřit.
+
+## 25. 12. 2026 · oprava 297.14 po ruční zkoušce 66aec87bb415
+
+Uživatel hlásí vodorovný náhled po vložení „e“ před svislé EAN a svislý kurzor. Požaduje blikání už při kliknutí. Jeden opravný krok na chatgpt/ui-review, [6fc027c5bb31](https://github.com/Liborias/PDF-Blacksmith/commit/6fc027c5bb31b690763c08bde7252a85bc7264df). Otočený editor nyní vyřídí WM_PAINT, WM_PRINTCLIENT, WM_PRINT a mazání pozadí i při nedokončené ploše bez přechodu na vodorovné kreslení RichEdit. Orientované rozložení se vyhodnotí před vodorovným měřením. Při zaměření a vstupu se potlačuje systémový kurzor. Před prvním znakem se už neruší časovač při každém překreslení. Neurčený nebo vypnutý systémový interval má náhradní hodnotu 530 ms. Při označení rozsahu nebo ztrátě zaměření se blikání ukončí.
+
+[Windows CI](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51847064716) 36/36. TestInlineOrientedTyping posílá WM_CHAR, WM_PRINTCLIENT a časovač přes podtřídu RichEdit pro pět úhlů, u 90° kontroluje svislý rozsah inkoustu a vodorovnou čáru. TestInlineOriginalBlink kontroluje blikání před psaním. Na UI i místní společné kopii prošly go test -count=1 ./..., kompilace testů Windows amd64 a lokální PDF zkouška tří svislých popisků a dvou šikmých úhlů včetně shody náhledu s uloženým výstupem. Přesná příčina na uživatelském PC nepotvrzena. Bez změny společné větve, Codexu a bez nového EXE. Čítač 0/8, oprava stejného kroku. F1 pozastaveno.
+
+### Další krok
+Po výslovné žádosti o společné EXE přenést opravu s respektováním odlišností inline_text_windows.go, inline_paint_windows.go a inline_original_windows.go. Ručně ověřit kliknutí před E, blikání, vložení e, výběr a znovuotevření kopie.
