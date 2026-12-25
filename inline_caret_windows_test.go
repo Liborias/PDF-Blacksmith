@@ -132,3 +132,39 @@ func TestInlineCaretRejectsPreviousFrameLayout(t *testing.T) {
 		t.Fatal("current frame layout ignored")
 	}
 }
+
+func TestInlineOriginalBlink(t *testing.T) {
+	h := newTestRichEdit(t)
+	a := &app{dpi: 96}
+	a.view = &documentView{app: a, viewport: rect{0, 0, 100, 100}}
+	p := &a.textTool
+	p.dim = textPoint{100, 100}
+	e := &p.inline
+	e.handle, e.visible, e.pristine = h, true, true
+	e.rect, e.pageArea, e.clip = a.view.viewport, a.view.viewport, a.view.viewport
+	e.glyphPositions = []inlineGlyphPosition{{start: 0, end: 1, cell: searchRect{10, 10, 26, 30}}}
+	setText(h, "X")
+	setFocus.Call(h)
+	selectInline(h, 0, 0)
+	dc, _, _ := user32.NewProc("GetDC").Call(h)
+	defer user32.NewProc("ReleaseDC").Call(h, dc)
+	defer e.stopCaretBlink()
+	defer a.view.canvas.close()
+	if !a.view.canvas.ensure(dc, 100, 100) {
+		t.Fatal("surface")
+	}
+	a.paintInlineWindow(dc)
+	if !e.caretBlink.active {
+		t.Fatal("timer not started")
+	}
+	e.caretBlink.off = true
+	a.paintInlineWindow(dc)
+	if !e.caretBlink.off {
+		t.Fatal("timer reset by redraw")
+	}
+	selectInline(h, 1, 1)
+	a.paintInlineWindow(dc)
+	if e.caretBlink.off || e.caretBlink.offset != 1 {
+		t.Fatal("caret did not follow insertion point")
+	}
+}

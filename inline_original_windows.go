@@ -56,6 +56,7 @@ func (a *app) paintOriginalInline(dc uintptr) {
 	p, e := &a.textTool, &a.textTool.inline
 	focus, _, _ := user32.NewProc("GetFocus").Call()
 	if focus != e.handle {
+		e.stopCaretBlink()
 		return
 	}
 	if e.handle != 0 {
@@ -92,7 +93,11 @@ func (a *app) paintOriginalInline(dc uintptr) {
 	paintTextSelectionTint(dc,localPage,marks,p.dim)
 
 	if start == end && caret.bottom > caret.top {
-		fillColor(dc, caret, color)
+		if e.showBlinkFrame(caret) {
+			fillColor(dc, caret, color)
+		}
+	} else {
+		e.stopCaretBlink()
 	}
 }
 
@@ -132,14 +137,14 @@ func (a *app) originalInlineMouse(message uint32, x, y int32) bool {
    offset:=a.inlineMouseOffset(x,y)
    left,right:=min(e.mouseAnchor,offset),max(e.mouseAnchor,offset)
    if e.mousePhase>1 {
-    l,r:=inlineClickRange(a.inlineValue(),offset,e.mousePhase)
-    left,right=min(e.mouseRangeStart,l),max(e.mouseRangeEnd,r)
+	l,r:=inlineClickRange(a.inlineValue(),offset,e.mousePhase)
+	left,right=min(e.mouseRangeStart,l),max(e.mouseRangeEnd,r)
    }
    selectInline(e.handle,left,right)
    if offset!=e.mouseAnchor && e.mousePhase<=1 {e.clickSeries=inlineClickSeries{}}
    if message==0x0202 {
-    e.mouseSelecting=false
-    user32.NewProc("ReleaseCapture").Call()
+	e.mouseSelecting=false
+	user32.NewProc("ReleaseCapture").Call()
    }
    invalidate(e.handle)
    a.syncInlineControls(0)

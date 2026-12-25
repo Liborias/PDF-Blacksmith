@@ -557,6 +557,10 @@ func (a *app) layoutInlineEditor() {
 	}
 	e.pixels = px
 	content := a.inlineValue()
+	if a.layoutOriented(frame, style, content, scale) {
+		return
+	}
+	e.oriented = nil
 	paragraphs := a.inlineParagraphSpacing(content)
 	desired := style.width
 	if !e.fixedWidth {
@@ -569,8 +573,6 @@ func (a *app) layoutInlineEditor() {
 			desired = max(18, desired)
 		}
 	}
-	if a.layoutOriented(frame,style,content,scale) {return}
-	e.oriented=nil
 	left, width := inlineHorizontal(e.sourceBounds, e.leftLimit, e.rightLimit, max(1, desired), style.alignment)
 	top := max(0., min(e.sourceBounds[1], e.firstBaseline-.9*e.initialStyle.size))
 	padding := int32(max(1, a.scale(1)))

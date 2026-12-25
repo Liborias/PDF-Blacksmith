@@ -23,8 +23,13 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 			}
 			return 0
 		}
-		if hwnd==e.handle && e.visible && e.caretHidden && (message==0x0102 || message==0x0100 || message==0x0113 || message==0x0202) {
-			defer func(){ if e.caretHidden && e.visible && e.handle==hwnd { e.suppressNativeCaret() } }()
+		if hwnd == e.handle && e.visible && (e.caretHidden || e.oriented != nil || e.pristine) &&
+			(message == 7 || message == 0x0102 || message == 0x0100 || message == 0x0113 || message == 0x0202 || message == wmPaint) {
+			defer func() {
+				if e.visible && e.handle == hwnd && (e.caretHidden || e.oriented != nil || e.pristine) {
+					e.suppressNativeCaret()
+				}
+			}()
 		}
 		if message==0x0100 && (wParam==0x2e || wParam==8) && e.visible && !e.loading && e.handle==hwnd && !keyDown(0x11) && !keyDown(0x10) {
 			l,r:=inlineSelection(hwnd)
@@ -104,6 +109,30 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 		if e.visible && a.originalInlineMouse(message, int32(int16(lParam))+e.rect.left,
 			int32(int16(lParam>>16))+e.rect.top) {
 			return 0
+		}
+		// RichEdit handles input, but its own paint and print paths always
+		// draw horizontal text. Keep them out of the rotated child even
+		// while the viewport is being rebuilt or scratch allocation fails.
+		if hwnd == e.handle && e.visible && e.oriented != nil {
+			switch message {
+			case 0x0014: // WM_ERASEBKGND
+				return 1
+			case wmPaint, 0x0318, 0x0317: // WM_PRINTCLIENT, WM_PRINT
+				dc := wParam
+				var info paintInfo
+				if message == wmPaint {
+					dc, _, _ = user32.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
+					defer user32.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&info)))
+				}
+				if dc != 0 {
+					saved, _, _ := gdi32.NewProc("SaveDC").Call(dc)
+					if saved != 0 {
+						a.paintInlineWindow(dc)
+						gdi32.NewProc("RestoreDC").Call(dc, saved)
+					}
+				}
+				return 0
+			}
 		}
 		surface := &a.view.canvas
 		if e.visible && surface.complete && hwnd == e.handle && (message == wmPaint || message == 0x0014) {
@@ -252,7 +281,6 @@ func (a *app) paintInlineWindow(dc uintptr) {
 	if e.pristine {
 		copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
 			uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
-		e.stopCaretBlink()
 		a.paintOriginalInline(dc)
 	} else {
 		if !a.paintEmbeddedRow(dc,x,y) && !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
