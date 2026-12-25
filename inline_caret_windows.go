@@ -108,6 +108,10 @@ func (a *app) paintTypingCaret(dc uintptr) {
 		return
 	}
 	e.suppressNativeCaret()
+	if e.showBlinkFrame(r) {fillColor(dc,r,selectionColor)}
+}
+
+func (e *inlineTextEditor) showBlinkFrame(r rect) bool {
 	b := &e.caretBlink
 	start, _ := inlineSelection(e.handle)
 	if !b.active || b.area != r || b.offset != start {
@@ -119,9 +123,7 @@ func (a *app) paintTypingCaret(dc uintptr) {
 		}
 		b.area, b.offset = r, start
 	}
-	if !b.off {
-		fillColor(dc, r, selectionColor)
-	}
+	return !b.off
 }
 
 // A single RichEdit HWND serves many PDF frames. WM_SETTEXT alone does not

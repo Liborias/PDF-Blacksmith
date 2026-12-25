@@ -245,6 +245,10 @@ func (a *app) paintInlineWindow(dc uintptr) {
 	x, y := clip.left-e.rect.left, clip.top-e.rect.top
 	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(x), uintptr(y), uintptr(x+w), uintptr(y+h))
 	e.rowStops=nil
+	if e.oriented!=nil {
+		a.paintOriented(dc,x,y)
+		return
+	}
 	if e.pristine {
 		copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
 			uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)

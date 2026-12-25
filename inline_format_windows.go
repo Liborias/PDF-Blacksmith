@@ -98,12 +98,15 @@ func (a *app) initialInlineContent(frame *inlineTextFrame) (string, []inlineText
 		if !strings.HasPrefix(value, "\n") {
 			p.inline.glyphPositions = append(p.inline.glyphPositions,
 				inlineGlyphPosition{start: offset, end: offset + length, line: row, bounds: glyph.bounds})
-			if value == glyph.text && glyph.index >= 0 && glyph.index < len(source.Glyphs) &&
-				math.Abs(math.Remainder(source.angle()-float64(p.rotation),360)) < .01 {
+			if value == glyph.text && glyph.index >= 0 && glyph.index < len(source.Glyphs) {
 				box := p.model.Boxes[p.pick.box]
 				if box[2]>box[0] && box[3]>box[1] {
 					pos := pdfPointToText(source.Glyphs[glyph.index].Origin,box,p.rotation)
-					setInlineCell(p.inline.glyphPositions,pos[0]*p.dim[0],pos[1]*p.dim[1],glyph.em,glyph.bounds[2])
+					g:=&p.inline.glyphPositions[len(p.inline.glyphPositions)-1]
+					g.origin,g.hasOrigin=textPoint{pos[0]*p.dim[0],pos[1]*p.dim[1]},true
+					if math.Abs(math.Remainder(source.angle()-float64(p.rotation),360)) < .01 {
+						setInlineCell(p.inline.glyphPositions,g.origin[0],g.origin[1],glyph.em,glyph.bounds[2])
+					}
 				}
 			}
 		}
