@@ -1946,3 +1946,14 @@ Integrace a11ecfa66b452aecd09bddd9c247b57061fa622a, build 21739a049c0fd922b56c2b
 
 ### Další krok
 Ruční zkouška v uživatelově PDF při 221 %. Střídat tučné a běžné řádky, vrátit kurzor kliknutím, vložit znaky, smazat a přepsat výběr. Ověřit jediný kurzor a velikost textu při psaní i po znovuotevření. Přesná kresba z vloženého písma se uplatní při jednoduchém vložení, pro složitější úpravy zůstává standardní cesta.
+
+## 25. 12. 2026 · 297.12 · Samostatné nástroje, Escape a příprava formátu
+
+Po testování 21739a049c0f uživatel požádal o dvě samostatná tlačítka, nápravu výběru po změně stránky a formát slova ještě před prvním znakem. UI a74b5c55f39e202091104df9df94c7b05c34ef7e a 5d7e6b805fdda5452a438c75e124cedf1caa9e72. Aktualizován master v6.0. Šipka a textový kurzor mají samostatné příkazy a stálé ikony, dvojklik šipkou přechází do textu. Při navigaci se ukončí neúplná gesta a zahodí čekající výběry, u miniatur i smíšený výběr. Escape pokrývá také podřízená okna, před zrušením výběru používá stávající ochranu rozepsaného textu.
+
+Po umístění kurzoru se formát vybraného slova přenese do prázdného rozsahu RichEdit. Při přepisování, Delete a Backspace se ověřuje nezměněný začátek i konec textu a zachovává identita vloženého písma. Náhled při nezměněné geometrii a obsahu zůstává, po ztrátě fokusu má přednost před dočasným formátem RichEdit. U nepodporovaných znaků a složitých sazeb nadále možný náhradní font.
+
+[Windows 34/34](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51841696019) včetně přípravy formátu bez změny textu, stavu změn a historie, nástrojů, Escape a přepsání následovaného Backspace. První běh ukázal potřebu zachytit Backspace již při WM_KEYDOWN. [PDF integrace prvního commitu](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51841493710) prošla. Lokální Go, kompilace testů Windows x64 na UI i pracovní kopii integrace, kontrola mezer, osm zápisů do kopií soukromého vzorku v pořádku. Vizuální chování konkrétního PDF s Myriad po sérii editací čeká na ruční ověření. Bez nového EXE a změny vzdálené integrace. F1 pozastaveno, čítače 0/8.
+
+### Další krok
+Po schválení společné mimořádné EXE z integration/exe-text-baseline s oběma změnami 297.12, zachovat odlišnosti větve Codex. Ručně ověřit první znak a přechod na jiný řádek, návrat na první stránku přes miniaturu, výběr bez modifikátorů i se Shift a Ctrl a Escape z plochy, vrstev a editoru.
