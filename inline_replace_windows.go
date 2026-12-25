@@ -15,13 +15,6 @@ func (e *inlineTextEditor) replaceTypedCharacter(ch uintptr, native func() uintp
 		content = e.value()
 		clicked, runs = e.insertionAt(content, start)
 	}
-	if (inlineTypedReplacement(ch, start, end) || ch == 8) && (e.pristine || e.sourceInsert != nil) {
-		left := start
-		if start == end && left > 0 {
-			left--
-		}
-		e.rememberRemoval(left, end)
-	}
 	e.clickedRun = nil
 	insert := clicked != nil
 	if !insert && !inlineTypedReplacement(ch, start, end) {
@@ -45,6 +38,7 @@ func (e *inlineTextEditor) replaceTypedCharacter(ch uintptr, native func() uintp
 		}
 		return native()
 	}
+	e.rememberRemoval(start, end)
 	text := [2]uint16{uint16(ch), 0}
 	sendMessage.Call(h, 0x00c2, 1, uintptr(unsafe.Pointer(&text[0]))) // EM_REPLACESEL, undoable
 	return 0

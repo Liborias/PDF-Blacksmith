@@ -26,9 +26,9 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 		if hwnd==e.handle && e.visible && e.caretHidden && (message==0x0102 || message==0x0100 || message==0x0113 || message==0x0202) {
 			defer func(){ if e.caretHidden && e.visible && e.handle==hwnd { e.suppressNativeCaret() } }()
 		}
-		if message==0x0100 && wParam==0x2e && e.visible && !e.loading && e.handle==hwnd && !keyDown(0x11) && !keyDown(0x10) {
+		if message==0x0100 && (wParam==0x2e || wParam==8) && e.visible && !e.loading && e.handle==hwnd && !keyDown(0x11) && !keyDown(0x10) {
 			l,r:=inlineSelection(hwnd)
-			if l==r {r++}
+			if l==r {if wParam==8 {l--} else {r++}}
 			e.rememberRemoval(l,r)
 		}
 		if message == 0x0102 && e.visible && !e.loading && e.handle == hwnd { // WM_CHAR

@@ -67,7 +67,10 @@ func TestInlinePrepareBeforeInput(t *testing.T) {
 
 func TestInlineEditSourceDeletionAndReplacement(t *testing.T) {
 	h := newTestRichEdit(t)
-	e := inlineTextEditor{handle: h, original: "Ceník", pristine: true, sourceRuns: []inlineTextRun{{End: 5, Font: "PBMyriad", Size: 6.5, Bold: true}}}
+	a := &app{dpi: 96, mode: idTextTab}
+	a.view = &documentView{app: a}
+	e := &a.textTool.inline
+	*e = inlineTextEditor{handle: h, visible: true, original: "Ceník", pristine: true, sourceRuns: []inlineTextRun{{End: 5, Font: "PBMyriad", Size: 6.5, Bold: true}}}
 	setText(h, e.original)
 	selectInline(h, 1, 3)
 	e.replaceTypedCharacter('a', func() uintptr { t.Fatal("replacement"); return 0 })
@@ -75,7 +78,16 @@ func TestInlineEditSourceDeletionAndReplacement(t *testing.T) {
 	if e.value() != "Caík" {
 		t.Fatal(e.value())
 	}
-	e.replaceTypedCharacter(8, func() uintptr { sendMessage.Call(h, 0x0102, 8, 1); return 0 })
+	old := window
+	window = a
+	defer func() { window = old }()
+	if ok, _, err := comctl32.NewProc("SetWindowSubclass").Call(h, inlinePaintSubclass, 1, 0); ok == 0 {
+		t.Fatal(err)
+	}
+	defer comctl32.NewProc("RemoveWindowSubclass").Call(h, inlinePaintSubclass, 1)
+	sendMessage.Call(h, 0x0100, 8, 1)
+	sendMessage.Call(h, 0x0102, 8, 1)
+	sendMessage.Call(h, 0x0101, 8, 1)
 	runs := e.sourceInsertionRuns(e.value())
 	if e.value() != "Cík" || len(runs) != 1 || runs[0].End != 3 || runs[0].Font != "PBMyriad" || !runs[0].Bold {
 		t.Fatal(e.value(), runs)
