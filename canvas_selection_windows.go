@@ -197,6 +197,10 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 	if !v.secondary && v.canvasContentMovePointer(message, x, y) {
 		return true
 	}
+	// A fresh press cannot continue a captured drag whose release was lost.
+	if (message == 0x0201 || message == 0x0203) && v.selection.release == 0x0202 {
+		v.cancelCanvasSelection()
+	}
 	if v.selection.active() && v.continueCanvasSelection(message, x, y) {
 		return true
 	}
@@ -229,7 +233,7 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 		}
 		if pick.source != 0 && !polygonSelectionMode(mode) {
 			if !region && !a.canvasTextCursor && pick.change == replaceSelection && !keyDown(0x12) &&
-				(a.mode == idObjectsTab || a.mode == idBrowseTab || a.mode == idTextTab && mode == textObject) {
+				(a.mode == idObjectsTab || a.mode == idBrowseTab || a.mode == idTextTab && (mode == textObject || mode == textBlock)) {
 				pick.mode, pick.caretGesture, pick.automatic = textObject, true, true
 				v.dispatchCanvasSelection(pick)
 			} else {
@@ -296,6 +300,7 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 	// In the ordinary reading tool, a plain click can discover real text.
 	// Preserve explicit object, OCR, polygon and space-pan modes.
 	if a.mode==idBrowseTab && pick.change==replaceSelection {
+		if !a.canvasTextCursor {v.selectCanvasPoint(pick,false);return true}
 		return v.beginTextCaretGesture(pick,pos)
 	}
 	return false

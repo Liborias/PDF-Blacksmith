@@ -188,9 +188,11 @@ func (a *app) clearInlineFrames() {
 	e.layoutPosted = false
 	e.capture.close()
 	e.composite.close()
+	e.endInlineMouse()
 	e.stopCaretBlink()
 	e.visible, e.pristine, e.mouseSelecting = false, false, false
 	e.mixedFormat = 0
+	e.rowStops = nil
 	e.glyphPositions = nil
 	e.sourceRuns, e.clickedRun, e.sourceInsert = nil, nil, nil
 	if e.handle != 0 {
@@ -525,9 +527,11 @@ func (a *app) layoutInlineEditor() {
 		}
 		return
 	}
-	e.discardPreview()
+	oldArea, oldClip, oldBounds, oldStyle := e.pageArea,e.clip,e.bounds,e.previewStyle
 	area, source := v.textSheetAt(0, 0, p.pick.source)
 	if source == 0 || v.generation != p.pick.generation || a.full || a.commandBar.hand || p.dim[0] <= 0 || a.mode != idTextTab || v.contentMove.activePixels(a.scale(4)) {
+		e.discardPreview()
+		e.endInlineMouse()
 		if e.visible {
 			showWindow.Call(e.handle, 0)
 			e.stopCaretBlink()
@@ -593,7 +597,10 @@ func (a *app) layoutInlineEditor() {
 		e.visible = true
 		showWindow.Call(e.handle, 5)
 	}
-	e.queuePreview()
+	if e.pristine || oldArea!=e.pageArea || oldClip!=e.clip || oldBounds!=e.bounds || oldStyle!=e.previewStyle {
+		e.discardPreview()
+	}
+	if e.live.image==nil { e.queuePreview() }
 	if !e.fixedWidth {
 		value := formatTextNumber(math.Floor(width*100) / 100)
 		if getText(p.width) != value {
@@ -751,6 +758,8 @@ func (a *app) resumeCaretGesture(pick textSelection) {
 func (v *documentView) positionInlineWindow(e *inlineTextEditor, box, area rect) bool {
 	clip := intersectInlineRect(box, intersectInlineRect(v.viewport, area))
 	if clip.right <= clip.left || clip.bottom <= clip.top {
+		e.discardPreview()
+		e.endInlineMouse()
 		if e.visible {
 			showWindow.Call(e.handle, 0)
 			e.stopCaretBlink()

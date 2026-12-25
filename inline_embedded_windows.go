@@ -108,7 +108,7 @@ func (a *app) paintEmbeddedRow(dc uintptr, x, y int32) bool {
 	if start < 0 || end < start || end >= len(stops) {
 		return false
 	}
-	if start == end && e.paintPDFPreview(dc, x, y) {
+	if e.paintPDFPreview(dc, x, y) {
 		e.rowStops = stops
 		return true
 	}

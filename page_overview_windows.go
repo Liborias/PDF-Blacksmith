@@ -314,6 +314,7 @@ func (v *documentView) openThumbnailPage(index int) {
 		a.clearTextSelection()
 		a.clearObjectSelection()
 	}
+	v.clearCanvasContent()
 	v.finishZoomTimer()
 	v.overview = false
 	v.page, v.reference, v.overviewAnchor = index, index, index

@@ -7,8 +7,9 @@ import (
 
 // Offsets are RichEdit UTF-16 positions, including one unit per paragraph.
 type inlineInsertion struct {
-	at    int
-	style inlineTextRun
+	at      int
+	removed int // UTF-16 units replaced at this offset
+	style   inlineTextRun
 	// On a second insertion elsewhere the last verified text, including
 	// its PDF font IDs, becomes the base for the next edit.
 	base string
@@ -67,9 +68,9 @@ func (e *inlineTextEditor) sourceInsertionRuns(content string) []inlineTextRun {
 		return nil
 	}
 	before, after := utf16.Encode([]rune(base)), utf16.Encode([]rune(content))
-	at, n := ins.at, len(after)-len(before)
-	if n <= 0 || at > len(before) || runs[len(runs)-1].End != len(before) ||
-		!slices.Equal(before[:at], after[:at]) || !slices.Equal(before[at:], after[at+n:]) {
+	at, n := ins.at, len(after)-len(before)+ins.removed
+	if n < 0 || n == 0 && ins.removed == 0 || at+ins.removed > len(before) || runs[len(runs)-1].End != len(before) ||
+		!slices.Equal(before[:at], after[:at]) || !slices.Equal(before[at+ins.removed:], after[at+n:]) {
 		return nil
 	}
 	var result []inlineTextRun
@@ -78,10 +79,12 @@ func (e *inlineTextEditor) sourceInsertionRuns(content string) []inlineTextRun {
 			result = appendInlineRun(result, r, r.Start, min(r.End, at))
 		}
 	}
-	result = appendInlineRun(result, ins.style, at, at+n)
+	if n > 0 {
+		result = appendInlineRun(result, ins.style, at, at+n)
+	}
 	for _, r := range runs {
-		if r.End > at {
-			result = appendInlineRun(result, r, max(at, r.Start)+n, r.End+n)
+		if r.End > at+ins.removed {
+			result = appendInlineRun(result, r, max(at+ins.removed, r.Start)+n-ins.removed, r.End+n-ins.removed)
 		}
 	}
 	return result
@@ -108,7 +111,7 @@ func (e *inlineTextEditor) insertionAt(content string, at int) (*inlineTextRun, 
 		if ins.runs != nil {
 			base = ins.base
 		}
-		if at == ins.at+runs[len(runs)-1].End-len(utf16.Encode([]rune(base))) {
+		if at == ins.at+ins.removed+runs[len(runs)-1].End-len(utf16.Encode([]rune(base))) {
 			return &ins.style, runs
 		}
 	}

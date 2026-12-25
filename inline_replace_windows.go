@@ -15,6 +15,13 @@ func (e *inlineTextEditor) replaceTypedCharacter(ch uintptr, native func() uintp
 		content = e.value()
 		clicked, runs = e.insertionAt(content, start)
 	}
+	if (inlineTypedReplacement(ch, start, end) || ch == 8) && (e.pristine || e.sourceInsert != nil) {
+		left := start
+		if start == end && left > 0 {
+			left--
+		}
+		e.rememberRemoval(left, end)
+	}
 	e.clickedRun = nil
 	insert := clicked != nil
 	if !insert && !inlineTypedReplacement(ch, start, end) {

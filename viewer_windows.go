@@ -873,6 +873,9 @@ func (v *documentView) gotoPageAt(index int, atEnd bool, anchor *readingAnchor) 
 	if index < 0 || index >= len(v.order) {
 		return
 	}
+	if index != v.page && v.app != nil {
+		v.leaveSelectionPage()
+	}
 	v.pageWheel = pageWheelGesture{}
 	v.page = index
 	if v.overview && anchor != nil {

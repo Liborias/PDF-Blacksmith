@@ -1713,6 +1713,9 @@ func (a *app) handleInput(msg *winMessage) bool {
 	if a.groupKey(msg) || a.layerKey(msg) {
 		return true
 	}
+	if msg.wParam == 0x1b && a.escapeCanvas(msg.window) {
+		return true
+	}
 	if msg.wParam == 0x1b && (msg.window == a.window && a.cancelCanvasSelections() || a.cancelPageDrag()) {
 		return true
 	}
