@@ -2094,3 +2094,15 @@ Schváleno „ok“ a výslovný doplněk pro kóty. Na chatgpt/ui-review z 6723
 
 ### Další krok výslovně zadaný uživatelem
 301.3a · V horním Zobrazení přidat rozbalovací Přichytávání s vícenásobným výběrem cílů. Synchronizovat s panelem a magnetem podle počtu zaškrtnutých možností. Poté zbývá 301.4.
+
+## 26. 12. 2026 · 301.3a · Zobrazení → Přichytávání
+
+Výslovně zadaný doplňkový funkční krok. [fbc2e3dcab81](https://github.com/Liborias/PDF-Blacksmith/commit/fbc2e3dcab81fb5b0e98e37d403682cb9b13ef3e) z ef21574adf06 jen na chatgpt/ui-review. Žádné sloučení ani změna větve Codexu.
+
+- V horním Zobrazení otevírá Přichytávání podmenu pro všech deset dostupných cílů. Funguje přes nativní nabídku i kliknutí v náhledu po najetí. Po volbě se podmenu znovu otevře na stejném místě pro další výběr. Používá styl nabídek aplikace. command_bar_windows.go, choices_windows.go, view_menu_hover_windows.go, reader_magnet_windows.go, ui_text.go.
+- Stejný stav pro menu, Pomůcky rozvržení a ikonu na aktivní záložce. První zaškrtnutí zapne právě vybraný cíl, odebrání posledního magnet vypne. Vypnutí ikonou skryje zaškrtnutí, ikona obnoví předvolbu. Pokud není co obnovit, přímé zapnutí ikonou použije dosavadní výchozí mřížku a vodítka. Volba konkrétního cíle při vypnutí zakládá nový výběr. Mřížka zůstává nezávislá na své viditelnosti.
+- Go testy a kompilace testů Windows prošly. [Windows 49/49](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51982655272), včetně TestInlineMagnetMenuCombinations pro všech 1 024 kombinací a dočasné vypnutí s obnovením. Aktualizovány očekávané stavy ve starších testech podle nového chování. [Integrace exportu a tisku](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51982655262) prošla včetně 115 testů. Ruční umístění a ovládání nabídky na malých obrazovkách, kresba kót, Esc, Undo a duální pohled v EXE neověřeny. Čítač 7/8, bez EXE. Poslední společné adbd7bdbc16c. F1 pozastaveno.
+
+### Další krok k odsouhlasení
+
+301.4 · Poslední etapa C4. S Codexem ověřit dostupnou geometrii textových rámů, formulářových polí a předělů a přidat odpovídající cíle do Magnetu, včetně podmenu a zvýraznění. Chybějící geometrii nedopočítávat odhadem. Ověřit shodu náhledu s výsledkem, zrušení, Undo, rotace, vysoký zoom a podporované režimy obou pohledů. Bez rozšiřování F1 a bez slučování větví. Po uzavření úkolu a dosažení 8/8 navrhnout společný sestavovací milník podle BUILD_COORDINATION.md.
