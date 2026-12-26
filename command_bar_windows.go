@@ -51,6 +51,7 @@ type commandBarControl struct {
 }
 
 type commandBar struct {
+ magnetRow rect
 	controls   []commandBarControl
 	openMenu   int
 	fitMode    readingZoomMode
@@ -601,7 +602,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idToggleDetails, a.uiText(uiProperties), !a.busy, a.effectiveRightDock().showsPrimary()), "")
 		sep()
 		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.detailsTab() == idLayoutAids && a.effectiveRightDock().showsPrimary()), "i-toggle_guides")
-		add(run(idMagnet, a.uiText(uiMagnetTitle), ready, ready && a.activeTab != nil && a.activeTab.snap.enabled), "i-snap_magnet")
+		add(headerMenuItem{popupItem{label:a.uiText(uiMagnetMenu),magnetMenu:true,disabled:!ready||a.activeTab==nil||v.contentMove.pick.source!=0},a.showMagnetMenu},"i-snap_magnet")
 		add(run(idToggleLayoutGrid, a.uiText(layoutGridCaptionKey(a.checked(a.layoutAids.grid))), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
 		rulers := a.activeRulersRequested()
 		add(run(idToggleLayoutRulers, a.uiText(rulerCaption(rulers)), ready, ready && rulers), "i-toggle_rulers")
@@ -730,7 +731,8 @@ func (a *app) showHeaderMenu(id int) {
 		items[index] = entry.popupItem
 	}
 	anchor := a.headerControl(id)
-	a.commandBar.openMenu = id
+	a.commandBar.magnetRow=rect{}
+ a.commandBar.openMenu = id
 	invalidate(anchor)
 	choice := a.trackPopup(anchor, a.headerMenuWidth(id, entries), items, icons...)
 	a.commandBar.openMenu = 0

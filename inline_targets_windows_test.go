@@ -14,7 +14,7 @@ func TestInlineMagnetPageAndObjects(t *testing.T) {
 		a.command(id, 0)
 	}
 	o := a.activeTab.snap
-	if !o.pageEdges || !o.pageCentre || !o.objectEdges || !o.sideCentres || !o.objectCentres || o.enabled {
+	if !o.pageEdges || !o.pageCentre || !o.objectEdges || !o.sideCentres || !o.objectCentres || !o.enabled {
 		t.Fatal(o)
 	}
 	box := searchRect{20, 30, 220, 230}

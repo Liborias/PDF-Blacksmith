@@ -13,7 +13,7 @@ func TestInlineMagnetDimensions(t *testing.T) {
 	for _, id := range []int{idBaselineSnap, idNodeSnap, idGapSnap} {
 		a.command(id, 0)
 	}
-	if o := a.activeTab.snap; !o.baselines || !o.nodes || !o.gaps || o.enabled {
+	if o := a.activeTab.snap; !o.baselines || !o.nodes || !o.gaps || !o.enabled {
 		t.Fatal(o)
 	}
 	box := searchRect{0, 0, 200, 200}

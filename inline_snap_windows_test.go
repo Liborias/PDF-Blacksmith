@@ -17,7 +17,7 @@ func TestInlineMagnetCommands(t *testing.T) {
 	}
 	a.activeTab = &documentTab{}
 	a.command(idMagnetGuides, 0)
-	if a.activeTab.snap.enabled || !a.activeTab.snap.omitGuides || first.snap.omitGuides {
+	if !a.activeTab.snap.enabled || a.activeTab.snap.omitGuides || !a.activeTab.snap.omitGrid || first.snap.omitGuides {
 		t.Fatal("cross-tab state")
 	}
 	for _, locale := range []uiLocale{uiEnglish, uiCzech} {
@@ -145,5 +145,57 @@ func TestInlineMagnetCombined(t *testing.T) {
 	raw.source = 2
 	if v.resolveMoveSnap(raw, v.viewport, snapOptions{enabled: true}, both).active() {
 		t.Fatal("page changed")
+	}
+}
+
+func TestInlineMagnetMenuCombinations(t *testing.T) {
+	a := &app{dpi: 96, activeTab: &documentTab{}, view: &documentView{}, uiLocale: uiCzech}
+	a.view.order = []int{1}
+	if uiCzech.text(uiMagnetMenu) != "Přichytávání" || uiEnglish.text(uiMagnetMenu) != "Snapping" {
+		t.Fatal("menu translation")
+	}
+	const count = len(magnetKeys) - 1
+	// Visit every subset, changing one checkbox at a time, then return to none.
+	prev := 0
+	for i := 0; i <= 1<<count; i++ {
+		mask := (i ^ (i >> 1)) & ((1 << count) - 1)
+		if i == 1<<count {
+			mask = 0
+		}
+		for bit := 0; bit < count; bit++ {
+			if (mask^prev)&(1<<bit) != 0 {
+				a.magnetCommand(idMagnetGrid + bit)
+			}
+		}
+		prev = mask
+		opts := a.activeTab.snap
+		items := a.magnetMenuItems(opts)
+		if opts.enabled != (mask != 0) || len(items) != count+1 || items[0].label != "Přichytávání" {
+			t.Fatal(i, opts, items)
+		}
+		for bit, item := range items[1:] {
+			if !item.checkbox || item.label == "" || item.checked != (mask&(1<<bit) != 0) {
+				t.Fatal(i, bit, item)
+			}
+		}
+		if mask != 0 {
+			a.magnetCommand(idMagnet)
+			if a.activeTab.snap.checks() != ([len(magnetKeys)]bool{}) {
+				t.Fatal("paused")
+			}
+			a.magnetCommand(idMagnet)
+			if a.activeTab.snap != opts {
+				t.Fatal("restore", mask)
+			}
+		}
+	}
+	a.magnetCommand(idMagnet)
+	if !a.activeTab.snap.enabled || a.activeTab.snap.omitGrid || a.activeTab.snap.omitGuides {
+		t.Fatal("default targets")
+	}
+	a.magnetCommand(idMagnet)
+	a.magnetCommand(idGapSnap)
+	if a.activeTab.snap != (snapOptions{enabled: true, omitGrid: true, omitGuides: true, gaps: true}) {
+		t.Fatal("explicit selection")
 	}
 }
