@@ -47,3 +47,5 @@ Joint Windows x64 review 297–298, source 3af372f5c163d9b81ba6e9d54eae4136e12be
 25 Dec 2026. Explicitly requested joint x64 review for 297.14 correction, UI 7a67b4abd6811da020b209779dff04d51aaef421 with 6fc027c5bb31, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, integration f48da3e96fb5b19878438f0e16959cbde9328173 based on edb5549161d8. Windows source verification 51847531853. Verify runtime, PDF regressions, split and separations. No release.
 
 26 Dec 2026. Explicitly requested joint review for 297.14 insertion fix. UI 1e853b42b5bdbc7c9c78fc67dbc39d7cc0b661a4, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, verified integration a607618251df4d552c3e88d900cf8183ba18ab06, Windows tests 51951216882. Verify PDF, split and separations. No publication.
+
+26 Dec 2026. Approved 302.1 joint Windows review, integration 01306f1e6d1239a56622e08098dc1f96b02098d6, UI 33b4138f86242844d7093407a92cdfa19711390d, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb. Source checks 51987118136, 51987118188. Verify runtime, PDF, split and separations. No publication.
