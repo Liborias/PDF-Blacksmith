@@ -5,6 +5,7 @@ import "math"
 // Keep the mouse position raw for hit testing, drag thresholds and cancellation.
 // Preview and commit use the same subpixel correction in page coordinates.
 type moveSnap struct {
+	marker     rect
 	locks      [2]snapLock
 	correction textPoint
 	marks      [2]rect
@@ -39,7 +40,7 @@ func snapGridLines(anchors [3]float64, extent, pixels, gap, tolerance float64, u
 func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOptions, previous moveSnap) moveSnap {
 	m := &v.contentMove
 	var result moveSnap
-	if !opts.enabled || opts.omitGrid && opts.omitGuides || !raw.sameCanvasPage(m.pick) || m.resize.active() || m.rotate != nil || raw.source > len(v.sizes) || raw.source < 1 || raw.source > len(v.rotations) {
+	if !opts.enabled || !raw.sameCanvasPage(m.pick) || m.resize.active() || m.rotate != nil || raw.source > len(v.sizes) || raw.source < 1 || raw.source > len(v.rotations) {
 		return result
 	}
 	var frame searchRect
@@ -71,6 +72,9 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 		}
 	}
 	clip := intersectInlineRect(page, v.viewport)
+	idx := v.moveObjectTargets(opts, size)
+	var all [2][3]float64
+	var tol [2]float64
 	for axis, extent := range []float64{size.width, size.height} {
 		pixels := bounds[axis+2] - bounds[axis]
 		shift := raw.point[axis] - m.pick.point[axis]
@@ -80,7 +84,23 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 		if !opts.omitGrid {
 			lines[axis] = append(lines[axis], snapGridLines(anchors, extent, pixels, float64(v.app.scale(5)), tolerance, v.app.measurementUnit)...)
 		}
-		delta, lock := snapAxis(anchors, lines[axis], tolerance, previous.locks[axis])
+		all[axis], tol[axis] = anchors, tolerance
+		if opts.pageEdges {
+			lines[axis] = append(lines[axis], snapLine{at: 0, kind: snapPage}, snapLine{at: extent, kind: snapPage})
+		}
+		if opts.pageCentre {
+			lines[axis] = append(lines[axis], snapLine{at: extent / 2, kind: snapPage})
+		}
+		lines[axis] = idx.nearby(axis, anchors, 1.5*tolerance, lines[axis])
+	}
+	pair := idx.pointLock(all, tol, previous.locks)
+	for axis, extent := range []float64{size.width, size.height} {
+		pixels := bounds[axis+2] - bounds[axis]
+		delta, lock := snapAxis(all[axis], lines[axis], tol[axis], previous.locks[axis])
+		if pair[axis].active {
+			lock = pair[axis]
+			delta = lock.line.at - all[axis][lock.anchor]
+		}
 		if !lock.active {
 			continue
 		}
@@ -88,6 +108,9 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 		result.correction[axis] = delta / extent
 		offset := int32(math.Round(delta * pixels / extent))
 		coord := int32(bounds[axis] + math.Round(lock.line.at*pixels/extent))
+		if coord == int32(bounds[axis+2]) {
+			coord--
+		}
 		if axis == 0 {
 			result.pixels.x = offset
 			if coord >= clip.left && coord < clip.right {
@@ -100,10 +123,19 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 			}
 		}
 	}
+	if pair[0].active && result.marks[0] != (rect{}) && result.marks[1] != (rect{}) {
+		x, y := result.marks[0].left, result.marks[1].top
+		r := int32(max(4, v.app.scale(5)))
+		result.marker = rect{x - r, y - r, x + r + 1, y + r + 1}
+	}
 	return result
 }
 
 func (v *documentView) invalidateSnap(s moveSnap) {
+	if s.marker != (rect{}) {
+		v.invalidateOverlay(s.marker)
+		return
+	}
 	for _, r := range s.marks {
 		if r != (rect{}) {
 			v.invalidateOverlay(r)

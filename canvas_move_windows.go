@@ -2,6 +2,7 @@ package main
 
 type canvasContentMove struct {
 	snap        moveSnap
+ targets *moveTargets
 	pick        textSelection
 	serial      uint64
 	start, end  point
@@ -186,7 +187,10 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 		wasDragged := m.activePixels(a.scale(4))
 		m.end = point{x, y}
 		dragged := m.activePixels(a.scale(4))
-		v.updateMoveSnap(dragged, previous)
+		// Keep a stationary release identical to its preview even if a probe just finished.
+		if message != 0x0202 || m.end != previous {
+			v.updateMoveSnap(dragged, previous)
+		}
 		if m.rotate != nil || m.resize.active() || m.preview == nil || dragged != wasDragged {
 			v.redrawContentDrag(previous)
 		}
@@ -436,9 +440,7 @@ func (v *documentView) paintCanvasContentMove(dc uintptr) {
 		drawBitmap(dc, m.preview, int(area.left), int(area.top), int(area.right-area.left), int(area.bottom-area.top))
 	}
 	if !m.dropped && m.snap.active() {
-		for _, mark := range m.snap.marks {
-			if mark != (rect{}) { fillColor(dc, mark, selectionColor) }
-		}
+		v.paintMoveTargets(dc, m.snap)
 	}
 	if m.rotate != nil {
 		if !m.dropped {

@@ -7,6 +7,7 @@ import "math"
 type snapLine struct {
 	at    float64
 	guide bool
+	kind  snapKind
 }
 
 type snapLock struct {

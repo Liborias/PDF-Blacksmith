@@ -4,6 +4,11 @@ const (
 	idMagnet = 19401 + iota
 	idMagnetGrid
 	idMagnetGuides
+	idPageEdgesSnap
+	idPageCentreSnap
+	idObjectEdgesSnap
+	idSideCentresSnap
+	idObjectCentresSnap
 )
 const (
 	uiMagnetTitle  uiMessage = "ui.prichytavani.magnet.76a89238ea"
@@ -12,11 +17,14 @@ const (
 
 // Zero value keeps free dragging until explicitly enabled. Both targets
 // are available by default, independent of the visibility of the grid.
-type snapOptions struct{ enabled, omitGrid, omitGuides bool }
+type snapOptions struct {
+	enabled, omitGrid, omitGuides                                  bool
+	pageEdges, pageCentre, objectEdges, sideCentres, objectCentres bool
+}
 
 func (a *app) buildMagnetPanel() {
 	a.beginPropertySection(uiMagnetTitle, 267, "win32.snap.help")
-	for i, key := range []uiMessage{"ui.zapnout.prichytavani.fe110549c2", "win32.snap.grid", "win32.snap.guides"} {
+	for i, key := range []uiMessage{"ui.zapnout.prichytavani.fe110549c2", "win32.snap.grid", "win32.snap.guides", "win32.snap.pageEdges", "win32.snap.pageCentre", "win32.snap.objectEdges", "win32.snap.sideCentres", "win32.snap.objectCentres"} {
 		h := a.uiButton(key, idMagnet+i, 16, 297+i*34, 282, bsAutoCheck)
 		a.layoutAids.magnet[i] = h
 		a.bindUIHelp(h, "win32.snap.help")
@@ -29,7 +37,7 @@ func (a *app) syncMagnet() {
 	if a.activeTab != nil {
 		opts = a.activeTab.snap
 	}
-	for i, value := range []bool{opts.enabled, !opts.omitGrid, !opts.omitGuides} {
+	for i, value := range []bool{opts.enabled, !opts.omitGrid, !opts.omitGuides, opts.pageEdges, opts.pageCentre, opts.objectEdges, opts.sideCentres, opts.objectCentres} {
 		if h := a.layoutAids.magnet[i]; h != 0 {
 			a.setChecked(h, value)
 		}
@@ -40,7 +48,7 @@ func (a *app) syncMagnet() {
 }
 
 func (a *app) magnetCommand(id int) bool {
-	if id < idMagnet || id > idMagnetGuides {
+	if id < idMagnet || id > idObjectCentresSnap {
 		return false
 	}
 	if a.activeTab == nil || a.busy || a.view == nil || !a.view.ready() || a.view.contentMove.pick.source != 0 {
@@ -54,8 +62,21 @@ func (a *app) magnetCommand(id int) bool {
 		o.omitGrid = !o.omitGrid
 	case idMagnetGuides:
 		o.omitGuides = !o.omitGuides
+	case idPageEdgesSnap:
+		o.pageEdges = !o.pageEdges
+	case idPageCentreSnap:
+		o.pageCentre = !o.pageCentre
+	case idObjectEdgesSnap:
+		o.objectEdges = !o.objectEdges
+	case idSideCentresSnap:
+		o.sideCentres = !o.sideCentres
+	case idObjectCentresSnap:
+		o.objectCentres = !o.objectCentres
 	}
 	a.syncMagnet()
+	if o.enabled && o.objects() && a.view.path != "" {
+		a.view.schedule()
+	}
 	return true
 }
 
