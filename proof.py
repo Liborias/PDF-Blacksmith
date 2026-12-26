@@ -255,7 +255,7 @@ def screen_region(page, box, rotation, region):
         raise ProofError("Výřez náhledu je neplatný.")
     zoom = region.get("zoom")
     coordinates = [region.get(key) for key in ("x", "y", "width", "height")]
-    if (type(zoom) not in (int, float) or not 0 < zoom <= 64
+    if (type(zoom) not in (int, float) or not 0 < zoom <= 256
             or any(type(value) is not int for value in coordinates)):
         raise ProofError("Výřez náhledu je neplatný.")
     x, y, w, h = coordinates

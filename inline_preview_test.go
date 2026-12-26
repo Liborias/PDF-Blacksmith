@@ -19,7 +19,7 @@ func TestInlinePreviewIgnoresLateResults(t *testing.T) {
 
 func TestInlinePreviewRegion(t *testing.T) {
 	if !inlinePreviewFits(2, 462, 286, 215, 33) || inlinePreviewFits(2, 0, 0, 4096, 1025) ||
-		inlinePreviewFits(65, 0, 0, 1, 1) || inlinePreviewFits(1, -1, 0, 1, 1) || inlinePreviewFits(1, 0, 0, 4097, 1) {
+		!inlinePreviewFits(256, 0, 0, 1, 1) || inlinePreviewFits(257, 0, 0, 1, 1) || inlinePreviewFits(1, -1, 0, 1, 1) || inlinePreviewFits(1, 0, 0, 4097, 1) {
 		t.Fatal("invalid preview bounds")
 	}
 }
