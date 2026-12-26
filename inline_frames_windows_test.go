@@ -108,7 +108,7 @@ func TestInlineMagnetDraftUndo(t *testing.T) {
 	v.order = []int{1}
 	v.rotations = []int{0}
 	v.sizes = []map[string][2]float64{{"crop": {200, 200}}}
-	v.spread = layoutPage(pageSize{200, 200}, 0, 3, 0)
+	a.scrollPanes = map[uintptr]*scrollPane{0: {}} // Hidden search controls share the null handle.
 	base := v.documentContent
 	v.draft = "moved.pdf"
 	v.history = []pageEdit{{draftBase: &base, draftAction: "object_edit", changedPages: []int{1}}}
