@@ -2201,3 +2201,16 @@ Na žádost autora sjednotit chatgpt/ui-review a codex/ui-palette-v6 po úspěš
 
 ### Další krok
 Ruční ověření v novém EXE. Vyhledat písmo, napsat nový text mimo původní objekt a přepnout nástroj. Při vysokém zoomu vyzkoušet posun, přichycení a Ctrl+Z včetně duálu. Dřívější jednorázové zablokování editace se po restartu neopakovalo, příčina nepotvrzena.
+
+## 26. 12. 2026 · 303 · Oprava tažení a ovládání Magnetu
+
+Korektura po ruční zkoušce EXE 4f878d2ddd97, jeden funkční krok. UI i Codex před změnou d14982a9d6f27b772bde5df316a90334acab8a72, bez otevřeného PR. [Kód 2db2a5cfa33a](https://github.com/Liborias/PDF-Blacksmith/commit/2db2a5cfa33aacbfcd8233c3096f851058e3516c) jen na chatgpt/ui-review.
+
+- canvas_move_windows.go, drag_overlay_windows.go, viewport_surface_windows.go, main_windows.go. Tažení skládá stránku, náhled a pomůcky v pomocné bitmapě. Předchozí pokrytí se překreslí i bez Magnetu. Opožděný výsledek pro jinou polohu se zahodí. Při posunu sleduje kurzor obrys, po 65 ms klidu se žádá skutečný náhled PDF. Rotace, zkosení a změna rozměrů nemají tuto prodlevu. Beze změny zápisu dokumentu.
+- reader_snap_windows.go, reader_targets_windows.go, layout_guide_overlay_windows.go. Oprava překrytí mřížky náhledem, dočasná viditelnost podle cílů včetně skrytých vodítek a skupin v jejich barvě. Zámky zachovány. Cíle mřížky podle viditelné adaptivní rozteče. Bez vínových pomocných čar pro mřížku a vodítka.
+- command_bar_windows.go, view_menu_hover_windows.go, choices_windows.go, reader_magnet_windows.go, ui_text.go. Zobrazení → Přichytávat rozbaluje 13 cílů uvnitř nabídky. Ikona otevírá samostatný výběr. Prázdný výběr ponechá Magnet vypnutý, změny se uplatňují průběžně a zavřením zůstanou potvrzené.
+- inline_drag_overlay_windows_test.go a inline_snap_windows_test.go. Lokální Go testy a kompilace testů Windows x64 prošly. [Windows 54/54](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51991811022) včetně kontroly pixelů mřížky, opožděné odpovědi, skrytých pomůcek, všech kombinací cílů a adaptivní rozteče. [Tisk a PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51991811062) ověřeny včetně 172 testů.
+- Čítač 1/8, bez sestavení nového EXE. Poslední společné EXE 4f878d2ddd97 opravu neobsahuje. F1 pozastaveno.
+
+### Další krok
+Po nejbližším společném sestavení ověřit ručně plynulost na dokumentu se snímkem budovy, s Magnetem i bez něj. Vyzkoušet rychlý tah, zastavení, Escape a puštění, přiblížení, skryté pomůcky, zavření obou nabídek a přístup ke všem řádkům na menší obrazovce. V aktuálním kroku nebylo reálné gesto v EXE ani plynulost na PC autora ověřeno.

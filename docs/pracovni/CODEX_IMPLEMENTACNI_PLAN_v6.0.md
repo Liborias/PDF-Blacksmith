@@ -27,6 +27,8 @@ Schváleno uživatelem 1. 12. 2026: ChatGPT pokračuje v korekturách UI, tisku,
 **Priorita autora 26. 12. 2026 po výběru fontu a zvýšení zoomu.** Společný postup ve čtyřech funkčních krocích, každý zvlášť odsouhlasit. ChatGPT na chatgpt/ui-review spravuje Magnet, volby cílů, předání gest a vykreslení náhledu. Codex na codex/ui-palette-v6 řeší geometrii a testy výpočtu. Před kódováním společně upřesnit rozhraní nad souřadnicemi stránky, zdrojové body výběru, cíle, toleranci a vrácený posun s identitou cíle pro náhled. Do uživatelského rozhraní zapojovat jen prokazatelně funkční cíle. Integrovat pouze po souhlasu.
 
 1. Mřížka a vodítka. Přichycení k linkám obou os a průsečíkům, každý zdroj samostatně i v kombinaci. Viditelnost mřížky a její přichytávání mají nezávislé volby.
+   - Korektura 303 po ruční zkoušce 26. 12. 2026. Během přesunu dočasně ukázat vybrané pomůcky, včetně jednotlivě i skupinově skrytých vodítek v jejich barvě. Zachovat zámky a po ukončení nebo zrušení tahu původní viditelnost. Přichytávat jen k vykreslované hustotě mřížky. Pro mřížku a vodítka nekreslit další vínové linky. Náhled nesmí překrýt pomůcky ani zobrazit starou polohu.
+   - V nabídce Zobrazení rozbalit a sbalit cíle přímo pod řádkem Přichytávat. Samostatnou nabídku otevřít ikonou Magnetu. Zavřením nebo kliknutím mimo potvrdit výběr, bez zvoleného cíle Magnet vypnout.
 2. Okraje a střed stránky, hrany objektů, středy stran a středy objektů.
 3. Účaří textu, uzly a rovnoměrné rozestupy.
 4. Textové rámy, formulářová pole a předěly podle dostupné geometrie, bez rozšiřování F1.
