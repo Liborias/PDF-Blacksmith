@@ -2039,3 +2039,12 @@ Uživatel mohl psát na prázdném místě, jednou pak nešlo opustit editaci an
 300.1 · Zvýšit ruční zoom dokumentu z 900 % na navržených 3 200 % v jediném kroku. Prověřit Ctrl + kolečko, tlačítka, klávesnici a další přímé volby včetně duálního zobrazení, přesnost bodu pod kurzorem a paměťové limity dlaždic. Zachovat přizpůsobení stránky, miniatury a tiskový náhled. Hodnota 3 200 % je návrh, uživatel zadal přes 900 %.
 
 Poté Magnet dle doplněného [plánu C4](../CODEX_IMPLEMENTACNI_PLAN_v6.0.md), nejdřív mřížka a vodítka. Předání pro Codex je v plánu, jeho provedení zatím nepotvrzeno. Žádné sloučení ani změna cizí větve.
+
+## 26. 12. 2026 · 300.1 · ruční zoom 30 až 3 200 %
+
+Schváleno „ok“. [342c0480322b](https://github.com/Liborias/PDF-Blacksmith/commit/342c0480322b1ebf44a82067b0451973ddacd5cc) z 86ce43105fc8 včetně souběžného předání o zkoušce vložení textu. reader_layout.go sdílí meze pro kroky (Ctrl+kolečko, klávesnice, tlačítka) a přímé předvolby včetně druhého okna. Přizpůsobení stránky, miniatury a tiskový náhled zůstaly samostatné. proof.py a inline_preview.go povolují nejvýše 256 px/bod pro výřezy na vysokém DPI, nadále max. 4096 px na hranu a 4 194 304 pixelů na výřez. Testy v reader_layout_test.go, inline_preview_test.go a inline_zoom_windows_test.go.
+
+Prošlo go test -count=1 ./..., kompilace Windows x64, [Windows 41/41](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51963819591) včetně kontroly dlaždic obou pohledů při 5120 × 2880, [integrace PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51963819578) včetně 115 testů. Lokálně PDFium 24 výřezů 1024 × 768 při 3 200 %, 96–480 DPI a čtyřech rotacích s kontrolou pixelů, špička RSS testovacího procesu 40 856 KiB. Nejde o měření celé aplikace. Ruční GUI neověřeno. Čítač 2/8, bez EXE a bez sloučení.
+
+### Další krok
+300.2 · Výslovný doplněk uživatele při práci na zoomu. Umožnit posun přiblížené stránky v obou osách posuvníky a dočasnou Dlaní přes mezerník a levé tlačítko. Zachovat psaní, výběr, samotný mezerník a nezávislost pohledů. Poté C4.
