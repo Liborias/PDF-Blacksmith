@@ -44,12 +44,12 @@ func TestInlineMagnetFrames(t *testing.T) {
 			}{
 				{idFrameSnap, snapFrame, 140, 2}, {idWidgetSnap, snapWidget, 160, 1}, {idDividerSnap, snapDivider, 40, 3},
 			} {
-				reset()
 				tab.snap = snapOptions{}
 				a.magnetCommand(tc.id)
+				reset()
 				o := tab.snap
 				idx := v.moveObjectTargets(o, pageSize{400, 400})
-				if len(idx.special[k]) != tc.count {
+				if idx == nil || len(idx.special[k]) != tc.count {
 					t.Fatal(rot, tc, idx)
 				}
 				target := textPoint{tc.x, 130}
