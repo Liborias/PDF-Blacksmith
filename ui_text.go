@@ -182,6 +182,9 @@ const (
 )
 
 var win32Translations = map[uiMessage]uiTranslation{
+	"win32.font.filter": {Czech: "Hledat písmo…", English: "Search fonts…"},
+	"win32.font.recent": {Czech: "Naposledy použitá písma", English: "Recently used fonts"},
+	"win32.font.empty": {Czech: "Žádné odpovídající písmo", English: "No matching fonts"},
 	uiGroupSelection: {Czech: "Seskupit objekty", English: "Group objects"},
 	uiSplitSelection: {Czech: "Rozdělit skupinu", English: "Ungroup objects"},
 	uiBookmarkNew: {Czech: "Nová záložka…", English: "New bookmark…"},

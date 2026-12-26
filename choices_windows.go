@@ -154,7 +154,14 @@ func (a *app) pickChoice(choice *choiceControl) int {
 }
 
 func (a *app) openChoice(choice *choiceControl) {
-	if index := a.pickChoice(choice); index >= 0 && (index != choice.index || choice.placeholder != "") {
+	if choice.notification == idTextFont && a.showFontPicker(choice) {
+		return
+	}
+	a.applyChoice(choice, a.pickChoice(choice))
+}
+
+func (a *app) applyChoice(choice *choiceControl, index int) {
+	if index >= 0 && (index != choice.index || choice.placeholder != "") {
 		width := a.preferredSettingsWidth()
 		chooseCombo(choice.handle, index)
 		a.command(choice.notification, 1)

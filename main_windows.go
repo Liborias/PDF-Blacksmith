@@ -106,6 +106,8 @@ type profileChoice struct {
 }
 
 type app struct {
+	fontPicker *fontPicker
+	recentFonts []fontIdentity
  guideGesture nativeGuideGesture
  guideContextStrip nativeGuideContextStrip
  exportProbe *pendingExportProbe
@@ -271,6 +273,9 @@ func main() {
 		result, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(result) <= 0 {
 			break
+		}
+		if window.routeFontPicker(&msg) {
+			continue
 		}
 		layoutContext := window.layoutAidsOutsideClick(&msg)
 		if !window.handleInput(&msg) {
@@ -447,6 +452,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		return 1
 	case 0x0006: // WM_ACTIVATE
 		if wParam&0xffff == 0 {
+			a.closeFontPicker(-1)
 			a.hideViewHover()
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)
@@ -475,6 +481,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 	case 0x0005: // WM_SIZE
+		a.closeFontPicker(-1)
 		if a.view != nil && wParam != 1 {
 			a.layout()
 		}
