@@ -636,3 +636,12 @@ Na výslovnou žádost autora po ruční zkoušce 66aec87bb415. UI 7a67b4abd6811
 
 ### Další krok
 Ruční ověření ve Windows v tomto EXE. Kliknout před E ve svislém popisku, ověřit blikání vodorovné čáry, přidat e, označit část, porovnat během psaní a po znovuotevření. Přesná příčina původního jevu na zařízení uživatele zatím nepotvrzena.
+
+## 26. 12. 2026 · společné kontrolní EXE po opravě pádu při vkládání textu
+
+Výslovná žádost o EXE po opravě 297.14. UI 1e853b42b5bdbc7c9c78fc67dbc39d7cc0b661a4 zahrnuje 2c6f9a9b86b2, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, základ 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl 295/44. Integrace a607618251df4d552c3e88d900cf8183ba18ab06 z fe2596a390246cea17571871e89f4080a53a10d6 s podmínkou frame.newBounds == nil pro preserveInlineGeometry a inlineGlyphSelection, nový test inline_insert_windows_test.go. [Windows 37/37](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51951216882) včetně psaní na prázdnou stránku. Místní PDF test na společné kopii ověřil první znak Č a Čaj, editovatelnost po otevření, shodu náhledu s uloženou kopií při 0/90/180/270° a odstavec na otočené stránce.
+
+[Kontrola balíčku](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51951400118) z adbd7bdbc16c254eaa870d136505cd2e8e07fd9b, integration/exe-text-baseline. PDFBlacksmith-review-adbd7bdbc16c.exe, 77 642 752 B, SHA-256 36f9e32b6a3281ff53749ee478261eaaf2e6a45a2d6f53c949c5c35ea42f4c69. Ověřeno Windows x64, kontrolní součet, vložené moduly, 172 regresí PDF, skupiny, rozdělení a tři režimy separací. Bez veřejného vydání a bez sloučení pracovních větví. Čítače 0/8, oprava stejného kroku. F1 pozastaveno.
+
+### Další krok
+Ruční zkouška v EXE. Kliknout textovým kurzorem do prázdné plochy stránky, napsat první znak, chvíli počkat na náhled, dopsat text a kliknout jinam. Po uložení kopie ověřit další editaci. Stejně vyzkoušet tažený rámeček.
