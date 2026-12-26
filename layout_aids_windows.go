@@ -11,7 +11,7 @@ const (
 
 type layoutAidsPanel struct {
 	grid, rulers uintptr
- magnet [idGapSnap-idMagnet+1]uintptr
+ magnet [idDividerSnap-idMagnet+1]uintptr
  guides nativeGuidePanel
  guideTab *documentTab
  guideScope guideInspectorScope

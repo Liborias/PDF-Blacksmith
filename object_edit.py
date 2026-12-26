@@ -272,6 +272,29 @@ def path_outline(operators, draw, bounds):
     return {"nodes": list(dict.fromkeys(nodes)), "contours": contours, "margin": margin, "rectangle": axis_aligned_rectangle}
 
 
+def snap_comb_cells(annot):
+    """Read inherited AcroForm geometry only. Do not infer cells from appearance art."""
+    mk = annot.get("/MK")
+    if mk is not None and (not isinstance(mk, pdf.Dictionary) or mk.get("/R", 0) != 0):
+        return 0
+    inherited = {}
+    for _ in range(32):
+        if not isinstance(annot, pdf.Dictionary):
+            break
+        for key in ("/FT", "/Ff", "/MaxLen"):
+            if key not in inherited and key in annot:
+                inherited[key] = annot[key]
+        if len(inherited) == 3:
+            break
+        annot = annot.get("/Parent")
+    flags, count = inherited.get("/Ff"), inherited.get("/MaxLen")
+    if (inherited.get("/FT") == pdf.Name.Tx and type(flags) is int and flags & (1 << 24)
+            and not flags & (1 | (1 << 12) | (1 << 13) | (1 << 20))
+            and type(count) is int and 2 <= count <= 4096):
+        return count
+    return 0
+
+
 def movable_widgets(page):
     """Existing editable AcroForm appearances on this page."""
     for number, annot in enumerate(page.obj.get("/Annots", []), 1):
@@ -371,8 +394,11 @@ def describe_objects(page, operators, candidates, *, outlines=True, widgets=True
                         outline_budget -= sum(map(len, outline["contours"]))
                 objects.append(obj)
     if widgets:
-        objects.extend({"token": token, "kind": "widget", "bounds": bounds}
-                       for token, _, bounds in movable_widgets(page))
+        for token, annot, bounds in movable_widgets(page):
+            widget = {"token": token, "kind": "widget", "bounds": bounds}
+            if cells := snap_comb_cells(annot):
+                widget["comb_cells"] = cells
+            objects.append(widget)
     return {"objects": objects, "rotation": int(page.obj.get("/Rotate", 0)) % 360,
             "boxes": {key: page_box(page, box) for key, (box, _) in BOXES.items()},
             "unit": float(page.obj.get("/UserUnit", 1))}

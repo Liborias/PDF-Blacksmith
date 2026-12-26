@@ -105,6 +105,10 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 			prefer := func(d float64, c snapLock) bool {
 				return c.active && (!lock.active || c == previous.locks[axis] || lock != previous.locks[axis] && (math.Abs(d) < math.Abs(delta) || math.Abs(d) == math.Abs(delta) && !lock.line.guide))
 			}
+			d, c, b := idx.frameLock(axis, all, tol[axis], previous.locks[axis])
+			if prefer(d, c) {
+				delta, lock, result.refs[axis] = d, c, b
+			}
 			if opts.baselines {
 				d, c, b := idx.baseline(axis, all, (raw.point[axis]-m.pick.point[axis])*extent, tol[axis], previous.locks[axis])
 				if prefer(d, c) {

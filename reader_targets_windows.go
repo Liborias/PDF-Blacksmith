@@ -3,14 +3,17 @@ package main
 import "math"
 
 func (o snapOptions) objects() bool {
-	return o.baselines || o.nodes || o.gaps || o.objectEdges || o.sideCentres || o.objectCentres
+	return o.baselines || o.frames || o.needsObjectProbe()
+}
+func (o snapOptions) needsObjectProbe() bool {
+	return o.widgets || o.dividers || o.nodes || o.gaps || o.objectEdges || o.sideCentres || o.objectCentres
 }
 
 // A text-only selection need not have populated the object cache. Read
 // geometry without dispatching a selection or changing the active tool.
 func (v *documentView) scheduleSnapProbe() bool {
 	a, p, t := v.app, &v.objectProbe, &v.nativeText
-	if v.secondary || a.busy || a.activeTab == nil || !a.activeTab.snap.enabled || !(a.activeTab.snap.nodes || a.activeTab.snap.gaps || a.activeTab.snap.objectEdges || a.activeTab.snap.sideCentres || a.activeTab.snap.objectCentres) || t.model == nil || t.generation != v.generation || t.source <= 0 || p.next.source != 0 || p.flight.source != 0 || p.snapFlight != 0 {
+	if v.secondary || a.busy || a.activeTab == nil || !a.activeTab.snap.enabled || !a.activeTab.snap.needsObjectProbe() || t.model == nil || t.generation != v.generation || t.source <= 0 || p.next.source != 0 || p.flight.source != 0 || p.snapFlight != 0 {
 		return false
 	}
 	if p.model != nil && p.source == t.source && p.generation == v.generation || p.snapAttempt == t.source && p.snapGeneration == v.generation {
@@ -42,7 +45,7 @@ func (v *documentView) moveObjectTargets(opts snapOptions, size pageSize) *moveT
 		model = v.app.objects.page
 	}
 	if model == nil || model.Boxes[m.pick.box] != m.box || (model.Rotation+v.rotations[m.pick.source-1]+360)%360 != m.rotation {
-		if !opts.baselines {
+		if !opts.baselines && !opts.frames {
 			return nil
 		}
 		model = &objectPage{}
@@ -66,6 +69,10 @@ func (v *documentView) moveObjectTargets(opts snapOptions, size pageSize) *moveT
 			continue
 		}
 		frame := scaledFrame(b, size)
+		if obj.Kind == "widget" {
+			idx.addField(obj, opts, m.box, m.rotation, size)
+			continue
+		}
 		if opts.nodes && obj.Outline != nil {
 			for _, node := range obj.Outline.Nodes {
 				xy := pdfPointToText(node, m.box, m.rotation)
@@ -78,8 +85,8 @@ func (v *documentView) moveObjectTargets(opts snapOptions, size pageSize) *moveT
 		}
 		idx.add(frame, opts.objectEdges, opts.sideCentres, opts.objectCentres)
 	}
-	if opts.baselines {
-		v.addBaselines(idx, size, skip)
+	if opts.baselines || opts.frames {
+		v.addTextTargets(idx, size, skip, opts)
 	}
 	idx.prepare()
 	m.targets = idx
@@ -102,6 +109,10 @@ func (v *documentView) paintMoveTargets(dc uintptr, s moveSnap) {
 		}
 		n := int32(max(1, v.app.scale(1)))
 		dash := 6 * n
+		if kind == snapDivider {
+			fillColor(dc, r, selectionColor)
+			continue
+		}
 		if kind == snapEdge {
 			dash = n
 		}
@@ -138,7 +149,7 @@ func scaledFrame(b searchRect, size pageSize) searchRect {
 
 func (v *documentView) scheduleBaselineProbe() bool {
 	a, p, o := v.app, &v.nativeText, &v.objectProbe
-	if v.secondary || a.busy || a.activeTab == nil || !a.activeTab.snap.enabled || !a.activeTab.snap.baselines || o.model == nil || o.source <= 0 || o.generation != v.generation || o.next.source != 0 || p.flight.source != 0 || p.snapFlight != 0 {
+	if v.secondary || a.busy || a.activeTab == nil || !a.activeTab.snap.enabled || (!a.activeTab.snap.baselines && !a.activeTab.snap.frames) || o.model == nil || o.source <= 0 || o.generation != v.generation || o.next.source != 0 || p.flight.source != 0 || p.snapFlight != 0 {
 		return false
 	}
 	if p.model != nil && p.source == o.source && p.generation == v.generation || p.snapAttempt == o.source && p.snapGeneration == v.generation {
@@ -151,7 +162,7 @@ func (v *documentView) scheduleBaselineProbe() bool {
 	return true
 }
 
-func (v *documentView) addBaselines(idx *moveTargets, size pageSize, skip map[int]bool) {
+func (v *documentView) addTextTargets(idx *moveTargets, size pageSize, skip map[int]bool, opts snapOptions) {
 	m, p := &v.contentMove, &v.nativeText
 	var model *textPage
 	switch {
@@ -173,6 +184,12 @@ func (v *documentView) addBaselines(idx *moveTargets, size pageSize, skip map[in
 		if state&(workHidden|workLocked) != 0 && item.text != 0 {
 			blocked[item.text] = true
 		}
+	}
+	if opts.frames {
+		idx.addTextFrames(model, m.box, m.rotation, size, moving, blocked)
+	}
+	if !opts.baselines {
+		return
 	}
 	for _, run := range model.Objects {
 		if blocked[run.BlockToken] || blocked[run.GroupOwner] || run.GroupOwner != 0 && skip[run.GroupOwner] || run.Matrix[0] == 0 && run.Matrix[1] == 0 {

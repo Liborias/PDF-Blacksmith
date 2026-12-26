@@ -58,6 +58,7 @@ type objectEditRequest struct {
 }
 
 type pdfObject struct {
+ CombCells int `json:"comb_cells,omitempty"`
 	Caption bool `json:"caption,omitempty"`
 	TextGroup bool `json:"text_group,omitempty"`
 	Token     int

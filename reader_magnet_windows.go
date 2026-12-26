@@ -12,6 +12,9 @@ const (
 	idBaselineSnap
 	idNodeSnap
 	idGapSnap
+	idFrameSnap
+	idWidgetSnap
+	idDividerSnap
 )
 const (
 	uiMagnetTitle  uiMessage = "ui.prichytavani.magnet.76a89238ea"
@@ -21,6 +24,7 @@ const (
 // Zero value keeps free dragging until explicitly enabled. Both targets
 // are available by default, independent of the visibility of the grid.
 type snapOptions struct {
+	frames, widgets, dividers                                      bool
 	baselines, nodes, gaps                                         bool
 	enabled, omitGrid, omitGuides                                  bool
 	pageEdges, pageCentre, objectEdges, sideCentres, objectCentres bool
@@ -28,13 +32,13 @@ type snapOptions struct {
 
 const uiMagnetMenu uiMessage = "win32.snap.menu"
 
-var magnetKeys = [idGapSnap - idMagnet + 1]uiMessage{"ui.zapnout.prichytavani.fe110549c2", "win32.snap.grid", "win32.snap.guides", "win32.snap.pageEdges", "win32.snap.pageCentre", "win32.snap.objectEdges", "win32.snap.sideCentres", "win32.snap.objectCentres", "win32.snap.baselines", "win32.snap.nodes", "win32.snap.gaps"}
+var magnetKeys = [idDividerSnap - idMagnet + 1]uiMessage{"ui.zapnout.prichytavani.fe110549c2", "win32.snap.grid", "win32.snap.guides", "win32.snap.pageEdges", "win32.snap.pageCentre", "win32.snap.objectEdges", "win32.snap.sideCentres", "win32.snap.objectCentres", "win32.snap.baselines", "win32.snap.nodes", "win32.snap.gaps", "win32.snap.frames", "win32.snap.widgets", "win32.snap.dividers"}
 
 func (opts snapOptions) checks() [len(magnetKeys)]bool {
 	if !opts.enabled {
 		return [len(magnetKeys)]bool{}
 	}
-	return [len(magnetKeys)]bool{opts.enabled, !opts.omitGrid, !opts.omitGuides, opts.pageEdges, opts.pageCentre, opts.objectEdges, opts.sideCentres, opts.objectCentres, opts.baselines, opts.nodes, opts.gaps}
+	return [len(magnetKeys)]bool{opts.enabled, !opts.omitGrid, !opts.omitGuides, opts.pageEdges, opts.pageCentre, opts.objectEdges, opts.sideCentres, opts.objectCentres, opts.baselines, opts.nodes, opts.gaps, opts.frames, opts.widgets, opts.dividers}
 }
 func (o snapOptions) hasTargets() bool {
 	return !o.omitGrid || !o.omitGuides || o.pageEdges || o.pageCentre || o.objects()
@@ -66,7 +70,7 @@ func (a *app) syncMagnet() {
 }
 
 func (a *app) magnetCommand(id int) bool {
-	if id < idMagnet || id > idGapSnap {
+	if id < idMagnet || id > idDividerSnap {
 		return false
 	}
 	if a.activeTab == nil || a.busy || a.view == nil || !a.view.ready() || a.view.contentMove.pick.source != 0 {
@@ -99,6 +103,12 @@ func (a *app) magnetCommand(id int) bool {
 		o.baselines = !o.baselines
 	case idNodeSnap:
 		o.nodes = !o.nodes
+	case idFrameSnap:
+		o.frames = !o.frames
+	case idWidgetSnap:
+		o.widgets = !o.widgets
+	case idDividerSnap:
+		o.dividers = !o.dividers
 	case idGapSnap:
 		o.gaps = !o.gaps
 	case idObjectCentresSnap:

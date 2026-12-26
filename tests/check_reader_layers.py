@@ -61,6 +61,29 @@ def compare_drag_with_saved(preview, path, width, height, rotation=0):
     assert bytes(preview["raster"]) == bytes(saved["raster"]), "Drag patch differs from saved PDF"
 
 
+def check_snap_fields(folder):
+    from object_edit import snap_comb_cells
+    parent = Dictionary(FT=Name.Tx, Ff=1 << 24, MaxLen=8)
+    child = Dictionary(Parent=parent)
+    assert snap_comb_cells(child) == 8
+    for flags in (0, 1, 1 << 12, 1 << 13, 1 << 20):
+        child.Ff = (1 << 24) | flags if flags else 0
+        assert not snap_comb_cells(child)
+    del child.Ff
+    child.MK = Dictionary(R=90)
+    assert not snap_comb_cells(child)
+    path = folder / "cells.pdf"
+    fixture(path)
+    with Pdf.open(path, allow_overwriting_input=True) as doc:
+        widget = doc.pages[0].Annots[0]
+        widget.Ff, widget.MaxLen = 1 << 24, 16
+        doc.save(path)
+    original = path.read_bytes()
+    items = dispatch({"input": str(path), "action": "object_probe"})["object_page"]["objects"]
+    assert [obj.get("comb_cells") for obj in items if obj["kind"] == "widget"] == [16]
+    assert original == path.read_bytes()
+
+
 def check_layers(folder):
     src = folder / "original.pdf"
     fixture(src)
@@ -282,6 +305,7 @@ def check_rotation(folder):
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="pdfbs-layers-") as directory:
         folder = Path(directory)
+        check_snap_fields(folder)
         check_layers(folder)
         check_drag_order(folder)
         check_resize(folder)

@@ -16,6 +16,9 @@ const (
 	snapNode
 	snapBaseline
 	snapGap
+	snapFrame
+	snapWidget
+	snapDivider
 )
 
 type snapPoint struct {
@@ -23,12 +26,13 @@ type snapPoint struct {
 	kind snapKind
 }
 type moveTargets struct {
-	boxes  []searchRect
-	refs   map[snapPoint]searchRect
-	bases  [2][]baselineTarget
-	moving [2][]float64
-	edges  [2][]float64
-	points []snapPoint
+	special [2][]frameTarget
+	boxes   []searchRect
+	refs    map[snapPoint]searchRect
+	bases   [2][]baselineTarget
+	moving  [2][]float64
+	edges   [2][]float64
+	points  []snapPoint
 }
 
 func (idx *moveTargets) add(b searchRect, edges, sides, centre bool) {
@@ -58,6 +62,8 @@ func (idx *moveTargets) remember(p snapPoint, b searchRect) {
 }
 func (idx *moveTargets) prepare() {
 	for k, b := range idx.bases {
+		rows := idx.special[k]
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].line.at < rows[j].line.at })
 		sort.Slice(b, func(i, j int) bool { return b[i].at < b[j].at })
 		sort.Float64s(idx.moving[k])
 	}
@@ -109,4 +115,42 @@ func (idx *moveTargets) pointLock(anchors [2][3]float64, tol [2]float64, old [2]
 		}
 	}
 	return
+}
+
+type frameTarget struct {
+	line snapLine
+	ref  searchRect
+}
+
+func (idx *moveTargets) frameLock(k int, a [2][3]float64, tol float64, old snapLock) (float64, snapLock, searchRect) {
+	rows := idx.special[k]
+	if len(rows) == 0 {
+		return 0, snapLock{}, searchRect{}
+	}
+	var lines []snapLine
+	for _, x := range a[k] {
+		start := sort.Search(len(rows), func(i int) bool { return rows[i].line.at >= x-1.5*tol })
+		for _, row := range rows[start:] {
+			if row.line.at > x+1.5*tol {
+				break
+			}
+			lines = append(lines, row.line)
+		}
+	}
+	d, c := snapAxis(a[k], lines, tol, old)
+	var ref searchRect
+	if c.active {
+		start := sort.Search(len(rows), func(i int) bool { return rows[i].line.at >= c.line.at })
+		best := math.Inf(1)
+		for _, row := range rows[start:] {
+			if row.line.at != c.line.at {
+				break
+			}
+			dist := math.Abs((row.ref[1-k]+row.ref[3-k])/2 - a[1-k][1])
+			if row.line == c.line && dist < best {
+				best, ref = dist, row.ref
+			}
+		}
+	}
+	return d, c, ref
 }
