@@ -60,12 +60,12 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 		return result
 	}
 	var lines [2][]snapLine
-	if !opts.omitGuides && !v.guides.hidden && !v.guides.locked {
+	if !opts.omitGuides && !v.guides.locked {
 		b, u, rotation, valid := readerGeometryForPage(v.geometry, raw.source, raw.box)
 		p, ok := newLayoutRulerPageWithUnit(bounds, searchRect(b.bounds), rotation+v.rotations[raw.source-1], u)
 		if valid && ok && p.size == size && p.rotation == m.rotation && p.box == m.box {
 			for _, g := range v.guides.guides {
-				if g.Source != raw.source || !v.guides.visible(g) || !v.guides.editable(g) {
+				if g.Source != raw.source || !v.guides.editable(g) {
 					continue
 				}
 				axis, at, ok := guidePanelPhysicalCoordinate(g, p)
@@ -86,7 +86,12 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 		anchors := [3]float64{lo, (lo + hi) / 2, hi}
 		tolerance := float64(max(2, v.app.scale(4))) * extent / pixels
 		if !opts.omitGrid {
-			lines[axis] = append(lines[axis], snapGridLines(anchors, extent, pixels, float64(v.app.scale(5)), tolerance, v.app.measurementUnit)...)
+			for _, line := range snapGridLines(anchors, extent, pixels, float64(v.app.scale(5)), tolerance, v.app.measurementUnit) {
+				pos := int32(bounds[axis] + math.Round(line.at*pixels/extent))
+				if axis == 0 && pos >= clip.left && pos < clip.right || axis == 1 && pos >= clip.top && pos < clip.bottom {
+					lines[axis] = append(lines[axis], line)
+				}
+			}
 		}
 		all[axis], tol[axis] = anchors, tolerance
 		if opts.pageEdges {
@@ -150,6 +155,12 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 			if coord >= clip.top && coord < clip.bottom {
 				result.marks[axis] = rect{clip.left, coord, clip.right, coord + 1}
 			}
+		}
+	}
+	// The grid and coloured guides already show the target.
+	for axis, lock := range result.locks {
+		if lock.line.kind == snapPlain {
+			result.marks[axis] = rect{}
 		}
 	}
 	if result.active() {

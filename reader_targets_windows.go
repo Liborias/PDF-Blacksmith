@@ -101,7 +101,6 @@ func (v *documentView) paintMoveTargets(dc uintptr, s moveSnap) {
 		}
 		kind := s.locks[axis].line.kind
 		if kind == snapPlain {
-			fillColor(dc, r, selectionColor)
 			continue
 		}
 		if kind == snapSide || kind == snapCentre || kind == snapNode || kind == snapGap {

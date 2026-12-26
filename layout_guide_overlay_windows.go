@@ -56,7 +56,8 @@ func (v *documentView) paintLayoutGuides(dc uintptr){
  b:=v.viewport
  canvas:=searchRect{float64(b.left),float64(b.top),float64(b.right),float64(b.bottom)}
  pages:=v.visibleGuidePages()
- lines:=planLayoutGuideOverlay(&v.guides,v.guideSelection,pages,canvas)
+ state:=v.dragGuideState()
+ lines:=planLayoutGuideOverlay(&state,v.guideSelection,pages,canvas)
  g:=v.app.guideGesture
  if g.view==v&&g.hasPreview&&v.app.guideOwnerValid(g){
   for _,p:=range pages{

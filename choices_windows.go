@@ -32,7 +32,7 @@ type menuInfo struct {
 }
 
 type popupItem struct {
- magnetMenu,checkbox bool
+ magnetMenu,checkbox,expanded bool
 	label, shortcut              string
 	checked, disabled, separator bool
 }
@@ -270,10 +270,6 @@ func (a *app) drawPopup(item *buttonDraw) bool {
 	if int(item.itemData) <= len(a.popupIcons) {
 		icon = a.popupIcons[item.itemData-1]
 	}
-	if a.popup[item.itemData-1].magnetMenu && item.state&1!=0{
-  var row rect
-  if ok,_,_:=user32.NewProc("GetMenuItemRect").Call(0,item.handle,item.itemData-1,uintptr(unsafe.Pointer(&row)));ok!=0{a.commandBar.magnetRow=row}
- }
  a.paintPopupEntry(item.dc, item.bounds, a.popup[item.itemData-1], item.state&1 != 0, icon)
 	return true
 }
@@ -297,7 +293,10 @@ func (a *app) paintPopupEntry(dc uintptr, bounds rect, entry popupItem, highligh
 		drawUIIcon(dc, icon, int(bounds.left)+d(10), int(bounds.top+bounds.bottom)/2-size/2, size, style.ink, style.fill)
 	}
 	if entry.magnetMenu {
-  a.arrow(dc,int(bounds.right)-d(15),int(bounds.top+bounds.bottom)/2,style.ink)
+  if entry.expanded {
+    x,y:=int(bounds.right)-d(15),int(bounds.top+bounds.bottom)/2
+    for i:=0;i<=d(4);i++{fillColor(dc,rect{int32(x-i),int32(y+i-2),int32(x+i+1),int32(y+i-1)},style.ink)}
+  }else{a.arrow(dc,int(bounds.right)-d(15),int(bounds.top+bounds.bottom)/2,style.ink)}
   bounds.right-=int32(d(22))
  }
  if entry.checkbox{

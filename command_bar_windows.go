@@ -51,7 +51,6 @@ type commandBarControl struct {
 }
 
 type commandBar struct {
- magnetRow rect
 	controls   []commandBarControl
 	openMenu   int
 	fitMode    readingZoomMode
@@ -464,7 +463,7 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 		case idHeaderActualSize:
 			active = !a.view.overview && a.view.fitMode == readingZoomActual
 		case idMagnet:
-			active = a.activeTab != nil && a.activeTab.snap.enabled
+			active = active || a.activeTab != nil && a.activeTab.snap.enabled
 		case idToggleLayoutGrid:
 			active = a.checked(a.layoutAids.grid)
 		case idToggleLayoutRulers:
@@ -602,7 +601,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idToggleDetails, a.uiText(uiProperties), !a.busy, a.effectiveRightDock().showsPrimary()), "")
 		sep()
 		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.detailsTab() == idLayoutAids && a.effectiveRightDock().showsPrimary()), "i-toggle_guides")
-		add(headerMenuItem{popupItem{label:a.uiText(uiMagnetMenu),magnetMenu:true,disabled:!ready||a.activeTab==nil||v.contentMove.pick.source!=0},a.showMagnetMenu},"i-snap_magnet")
+		add(headerMenuItem{popupItem{label:a.uiText("win32.snap.expand"),magnetMenu:true,disabled:!ready||a.activeTab==nil||v.contentMove.pick.source!=0},func(){a.trackHeaderMenu(idHeaderView,true)}},"i-snap_magnet")
 		add(run(idToggleLayoutGrid, a.uiText(layoutGridCaptionKey(a.checked(a.layoutAids.grid))), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
 		rulers := a.activeRulersRequested()
 		add(run(idToggleLayoutRulers, a.uiText(rulerCaption(rulers)), ready, ready && rulers), "i-toggle_rulers")
@@ -725,21 +724,7 @@ func (a *app) headerMenuWidth(id int, entries []headerMenuItem) int {
 func (a *app) showHeaderMenu(id int) {
 	a.hideViewHover()
 	a.hideFileMenu(false)
-	entries, icons := a.headerMenuEntries(id)
-	items := make([]popupItem, len(entries))
-	for index, entry := range entries {
-		items[index] = entry.popupItem
-	}
-	anchor := a.headerControl(id)
-	a.commandBar.magnetRow=rect{}
- a.commandBar.openMenu = id
-	invalidate(anchor)
-	choice := a.trackPopup(anchor, a.headerMenuWidth(id, entries), items, icons...)
-	a.commandBar.openMenu = 0
-	invalidate(anchor)
-	if choice >= 0 && choice < len(entries) && entries[choice].run != nil {
-		entries[choice].run()
-	}
+	a.trackHeaderMenu(id,false)
 }
 
 func (a *app) headerVisible(id int) bool {

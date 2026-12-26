@@ -524,7 +524,11 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			if wParam>>16&0xffff == 0 && a.tabCommand(int(wParam&0xffff), lParam) {
 				return 0
 			}
-			a.command(int(wParam&0xffff), int(wParam>>16&0xffff))
+			if wParam==idMagnet && lParam!=0 && lParam==a.headerControl(idMagnet) {
+                a.showMagnetMenu()
+                return 0
+            }
+            a.command(int(wParam&0xffff), int(wParam>>16&0xffff))
 			return 0
 		}
 	case 0x004e: // WM_NOTIFY
@@ -584,6 +588,14 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		v.schedule()
 		return 0
 	case 0x0113: // WM_TIMER
+        if wParam==dragPreviewTimer {
+            user32.NewProc("KillTimer").Call(a.window,dragPreviewTimer)
+            if a.view!=nil && a.view.contentMove.waiting {
+                a.view.contentMove.waiting=false
+                a.view.schedule()
+            }
+            return 0
+        }
 		if wParam == exportProgressTimer {
 			if a.exportProgress.moving {
 				invalidate(a.exportProgress.bar)

@@ -1,8 +1,10 @@
 package main
 
 type canvasContentMove struct {
+	waiting     bool
+	buffer      viewportSurface
 	snap        moveSnap
- targets *moveTargets
+	targets     *moveTargets
 	pick        textSelection
 	serial      uint64
 	start, end  point
@@ -229,6 +231,16 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 		m.end = point{x, y}
 		dragged := m.activePixels(a.scale(4))
 		// Keep a stationary release identical to its preview even if a probe just finished.
+		if dragged != wasDragged {
+			v.invalidateOverlay(v.viewport)
+		}
+		if m.end != previous && m.preview != nil {
+			if page, source := v.textSheetAt(0, 0, m.pick.source); source != 0 {
+				v.invalidateDragArea(dragScreenBounds(page, m.coverage, 0, 0))
+			}
+			m.preview = nil
+			m.requested = false
+		}
 		if message != 0x0202 || m.end != previous {
 			v.updateMoveSnap(dragged, previous)
 		}
@@ -236,8 +248,16 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 			v.redrawContentDrag(previous)
 		}
 		if message == 0x0200 {
-			if dragged {
-				v.schedule()
+			if dragged && previous != m.end {
+				// During continuous translation draw the corrected outline at
+				// pointer speed. Render the PDF only after a short pause.
+				if m.rotate == nil && !m.skew && !m.resize.active() && a.window != 0 {
+					timer, _, _ := user32.NewProc("SetTimer").Call(a.window, dragPreviewTimer, 65, 0)
+					m.waiting = timer != 0
+				}
+				if !m.waiting {
+					v.schedule()
+				}
 			}
 			if a.textTool.inline.visible && dragged {
 				a.layoutInlineEditor()
@@ -260,7 +280,9 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 			return true
 		}
 		v.invalidateSnap(m.snap)
+		v.stopDragTimer()
 		m.dropped = true
+		v.invalidateOverlay(v.viewport)
 		user32.NewProc("ReleaseCapture").Call()
 		return v.commitCanvasContentMove(target)
 	}
@@ -321,7 +343,10 @@ func (v *documentView) cancelCanvasContentMove() bool {
 	m := &v.contentMove
 	v.invalidateSnap(m.snap)
 	v.redrawContentDrag(m.end)
+	v.stopDragTimer()
+	m.buffer.close()
 	v.contentMove = canvasContentMove{}
+	v.invalidateOverlay(v.viewport)
 	v.dragging = false
 	if capture, _, _ := user32.NewProc("GetCapture").Call(); capture == v.app.window {
 		user32.NewProc("ReleaseCapture").Call()
@@ -332,7 +357,7 @@ func (v *documentView) cancelCanvasContentMove() bool {
 
 func (v *documentView) scheduleContentDragPreview() bool {
 	m := &v.contentMove
-	if m.dropped || m.failed || (m.requested && m.requestAt == m.end) ||
+	if m.waiting || m.dropped || m.failed || (m.requested && m.requestAt == m.end) ||
 		!m.activePixels(v.app.scale(4)) || v.app.busy {
 		return false
 	}
@@ -363,7 +388,7 @@ func (v *documentView) scheduleContentDragPreview() bool {
 
 func (v *documentView) finishContentDragPreview(job readerJob) {
 	m, result := &v.contentMove, job.result.View
-	if job.generation != v.generation || job.dragSerial != m.serial {
+	if job.generation != v.generation || job.dragSerial != m.serial || m.pick.source == 0 || !m.requested || m.requestAt != m.end || !m.activePixels(v.app.scale(4)) {
 		return
 	}
 	v.redrawContentDrag(m.end)
@@ -482,6 +507,7 @@ func (v *documentView) paintCanvasContentMove(dc uintptr) {
 		area := dragScreenBounds(page, m.coverage, 0, 0)
 		drawBitmap(dc, m.preview, int(area.left), int(area.top), int(area.right-area.left), int(area.bottom-area.top))
 	}
+	v.paintDragGrid(dc, page)
 	if !m.dropped && m.snap.active() {
 		v.paintMoveTargets(dc, m.snap)
 	}

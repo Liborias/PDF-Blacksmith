@@ -135,13 +135,6 @@ func (a *app) chooseViewHover(index int) {
 		return
 	}
 	old:=m.entries[index].popupItem
- if old.magnetMenu{
-  var bounds rect
-  a.commandBar.magnetRow=rect{}
-  if ok,_,_:=user32.NewProc("GetWindowRect").Call(m.handle,uintptr(unsafe.Pointer(&bounds)));ok!=0{
-   a.commandBar.magnetRow=rect{bounds.left,bounds.top+int32(m.offsets[index]),bounds.right,bounds.top+int32(m.offsets[index+1])}
-  }
- }
 	entries,icons:=a.headerMenuEntries(m.menuID)
 	same:=len(entries)==len(m.entries) && len(icons)==len(m.icons)
 	if same {

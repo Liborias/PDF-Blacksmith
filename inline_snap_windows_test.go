@@ -70,12 +70,12 @@ func TestInlineMagnetMove(t *testing.T) {
 				}
 			}
 			raw := v.textAt(m.end.x, m.end.y)
-			v.guides.guides[0].Hidden = true
+			v.guides.guides[0].Locked = true
 			v.guides.guides[1].Locked = true
 			if v.resolveMoveSnap(raw, page, tab.snap, m.snap).active() {
 				t.Fatal("ineligible guides retained")
 			}
-			v.guides.guides[0].Hidden = false
+			v.guides.guides[0].Locked = false
 			v.guides.guides[1].Locked = false
 			if v.resolveMoveSnap(raw, page, snapOptions{}, m.snap).active() {
 				t.Fatal("off")
@@ -139,7 +139,7 @@ func TestInlineMagnetCombined(t *testing.T) {
 	}
 	v.guides.hidden = true
 	grid := v.resolveMoveSnap(raw, v.viewport, snapOptions{enabled: true}, both)
-	if !grid.locks[1].active || grid.locks[0].line.guide {
+	if !grid.locks[1].active || !grid.locks[0].line.guide || grid.marks != ([2]rect{}) || !v.guides.hidden {
 		t.Fatal("hidden guides", grid)
 	}
 	v.guides.hidden = false

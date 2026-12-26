@@ -118,7 +118,7 @@ func (v *documentView) canvasReady() bool {
 func (v *documentView) paint(dc uintptr) {
 	defer v.paintReaderTracks(dc)
 	defer v.paintRulers(dc)
-	defer v.paintLayoutGuides(dc)
+	
 	bounds := v.viewport
 	width, height := bounds.right-bounds.left, bounds.bottom-bounds.top
 	if width <= 0 || height <= 0 {
@@ -137,6 +137,7 @@ func (v *documentView) paint(dc uintptr) {
 			v.paintLoading(dc)
 		}
 		v.paintCanvasContentMove(dc)
+        v.paintLayoutGuides(dc)
 		return
 	}
 	if (ready && v.canvasDirty) || !surface.complete {
@@ -154,8 +155,10 @@ func (v *documentView) paint(dc uintptr) {
 		}
 		gdi32.NewProc("RestoreDC").Call(surface.dc, saved)
 	}
-	surface.blit(dc, bounds)
-	v.paintCanvasContentMove(dc)
+	if v.paintBufferedMove(dc,bounds) { return }
+    surface.blit(dc, bounds)
+    v.paintCanvasContentMove(dc)
+    v.paintLayoutGuides(dc)
 }
 
 func (s *viewportSurface) blit(dc uintptr, bounds rect) {

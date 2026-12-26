@@ -143,30 +143,91 @@ func (a *app) magnetMenuItems(o snapOptions) []popupItem {
 	return items
 }
 
-// Keep the heading at the clicked View row. Win32 adjusts for screen edges.
-// Reopen in place after each choice so several targets can be changed together.
+// The View menu owns the list. Rebuild the same native menu after a toggle
+// so Windows can scroll all entries together, even on a short display.
+func (a *app) viewMagnetRows(entries []headerMenuItem, icons []string, expanded bool) ([]headerMenuItem, []string, int, int) {
+	for i, e := range entries {
+		if !e.magnetMenu || e.disabled || a.activeTab == nil {
+			continue
+		}
+		entries[i].expanded = expanded
+		if !expanded {
+			return entries, icons, i, i + 1
+		}
+		list := a.magnetMenuItems(a.activeTab.snap)[1:]
+		rows := append([]headerMenuItem(nil), entries[:i+1]...)
+		symbols := append([]string(nil), icons[:i+1]...)
+		for j, item := range list {
+			id := idMagnetGrid + j
+			rows = append(rows, headerMenuItem{item, func() { a.magnetCommand(id) }})
+			symbols = append(symbols, "")
+		}
+		return append(rows, entries[i+1:]...), append(symbols, icons[i+1:]...), i, i + 1 + len(list)
+	}
+	return entries, icons, -1, -1
+}
+
+func (a *app) trackHeaderMenu(id int, expanded bool) {
+	tab, v := a.activeTab, a.view
+	anchor := a.headerControl(id)
+	for a.activeTab == tab && a.view == v {
+		entries, icons := a.headerMenuEntries(id)
+		row, end := -1, -1
+		if id == idHeaderView {
+			entries, icons, row, end = a.viewMagnetRows(entries, icons, expanded)
+		}
+		items := make([]popupItem, len(entries))
+		for i, e := range entries {
+			items[i] = e.popupItem
+		}
+		a.commandBar.openMenu = id
+		invalidate(anchor)
+		choice := a.trackPopup(anchor, a.headerMenuWidth(id, entries), items, icons...)
+		a.commandBar.openMenu = 0
+		invalidate(anchor)
+		if choice < 0 || choice >= len(entries) || a.activeTab != tab || a.view != v {
+			return
+		}
+		if choice == row {
+			expanded = !expanded
+			continue
+		}
+		if entries[choice].run != nil {
+			entries[choice].run()
+		}
+		if choice >= end {
+			return
+		}
+	}
+}
+
+// Only the toolbar icon opens a standalone list. The implicit grid/guide
+// defaults of the master switch are not a saved user selection.
+func (o snapOptions) pickerState() snapOptions {
+	if o == (snapOptions{}) {
+		return snapOptions{omitGrid: true, omitGuides: true}
+	}
+	o.enabled = o.hasTargets()
+	return o
+}
+
 func (a *app) showMagnetMenu() {
 	tab, v := a.activeTab, a.view
-	if tab == nil || v == nil || a.busy || !v.ready() {
+	anchor := a.headerControl(idMagnet)
+	if tab == nil || v == nil || anchor == 0 || a.busy || !v.ready() || v.contentMove.pick.source != 0 {
 		return
 	}
-	row := a.commandBar.magnetRow
-	anchor := a.headerControl(idHeaderView)
-	a.commandBar.openMenu = idHeaderView
-	invalidate(anchor)
-	defer func() { a.commandBar.openMenu = 0; invalidate(anchor) }()
+	a.commandBar.openMenu = idMagnet
+	tab.snap = tab.snap.pickerState()
+	a.syncMagnet()
+	defer func() { a.commandBar.openMenu = 0; a.syncMagnet() }()
 	width := 286
 	for _, item := range a.magnetMenuItems(tab.snap) {
 		width = max(width, (a.captionWidth(item.label, a.normalFont)*96+a.dpi-1)/a.dpi+56)
 	}
 	for a.activeTab == tab && v == a.view && !a.busy && v.ready() && v.contentMove.pick.source == 0 {
 		items := a.magnetMenuItems(tab.snap)
-		choice := -1
-		if row == (rect{}) {
-			choice = a.trackPopup(anchor, width, items)
-		} else {
-			choice = a.trackPopupAt(point{row.left, row.top}, width, items)
-		}
+		choice := a.trackPopup(anchor, width, items)
 		if choice <= 0 || choice >= len(items) || a.activeTab != tab || a.view != v {
 			return
 		}
