@@ -2004,3 +2004,12 @@ Na výslovnou žádost autora po ruční zkoušce 66aec87bb415. UI 7a67b4abd6811
 
 ### Další krok
 Ruční ověření ve Windows v tomto EXE. Kliknout před E ve svislém popisku, ověřit blikání vodorovné čáry, přidat e, označit část, porovnat během psaní a po znovuotevření. Přesná příčina původního jevu na zařízení uživatele zatím nepotvrzena.
+
+## 26. 12. 2026 · oprava 297.14 · pád po napsání znaku na prázdném místě
+
+Uživatel potvrdil zlepšení editace v 21505dafd120 a následně ohlásil samostatný pád při psaní mimo text. [Oprava 2c6f9a9b86b2](https://github.com/Liborias/PDF-Blacksmith/commit/2c6f9a9b86b21f3aeb4581a065ccb57edb769af7) na UI z d633adfd464e. Společná větev fe2596a39024 a Codex 40a1b3e77c30 beze změny. Nový bodový text ani tažený rámeček nemá původní odstavec. inlineBlockRequest pro náhled i zápis nově přebírá rotaci a výběr původních znaků pouze při úpravě existujícího textu. Novému ponechá počátek, osy stránky a výšku účaří.
+
+[Windows CI 37/37](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51943993923) včetně TestInlineInsertOnBlankPaper s nativním vstupem po jednotlivých znacích a oběma druhy rámce při 0/90/180/270°, dále TestInlineOrientedTyping. UI a místní společná kopie prošly go test, kompilací testů Windows x64, tests/check_text.py i zkouškou PDF na prázdné stránce s Č a Čaj ve čtyřech rotacích. Ověřena shoda náhledu s uloženou kopií, opětovná editovatelnost, syntaxe a zachování vstupu. Ruční kliknutí v novém EXE neověřeno. Čítač 0/8, oprava stejného kroku, F1 pozastaveno.
+
+### Další krok
+Po žádosti o EXE přenést test a podmínku frame.newBounds == nil do text_windows.go společné větve kolem preserveInlineGeometry a inlineGlyphSelection. Zachovat společné zpracování geometrie, na UI se funkce jmenuje preserveInlineRotation. Zkontrolovat ve Windows a sestavit společné EXE. Ručně ověřit kliknutí do volného místa, psaní, přechod jinam a znovuotevření kopie.
