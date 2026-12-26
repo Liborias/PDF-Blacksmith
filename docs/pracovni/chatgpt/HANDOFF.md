@@ -1104,36 +1104,11 @@ Uživatel výslovně odložil sestavení až po dokončení celého tiskového r
 
 - 7.12.2026: 291.4 schválen „ok“. Audit: mřížka má fyzickou 1/5 mm lattice s adaptivním vynecháním čar při oddálení; žádný aktivní grid snapping v tomto zdrojovém stavu, tedy nic nového nepřipojovat ani měnit. Zobrazení rozestupů nyní vychází z původní konstanty fyzických pt a společného measurement formatteru: mm/cm přesně, in/pt/pc/px zaokrouhlený ekvivalent explicitně označen ≈, CZ čárka / EN tečka. Sdílené dynamické help klíče pro section, výchozí/hover/active ikonový řádek, show/hide tooltips panelu a single headeru; update při globální změně jednotky/Cancel, lokalizace přes existující refresh, případný otevřený detail obnoví text. Dual krátký nečíselný action popisek beze změny. Odstraněno zastaralé sdělení, že samostatná vodítka se teprve připravují; přesně uvedeno, že grid snapping textu/objektu zatím není aktivní. Původní visitLayoutGridLines, kreslení, zoom, anchoring, viditelnost per-tab, render/cache, obsah PDF a export nezměněny. 5 nových CZ/EN klíčů v canonical JSON/CSV, 1262 záznamů, parity 1262/1262 PASS. TestLayoutGridMeasurementHelp (všechny jednotky/locale/help keys/invalid/non-grid) a TestLayoutGridMeasurementLabelsKeepLattice plus existující layout grid a UI testy přidány do CI selectoru/paths; git diff --check PASS, převody nezávisle zkontrolovány Pythonem. Lokální Go toolchain nedostupný, čeká Windows CI, ruční GUI/DPI smoke otevřen. Codex HEAD 5c34a13692cd609666ca803936b88d3afc197867 (+2 commity, object grouping/order a split/layers; sdílené katalogy a ui_text_test.go vyžadují budoucí sjednocení klíčů a count testu, bez zásahu do jejich funkcí). Main/Codex nedotčeny, čítač 7/8 do PASS, poté 8/8. Bez EXE: funkční blok 291 jednotek ještě není dokončen. Audit dalších geometrických hodnot: tisková nabídka papíru čte desetiny mm od driveru, preview rozměry z fyzických device px/driver DPI; tiskové N-up gap editory ukládají mm; odstavec má mm odsazení a krok 5 mm, typografické before/after a font-size v pt. Úkol rozdělit tak, aby se nezasahovalo do Codexovy pokročilé editace textu. Návrh 291.5 po PASS a „ok“: read-only rozměry papíru v tisku (výběr formátu, náhled) v globálních jednotkách, ověřená conversion z driver dimensions/actual DPI, CZ/EN, bez změn tiskového ticketu, názvů formátu, volby DPI, layoutu nebo N-up. Následně samostatně editační mezery N-up, odsazení odstavce po kontrole Codex větve a audit jednotkového bloku před koordinovaným EXE. F1 pozastaveno.
 
-## 7. prosince 2026 · Ověřené společné EXE s názvy rozdělených PDF
-
-Pracovní větev `integration/exe-split-names` spojuje zdroj Codexu `0b04f947cf0858d987f0354d15e27969a78f8c13` a zdroj ChatGPT `6dff5cb1f0ba88e26609f6af5451c19fc9f3da4d`. Integrační commit je `d8d03933f79f6814f7445390fefa46cca390c7f9` a sestavovací commit `8fff662f8a7e19d8fb0012a60348dc6eded01d65`. Body obnovení mají značky `restore/exe-split-names-codex`, `restore/exe-split-names-chatgpt` a `restore/exe-split-names-chatgpt-291.4`. [CI větve ChatGPT](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784297319)
-
-Součástí jsou změny objektů do C2.9, přiřazení ručně vložených názvů při rozdělení PDF a import TXT, CSV a XLSX. Z větve ChatGPT jsou zahrnuty dokončené kroky 290.1 až 290.4 a 291.1 až 291.4 včetně změn pravítek, vodítek a jednotek. F1 je nadále pozastaveno. Rozsah sestavení tvoří uvedené commity na GitHubu.
-
-Archiv obsahuje `PDFBlacksmith-review-8fff662f8a7e.exe` pro Windows x64, údaje o sestavení, kontrolní součet a licenci ikon Lucide. SHA-256 archivu je `3050834e0e6f4932e55937aa4157142372317744e2894e04d12e688004af8a1f`. SHA-256 EXE je `d6857d3d94995b455f919edf9dba1dc03c01aa5564e413ca5b3c57f87c0b4123`. Archiv je dostupný do 6. ledna 2027 v 09:57 SEČ. [Sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784958821) · [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784958821/artifacts/16044761315)
-
-Prošly Go testy včetně Windows testovací binárky ve Wine a kontroly objektů, vrstev a textu v PDF. Ruční pojmenování jednotlivých PDF prošlo ve Wine včetně vlastního oddělovače, kontroly počtu názvů a ověření pořadí a syntaxe výstupů. GitHub Windows runner stáhl a ověřil totožné EXE, zkontroloval zabalený runtime a provedl 121 PDF testů bez přeskočení. Ve spuštěném pracovním EXE ověřil také načtení TXT, CSV a XLSX přes nativní dialog do upravitelného seznamu včetně českých znaků. [Výsledky ověření na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47786434936)
-
-Po tomto společném sestavení začíná čítač kroků Codexu opět od nuly. Dalším úkolem je C2.10 **Rozdělit skupinu**.
 - 291.4 ověření zápisu: [6dff5cb1f0ba](https://github.com/Liborias/PDF-Blacksmith/commit/6dff5cb1f0ba88e26609f6af5451c19fc9f3da4d), fast-forward s expected SHA potvrzen, 9 zdrojových/test/CI/katalog blob hashů shodných, diff 10 souborů. [CI 47784297319](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784297319): completed/success, včetně LayoutGrid/UI regresí, Windows kompilace a reálné PDF integrace bez skipů. 291.4 uzavřen, čítač 8/8, bez EXE (blok 291 stále otevřen). Manuální GUI/DPI smoke otevřen. Další krok po „ok“: 291.5 read-only rozměry fyzického papíru v nabídce formátu a v tiskovém náhledu v globálních jednotkách, bez mutace driver ticketu, DPI, N-up či geometrie; poté jednotlivě N-up gap a odstavcové odsazení.
 
 - 8. 12. 2026 – Do jediného implementačního plánu v6.0 doplněna sekce „Správa barev a chytrý kbelík“ navázaná na C2/C5. Obsahuje kapátko, paletu z PDF, procesní a přímé barvy, harmonický posun, výplně přes vrstvy s tolerancí mezer, převod bitmapové oblasti na editovatelný vektor a společnou přípravu obrazu pro zaostření a vektorizaci. Součástí jsou přejímací příklady. Jde o dokumentační doplnění na žádost autora. Poslední ověřený krok 291.4, čítač 8/8. Následující návrh ke schválení je 291.5, rozměry papíru v tiskovém dialogu a náhledu podle globálních jednotek.
 
 - 8. 12. 2026 – Fáze 7 u externího přetahování mezi aplikacemi zahrnuje kapátko pro všechny monitory a bitmapový kbelík s jednorázovým snímkem plochy, výřezem, trasováním a umístěním do PDF. Sekce C2/C5 na tuto pokročilou etapu odkazuje. Dokumentační doplnění, čítač 8/8. Následující návrh zůstává 291.5, rozměry papíru v tiskovém dialogu a náhledu.
-
-## 14. prosince 2026 · Ověřené společné EXE se správou skupin
-
-Větev `integration/exe-object-groups` vychází z předchozího společného stavu `9d99e31a134ad79b129d397bd49202909b615efc` a spojuje Codex `5e65a27fc76ca70479429c20c3f7150275b4578d` a ChatGPT `eebdbb4371d891a125d9cf6c290c4bb3997fa2ba`. Společný integrační commit je `edfe4e079817d53bc665279ecbcb32b111714728` a konkrétní sestavovací commit `d3fc9abf8a0f4a61a0698144c99f986d1280398f`. Při integraci byly spojeny oba předávací dokumenty a test společného katalogu s 1 295 shodnými překlady v JSON a CSV. Novější commity ChatGPT přidaly dokumentaci plánu. Kontrolní součet starších místních úprav odpovídá původnímu bodu obnovení.
-
-EXE pokrývá C2.10 až C2.17, správu a řazení skupin i přetažení souvislého výběru. Obsahuje opravu ořezu přesunuté kresby, výchozí rozsah všech stran, nativní výběr složky a opravu dostupnosti nástrojů po rozdělení. Obsahuje všechny ověřené kroky ChatGPT do 291.4 včetně pravítek, vodítek a globálních jednotek. Krok 291.5, navazující úpravy tisku a nové návrhy barevných nástrojů zůstávají v plánu. F1 je pozastaveno.
-
-Archiv s EXE pro Windows x64, licencí Lucide, kontrolním součtem a údaji o zdroji je dostupný do 13. 1. 2027 v 10:22 SEČ. SHA-256 ZIP je `d8832459a9b7c026cb917331061d2982cbbbde7058ca183fdcd725c888ac59b3`. SHA-256 EXE je `cfb7260c87a5f41cbfae865c149a2df66c4fa3d5882d8ed0703d739b019604c7`. [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017/artifacts/16735305838) · [Sestavení a ověření](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017)
-
-Linux prošel Go testy, 121 PDF testy a kontrolou textu, objektů, vrstev, vykreslení a záložek. PDFium a Poppler potvrdily shodné vykreslení dvou testovacích stran po vložení a vyjmutí skupin včetně vnořených. Prošla kompilace Windows x64. Go testy a zkoušky okna ve Wine pokryly tažení více členů, Zpět a Znovu, uložení a nové otevření, funkční pravítko a vodítko nepřenášené do tisku a náhledu. Proběhlo nativní rozdělení do zadané složky i přechod k dalšímu nástroji.
-
-GitHub Windows runner ověřil přesný EXE, shodu modulů s commitem a 121 PDF testů bez přeskočení. Prošly také nativní volba složky, zápis tří dokumentů a dostupnost editace po dokončení. Skutečný fyzický výtisk a ovladače tiskáren nebyly součástí tohoto ověření.
-
-Tímto ověřeným sestavením začíná čítač společného sestavení znovu od nuly.
 
 
 - 8. 12. 2026 – 291.5 commit c9eba7b10ccb7edea5c933ed81f98fd2067fca18: formáty papíru a náhled v globálních jednotkách, CZ/EN, bez změny geometrie/ticketu; testy přidány, CI čeká, čítač 8/8. Dále N-up mezery, odsazení odstavce po koordinaci, audit 291. Poté adaptivní mřížka 0,2 mm a skutečné dělení podle jednotek; inline přejmenování vrstvy (Enter/Esc); Ctrl+G/Ctrl+U po kontrole konfliktů; diagnostika kontextového menu. Prioritně Codex: skupiny textu a smíšené skupiny text/grafika/výplně, přetažení pořadí vrstvy a přesná pozice ve skupině, backend kontextových příkazů. Zachovat editovatelnost, pořadí kresby, transformace, ořezy, undo/redo a bezpečné uložení. Koordinovat vlastnictví panelu Vrstvy. Build 48082346274 má úspěšnou kompilaci a PDF regrese, neúspěšný nativní test výběru složky/rozdělení.
@@ -1252,25 +1227,6 @@ Lokalizace: audit českých řetězců v EN a dalších režimech, včetně dyna
 - 8. 12. 2026: author explicitly stopped local pikepdf transfer investigation and requested EXE for manual catalogue test. Existing verified isolated test-only EXE 0429da3d105c, run 48169115893, artifact 16223010078 (expires 9 Dec 21:48 UTC) supplied instead of redundant rebuild. Not a coordinated Codex integration build; counter remains 2/8. Await actual catalogue test result.
 
 - 8. 12. 2026: author manually tested supplied corrected EXE 0429da3d105c and reports no improvement. Actual catalogue defect remains OPEN; passing synthetic tests do not establish fix. Author requests transfer to Codex; ChatGPT stops separation repair and local pikepdf investigation. Codex should reproduce on actual CZ_cenik_3_2026_web.pdf, inspect intermediate pdfwrite output and actual tiffsep plates (not merely inkcov), diagnose why residual CMY persists, preserve vectors/text and soft masks, avoid silent rasterization or bypassing validation. Review candidate commits f7246e4, d912cf2, a7657f9 and regression 925f036/0429da3 before integration; do not assume these solve real case. Coordinate with current Codex branch and do not overwrite ongoing work. Counter 2/8.
-
-## 14. prosince 2026 · Společné pracovní EXE s předtiskovou kontrolou
-
-Větev `integration/exe-prepress-tac` navazuje na společný stav `c7fbdde2bbca5a50ce9c4e257064d9c58c5cf0e3`. Obnovitelným bodem je značka `backup/prepress-tac-2026-12-14`. Schválený rozsah obsahuje oba zdroje uvedené níže. Čítač pro další společné sestavení začíná na 0/8. [Obnovitelný bod](https://github.com/Liborias/PDF-Blacksmith/tree/backup/prepress-tac-2026-12-14)
-
-| Zdroj | Commit |
-| --- | --- |
-| Codex | `34678004108f27253ab13a93295da2509bc5a84c` |
-| ChatGPT | `28bf10f7e830fef2efa304315de4975972f03be4` |
-| Společná integrace | `13d275873f7d9a5ee52544a6174e44321f83eeed` |
-| Sestavení Windows x64 | `d6086740f3713680ab7e1b5b9fefd6103974abfe` |
-
-Společná verze zahrnuje převod smíšených PDF na K včetně ověřených případů průhlednosti a přechodů, hodnoty desek pod kurzorem a kontrolu limitu TAC na stránce, v dokumentu i ve výběru. Z větve ChatGPT přebírá jednotky rozměrů papíru a mezer N-up, adaptivní mřížku a pravítka, kontrolu obsahu při schvalování výstupní cesty a diagnostiku konverze a aktivace výsledku. Z výchozí integrace přebírá správu skupin. Plošnou zkušební normalizaci barevných skupin nahradila cílená oprava podle změřených desek včetně zkoušek sdílených skupin a měkkých masek. Katalogy JSON a CSV mají shodných 1324 klíčů. Formuláře F1 jsou podle koordinace pozastavené. [Společná integrace](https://github.com/Liborias/PDF-Blacksmith/commit/13d275873f7d9a5ee52544a6174e44321f83eeed)
-
-Přesný archiv prošel na Windows ověřením SHA-256 EXE a vestavěných modulů, 147 PDF testy a kontrolami objektů, vrstev, záložek a tisku. Nativní zkoušky EXE ověřily výběr složky a rozdělení PDF i všechny tři režimy převodu včetně otevření výsledku a integrity zdrojových souborů. Přímý Windows test potvrdil ochranu výstupní cesty při tisku, u níž Wine hlásilo odlišný stav cesty. První běh sestavení odhalil rozdíl při přesném porovnání souřadnic následujícího znaku uvnitř Form XObject. Test nadále ověřuje stejný znak a polohu s přesností pod 0,001 pt. [Společné testy Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49357839700) · [První ověření](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49358598131) · [Ověření dodaného EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49360264286)
-
-Ve Win32 pod Wine prošel na společném zdroji tah vodítka z pravítka a kontrola TAC celého dokumentu i výběru. Čtyři samostatně dodané strany prošly oběma režimy K včetně výstupu s FOGRA51. Nativní automatizace konverze použila syntetický 16stránkový soubor. K ověření zbývá celý původní katalog.
-
-Archiv s pracovním EXE `PDFBlacksmith-review-d6086740f371.exe` je dostupný do 13. 1. 2027 v 19:28 SEČ. SHA-256 ZIP je `a304a18c220c8da539254bc17f5eb5c88775f0222ac0b325678c3e965881d867` podle metadat GitHubu. SHA-256 EXE je `869a2f14f1a7e2cd2f4053ad369c69fd73622c104cf537a6870a122c2e3b0c5a`. [Stáhnout ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49360264286/artifacts/16795896079)
 
 ## 15. prosince 2026 · 295.1 · Společné nastavení výstupu do PDF
 
@@ -1689,13 +1645,9 @@ Schválená integrace je dokončena. Úkoly 295 a 296 jsou uzavřené. [Stáhnou
 
 UI od `28bf10f` po `4af9e37` zahrnuje společný panel **Výstup a konverze** pro Export, Uložit jako, Separace a Tisk do PDF, ochranu zdroje a cíle, ukládání tiskových listů včetně průběhu a storna i schválenou dlaň v atlasu a na horní liště. Codex od `3467800` po `f4f4511` přidal převody DeviceN pro vektory a maskované obrázky a sestavení tiskových listů C5 podle plánu v1. Obě zdrojové revize v tabulce zahrnují i předání.
 
-Společný předek pracovních větví je `5bfa563a42ec6340253be85bccd13ce04aa69464`. Od posledních převzatých revizí se u UI změnilo 90 souborů a u Codexu 16. Výsledná revize se od předchozí společné verze liší ve 102 souborech. Obě historie jsou součástí společné větve. Při spojení zůstaly zachovány geometrie stránek, kontrola TAC, import názvů při dělení, hlášení průběhu a kontrola převáděné kopie. Katalogy JSON a CSV se shodují ve všech 1 354 klíčích a jejich českých a anglických překladech. Ověřená pracovní kopie a společný commit mají shodný strom `a3247df597ed77954647d3d3433b55ae5b19e93d`.
+Na společné revizi prošlo [ověření Win32 včetně náhledu a uložení přes C5](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364091371), 172/172 testů PDF, 538 testů a podtestů Go a srovnání 15 výstupů se shodnými profily ICC a deskami pro každý převod. Na obou zkušebních listech A3 (4 + 1) je při 150 dpi pouze K. Ghostscript nahradil nevloženou Helvetiku vzorku. [Stažený balíček ve Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364727761/job/158695014383) prošel kontrolou původu, SHA-256, vestavěných modulů a 172/172 testů PDF. Spuštěné EXE zvládlo výběr složky, rozdělení PDF a všechny tři režimy Separací na syntetickém vzorku o 16 stranách. Při zkoušce Tisku do PDF byl výběr cíle a souhlas s přepsáním simulovaný.
 
-### Ověření společné verze
-
-- [Testy Win32 a PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364091371/job/158691633221) prošly včetně dlaně, panelů, náhledu a zápisu přes společné jádro C5 a 172/172 testů PDF bez přeskočení. Uložení dvou listů A3 v rozložení 4 + 1 prošlo v odstínech šedi i bez převodu barev při zachování originálu a pracovní kopie. Výběr cíle a potvrzení v této zkoušce byly simulované.
-- Lokálně prošlo 538 testů a podtestů Go, `go vet`, vybrané testy s `-race`, kompilace testů Windows x64, 172/172 zkoušek PDF a šest zkoušek kontrolních skriptů. U patnácti výstupů se pro stejný převod shodovaly profily ICC a desky při 150 dpi. Bez převodu se porovnávaly tři cesty, v každém ze tří převodů všechny čtyři. U referenčního výstupu prošly kontroly polohy, ořezu a tisku pouze na desce K na obou listech. Ghostscript ohlásil náhradu nevložené Helvetiky vzorku. SHA-256 původního PDF zůstal `28bc1766bc7aa4b6d01d2851cdbcf4f16f736caf54e4ab9678bf7de6d9ebc281`.
-- [Ověření dodaného EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364727761/job/158695014383) zahrnulo kontrolu SHA-256, původu souboru, licence, rozbalení a shody vestavěných modulů včetně `print_pdf_plan.py` a `print_pdf_stage.py`, 172/172 testů s přibaleným prostředím, objekty, stránky, záložky, vrstvy a tisk. Přímo ve spuštěném EXE prošel výběr složky, rozdělení PDF a všechny tři převody ze Separací na syntetickém PDF o 16 stranách včetně otevření výsledku a ochrany originálu.
+Výsledky, zdroje, řešení překryvů a obě předání jsou uložené na `integration/exe-pdf-output` v dokumentech [ChatGPT](https://github.com/Liborias/PDF-Blacksmith/blob/3bb65160e2a420ab8a6b6be42933a7e2ca56e1ea/docs/pracovni/chatgpt/HANDOFF.md) a [Codex](https://github.com/Liborias/PDF-Blacksmith/blob/3bb65160e2a420ab8a6b6be42933a7e2ca56e1ea/docs/pracovni/codex/HANDOFF.md). Větev `chatgpt/ui-review` dostává pouze tento záznam. Kód obou pracovních větví zůstává oddělený.
 
 Po ověření společného EXE je čítač u obou týmů **0/8** (před sestavením ChatGPT 22/8 a Codex 3/8). Další sestavení až po nejméně osmi dokončených funkčních krocích a na konci uceleného úkolu. Integrace se nepromítla do kódu pracovních větví ani do `main`. Pro další společné EXE vycházet z tohoto milníku. Samotné UI na `chatgpt/ui-review` nadále postrádá jádro C5. F1 zůstává pozastaveno.
 
@@ -1827,14 +1779,12 @@ Překryvy obou stran nejsou automaticky konflikty. V engine.py zachovat společn
 
 Ověřit Go, Windows RichEdit a skupiny, integritu PDF, export a regresní testy, sestavit x64, ověřit stažený ZIP, původ, moduly a běh EXE, předat přímý odkaz a zapsat výsledky oběma týmům. Bez integrace a nového EXE v této přípravě. ChatGPT 8/8, Codex 0/8 do ověření. Další krok ke schválení je provedení tohoto návrhu.
 
-## 23. 12. 2026 · Schválená integrace 297 a 298
-Záloha backup/before-text-groups-3bb65160, větev integration/exe-text-groups. Ověřit společný kód a následně balíček pro Windows. Čítač 8/8 do ověření.
-
 ## 24. 12. 2026 · Společný milník 297–298 ověřen
 [ZIP pro Windows x64](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51533695417/artifacts/17745968374) do 23. 1. 2027 08:14 SEČ. PDFBlacksmith-review-a9849f9d8eec.exe, SHA-256 f431c4d1cbef5477cf7e7e8ea2a65083d084d2facaa4ed47a4c2cec62192c604.
 UI da2eac980333bda40497afc170d99d198c64c386, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společný základ 3bb65160e2a420ab8a6b6be42933a7e2ca56e1ea. Integrace 019de9c4b2bf604807b114d133150fabb63e7c32, oprava 3af372f5c163d9b81ba6e9d54eae4136e12be996, sestavení a9849f9d8eec93b75fc4e4a764ed015432eba453 na integration/exe-text-groups. Pro další společné EXE vycházet z této větve. Pracovní větve zůstávají oddělené.
 297 živá editace a 298 skupiny v rozsahu 298.2. Společná historie výběru mohla při chybějící stránce objektů převzít starý text. Ochrana a rozšířený test jsou pouze na integraci, zachovat při dalším vývoji. Go, lokální testy textu, objektů a vrstev, export 51425329704 a po opravě RichEdit a skupiny 51425798214 prošly. [Kontrola sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51533695417) ověřila stažený balíček, moduly, 172/172 testů PDF, skupiny, rozdělení a tři režimy separací. Oba čítače 0/8. Bez veřejného vydání.
 Další krok je ruční ověření živého přepisu, Ctrl+G, přesunu, historie, uložení a Ctrl+U po otevření na vlastním PDF. Tento ruční průchod není ověřen.
+
 
 ## 24. 12. 2026 · Ruční ověření a9849f9d8eec · 297 a 298 znovu otevřeny
 
@@ -1901,7 +1851,6 @@ Po schválení konkrétního návrhu založit zálohu a integration/exe-text-fix
 
 Ověřit shodu zdrojového stromu, Go a Windows testy, soukromý vzorek pouze lokálně, po úspěchu požádat o Windows x64, ověřit stažený ZIP, SHA-256, moduly, PDF regrese, rozdělení a separace. Předat přímý odkaz a oba záznamy. Ruční ověření opakovaných úprav různých textů a všech tří vstupů seskupení zůstává na výsledném EXE.
 
-
 ## 24. 12. 2026 · Společné ověřovací EXE 297.5–7 a 298.5
 
 Autor schválil výjimku z intervalu i konkrétní integraci. Oba čítače 0/8. [ZIP pro Windows x64](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51551625829/artifacts/17753092701) do 23. 1. 2027 10:05 SEČ. PDFBlacksmith-review-5220bd6bb396.exe, SHA-256 558fd254ce727dd6dc9a401e8a6661000e72a6f34617bcb12d87a228b244f342.
@@ -1948,7 +1897,6 @@ Kontrola git apply --check proti společnému kódu ukázala tři soubory vyžad
 ### Návrh dalšího kroku
 Po schválení této konkrétní kombinace provést integraci, kontroly a sestavení v jednom kroku.
 
-
 ## 24. 12. 2026 · Ověřené společné EXE 297.8–9 a 298.6–7
 
 [ZIP pro Windows x64](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51595366178/artifacts/17770633926) do 23. 1. 2027 14:33 SEČ. PDFBlacksmith-review-60ff82f72960.exe, SHA-256 5ed87f6044f77be498c9247a5bda21ccc62c3d384fe65831ee23f8527ae20eae.
@@ -1971,7 +1919,6 @@ Při přesunu kurzoru do jiné části rozepsaného řádku zachovat dosud ově�
 ### Návrh dalšího kroku
 Po výslovném schválení výjimky 0/8 připravit konkrétní návrh společného ověřovacího EXE pro 297.10. Před sloučením porovnat zdroje, zachovat změny Codexu a schválit kombinaci. V novém sestavení ověřit na původní stránce i na dříve upravené kopii, zda se Calibri objeví už v panelu, jen při psaní nebo i v uloženém PDF.
 
-
 ## 24. 12. 2026 · Společné ověřovací EXE 297.10
 
 [ZIP pro Windows x64](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51610458541/artifacts/17777933912) do 23. 1. 2027 16:03 SEČ. PDFBlacksmith-review-6287bd3a2686.exe, SHA-256 84055f322e5925a23297b3e9a5b54108bc667a83a24e52f1036db3872c089bc1.
@@ -1981,3 +1928,276 @@ Běžné kliknutí do původního textu zachová samostatný řádek, opakované
 
 ### Další krok
 Ruční ověření při 221 % nejdříve na původní stránce a poté na dříve upravené kopii. Střídat Ceník a Armatury, měnit pozici kurzoru, ověřit písmo při psaní i po uložení a otevření. Ruční průchod v tomto sestavení na uživatelově počítači zbývá.
+
+## 24. 12. 2026 · 297.11 · Dvojí kurzor a velikost při psaní v tabulce
+
+Uživatel po 6287bd3a2686 potvrdil zlepšení a nahlásil černý blikající kurzor vedle vínového a zvětšení písma. UI commit 0788ad5ccaf1406556c6233bf9be252c8cee3716. Kontrola vlastníka a viditelnosti systémového kurzoru po zprávách RichEdit a po EndPaint brání opětovnému zobrazení a opakovanému načítání HideCaret. Jednoduché vkládání do jednolitého latinkového řádku načteného z vloženého písma používá společné pozice pro kreslení, výběr, kliknutí i kurzor. Šířku už obsahuje privátní font. Pro chybějící znaky, složité formátování a změny mimo ověřené vložení zůstává standardní cesta RichEdit a PDF náhledu.
+
+[Windows 30/30](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51622330507) včetně obnovení nativního kurzoru a změření řádku při 221 %. Lokálně Go i kompilace testů Windows x64 na UI i pracovní kopii společné větve. Soukromá příloha pouze lokálně. Čtyři výřezy řádků na každé variantě, celkem osm zápisů a opětovných načtení. Myriad Web Pro regular i bold, 6,5 pt a počátek řádku zachovány. Odchylka na konci vloženého znaku proti výpočtu z hmtx pod 0,007 pt. Nativní test používá Arial, vizuální výsledek na soukromém PDF ve Windows zbývá ověřit. Bez EXE a změny vzdálené integrace, F1 pozastaveno, čítače 0/8.
+
+### Další krok
+Po schválení uživatelem přenést pouze 297.11 na aktuální integration/exe-text-baseline se zachováním odlišností a připravit mimořádné pracovní EXE. Ověřit střídání buněk, psaní a kliknutí zpět do řádku při 221 %, zvlášť po smazání a nahrazení výběru.
+
+## 24. 12. 2026 · Společné pracovní EXE 297.11
+
+Schválená výjimka pro dvojitý kurzor a velikost písma při vkládání do řádku tabulky. UI 05528b60e7f6cf6a2b508ab348d6335ebdc52b94, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, merge-base 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl UI +281 / Codex +44. Navázáno na edb1c072efcdeb5d9ddbe582c6de50aca802bebc se stejným Codexem. Přeneseno šest souborů změny 0788ad5ccaf1406556c6233bf9be252c8cee3716. Překryv inline_original_windows.go řešen zachováním vykreslení výběru i mimo fokus a potlačením systémového kurzoru pouze v aktivním editoru. Znovu nepřenášet 297.11. Žádné sloučení celých větví, žádná aktivace rozpracovaných funkcí.
+
+Integrace a11ecfa66b452aecd09bddd9c247b57061fa622a, build 21739a049c0fd922b56c2b49bd0df23d10d8c51e, větev integration/exe-text-baseline. [Kontrola ve Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51635218611) úspěšná. PDFBlacksmith-review-21739a049c0f.exe, 77 598 208 B, SHA-256 1be405b1d0ae124f9fb916117a1113542aa4412ca1a0812a34f51c7bcfe54b21. Go a kompilace testů Windows x64 prošly, zdrojová UI sada 30/30, stažený balíček a moduly ověřeny, 172/172 regresí PDF, skupiny, nativní rozdělení a tři režimy separací prošly. F1 pozastaveno, čítače 0/8, bez veřejného vydání.
+
+### Další krok
+Ruční zkouška v uživatelově PDF při 221 %. Střídat tučné a běžné řádky, vrátit kurzor kliknutím, vložit znaky, smazat a přepsat výběr. Ověřit jediný kurzor a velikost textu při psaní i po znovuotevření. Přesná kresba z vloženého písma se uplatní při jednoduchém vložení, pro složitější úpravy zůstává standardní cesta.
+
+## 25. 12. 2026 · 297.12 · Samostatné nástroje, Escape a příprava formátu
+
+Po testování 21739a049c0f uživatel požádal o dvě samostatná tlačítka, nápravu výběru po změně stránky a formát slova ještě před prvním znakem. UI a74b5c55f39e202091104df9df94c7b05c34ef7e a 5d7e6b805fdda5452a438c75e124cedf1caa9e72. Aktualizován master v6.0. Šipka a textový kurzor mají samostatné příkazy a stálé ikony, dvojklik šipkou přechází do textu. Při navigaci se ukončí neúplná gesta a zahodí čekající výběry, u miniatur i smíšený výběr. Escape pokrývá také podřízená okna, před zrušením výběru používá stávající ochranu rozepsaného textu.
+
+Po umístění kurzoru se formát vybraného slova přenese do prázdného rozsahu RichEdit. Při přepisování, Delete a Backspace se ověřuje nezměněný začátek i konec textu a zachovává identita vloženého písma. Náhled při nezměněné geometrii a obsahu zůstává, po ztrátě fokusu má přednost před dočasným formátem RichEdit. U nepodporovaných znaků a složitých sazeb nadále možný náhradní font.
+
+[Windows 34/34](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51841696019) včetně přípravy formátu bez změny textu, stavu změn a historie, nástrojů, Escape a přepsání následovaného Backspace. První běh ukázal potřebu zachytit Backspace již při WM_KEYDOWN. [PDF integrace prvního commitu](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51841493710) prošla. Lokální Go, kompilace testů Windows x64 na UI i pracovní kopii integrace, kontrola mezer, osm zápisů do kopií soukromého vzorku v pořádku. Vizuální chování konkrétního PDF s Myriad po sérii editací čeká na ruční ověření. Bez nového EXE a změny vzdálené integrace. F1 pozastaveno, čítače 0/8.
+
+### Další krok
+Po schválení společné mimořádné EXE z integration/exe-text-baseline s oběma změnami 297.12, zachovat odlišnosti větve Codex. Ručně ověřit první znak a přechod na jiný řádek, návrat na první stránku přes miniaturu, výběr bez modifikátorů i se Shift a Ctrl a Escape z plochy, vrstev a editoru.
+
+## 25. 12. 2026 · Společné pracovní EXE 297.12
+
+Výslovná žádost o mimořádné sestavení po opravách výběru a formátování. UI 7f722f2e392bd21509cf68399271ec3218772534, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, merge-base 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl UI +285 / Codex +44. Základ 881a8b4d0846d8aad716ddb36776ad84140abcdc. Přeneseno 19 souborů z a74b5c55f39e202091104df9df94c7b05c34ef7e a 5d7e6b805fdda5452a438c75e124cedf1caa9e72. V command_bar_windows.go ponechán saveInlineBeforeToolChange a samostatná volba šipky a textového kurzoru. Znovu nepřenášet 297.12. Bez sloučení celých větví a aktivace nedokončených funkcí.
+
+Integrace f3d2e83786fb7755ad50ce22535c95951e1e5b36, build e25263300a68681ac91847f6e0c78824240f2697, větev integration/exe-text-baseline. [Kontrola ve Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51843205694) úspěšná. PDFBlacksmith-review-e25263300a68.exe, 77 609 472 B, SHA-256 6abe46485e507ffb4c76f700ddcc7a90c13540b323cc1012b2dcfae6438a0ecc. Go a kompilace testů Windows x64 prošly, zdrojová UI sada 34/34, stažený balíček a moduly ověřeny, 172/172 regresí PDF, skupiny, nativní rozdělení a tři režimy separací prošly. F1 pozastaveno, čítače 0/8, bez veřejného vydání.
+
+### Další krok
+Ruční ověření uživatelem při 221 %. Volit šipku a textový kurzor, dvojklikem přejít na text, zkontrolovat první znak, přepsání, smazání a změnu řádku. Po několika editacích přejít přes miniaturu na první stránku, zkontrolovat běžný výběr, Shift, Ctrl a Escape z plochy, vrstev i textu. Chování na konkrétním PDF ve Windows zbývá ověřit.
+
+## 25. 12. 2026 · 297.13 · Kresba zúženého písma při psaní
+
+Po testu e25263300a68 uživatel ukázal rozdíl v řádku 002610699. Commit 4f8b52b21f4506ada0f001d2c033e81929d1ccb8. Při vodorovném zúžení obrysů se nyní ze soukromé obrazovkové kopie odstraní původní instrukce pro zarovnání na pixely. Zápis PDF používá dosavadní font. Jednoduchý řádek se při čekání na PDF vykreslí do vyrovnávací paměti až ve čtyřnásobném rozlišení. Označení úseku zůstává přes hotový náhled PDF a nevrací se k nativnímu písmu. [Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51844762866) prošlo. Na UI i místní integraci prošel check_text.py, Go a sestavení testů Windows x64. V soukromé kopii přiložené stránky se po vložení 1, 17 a 44 znaků při 221 % i 525 % shodoval dokončený náhled po pixelech se zobrazením uloženého PDF. Mezisnímek při psaní není tímto porovnáním pokryt. Další požadavek uživatele přišel již během práce, pokračování 297.14.
+
+## 25. 12. 2026 · 297.14 · Orientovaná editace textu
+
+Commit 35fbd72c7a63e9af03952b2e73d4919cb471d67c. Požadavek uživatele zachovat při přímé editaci svislého i šikmého textu směr řádku. Převod z os PDF do obrazovky podle úhlu textu a natočení stránky, umístění a ořez editoru, převod kliknutí a tažení zpět na pozici v textu, otočená kresba, kurzor kolmý na účaří a otočené zvýraznění výběru. Uložení zachovává dosavadní geometrii jednotlivých větví. [Windows 35/35](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51845214458) včetně testu s Arial při 90°, 270°, 180°, 31,75° a 327,5°. Lokální Go a kompilace testů Windows x64 v obou stromech prošly. U soukromé přílohy v obou variantách ověřeny změny EAN - kód, cena bez a DPH Kč při 90° a dvě zkušební šikmé varianty. Ověřen úhel, poloha počátku účaří, Myriad, změněný obsah, shoda hotového náhledu s uloženou a otevřenou kopií a nezměněný originál. Složitá sazba, automatické zalomení a přesný vzhled během psaní na uživatelově zařízení čekají na vizuální kontrolu.
+
+### Další krok
+Po schválení mimořádné pracovní EXE se změnami 297.13 i 297.14 nad integration/exe-text-baseline. Zachovat odlišnosti Codexu v ukládání geometrie, transformacích a skupinách. Bez nového sestavení v tomto kroku, vzdálená integrace beze změny. F1 pozastaveno, čítače 0/8.
+
+## 25. 12. 2026 · Společné pracovní EXE 297.13 a 297.14
+
+Na výslovnou žádost uživatele mimořádné sestavení. UI 89ed762441072abfb5bf24843d1523f5a602d335, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, merge-base 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl UI +289 / Codex +44. Základ ead5a2015bc7f56fd38410e1016159af68becf8a. Přeneseno 12 souborů z 4f8b52b21f4506ada0f001d2c033e81929d1ccb8 a 35fbd72c7a63e9af03952b2e73d4919cb471d67c. V inline_format_windows.go zachován úplný záznam glyfu a nová poloha, v inline_text_windows.go zachováno preserveInlineGeometry včetně měřítka a zkosení. Znovu nepřenášet 297.13 ani 297.14. Bez sloučení celých větví a aktivace nedokončených funkcí.
+
+Integrace f4bbc34c72be3d641559f20727071da139134c3d, build 66aec87bb415fbc259156901f7d58942a36e2370, větev integration/exe-text-baseline. [Kontrola ve Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51845562652) úspěšná. PDFBlacksmith-review-66aec87bb415.exe, 77 641 216 B, SHA-256 8c0c4290fbcb72cee4225e2f9a92e7a0399fdd23f48d7ab5c6a6e050fbfb401a. Go a kompilace testů Windows x64 prošly, zdrojová UI sada 35/35, balíček a moduly ověřeny, 172/172 regresí PDF, skupiny, nativní rozdělení a tři režimy separací prošly. Na místní společné kopii ověřeny tři svislé popisky, dva šikmé úhly a řádek 002610699 při 221 % a 525 %. F1 pozastaveno, čítače 0/8, bez veřejného vydání.
+
+### Další krok
+Ruční ověření uživatelem ve Windows. Zkontrolovat vzhled řádku 002610699 během psaní a při výběru, dále kliknutí, polohu kurzoru, označení a přepis svislých popisků a šikmého textu. Porovnat po zavření a otevření kopie. Vizuální shoda přechodných snímků na počítači uživatele zbývá ověřit.
+
+## 25. 12. 2026 · oprava 297.14 po ruční zkoušce 66aec87bb415
+
+Uživatel hlásí vodorovný náhled po vložení „e“ před svislé EAN a svislý kurzor. Požaduje blikání už při kliknutí. Jeden opravný krok na chatgpt/ui-review, [6fc027c5bb31](https://github.com/Liborias/PDF-Blacksmith/commit/6fc027c5bb31b690763c08bde7252a85bc7264df). Otočený editor nyní vyřídí WM_PAINT, WM_PRINTCLIENT, WM_PRINT a mazání pozadí i při nedokončené ploše bez přechodu na vodorovné kreslení RichEdit. Orientované rozložení se vyhodnotí před vodorovným měřením. Při zaměření a vstupu se potlačuje systémový kurzor. Před prvním znakem se už neruší časovač při každém překreslení. Neurčený nebo vypnutý systémový interval má náhradní hodnotu 530 ms. Při označení rozsahu nebo ztrátě zaměření se blikání ukončí.
+
+[Windows CI](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51847064716) 36/36. TestInlineOrientedTyping posílá WM_CHAR, WM_PRINTCLIENT a časovač přes podtřídu RichEdit pro pět úhlů, u 90° kontroluje svislý rozsah inkoustu a vodorovnou čáru. TestInlineOriginalBlink kontroluje blikání před psaním. Na UI i místní společné kopii prošly go test -count=1 ./..., kompilace testů Windows amd64 a lokální PDF zkouška tří svislých popisků a dvou šikmých úhlů včetně shody náhledu s uloženým výstupem. Přesná příčina na uživatelském PC nepotvrzena. Bez změny společné větve, Codexu a bez nového EXE. Čítač 0/8, oprava stejného kroku. F1 pozastaveno.
+
+### Další krok
+Po výslovné žádosti o společné EXE přenést opravu s respektováním odlišností inline_text_windows.go, inline_paint_windows.go a inline_original_windows.go. Ručně ověřit kliknutí před E, blikání, vložení e, výběr a znovuotevření kopie.
+
+## 25. 12. 2026 · společné kontrolní EXE po opravě 297.14
+
+Na výslovnou žádost autora po ruční zkoušce 66aec87bb415. UI 7a67b4abd6811da020b209779dff04d51aaef421 (oprava 6fc027c5bb31), Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společný základ 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl UI/Codex 292/44. Z obnovitelného edb5549161d8 přeneseno sedm souborů do f48da3e96fb5b19878438f0e16959cbde9328173 se zachováním geometrie, výběru a skupin v inline_text, inline_original a inline_paint. [Windows RichEdit a skupiny 36/36](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51847531853), včetně blikání před vložením znaku a orientace při překreslení.
+
+[Společné sestavení a kontrola](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51847670457) 21505dafd120b4f97ae84d52e176563b6ff5977f, integration/exe-text-baseline. PDFBlacksmith-review-21505dafd120.exe, 77 642 752 B, SHA-256 3ad4fddc7b67bd268eda7111fac21140da3b818961627b4ec8e756d35fc25ebf. Kontrola x64, ZIP, součtu, vložených modulů, 172 regresí PDF, skupin, rozdělení a tří režimů separací prošla. Bez sloučení pracovních větví a bez veřejného vydání. Čítače 0/8, oprava stejného kroku. F1 pozastaveno.
+
+### Další krok
+Ruční ověření ve Windows v tomto EXE. Kliknout před E ve svislém popisku, ověřit blikání vodorovné čáry, přidat e, označit část, porovnat během psaní a po znovuotevření. Přesná příčina původního jevu na zařízení uživatele zatím nepotvrzena.
+
+## 26. 12. 2026 · oprava 297.14 · pád po napsání znaku na prázdném místě
+
+Uživatel potvrdil zlepšení editace v 21505dafd120 a následně ohlásil samostatný pád při psaní mimo text. [Oprava 2c6f9a9b86b2](https://github.com/Liborias/PDF-Blacksmith/commit/2c6f9a9b86b21f3aeb4581a065ccb57edb769af7) na UI z d633adfd464e. Společná větev fe2596a39024 a Codex 40a1b3e77c30 beze změny. Nový bodový text ani tažený rámeček nemá původní odstavec. inlineBlockRequest pro náhled i zápis nově přebírá rotaci a výběr původních znaků pouze při úpravě existujícího textu. Novému ponechá počátek, osy stránky a výšku účaří.
+
+[Windows CI 37/37](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51943993923) včetně TestInlineInsertOnBlankPaper s nativním vstupem po jednotlivých znacích a oběma druhy rámce při 0/90/180/270°, dále TestInlineOrientedTyping. UI a místní společná kopie prošly go test, kompilací testů Windows x64, tests/check_text.py i zkouškou PDF na prázdné stránce s Č a Čaj ve čtyřech rotacích. Ověřena shoda náhledu s uloženou kopií, opětovná editovatelnost, syntaxe a zachování vstupu. Ruční kliknutí v novém EXE neověřeno. Čítač 0/8, oprava stejného kroku, F1 pozastaveno.
+
+### Další krok
+Po žádosti o EXE přenést test a podmínku frame.newBounds == nil do text_windows.go společné větve kolem preserveInlineGeometry a inlineGlyphSelection. Zachovat společné zpracování geometrie, na UI se funkce jmenuje preserveInlineRotation. Zkontrolovat ve Windows a sestavit společné EXE. Ručně ověřit kliknutí do volného místa, psaní, přechod jinam a znovuotevření kopie.
+
+## 26. 12. 2026 · společné kontrolní EXE po opravě pádu při vkládání textu
+
+Výslovná žádost o EXE po opravě 297.14. UI 1e853b42b5bdbc7c9c78fc67dbc39d7cc0b661a4 zahrnuje 2c6f9a9b86b2, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, základ 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl 295/44. Integrace a607618251df4d552c3e88d900cf8183ba18ab06 z fe2596a390246cea17571871e89f4080a53a10d6 s podmínkou frame.newBounds == nil pro preserveInlineGeometry a inlineGlyphSelection, nový test inline_insert_windows_test.go. [Windows 37/37](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51951216882) včetně psaní na prázdnou stránku. Místní PDF test na společné kopii ověřil první znak Č a Čaj, editovatelnost po otevření, shodu náhledu s uloženou kopií při 0/90/180/270° a odstavec na otočené stránce.
+
+[Kontrola balíčku](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51951400118) z adbd7bdbc16c254eaa870d136505cd2e8e07fd9b, integration/exe-text-baseline. PDFBlacksmith-review-adbd7bdbc16c.exe, 77 642 752 B, SHA-256 36f9e32b6a3281ff53749ee478261eaaf2e6a45a2d6f53c949c5c35ea42f4c69. Ověřeno Windows x64, kontrolní součet, vložené moduly, 172 regresí PDF, skupiny, rozdělení a tři režimy separací. Bez veřejného vydání a bez sloučení pracovních větví. Čítače 0/8, oprava stejného kroku. F1 pozastaveno.
+
+### Další krok
+Ruční zkouška v EXE. Kliknout textovým kurzorem do prázdné plochy stránky, napsat první znak, chvíli počkat na náhled, dopsat text a kliknout jinam. Po uložení kopie ověřit další editaci. Stejně vyzkoušet tažený rámeček.
+
+## 26. 12. 2026 · 299.1 · hledání a historie písem
+
+Výslovná priorita mimo plán, výběr fontu v jednom funkčním kroku. [Změna 31e4e02f8d8f](https://github.com/Liborias/PDF-Blacksmith/commit/31e4e02f8d8f8dee1333d9a244b84d2548265b0f) na chatgpt/ui-review z aff4d633c480. Codex 40a1b3e77c30, integrace 214f5828535f beze změny. Před změnou rozdíl UI/Codex 296/44, bez otevřeného PR. Cizí nepublikované změny nelze ověřit.
+
+Jeden výběr rodiny písma v Textu pro systémové i dostupné vložené fonty. choices_windows.go a main_windows.go obsluhují otevření a vstup, inline_font_picker*.go filtr, posuvník panelů, kolečko, klávesnici, historii a testy, ui_text.go popisky CZ/EN. Při prázdném dotazu je nahoře až pět posledních potvrzených voleb v rámci běhu aplikace, nejnovější první, jen dostupné kombinace klíče a názvu. Psaní filtruje podle části názvu bez ohledu na velikost písmen. Escape ruší, Enter nebo kliknutí potvrzuje původní index. Bez změny zápisu PDF.
+
+Lokálně prošly go test -count=1 ./... a kompilace testů Windows x64 se zástupným runtime.zip. [Windows 39/39](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51962958408) včetně TestInlineFontHistoryAndFilter a TestInlineNativeFontPicker při 96/144/192 DPI. [Integrace PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51962958376) prošla včetně 115 testů a kontroly tisku. Ruční kontrola vzhledu a změny písma ve skutečném dokumentu v EXE zatím neproběhla. Nadále zbývá i ruční ověření vložení textu na prázdné místo z 297.14. Čítač 1/8, pracovní EXE nespouštěno, poslední společné adbd7bdbc16c. F1 pozastaveno.
+
+### 26. 12. 2026 · doplnění 297.14 po ruční zkoušce adbd7bdbc16c
+
+Uživatel mohl psát na prázdném místě, jednou pak nešlo opustit editaci ani přepnout nástroj. Po zavření a opětovném spuštění se problém neopakoval. Příčina ani konflikt nepotvrzeny. [Test 2625a3f16344](https://github.com/Liborias/PDF-Blacksmith/commit/2625a3f16344e3d2c22af47eb2caa47a96aea6c9) kontroluje zadávání přes RichEdit, hodnoty ovládacích prvků a přípravu požadavku, nikoli celý asynchronní přechod na jiný nástroj. [Windows 40/40](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51963386693). Samostatný zápis a opětovné načtení A, Čaj a Ahoj světe na kopiích obou vzorových PDF prošly. Bez změny chování editoru, čítače nebo sestavení. Při opakování zjistit předchozí sled akcí, stavovou zprávu a zda lze dál psát.
+
+### Další krok k odsouhlasení
+300.1 · Zvýšit ruční zoom dokumentu z 900 % na navržených 3 200 % v jediném kroku. Prověřit Ctrl + kolečko, tlačítka, klávesnici a další přímé volby včetně duálního zobrazení, přesnost bodu pod kurzorem a paměťové limity dlaždic. Zachovat přizpůsobení stránky, miniatury a tiskový náhled. Hodnota 3 200 % je návrh, uživatel zadal přes 900 %.
+
+Poté Magnet dle doplněného [plánu C4](../CODEX_IMPLEMENTACNI_PLAN_v6.0.md), nejdřív mřížka a vodítka. Předání pro Codex je v plánu, jeho provedení zatím nepotvrzeno. Žádné sloučení ani změna cizí větve.
+
+## 26. 12. 2026 · 300.1 · ruční zoom 30 až 3 200 %
+
+Schváleno „ok“. [342c0480322b](https://github.com/Liborias/PDF-Blacksmith/commit/342c0480322b1ebf44a82067b0451973ddacd5cc) z 86ce43105fc8 včetně souběžného předání o zkoušce vložení textu. reader_layout.go sdílí meze pro kroky (Ctrl+kolečko, klávesnice, tlačítka) a přímé předvolby včetně druhého okna. Přizpůsobení stránky, miniatury a tiskový náhled zůstaly samostatné. proof.py a inline_preview.go povolují nejvýše 256 px/bod pro výřezy na vysokém DPI, nadále max. 4096 px na hranu a 4 194 304 pixelů na výřez. Testy v reader_layout_test.go, inline_preview_test.go a inline_zoom_windows_test.go.
+
+Prošlo go test -count=1 ./..., kompilace Windows x64, [Windows 41/41](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51963819591) včetně kontroly dlaždic obou pohledů při 5120 × 2880, [integrace PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51963819578) včetně 115 testů. Lokálně PDFium 24 výřezů 1024 × 768 při 3 200 %, 96–480 DPI a čtyřech rotacích s kontrolou pixelů, špička RSS testovacího procesu 40 856 KiB. Nejde o měření celé aplikace. Ruční GUI neověřeno. Čítač 2/8, bez EXE a bez sloučení.
+
+### Další krok
+300.2 · Výslovný doplněk uživatele při práci na zoomu. Umožnit posun přiblížené stránky v obou osách posuvníky a dočasnou Dlaní přes mezerník a levé tlačítko. Zachovat psaní, výběr, samotný mezerník a nezávislost pohledů. Poté C4.
+
+## 26. 12. 2026 · 300.2 · posun přiblížené stránky
+
+Uživatel doplnil požadavek na posuvníky a pomocnou klávesu s myší. [ba0c581e8cd7](https://github.com/Liborias/PDF-Blacksmith/commit/ba0c581e8cd7c07bf68b891d9ed74a9aeda84a96) z 603536f392bd pouze na chatgpt/ui-review. Codex 40a1b3e77c30, před krokem žádné otevřené PR. main_windows.go, reader_pan_windows.go, viewport_surface_windows.go a inline_reader_pan_windows_test.go. V každém pohledu se podle přesahu zobrazuje svislý a vodorovný posuvník s geometrií a barvami panelů. Překryv u okraje nemění výpočet zoomu. Kliknutí do dráhy posune jezdec, tažení lze dokončit mimo plátno. Mezerník na plátně + tažení levým tlačítkem posouvá obě osy bez přepnutí nástroje. Samostatný mezerník posouvá při uvolnění, v editaci zůstává mezerou. Stávající Dlaň i výběr prostředním tlačítkem zůstávají.
+
+Lokálně prošly go test -count=1 ./..., kompilace testů Windows x64 i tests/check_reader_layers.py (přesuny, změna rozměrů, rotace, formulářová pole a opětovné použití čtečky). [Windows 42/42](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51964179936) včetně TestInlineReaderPan (nativní zachycení myši, oba pohledy, oba směry, meze posuvníků, ochrana režimu a výběru) a TestInlineZoomTiles. [Integrace PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51964179910) včetně 115 testů prošla. Ručně v EXE zatím neověřeno. Příště zkontrolovat i překrytí okrajů při aktivním textovém poli, oba pohledy a fyzické tažení přes pravítko. Čítač 3/8, bez EXE, poslední společné adbd7bdbc16c, F1 nadále pozastaveno.
+
+### Další krok k odsouhlasení
+301.1 · Magnet pro mřížku a vodítka, první ze čtyř etap C4. Na UI větvi připravit nadřazený přepínač a nezávislé cíle s uchováním voleb, podle skutečné dostupnosti geometrie. S Codexem sjednotit předání zdrojových bodů výběru, kroků adaptivní mřížky, aktivních vodítek a tolerance v obrazových pixelech do výpočtu v PDF bodech. Codex zajišťuje výpočet včetně hysteréze, ChatGPT náhled a napojení tažení. Ověřit shodu náhledu s polohou po puštění, Escape, Undo, rotace a vysoký zoom. Bez samostatného souhlasu neslučovat větve. Předání požadavku v plánu neznamená, že už Codex provedl svoji část.
+
+## 26. 12. 2026 · 301.1 · Magnet pro mřížku a vodítka
+
+Schváleno „ok“. [0bd22257b1cf](https://github.com/Liborias/PDF-Blacksmith/commit/0bd22257b1cfd82abb0829a08240c39460c6e89b) na chatgpt/ui-review z 9c1b4da59d33. Před změnou bez otevřeného PR, rozdíl UI/Codex 304/44. Spolupracující agent Codex připravil v pracovní kopii čistou funkci snapAxis a testy. Větev codex/ui-palette-v6 (40a1b3e77c30) neobsahovala C4, zůstala nedotčena. Bez merge. Při budoucí společné integraci porovnat zvlášť canvas_move_windows.go, změněný i v samostatné větvi Codexu. Nepřepisovat jeho změny.
+
+- Ovládání v command_bar_windows.go, document_tabs_windows.go, layout_aids_windows.go, layout_guide_panel_windows.go, reader_magnet_windows.go, ui_text.go a workspace_windows.go. Ikona i-snap_magnet, nabídka Zobrazení a Pomůcky rozvržení. Magnet výchozí vypnutý, oba cíle předvolené. Volby zůstávají v záložce i po vypnutí. Shift+F9 na plátně přepíná cíl mřížky, samotný přepínač viditelnosti mřížky funguje nezávisle.
+- Výpočet v reader_snap.go, reader_snap_windows.go a layout_grid.go. Mřížka sdílí adaptivní rozteč s vykreslením, počítají se pouze okolní čáry. Vodítka se ověřují podle zdrojové stránky, rámečku, UserUnit, rotace, viditelnosti a zámku včetně skupin. Při shodné vzdálenosti vede vodítko. Tolerance 4 px přepočtené podle DPI, uvolnění při 1,5násobku. Rozsah je přesun výběru (objekty, text, smíšený výběr), v každé ose oba okraje a střed společného rámce. Nejde o změnu velikosti ani otáčení. I v duálu se úprava provádí v aktivním dokumentu.
+- canvas_move_windows.go používá stejnou korekci pro náhled i zápis. Původní práh zahájení pohybu je podle myši. Zastaralý rastr se po změně cíle zahodí. Zachován stávající object_edit a historie verzí. Pomocné čáry se do PDF nezapisují.
+- Testy reader_snap_test.go a inline_snap_windows_test.go. Lokálně prošly go test -count=1 ./..., kompilace testů Windows x64, check_reader_layers.py, check_objects.py a čtyři testy check_page_geometry.py. U samostatné zkoušky PDF s posunem hrany na 25 mm se náhled a výstup pixelově shodovaly při 0/90/180/270°, původní PDF zůstalo beze změny. [Windows 46/46](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51965756705) včetně čtyř testů Magnetu, kombinace obou cílů, vysokého zoomu, přesnosti a zrušení gesta, dále regrese historie přesunu. [Kontrola exportu a tisku](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51965756625) prošla včetně 115 integračních testů PDF.
+
+Ruční zkouška v EXE neproběhla. Ověřit zejména reálnou odezvu a vzhled pomocných čar, přepínání v duálu, Escape a celé Ctrl+Z po přichycení a puštění. Čítač 4/8, bez EXE, poslední společné adbd7bdbc16c. F1 pozastaveno.
+
+### Další krok k odsouhlasení
+301.2 · Druhá etapa C4. Rozšířit cíle Magnetu při přesunu o okraje a střed stránky, hrany, středy stran a středy ostatních objektů. Ověřit dostupnost geometrie, vynechat přesouvaný výběr, skryté a zamčené cíle. Přidat samostatné volby, rozlišit aktivní cíle v náhledu a zkontrolovat shodu výsledku, rotace, přiblížení a výkon. Koordinace s Codexem jako v 301.1, bez zásahu do cizí větve.
+
+## 26. 12. 2026 · 301.2 · Magnet pro stránku a ostatní objekty
+
+Schváleno „ok“. [9cd4712d3d5d](https://github.com/Liborias/PDF-Blacksmith/commit/9cd4712d3d5dd848a7f192e8af984c1f6075ba80) z b2c835526561 na chatgpt/ui-review. Codex 40a1b3e77c30 beze změny, bez PR a bez merge. Spolupracující agent narazil na limit využití před dodáním změn. Na UI větvi jsem dokončil výpočet nad jeho rozhraním z 301.1. Při integraci zkontrolovat zvláště canvas_move_windows.go a obsluhu object_probe.
+
+- V Pomůckách rozvržení pět nezávislých voleb pro okraje stránky, osu středu v obou směrech, hrany objektů, středy stran a středy objektů. Nové cíle výchozí vypnuté. Přerušovaná čára označuje stránku, tečkovaná hranu, čtvereček střed strany a křížek střed objektu. Volby zůstávají na záložce. reader_magnet_windows.go, layout_aids_windows.go, layout_guide_panel_windows.go, ui_text.go.
+- reader_snap.go, reader_snap_windows.go, reader_snap_targets.go, reader_targets_windows.go, canvas_move_windows.go, object_selection_windows.go, object_windows.go. Řazený index pro jedno tažení. Lokalizace z viditelného obdélníku objektu podle rámečku stránky a rotace. Vyloučení vlastních tokenů, skrytých a zamčených položek. Středy vyžadují blízkost obou souřadnic téhož bodu. U textového výběru je dostupné načtení geometrie na pozadí bez změny výběru. Do načtení nelze přichytit k chybějícím objektům. Uvolnění bez dalšího pohybu zachová poslední náhled.
+- reader_snap_targets_test.go, inline_targets_windows_test.go. Prošlo go test ./..., kompilace testů Windows x64, [Windows 47/47](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51979450842) včetně TestInlineMagnetPageAndObjects pro 4 rotace, vysoký zoom a kontrolu posunu v PDF. BenchmarkMagnet10000 na Linuxu 11 891 ns/op, 99 B/op, 3 alokace, jen vyhledávání po sestavení indexu. Lokální systémová pikepdf 9.5.2 nevyhovovala, s předepsanou 10.18.2 prošly check_reader_layers.py, check_objects.py a 4 testy check_page_geometry.py. [Integrace exportu a tisku](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51979450834) prošla včetně 115 testů. Ruční vzhled, odezva v duálu a celé Ctrl+Z po přichycení v EXE neověřeny. Čítač 5/8. Bez sestavení pracovního EXE, poslední společné adbd7bdbc16c, F1 pozastaveno.
+
+### Další krok k odsouhlasení
+301.3 · Třetí etapa C4. Rozšířit Magnet při přesunu o samostatně volitelná účaří textu, uzly vektorových cest a rovnoměrné rozestupy mezi objekty. Prověřit zdrojovou geometrii s Codexem, rozlišit náhledy, otestovat přesnost, rotace, přiblížení a výkon. Bez zásahu do cizí větve.
+
+
+## 26. 12. 2026 · 301.3 · Magnet, rozestupy a dočasné zvýraznění
+
+Schváleno „ok“ a výslovný doplněk pro kóty. Na chatgpt/ui-review z 672373173b71 [b80f1d722070](https://github.com/Liborias/PDF-Blacksmith/commit/b80f1d7220705d921b12644a662ca49fed8d1877) a oprava souběhu [125a87e40b40](https://github.com/Liborias/PDF-Blacksmith/commit/125a87e40b40e72d8ef71a00568058821d33686b). Codex ověřil zdroje geometrie bez zápisu, codex/ui-palette-v6 40a1b3e77c30 nezměněna. Bez merge.
+
+- Tři nezávislé cíle v Pomůckách rozvržení. Účaří vodorovných a svislých řádků včetně korekce horního/dolního indexu a posunu, vynechání šikmých řádků. Pasivní text_probe bez změny výběru. Skutečné konce úseků a rohy z path_outline v object_edit.py, bez vzorků křivek a masek. Platí dosavadní limity dostupnosti obrysů. Při integraci zkontrolovat změny v object_windows.go a text_document_windows.go.
+- reader_spacing.go a reader_*snap*, reader_targets_windows.go. Mezery hran mezi sousedy i pokračování řady v obou osách se společným příčným překryvem. Zvýraznění referenčních rámečků, plná značka uzlu, dvojice kót s hodnotou v aktuálních jednotkách, při kolizi popisků pouze jeden. Počítáno z konečné polohy i při souběhu s bodem. Jen kresba při tažení v hlavním pohledu, uvolnění i zrušení mažou překryv podle kontroly kódu. Bez zápisu značek do PDF.
+- Prošly Go testy, překlad testů Windows, check_reader_layers.py, check_objects.py včetně uzlů c/v/y/re, čtyři check_page_geometry.py. Výpočet kandidátů mezer 10 000 objektů v obou osách 33,15 µs bez alokací, bez vykreslení a následné kontroly finální polohy. [Integrace 115 testů](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51982134673) na b80f1d722070, [Windows 48 testů](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51982237542) na 125a87e40b40 včetně TestInlineMagnetDimensions, čtyř rotací, vysokého zoomu i souběhu. Ruční vzhled, Esc, puštění a Undo v EXE neověřeny. Čítač 6/8. Bez EXE, poslední společné adbd7bdbc16c, F1 pozastaveno.
+
+### Další krok výslovně zadaný uživatelem
+301.3a · V horním Zobrazení přidat rozbalovací Přichytávání s vícenásobným výběrem cílů. Synchronizovat s panelem a magnetem podle počtu zaškrtnutých možností. Poté zbývá 301.4.
+
+## 26. 12. 2026 · 301.3a · Zobrazení → Přichytávání
+
+Výslovně zadaný doplňkový funkční krok. [fbc2e3dcab81](https://github.com/Liborias/PDF-Blacksmith/commit/fbc2e3dcab81fb5b0e98e37d403682cb9b13ef3e) z ef21574adf06 jen na chatgpt/ui-review. Žádné sloučení ani změna větve Codexu.
+
+- V horním Zobrazení otevírá Přichytávání podmenu pro všech deset dostupných cílů. Funguje přes nativní nabídku i kliknutí v náhledu po najetí. Po volbě se podmenu znovu otevře na stejném místě pro další výběr. Používá styl nabídek aplikace. command_bar_windows.go, choices_windows.go, view_menu_hover_windows.go, reader_magnet_windows.go, ui_text.go.
+- Stejný stav pro menu, Pomůcky rozvržení a ikonu na aktivní záložce. První zaškrtnutí zapne právě vybraný cíl, odebrání posledního magnet vypne. Vypnutí ikonou skryje zaškrtnutí, ikona obnoví předvolbu. Pokud není co obnovit, přímé zapnutí ikonou použije dosavadní výchozí mřížku a vodítka. Volba konkrétního cíle při vypnutí zakládá nový výběr. Mřížka zůstává nezávislá na své viditelnosti.
+- Go testy a kompilace testů Windows prošly. [Windows 49/49](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51982655272), včetně TestInlineMagnetMenuCombinations pro všech 1 024 kombinací a dočasné vypnutí s obnovením. Aktualizovány očekávané stavy ve starších testech podle nového chování. [Integrace exportu a tisku](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51982655262) prošla včetně 115 testů. Ruční umístění a ovládání nabídky na malých obrazovkách, kresba kót, Esc, Undo a duální pohled v EXE neověřeny. Čítač 7/8, bez EXE. Poslední společné adbd7bdbc16c. F1 pozastaveno.
+
+### Další krok k odsouhlasení
+
+301.4 · Poslední etapa C4. S Codexem ověřit dostupnou geometrii textových rámů, formulářových polí a předělů a přidat odpovídající cíle do Magnetu, včetně podmenu a zvýraznění. Chybějící geometrii nedopočítávat odhadem. Ověřit shodu náhledu s výsledkem, zrušení, Undo, rotace, vysoký zoom a podporované režimy obou pohledů. Bez rozšiřování F1 a bez slučování větví. Po uzavření úkolu a dosažení 8/8 navrhnout společný sestavovací milník podle BUILD_COORDINATION.md.
+
+## 26. 12. 2026 · 301.4 · Magnet pro uložené rámy, pole a předěly
+
+Schváleno „ok“. Na chatgpt/ui-review z 885c8ca8df4f [e5757a5e3b1b](https://github.com/Liborias/PDF-Blacksmith/commit/e5757a5e3b1bccbb87a39b9c5f0fb3dfa4aa82eb). Spolupracující Codex prověřil zdroje geometrie bez zápisu. Žádné sloučení, změna cizí větve ani rozšíření F1.
+
+- V horním Zobrazení → Přichytávání i Pomůckách rozvržení tři nezávislé cíle. reader_magnet_windows.go, layout_aids_windows.go, layout_guide_panel_windows.go, ui_text.go. Celkem 13 voleb. Cíle se shodně zvýrazňují v náhledu. Přesun obsahu je podporován v hlavním pohledu, druhý zůstává chráněný proti úpravám.
+- reader_frames_windows.go, reader_snap_targets.go, reader_targets_windows.go, reader_snap_windows.go. Index na dobu tahu. Hrany uloženého samostatného textového bloku podle původu, šířky a orientace v násobcích 90°. Stejně jako editor používáme dolní okraj obsahu a u automatické šířky větší z uložené šířky a rozsahu textu. Blok bez metadat, ve skupině, šikmý nebo částečně přesouvaný se nepoužije. Bez domýšlení rámů z běžného textu.
+- object_edit.py, object_windows.go. Pole z existujícího seznamu povolených widgetů podle /Rect, oddělená od běžných hran objektů. Předěly jen pro doloženou geometrii znakových buněk typu Comb (děděné /FT, /Ff, /MaxLen, 2–4096 buněk, bez lokální rotace /MK/R). Dělení před ořezem a rotací stránky. Bez změny formuláře nebo vzhledu PDF.
+- Go testy a kompilace testů Windows x64 prošly. tests/check_reader_layers.py ověřil přečtení údajů v PDF beze změny zdrojového souboru, vynechání zamčeného pole, náhledy a uložené přesuny. Prošly také check_objects.py a čtyři check_page_geometry.py s pikepdf 10.18.2. [Integrace exportu a tisku, 115 testů](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51983836160). První test Win32 zapínal volbu během tahu, což správně blokuje obsluha příkazu. [Oprava přípravy testu](https://github.com/Liborias/PDF-Blacksmith/commit/ee96edd122655fc7b3b26030147bf769f95d3bbf). Druhý běh potvrdil geometrii, ale test Undo neměl inicializovaný skrytý panel hledání. Doplněna [testovací sestava](https://github.com/Liborias/PDF-Blacksmith/commit/8f568753b9c98cdf3e5f93a64831c0ec873d1cb5) bez další změny aplikace.
+- [Windows 51/51](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51984185661) včetně všech 8 192 kombinací třinácti voleb, TestInlineMagnetFrames a TestInlineMagnetDraftUndo. Ověřen přepočet polohy do PDF při čtyřech otočeních, vysokém zoomu a posunutém CropBoxu, zrušení přes obsluhu výběru, ochrana druhého pohledu a skutečná metoda undo nad testovací historií. Ruční průchod v EXE od tažení po Ctrl+Z, vzhled a chování v duálu zbývají. C4 uzavřeno v rozsahu dostupné geometrie. Čítač 8/8. Bez sestavení, poslední společné EXE adbd7bdbc16c.
+- Předběžné porovnání před tímto zápisem. UI 8f568753b9c98cdf3e5f93a64831c0ec873d1cb5, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společný předek 5bfa563a42ec6340253be85bccd13ce04aa69464, rozdíl 316/44 commitů, 50 cest upravených v obou větvích. Jde o překryvy, skutečné konflikty zatím neurčeny. Zejména canvas_move_windows.go, object_edit.py, object_windows.go, text_document_windows.go, pracovní vrstvy, UI katalog, export a testy. Obnovit porovnání na aktuálních SHA.
+
+### Další krok k odsouhlasení
+
+302 · Příprava společného pracovního EXE podle BUILD_COORDINATION.md. Nejprve ověřit aktuální zdroje obou větví, stav lokálních změn, poslední společný milník a dokončené ověřené kroky, vyhodnotit konflikty a předložit konkrétní návrh integrace. Bez sloučení či sestavení do samostatného schválení návrhu. Poté pouze na oddělené integrační větvi, včetně společných testů. Čítač ponechat do ověřeného milníku.
+## Archiv společných sestavení z integrační větve
+
+## 7. prosince 2026 · Ověřené společné EXE s názvy rozdělených PDF
+
+Pracovní větev `integration/exe-split-names` spojuje zdroj Codexu `0b04f947cf0858d987f0354d15e27969a78f8c13` a zdroj ChatGPT `6dff5cb1f0ba88e26609f6af5451c19fc9f3da4d`. Integrační commit je `d8d03933f79f6814f7445390fefa46cca390c7f9` a sestavovací commit `8fff662f8a7e19d8fb0012a60348dc6eded01d65`. Body obnovení mají značky `restore/exe-split-names-codex`, `restore/exe-split-names-chatgpt` a `restore/exe-split-names-chatgpt-291.4`. [CI větve ChatGPT](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784297319)
+
+Součástí jsou změny objektů do C2.9, přiřazení ručně vložených názvů při rozdělení PDF a import TXT, CSV a XLSX. Z větve ChatGPT jsou zahrnuty dokončené kroky 290.1 až 290.4 a 291.1 až 291.4 včetně změn pravítek, vodítek a jednotek. F1 je nadále pozastaveno. Rozsah sestavení tvoří uvedené commity na GitHubu.
+
+Archiv obsahuje `PDFBlacksmith-review-8fff662f8a7e.exe` pro Windows x64, údaje o sestavení, kontrolní součet a licenci ikon Lucide. SHA-256 archivu je `3050834e0e6f4932e55937aa4157142372317744e2894e04d12e688004af8a1f`. SHA-256 EXE je `d6857d3d94995b455f919edf9dba1dc03c01aa5564e413ca5b3c57f87c0b4123`. Archiv je dostupný do 6. ledna 2027 v 09:57 SEČ. [Sestavení](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784958821) · [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784958821/artifacts/16044761315)
+
+Prošly Go testy včetně Windows testovací binárky ve Wine a kontroly objektů, vrstev a textu v PDF. Ruční pojmenování jednotlivých PDF prošlo ve Wine včetně vlastního oddělovače, kontroly počtu názvů a ověření pořadí a syntaxe výstupů. GitHub Windows runner stáhl a ověřil totožné EXE, zkontroloval zabalený runtime a provedl 121 PDF testů bez přeskočení. Ve spuštěném pracovním EXE ověřil také načtení TXT, CSV a XLSX přes nativní dialog do upravitelného seznamu včetně českých znaků. [Výsledky ověření na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47786434936)
+
+Po tomto společném sestavení začíná čítač kroků Codexu opět od nuly. Dalším úkolem je C2.10 **Rozdělit skupinu**.
+- 291.4 ověření zápisu: [6dff5cb1f0ba](https://github.com/Liborias/PDF-Blacksmith/commit/6dff5cb1f0ba88e26609f6af5451c19fc9f3da4d), fast-forward s expected SHA potvrzen, 9 zdrojových/test/CI/katalog blob hashů shodných, diff 10 souborů. [CI 47784297319](https://github.com/Liborias/PDF-Blacksmith/actions/runs/47784297319): completed/success, včetně LayoutGrid/UI regresí, Windows kompilace a reálné PDF integrace bez skipů. 291.4 uzavřen, čítač 8/8, bez EXE (blok 291 stále otevřen). Manuální GUI/DPI smoke otevřen. Další krok po „ok“: 291.5 read-only rozměry fyzického papíru v nabídce formátu a v tiskovém náhledu v globálních jednotkách, bez mutace driver ticketu, DPI, N-up či geometrie; poté jednotlivě N-up gap a odstavcové odsazení.
+
+## 14. prosince 2026 · Ověřené společné EXE se správou skupin
+
+Větev `integration/exe-object-groups` vychází z předchozího společného stavu `9d99e31a134ad79b129d397bd49202909b615efc` a spojuje Codex `5e65a27fc76ca70479429c20c3f7150275b4578d` a ChatGPT `eebdbb4371d891a125d9cf6c290c4bb3997fa2ba`. Společný integrační commit je `edfe4e079817d53bc665279ecbcb32b111714728` a konkrétní sestavovací commit `d3fc9abf8a0f4a61a0698144c99f986d1280398f`. Při integraci byly spojeny oba předávací dokumenty a test společného katalogu s 1 295 shodnými překlady v JSON a CSV. Novější commity ChatGPT přidaly dokumentaci plánu. Kontrolní součet starších místních úprav odpovídá původnímu bodu obnovení.
+
+EXE pokrývá C2.10 až C2.17, správu a řazení skupin i přetažení souvislého výběru. Obsahuje opravu ořezu přesunuté kresby, výchozí rozsah všech stran, nativní výběr složky a opravu dostupnosti nástrojů po rozdělení. Obsahuje všechny ověřené kroky ChatGPT do 291.4 včetně pravítek, vodítek a globálních jednotek. Krok 291.5, navazující úpravy tisku a nové návrhy barevných nástrojů zůstávají v plánu. F1 je pozastaveno.
+
+Archiv s EXE pro Windows x64, licencí Lucide, kontrolním součtem a údaji o zdroji je dostupný do 13. 1. 2027 v 10:22 SEČ. SHA-256 ZIP je `d8832459a9b7c026cb917331061d2982cbbbde7058ca183fdcd725c888ac59b3`. SHA-256 EXE je `cfb7260c87a5f41cbfae865c149a2df66c4fa3d5882d8ed0703d739b019604c7`. [Stažení ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017/artifacts/16735305838) · [Sestavení a ověření](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49253173017)
+
+Linux prošel Go testy, 121 PDF testy a kontrolou textu, objektů, vrstev, vykreslení a záložek. PDFium a Poppler potvrdily shodné vykreslení dvou testovacích stran po vložení a vyjmutí skupin včetně vnořených. Prošla kompilace Windows x64. Go testy a zkoušky okna ve Wine pokryly tažení více členů, Zpět a Znovu, uložení a nové otevření, funkční pravítko a vodítko nepřenášené do tisku a náhledu. Proběhlo nativní rozdělení do zadané složky i přechod k dalšímu nástroji.
+
+GitHub Windows runner ověřil přesný EXE, shodu modulů s commitem a 121 PDF testů bez přeskočení. Prošly také nativní volba složky, zápis tří dokumentů a dostupnost editace po dokončení. Skutečný fyzický výtisk a ovladače tiskáren nebyly součástí tohoto ověření.
+
+Tímto ověřeným sestavením začíná čítač společného sestavení znovu od nuly.
+
+## 14. prosince 2026 · Společné pracovní EXE s předtiskovou kontrolou
+
+Větev `integration/exe-prepress-tac` navazuje na společný stav `c7fbdde2bbca5a50ce9c4e257064d9c58c5cf0e3`. Obnovitelným bodem je značka `backup/prepress-tac-2026-12-14`. Schválený rozsah obsahuje oba zdroje uvedené níže. Čítač pro další společné sestavení začíná na 0/8. [Obnovitelný bod](https://github.com/Liborias/PDF-Blacksmith/tree/backup/prepress-tac-2026-12-14)
+
+| Zdroj | Commit |
+| --- | --- |
+| Codex | `34678004108f27253ab13a93295da2509bc5a84c` |
+| ChatGPT | `28bf10f7e830fef2efa304315de4975972f03be4` |
+| Společná integrace | `13d275873f7d9a5ee52544a6174e44321f83eeed` |
+| Sestavení Windows x64 | `d6086740f3713680ab7e1b5b9fefd6103974abfe` |
+
+Společná verze zahrnuje převod smíšených PDF na K včetně ověřených případů průhlednosti a přechodů, hodnoty desek pod kurzorem a kontrolu limitu TAC na stránce, v dokumentu i ve výběru. Z větve ChatGPT přebírá jednotky rozměrů papíru a mezer N-up, adaptivní mřížku a pravítka, kontrolu obsahu při schvalování výstupní cesty a diagnostiku konverze a aktivace výsledku. Z výchozí integrace přebírá správu skupin. Plošnou zkušební normalizaci barevných skupin nahradila cílená oprava podle změřených desek včetně zkoušek sdílených skupin a měkkých masek. Katalogy JSON a CSV mají shodných 1324 klíčů. Formuláře F1 jsou podle koordinace pozastavené. [Společná integrace](https://github.com/Liborias/PDF-Blacksmith/commit/13d275873f7d9a5ee52544a6174e44321f83eeed)
+
+Přesný archiv prošel na Windows ověřením SHA-256 EXE a vestavěných modulů, 147 PDF testy a kontrolami objektů, vrstev, záložek a tisku. Nativní zkoušky EXE ověřily výběr složky a rozdělení PDF i všechny tři režimy převodu včetně otevření výsledku a integrity zdrojových souborů. Přímý Windows test potvrdil ochranu výstupní cesty při tisku, u níž Wine hlásilo odlišný stav cesty. První běh sestavení odhalil rozdíl při přesném porovnání souřadnic následujícího znaku uvnitř Form XObject. Test nadále ověřuje stejný znak a polohu s přesností pod 0,001 pt. [Společné testy Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49357839700) · [První ověření](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49358598131) · [Ověření dodaného EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49360264286)
+
+Ve Win32 pod Wine prošel na společném zdroji tah vodítka z pravítka a kontrola TAC celého dokumentu i výběru. Čtyři samostatně dodané strany prošly oběma režimy K včetně výstupu s FOGRA51. Nativní automatizace konverze použila syntetický 16stránkový soubor. K ověření zbývá celý původní katalog.
+
+Archiv s pracovním EXE `PDFBlacksmith-review-d6086740f371.exe` je dostupný do 13. 1. 2027 v 19:28 SEČ. SHA-256 ZIP je `a304a18c220c8da539254bc17f5eb5c88775f0222ac0b325678c3e965881d867` podle metadat GitHubu. SHA-256 EXE je `869a2f14f1a7e2cd2f4053ad369c69fd73622c104cf537a6870a122c2e3b0c5a`. [Stáhnout ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/49360264286/artifacts/16795896079)
+
+Společný předek pracovních větví je `5bfa563a42ec6340253be85bccd13ce04aa69464`. Od posledních převzatých revizí se u UI změnilo 90 souborů a u Codexu 16. Výsledná revize se od předchozí společné verze liší ve 102 souborech. Obě historie jsou součástí společné větve. Při spojení zůstaly zachovány geometrie stránek, kontrola TAC, import názvů při dělení, hlášení průběhu a kontrola převáděné kopie. Katalogy JSON a CSV se shodují ve všech 1 354 klíčích a jejich českých a anglických překladech. Ověřená pracovní kopie a společný commit mají shodný strom `a3247df597ed77954647d3d3433b55ae5b19e93d`.
+
+### Ověření společné verze
+
+- [Testy Win32 a PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364091371/job/158691633221) prošly včetně dlaně, panelů, náhledu a zápisu přes společné jádro C5 a 172/172 testů PDF bez přeskočení. Uložení dvou listů A3 v rozložení 4 + 1 prošlo v odstínech šedi i bez převodu barev při zachování originálu a pracovní kopie. Výběr cíle a potvrzení v této zkoušce byly simulované.
+- Lokálně prošlo 538 testů a podtestů Go, `go vet`, vybrané testy s `-race`, kompilace testů Windows x64, 172/172 zkoušek PDF a šest zkoušek kontrolních skriptů. U patnácti výstupů se pro stejný převod shodovaly profily ICC a desky při 150 dpi. Bez převodu se porovnávaly tři cesty, v každém ze tří převodů všechny čtyři. U referenčního výstupu prošly kontroly polohy, ořezu a tisku pouze na desce K na obou listech. Ghostscript ohlásil náhradu nevložené Helvetiky vzorku. SHA-256 původního PDF zůstal `28bc1766bc7aa4b6d01d2851cdbcf4f16f736caf54e4ab9678bf7de6d9ebc281`.
+- [Ověření dodaného EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364727761/job/158695014383) zahrnulo kontrolu SHA-256, původu souboru, licence, rozbalení a shody vestavěných modulů včetně `print_pdf_plan.py` a `print_pdf_stage.py`, 172/172 testů s přibaleným prostředím, objekty, stránky, záložky, vrstvy a tisk. Přímo ve spuštěném EXE prošel výběr složky, rozdělení PDF a všechny tři převody ze Separací na syntetickém PDF o 16 stranách včetně otevření výsledku a ochrany originálu.
+
+## 23. 12. 2026 · Schválená integrace 297 a 298
+Záloha backup/before-text-groups-3bb65160, větev integration/exe-text-groups. Ověřit společný kód a následně balíček pro Windows. Čítač 8/8 do ověření.
+
+## 26. 12. 2026 · 302 · Příprava společného EXE, bez integrace
+
+- UI 2c479f22369a810af0ca3f249b8fe4bf0d2df29f, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společný předek 5bfa563a42ec6340253be85bccd13ce04aa69464, 317/44 commitů. Main 7ae12e11fc671ab9ffc14639d8effefb2eaab695. Bez otevřeného PR. V dostupné pracovní složce je starší neúplná kopie bez Git metadat, nepoužita jako zdroj. Nepublikovanou práci na PC autora a Codexu nelze zjistit.
+- Poslední společné EXE adbd7bdbc16c254eaa870d136505cd2e8e07fd9b (Actions 51951400118 úspěch) již obsahuje HEAD Codexu včetně C5 print_pdf v1, Codex proti němu 0 nových commitů. Zachovat společné úpravy tisku, separací, geometrie, skupin a textu včetně opravy pádu 297.14. integration/exe-text-baseline aff4d633c4805be445bcd96eb22e7da9b2a8373b navíc pouze záznam v codex/HANDOFF.md. Git předek EXE a UI bb654674d54e1473d749b78e4953e3a2583c0151, 102/42 commitů. Dřívější ruční přenosy jsou důvod použít jako výchozí stav UI doložený u sestavení 1e853b42b5bdbc7c9c78fc67dbc39d7cc0b661a4.
+- Od tohoto UI bodu 22 commitů, 47 cest včetně předání. Zahrnout 299.1 filtr a historii písem, regresní test 297.14, 300.1–2 zoom a posun, 301.1–4 včetně 301.3a Magnet se všemi 13 volbami, testy a plán. Poslední Windows 51/51 (51984185661), integrace PDF 115 (51983836160) dle předání. Na kontrolovaných HEAD žádný běžící push workflow. Společné testy zatím neprovedeny.
+- Třícestná kontrola obsahu jednotlivých souborů bez zápisu výsledku do projektu. 22 nových cest bez kolize, 9 původních shodných se základem UI. Z 15 dalších souborů (canvas_move_windows.go, command_bar_windows.go, docs/pracovni/CODEX_IMPLEMENTACNI_PLAN_v6.0.md, document_tabs_windows.go, main_windows.go, object_edit.py, object_selection_windows.go, object_windows.go, proof.py, tests/check_objects.py, tests/check_reader_layers.py, text_document_windows.go, ui_text.go, viewport_surface_windows.go, workspace_windows.go) 13 bez textového konfliktu. Dva konflikty. V canvas_move_windows.go zachovat vykreslení aktivního Magnetu před podmínkou pro rotaci i zkosení, ověřit vyloučení zkosení z běžného posunu. V main_windows.go při WM_ACTIVATE při deaktivaci ponechat leaveProofCursor, zavřít výběr písma a ukončit posun včetně stavu mezerníku. Samostatně chatgpt/HANDOFF.md má odlišnou historii, zachovat integrační zápisy a doplnit novější záznamy UI bez přepsání. Automatická shoda řádků nezaručuje funkční kompatibilitu, zejména u objektů, formulářové geometrie a historie.
+- Čítač 8/8. Žádné sloučení ani nové EXE, F1 pozastaveno. Ručně zbývá ověřit písma, opuštění nového textu po psaní (jednorázové zamrznutí se neopakovalo), posun, Magnet v duálu, Escape a Ctrl+Z.
+
+### Jediný další krok ke schválení
+302.1 · Vytvořit zálohu aff4d633c480 a samostatnou integration/exe-magnet z tohoto bodu. Přenést výše popsaný rozdíl UI s dohledatelnými zdroji, vyřešit konflikty a ověřit společnou kombinaci (Go, Windows, PDF včetně integrity, tisku, separací, textu a skupin). Po úspěchu sestavit a ověřit Windows x64 EXE ze společného commitu. Předem zkontrolovat posun větví. Bez změny main a kódu pracovních větví, bez veřejného vydání. Čítač vynulovat až po ověření balíčku.
+
+## 26. 12. 2026 · 302.1 · Ověřené společné EXE a sjednocení větví
+
+Na žádost autora sjednotit chatgpt/ui-review a codex/ui-palette-v6 po úspěšných kontrolách na tomto společném stavu. Zálohy backup/pre-sync-33b4138f8624, backup/pre-sync-40a1b3e77c30 a backup/before-magnet-aff4d633. Main zůstává samostatný. Při dalším převzetí porovnat aktuální HEAD, místní nezapsané změny nejsou ze vzdáleného GitHubu vidět. Starší integrační větve nejsou výchozím bodem další práce. Předchozí pokyny pro oddělení rolí a schvalování dalších integrací platí.
+- UI 33b4138f86242844d7093407a92cdfa19711390d, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společná základna EXE aff4d633c4805be445bcd96eb22e7da9b2a8373b, integrační commit 01306f1e6d1239a56622e08098dc1f96b02098d6, sestavení 4f878d2ddd97922c297fb127652508a6f8fa2909 na integration/exe-magnet. Oproti sestavení se při sjednocení mění pouze dokumentace.
+- 299.1 hledání a historie písma, 300.1–2 zoom 30–3200 % a posun, 301.1–4 včetně 301.3a Magnet, C5 zachováno. V canvas_move_windows.go zachována kresba přichycení a transformace včetně zkosení, reader_snap_windows.go vynechává zkosení, inline_snap_windows_test.go ověřuje handle i skew. main_windows.go obslouží ukončení kurzoru náhledu, výběru písma i posunu. Zachována oprava 297.14. Lokální Go a překlad testů Windows po opravě názvu úchytu v testu a doplnění aktuálního katalogu do místní kopie prošly, stejně tak check_objects.py a check_reader_layers.py.
+- [Windows 51/51](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51987118136), [172 testů PDF a C5](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51987118188), [sestavení a kontrola EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51987429589) úspěšné. Ve Windows ověřeny vložené moduly, 172 testů PDF, objekty, skupiny, vrstvy, tisk a integrita originálů, rozdělení a tři režimy separací.
+- [Pracovní ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51987429589/artifacts/17926993639), PDFBlacksmith-review-4f878d2ddd97.exe, 77 799 424 B, SHA-256 bcb9c9dc5bb52abecd8bb73235cce11333c3b682f6cd6d4d04a70f3411353d15. Ověřen i stažený ZIP a EXE. Bez veřejného vydání. Čítače 0/8, F1 pozastaveno.
+
+### Další krok
+Ruční ověření v novém EXE. Vyhledat písmo, napsat nový text mimo původní objekt a přepnout nástroj. Při vysokém zoomu vyzkoušet posun, přichycení a Ctrl+Z včetně duálu. Dřívější jednorázové zablokování editace se po restartu neopakovalo, příčina nepotvrzena.

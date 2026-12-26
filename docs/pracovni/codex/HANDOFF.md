@@ -1,5 +1,16 @@
 # Předání Codexu · PDF Blacksmith
 
+## 26. 12. 2026 · 302.1 · Ověřené společné EXE a sjednocení větví
+
+Na žádost autora sjednotit chatgpt/ui-review a codex/ui-palette-v6 po úspěšných kontrolách na tomto společném stavu. Zálohy backup/pre-sync-33b4138f8624, backup/pre-sync-40a1b3e77c30 a backup/before-magnet-aff4d633. Main zůstává samostatný. Při dalším převzetí porovnat aktuální HEAD, místní nezapsané změny nejsou ze vzdáleného GitHubu vidět. Starší integrační větve nejsou výchozím bodem další práce. Předchozí pokyny pro oddělení rolí a schvalování dalších integrací platí.
+- UI 33b4138f86242844d7093407a92cdfa19711390d, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, společná základna EXE aff4d633c4805be445bcd96eb22e7da9b2a8373b, integrační commit 01306f1e6d1239a56622e08098dc1f96b02098d6, sestavení 4f878d2ddd97922c297fb127652508a6f8fa2909 na integration/exe-magnet. Oproti sestavení se při sjednocení mění pouze dokumentace.
+- 299.1 hledání a historie písma, 300.1–2 zoom 30–3200 % a posun, 301.1–4 včetně 301.3a Magnet, C5 zachováno. V canvas_move_windows.go zachována kresba přichycení a transformace včetně zkosení, reader_snap_windows.go vynechává zkosení, inline_snap_windows_test.go ověřuje handle i skew. main_windows.go obslouží ukončení kurzoru náhledu, výběru písma i posunu. Zachována oprava 297.14. Lokální Go a překlad testů Windows po opravě názvu úchytu v testu a doplnění aktuálního katalogu do místní kopie prošly, stejně tak check_objects.py a check_reader_layers.py.
+- [Windows 51/51](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51987118136), [172 testů PDF a C5](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51987118188), [sestavení a kontrola EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51987429589) úspěšné. Ve Windows ověřeny vložené moduly, 172 testů PDF, objekty, skupiny, vrstvy, tisk a integrita originálů, rozdělení a tři režimy separací.
+- [Pracovní ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51987429589/artifacts/17926993639), PDFBlacksmith-review-4f878d2ddd97.exe, 77 799 424 B, SHA-256 bcb9c9dc5bb52abecd8bb73235cce11333c3b682f6cd6d4d04a70f3411353d15. Ověřen i stažený ZIP a EXE. Bez veřejného vydání. Čítače 0/8, F1 pozastaveno.
+
+### Další krok
+Ruční ověření v novém EXE. Vyhledat písmo, napsat nový text mimo původní objekt a přepnout nástroj. Při vysokém zoomu vyzkoušet posun, přichycení a Ctrl+Z včetně duálu. Dřívější jednorázové zablokování editace se po restartu neopakovalo, příčina nepotvrzena.
+
 ## 23. prosince 2026 · Společné pracovní EXE Windows x64 · Výstup do PDF 295 a dlaň 296
 
 Schválená integrace je dokončena. Úkoly 295 a 296 jsou uzavřené. [Stáhnout ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364727761/artifacts/17675464869) s `PDFBlacksmith-review-0140fcbea6b2.exe` do 22. 1. 2027 v 16:10 SEČ. [Sestavení a kontrola ve Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51364727761). Jde o pracovní verzi pro autora. Veřejné vydání neproběhlo.
