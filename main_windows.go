@@ -106,6 +106,7 @@ type profileChoice struct {
 }
 
 type app struct {
+	pan readerPan
 	fontPicker *fontPicker
 	recentFonts []fontIdentity
  guideGesture nativeGuideGesture
@@ -274,7 +275,7 @@ func main() {
 		if int32(result) <= 0 {
 			break
 		}
-		if window.routeFontPicker(&msg) {
+		if window.routeFontPicker(&msg) || window.readerPanInput(&msg) {
 			continue
 		}
 		layoutContext := window.layoutAidsOutsideClick(&msg)
@@ -437,7 +438,7 @@ func multiline(value string) string {
 
 func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	a := window
-	if a.view != nil && a.pointer(msg, lParam) {
+	if a.view != nil && (a.readerPanPointer(msg, lParam) || a.pointer(msg, lParam)) {
 		return 0
 	}
 	switch msg {
@@ -453,6 +454,8 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case 0x0006: // WM_ACTIVATE
 		if wParam&0xffff == 0 {
 			a.closeFontPicker(-1)
+			a.pan.space = nil
+			a.endReaderPan()
 			a.hideViewHover()
 			a.hideFileMenu(false)
 			a.hidePropertyHelp(false)
@@ -466,7 +469,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.cancelCanvasSelections()
 		}
 	case 0x0020: // WM_SETCURSOR
-		if wParam == hwnd && uint16(lParam) == 1 && (a.setGuideCursor() || a.setCanvasCursor()) {
+		if wParam == hwnd && uint16(lParam) == 1 && (a.readerPanCursor() || a.setGuideCursor() || a.setCanvasCursor()) {
 			return 1
 		}
 	case 0x002c: // WM_MEASUREITEM
@@ -480,7 +483,11 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.paint(hwnd)
 			return 0
 		}
+	case 0x0008: // WM_KILLFOCUS
+		a.pan.space = nil
+		a.endReaderPan()
 	case 0x0005: // WM_SIZE
+		a.endReaderPan()
 		a.closeFontPicker(-1)
 		if a.view != nil && wParam != 1 {
 			a.layout()
