@@ -17,7 +17,7 @@ func (s inlinePreviewState) accepts(revision uint64, generation, current int) bo
 }
 
 func inlinePreviewFits(zoom float64, x, y, w, h int) bool {
-	return zoom > 0 && zoom <= 64 && x >= 0 && y >= 0 && w > 0 && h > 0 &&
+	return zoom > 0 && zoom <= 256 && x >= 0 && y >= 0 && w > 0 && h > 0 &&
 		w <= 4096 && h <= 4096 && w*h <= 4<<20
 }
 

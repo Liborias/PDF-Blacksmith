@@ -68,7 +68,7 @@ func TestReadingZoomUsesPercentLimitsWithoutJumpingFromAnExtremeFit(t *testing.T
 	if got := stepReadingZoom(actual, -50, dpi); got != actual*0.30 {
 		t.Fatalf("minimum manual scale = %g", got)
 	}
-	if got := stepReadingZoom(actual, 50, dpi); got != actual*9 {
+	if got := stepReadingZoom(actual, 50, dpi); got != actual*32 {
 		t.Fatalf("maximum manual scale = %g", got)
 	}
 	smallFit := actual * 0.20
@@ -187,6 +187,37 @@ func TestHeaderOptionalWidths(t *testing.T) {
 		}
 		if free >= 196 && (s == 0 || z == 0) {
 			t.Fatal("both controls should fit")
+		}
+	}
+}
+
+func TestReadingZoomDetailRange(t *testing.T) {
+	for _, dpi := range []int{96, 120, 144, 192, 240, 384, 480} {
+		actual := pixelsPerPDFPoint(dpi)
+		z := actual * 9
+		if stepReadingZoom(z, 1, dpi) <= z {
+			t.Fatal("old limit", dpi)
+		}
+		for range 20 {
+			z = stepReadingZoom(z, 1, dpi)
+		}
+		if z != 32*actual || z != readingPresetScale(9999, dpi) || z != readingPresetScale(headerZoomPresets[len(headerZoomPresets)-1], dpi) || stepReadingZoom(z, -1, dpi) >= z {
+			t.Fatal(dpi, z)
+		}
+		if stepReadingZoom(z*2, 1, dpi) != z*2 || stepReadingZoom(z*2, -1, dpi) <= z {
+			t.Fatal("extreme fit jumped")
+		}
+		for _, continuous := range []bool{false, true} {
+			pages := []pageSize{{595, 842}, {842, 595}}
+			old := layoutPages(pages, 1, continuous, actual*9, 18)
+			sheet, _ := old.position(1)
+			pt, ok := old.anchor(sheet.left+sheet.width*.7, sheet.top+sheet.height*.6)
+			next := layoutPages(pages, 1, continuous, z, 18)
+			x, y, restored := next.restore(pt, 417, 239)
+			got, found := next.anchor(x+417, y+239)
+			if !ok || !restored || !found || got.index != 1 || math.Abs(got.x-pt.x) > 1e-10 || math.Abs(got.y-pt.y) > 1e-10 {
+				t.Fatal(dpi, continuous, pt, got)
+			}
 		}
 	}
 }

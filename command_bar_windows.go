@@ -51,6 +51,7 @@ type commandBarControl struct {
 }
 
 type commandBar struct {
+ magnetRow rect
 	controls   []commandBarControl
 	openMenu   int
 	fitMode    readingZoomMode
@@ -76,6 +77,7 @@ var headerButtons = []commandBarButton{
 	{id: idHeaderLasso, label: uiCanvasLasso, symbol: "i-lasso"},
 	{id: idToggleLayoutGrid, label: uiShowLayoutGrid, symbol: "i-toggle_grid"},
 	{id: idToggleLayoutRulers, label: uiShowRulers, symbol: "i-toggle_rulers"},
+	{id: idMagnet, label: uiMagnetToggle, symbol: "i-snap_magnet"},
 	{id: idHeaderUndo, label: uiUndo, symbol: "i-undo", shortcut: "Ctrl+Z"},
 	{id: idHeaderRedo, label: uiRedo, symbol: "i-redo", shortcut: "Ctrl+Y"},
 	{id: idHeaderFlow, label: uiSwitchToContinuous, symbol: "i-view_pages"},
@@ -220,7 +222,7 @@ func (a *app) layoutCommandBar() {
 	}
 	// The HTML's optional order, omitting commands not implemented in the
 	// native bar yet. The emergency order is used only if icons alone overflow.
-	optional := []int{idHeaderHelpIcon, idHeaderSettings, idHeaderCollapseDocks, idHeaderFitWidth, idHeaderFitPage, idToggleLayoutRulers, idToggleLayoutGrid}
+	optional := []int{idHeaderHelpIcon, idHeaderSettings, idHeaderCollapseDocks, idHeaderFitWidth, idHeaderFitPage, idToggleLayoutRulers, idToggleLayoutGrid, idMagnet}
 	emergency := []int{idCompareOpen, idHeaderOverview, idHeaderActualSize, idHeaderFlow,
 		idHeaderThemeMode, idHeaderLasso, idHeaderRectangle, idHeaderHand, idReaderZoomOut, idReaderZoomIn,
 		idSearchTab, idHeaderSave, idHeaderTextCursor, idHeaderPointer}
@@ -366,7 +368,7 @@ func (a *app) updateCommandBar() {
 			setEnabled(control.handle, !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1))
 		case idHeaderFitPage:
 			setEnabled(control.handle, ready && (!v.overview || len(v.pageSelection)>0))
-		case idHeaderFlow, idHeaderOverview, idReaderZoomOut, idReaderZoomIn, idHeaderFitWidth, idHeaderActualSize, idSearchTab, idToggleLayoutGrid, idToggleLayoutRulers, idHeaderZoomPercent:
+		case idHeaderFlow, idHeaderOverview, idReaderZoomOut, idReaderZoomIn, idHeaderFitWidth, idHeaderActualSize, idSearchTab, idToggleLayoutGrid, idToggleLayoutRulers, idMagnet, idHeaderZoomPercent:
 			setEnabled(control.handle, ready)
 		case idHeaderEdit:
 			setEnabled(control.handle, ready)
@@ -461,6 +463,8 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 			active = !a.view.overview && a.view.fitMode == readingZoomFitWidth
 		case idHeaderActualSize:
 			active = !a.view.overview && a.view.fitMode == readingZoomActual
+		case idMagnet:
+			active = a.activeTab != nil && a.activeTab.snap.enabled
 		case idToggleLayoutGrid:
 			active = a.checked(a.layoutAids.grid)
 		case idToggleLayoutRulers:
@@ -598,6 +602,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idToggleDetails, a.uiText(uiProperties), !a.busy, a.effectiveRightDock().showsPrimary()), "")
 		sep()
 		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.detailsTab() == idLayoutAids && a.effectiveRightDock().showsPrimary()), "i-toggle_guides")
+		add(headerMenuItem{popupItem{label:a.uiText(uiMagnetMenu),magnetMenu:true,disabled:!ready||a.activeTab==nil||v.contentMove.pick.source!=0},a.showMagnetMenu},"i-snap_magnet")
 		add(run(idToggleLayoutGrid, a.uiText(layoutGridCaptionKey(a.checked(a.layoutAids.grid))), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
 		rulers := a.activeRulersRequested()
 		add(run(idToggleLayoutRulers, a.uiText(rulerCaption(rulers)), ready, ready && rulers), "i-toggle_rulers")
@@ -726,7 +731,8 @@ func (a *app) showHeaderMenu(id int) {
 		items[index] = entry.popupItem
 	}
 	anchor := a.headerControl(id)
-	a.commandBar.openMenu = id
+	a.commandBar.magnetRow=rect{}
+ a.commandBar.openMenu = id
 	invalidate(anchor)
 	choice := a.trackPopup(anchor, a.headerMenuWidth(id, entries), items, icons...)
 	a.commandBar.openMenu = 0
@@ -949,7 +955,7 @@ func headerToolbarGroup(id int) int {
 	switch id {
 	case idHeaderPointer, idHeaderTextCursor, idHeaderHand, idHeaderRectangle, idHeaderLasso:
 		return 1
-	case idToggleLayoutGrid, idToggleLayoutRulers:
+	case idToggleLayoutGrid, idToggleLayoutRulers, idMagnet:
 		return 2
 	case idHeaderFlow:
 		return 3

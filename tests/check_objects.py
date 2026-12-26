@@ -12,6 +12,21 @@ from pypdfium2 import PdfDocument
 from engine import UserError, dispatch
 
 
+def check_snap_nodes():
+    from types import SimpleNamespace
+    from object_edit import path_outline
+    with Pdf.new() as document:
+        page = document.add_blank_page()
+        page.Contents = document.make_stream(
+            b"0 0 m 2 4 6 8 10 0 c 12 4 15 0 v 18 2 20 0 y 0 0 l h 2 2 3 4 re S")
+        ops = parse_content_stream(page)
+        draw = SimpleNamespace(first=0, end=len(ops), matrix=(2, 0, 0, 1, 7, 9))
+        outline = path_outline(ops, draw, (0, 0, 100, 100))
+        assert outline["nodes"] == [(7, 9), (27, 9), (37, 9), (47, 9),
+                                    (11, 11), (17, 11), (17, 15), (11, 15)]
+        assert len(outline["contours"][0]) > len(outline["nodes"])
+
+
 def fixture(path):
     with Pdf.new() as document:
         page = document.add_blank_page(page_size=(420, 340))
@@ -1395,6 +1410,7 @@ def check_batch_group_members(work):
 
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="blacksmith-objects-") as directory:
+        check_snap_nodes()
         check_objects(Path(directory))
         check_image_crop(Path(directory))
         check_crop_motion(Path(directory))

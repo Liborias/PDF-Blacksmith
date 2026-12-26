@@ -31,6 +31,7 @@ func (e *objectEditor) selectionContains(pick textSelection, v *documentView) bo
 }
 
 type objectProbeState struct {
+ snapFlight, snapAttempt, snapGeneration int
 	model              *objectPage
 	source, generation int
 	next, flight       textSelection

@@ -28,6 +28,7 @@ type documentTab struct {
 	parkedProof parkedProofCache
 	parkedSearch *parkedSearch
 	restartSearch bool
+ snap snapOptions
  gridVisible bool
  rulerVisible bool // local presentation preference; UI activation follows paint
 }
@@ -100,6 +101,7 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 	}
 	a.activeTab = tab
  a.syncActiveGridState()
+ a.syncMagnet()
  a.syncActiveRulers()
 	v := a.view
 	v.resetDocumentForSwitch()

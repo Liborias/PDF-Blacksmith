@@ -33,19 +33,24 @@ func layoutGridSpacingLabels(unit measurementUnit, locale uiLocale) (major, mino
 type layoutGridTier uint8
 const (gridFine layoutGridTier=iota; gridSecondary; gridPrimary)
 
+// Shared by drawing and snapping. Round only when painting a pixel.
+func adaptiveGridPitch(pixels,points,gap float64,unit measurementUnit)(d [4]float64,scale float64,level int,step float64){
+ unit=unit.normalized()
+ d=layoutGridDivisions(unit)
+ scale=pixels/points*unit.pointsPerUnit()
+ if scale<=0||!measurementFinite(scale){return}
+ gap=max(1,gap)
+ for i:=1;i<len(d);i++{if d[i]*scale>=gap{level=i}}
+ step=d[level]*scale
+ if step<gap{step*=math.Ceil(gap/step)}
+ return
+}
+
 func visitAdaptiveLayoutGridLines(start,end,clipStart,clipEnd int32,pagePoints,minimumGap float64,unit measurementUnit,visit func(int32,layoutGridTier)){
  if start>=end||pagePoints<=0||!measurementFinite(pagePoints)||!measurementFinite(minimumGap){return}
  clipStart,clipEnd=max(start+1,clipStart),min(end,clipEnd)
  if clipStart>=clipEnd{return}
- unit=unit.normalized()
- d:=layoutGridDivisions(unit)
- scale:=(float64(end)-float64(start))/pagePoints*unit.pointsPerUnit()
- if scale<=0||!measurementFinite(scale){return}
- minimumGap=max(1,minimumGap)
- level:=0
- for i:=1;i<len(d);i++{if d[i]*scale>=minimumGap{level=i}}
- step:=d[level]*scale
- if step<minimumGap{step*=math.Ceil(minimumGap/step)}
+ d,scale,level,step:=adaptiveGridPitch(float64(end)-float64(start),pagePoints,minimumGap,unit)
  if step<=0||!measurementFinite(step){return}
 
  origin:=float64(start)

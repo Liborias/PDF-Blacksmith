@@ -34,11 +34,16 @@ func readingZoomScale(mode readingZoomMode, current, width, height, margin float
 	return min(fitWidth, max(0.02, (height-2*margin)/page.height))
 }
 
-// Preset values are from the approved HTML v3.26 zoom dropdown.
-var headerZoomPresets = [...]int{30, 50, 65, 75, 90, 100, 110, 125, 150, 160}
+const (
+	minReadingPercent = 30
+	maxReadingPercent = 3200
+)
+
+// Retain the original toolbar choices and extend them for detail work.
+var headerZoomPresets = [...]int{30, 50, 65, 75, 90, 100, 110, 125, 150, 160, 200, 400, 800, 900, 1200, 1600, 2400, maxReadingPercent}
 
 func readingPresetScale(percent, dpi int) float64 {
-	return pixelsPerPDFPoint(dpi) * (float64(min(900, max(30, percent))) / 100)
+	return pixelsPerPDFPoint(dpi) * (float64(min(maxReadingPercent, max(minReadingPercent, percent))) / 100)
 }
 
 // The available space excludes menus, existing icons, and outer padding.
@@ -56,9 +61,9 @@ func headerOptionalWidths(free, gap, searchMin, searchMax, zoomSize int) (search
 }
 
 func stepReadingZoom(current, steps float64, dpi int) float64 {
-	actual := pixelsPerPDFPoint(dpi)
+	low, high := readingPresetScale(minReadingPercent, dpi), readingPresetScale(maxReadingPercent, dpi)
 	// Fit modes may need to go beyond the manual range to show an entire page.
-	return min(max(current*math.Pow(1.2, steps), min(current, actual*0.30)), max(current, actual*9))
+	return min(max(current*math.Pow(1.2, steps), min(current, low)), max(current, high))
 }
 
 func stepThumbnailZoom(scale, delta, remainder int) (int, int) {

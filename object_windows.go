@@ -73,6 +73,7 @@ type objectEditRequest struct {
 }
 
 type pdfObject struct {
+ CombCells int `json:"comb_cells,omitempty"`
 	Caption bool `json:"caption,omitempty"`
 	TextGroup bool `json:"text_group,omitempty"`
 	Token     int
@@ -96,6 +97,7 @@ type pdfImageMask struct {
 }
 
 type objectOutline struct {
+ Nodes []textPoint
 	Contours  [][]textPoint
 	Margin    textPoint
 	Rectangle bool
@@ -414,6 +416,7 @@ func (v *documentView) scheduleObjects() bool {
 			return true
 		}
 	}
+	if v.scheduleSnapProbe(){return true}
 	if v.secondary || a.mode != idObjectsTab || a.busy || e.pick.source == 0 || e.pick.generation != v.generation {
 		return false
 	}
@@ -453,6 +456,14 @@ func (v *documentView) finishObjects(job readerJob) {
 	}
 	if job.action == "object_probe" {
 		state := &v.objectProbe
+        if state.snapFlight != 0 {
+            source:=state.snapFlight
+            state.snapFlight=0
+            if job.objectPage==source && job.result.Status=="ok" && job.result.View!=nil && job.result.View.ObjectPage!=nil {
+                state.model,state.source,state.generation=job.result.View.ObjectPage,source,v.generation
+            }
+            return
+        }
 		pick := state.flight
 		state.flight = textSelection{}
 		if pick.source != job.objectPage || pick.generation != v.generation {

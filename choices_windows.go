@@ -32,6 +32,7 @@ type menuInfo struct {
 }
 
 type popupItem struct {
+ magnetMenu,checkbox bool
 	label, shortcut              string
 	checked, disabled, separator bool
 }
@@ -154,7 +155,14 @@ func (a *app) pickChoice(choice *choiceControl) int {
 }
 
 func (a *app) openChoice(choice *choiceControl) {
-	if index := a.pickChoice(choice); index >= 0 && (index != choice.index || choice.placeholder != "") {
+	if choice.notification == idTextFont && a.showFontPicker(choice) {
+		return
+	}
+	a.applyChoice(choice, a.pickChoice(choice))
+}
+
+func (a *app) applyChoice(choice *choiceControl, index int) {
+	if index >= 0 && (index != choice.index || choice.placeholder != "") {
 		width := a.preferredSettingsWidth()
 		chooseCombo(choice.handle, index)
 		a.command(choice.notification, 1)
@@ -262,7 +270,11 @@ func (a *app) drawPopup(item *buttonDraw) bool {
 	if int(item.itemData) <= len(a.popupIcons) {
 		icon = a.popupIcons[item.itemData-1]
 	}
-	a.paintPopupEntry(item.dc, item.bounds, a.popup[item.itemData-1], item.state&1 != 0, icon)
+	if a.popup[item.itemData-1].magnetMenu && item.state&1!=0{
+  var row rect
+  if ok,_,_:=user32.NewProc("GetMenuItemRect").Call(0,item.handle,item.itemData-1,uintptr(unsafe.Pointer(&row)));ok!=0{a.commandBar.magnetRow=row}
+ }
+ a.paintPopupEntry(item.dc, item.bounds, a.popup[item.itemData-1], item.state&1 != 0, icon)
 	return true
 }
 
@@ -284,8 +296,16 @@ func (a *app) paintPopupEntry(dc uintptr, bounds rect, entry popupItem, highligh
 		size := d(14)
 		drawUIIcon(dc, icon, int(bounds.left)+d(10), int(bounds.top+bounds.bottom)/2-size/2, size, style.ink, style.fill)
 	}
-	if entry.checked {
-		box := rect{bounds.left + int32(d(5)), bounds.top + int32(d(5)), bounds.left + int32(d(23)), bounds.bottom - int32(d(5))}
+	if entry.magnetMenu {
+  a.arrow(dc,int(bounds.right)-d(15),int(bounds.top+bounds.bottom)/2,style.ink)
+  bounds.right-=int32(d(22))
+ }
+ if entry.checkbox{
+  x,y,n:=bounds.left+int32(d(7)),(bounds.top+bounds.bottom)/2,int32(d(7))
+  for _,r:=range []rect{{x,y-n,x+2*n,y-n+1},{x,y+n-1,x+2*n,y+n},{x,y-n,x+1,y+n},{x+2*n-1,y-n,x+2*n,y+n}}{fillColor(dc,r,style.ink)}
+ }
+ if entry.checked {
+  box := rect{bounds.left + int32(d(5)), bounds.top + int32(d(5)), bounds.left + int32(d(23)), bounds.bottom - int32(d(5))}
 		if icon != "" {
 			box.left, box.right = bounds.right-int32(d(25)), bounds.right-int32(d(7))
 			bounds.right -= int32(d(24))

@@ -23,6 +23,15 @@ Schváleno uživatelem 1. 12. 2026: ChatGPT pokračuje v korekturách UI, tisku,
 - Audit existujícího převodu na křivky, doplnit bezpečný převod vybraného textu se zachováním geometrie a barvy. Rekonstrukce z křivek/rastru: analýza → OCR/rozpoznání → návrh fontu a metrik (proklad, řádkování, šířka, odstavce) → náhled → výslovné potvrzení. Sdílet rozpoznávací službu s OCR, zachovat původní grafiku do potvrzení; neslibovat vždy shodný font ani layout.
 
 ### C4 – geometrický SnapEngine
+
+**Priorita autora 26. 12. 2026 po výběru fontu a zvýšení zoomu.** Společný postup ve čtyřech funkčních krocích, každý zvlášť odsouhlasit. ChatGPT na chatgpt/ui-review spravuje Magnet, volby cílů, předání gest a vykreslení náhledu. Codex na codex/ui-palette-v6 řeší geometrii a testy výpočtu. Před kódováním společně upřesnit rozhraní nad souřadnicemi stránky, zdrojové body výběru, cíle, toleranci a vrácený posun s identitou cíle pro náhled. Do uživatelského rozhraní zapojovat jen prokazatelně funkční cíle. Integrovat pouze po souhlasu.
+
+1. Mřížka a vodítka. Přichycení k linkám obou os a průsečíkům, každý zdroj samostatně i v kombinaci. Viditelnost mřížky a její přichytávání mají nezávislé volby.
+2. Okraje a střed stránky, hrany objektů, středy stran a středy objektů.
+3. Účaří textu, uzly a rovnoměrné rozestupy.
+4. Textové rámy, formulářová pole a předěly podle dostupné geometrie, bez rozšiřování F1.
+
+U každé etapy ověřit, že náhled při tažení souhlasí s výslednou polohou, Escape nezmění dokument, Undo vrátí přesun a vypnutý Magnet ponechá původní volný pohyb i uložené volby. Testovat i nad 900 % a v obou oknech.
 - Až po připravené přesné geometrii, pravítkách/vodítkách a ovládání magnetu; koordinovat s ChatGPT. Cíle: účaří, hrany/středy objektů, uzly, vodítka, mřížka, okraje/střed stránky, rozestupy, rámy a widgety. Tolerance v obrazových px, převod do PDF bodů, CropBox/rotace/DPI, hysteréze, prostorový index a filtrování skrytých/zamčených cílů. Magnet zachová vybrané cíle i při vypnutí. Pracovní vodítka neukládat do tiskového PDF. Testy zoom/rotace, dual, drag a výkon.
 
 ### C5 – profesionální předtiskové jádro (B3)
