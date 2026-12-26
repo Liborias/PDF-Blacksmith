@@ -2022,3 +2022,16 @@ Výslovná žádost o EXE po opravě 297.14. UI 1e853b42b5bdbc7c9c78fc67dbc39d7c
 
 ### Další krok
 Ruční zkouška v EXE. Kliknout textovým kurzorem do prázdné plochy stránky, napsat první znak, chvíli počkat na náhled, dopsat text a kliknout jinam. Po uložení kopie ověřit další editaci. Stejně vyzkoušet tažený rámeček.
+
+## 26. 12. 2026 · 299.1 · hledání a historie písem
+
+Výslovná priorita mimo plán, výběr fontu v jednom funkčním kroku. [Změna 31e4e02f8d8f](https://github.com/Liborias/PDF-Blacksmith/commit/31e4e02f8d8f8dee1333d9a244b84d2548265b0f) na chatgpt/ui-review z aff4d633c480. Codex 40a1b3e77c30, integrace 214f5828535f beze změny. Před změnou rozdíl UI/Codex 296/44, bez otevřeného PR. Cizí nepublikované změny nelze ověřit.
+
+Jeden výběr rodiny písma v Textu pro systémové i dostupné vložené fonty. choices_windows.go a main_windows.go obsluhují otevření a vstup, inline_font_picker*.go filtr, posuvník panelů, kolečko, klávesnici, historii a testy, ui_text.go popisky CZ/EN. Při prázdném dotazu je nahoře až pět posledních potvrzených voleb v rámci běhu aplikace, nejnovější první, jen dostupné kombinace klíče a názvu. Psaní filtruje podle části názvu bez ohledu na velikost písmen. Escape ruší, Enter nebo kliknutí potvrzuje původní index. Bez změny zápisu PDF.
+
+Lokálně prošly go test -count=1 ./... a kompilace testů Windows x64 se zástupným runtime.zip. [Windows 39/39](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51962958408) včetně TestInlineFontHistoryAndFilter a TestInlineNativeFontPicker při 96/144/192 DPI. [Integrace PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51962958376) prošla včetně 115 testů a kontroly tisku. Ruční kontrola vzhledu a změny písma ve skutečném dokumentu v EXE zatím neproběhla. Nadále zbývá i ruční ověření vložení textu na prázdné místo z 297.14. Čítač 1/8, pracovní EXE nespouštěno, poslední společné adbd7bdbc16c. F1 pozastaveno.
+
+### Další krok k odsouhlasení
+300.1 · Zvýšit ruční zoom dokumentu z 900 % na navržených 3 200 % v jediném kroku. Prověřit Ctrl + kolečko, tlačítka, klávesnici a další přímé volby včetně duálního zobrazení, přesnost bodu pod kurzorem a paměťové limity dlaždic. Zachovat přizpůsobení stránky, miniatury a tiskový náhled. Hodnota 3 200 % je návrh, uživatel zadal přes 900 %.
+
+Poté Magnet dle doplněného [plánu C4](../CODEX_IMPLEMENTACNI_PLAN_v6.0.md), nejdřív mřížka a vodítka. Předání pro Codex je v plánu, jeho provedení zatím nepotvrzeno. Žádné sloučení ani změna cizí větve.
