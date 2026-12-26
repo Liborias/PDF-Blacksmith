@@ -2048,3 +2048,12 @@ Prošlo go test -count=1 ./..., kompilace Windows x64, [Windows 41/41](https://g
 
 ### Další krok
 300.2 · Výslovný doplněk uživatele při práci na zoomu. Umožnit posun přiblížené stránky v obou osách posuvníky a dočasnou Dlaní přes mezerník a levé tlačítko. Zachovat psaní, výběr, samotný mezerník a nezávislost pohledů. Poté C4.
+
+## 26. 12. 2026 · 300.2 · posun přiblížené stránky
+
+Uživatel doplnil požadavek na posuvníky a pomocnou klávesu s myší. [ba0c581e8cd7](https://github.com/Liborias/PDF-Blacksmith/commit/ba0c581e8cd7c07bf68b891d9ed74a9aeda84a96) z 603536f392bd pouze na chatgpt/ui-review. Codex 40a1b3e77c30, před krokem žádné otevřené PR. main_windows.go, reader_pan_windows.go, viewport_surface_windows.go a inline_reader_pan_windows_test.go. V každém pohledu se podle přesahu zobrazuje svislý a vodorovný posuvník s geometrií a barvami panelů. Překryv u okraje nemění výpočet zoomu. Kliknutí do dráhy posune jezdec, tažení lze dokončit mimo plátno. Mezerník na plátně + tažení levým tlačítkem posouvá obě osy bez přepnutí nástroje. Samostatný mezerník posouvá při uvolnění, v editaci zůstává mezerou. Stávající Dlaň i výběr prostředním tlačítkem zůstávají.
+
+Lokálně prošly go test -count=1 ./..., kompilace testů Windows x64 i tests/check_reader_layers.py (přesuny, změna rozměrů, rotace, formulářová pole a opětovné použití čtečky). [Windows 42/42](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51964179936) včetně TestInlineReaderPan (nativní zachycení myši, oba pohledy, oba směry, meze posuvníků, ochrana režimu a výběru) a TestInlineZoomTiles. [Integrace PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51964179910) včetně 115 testů prošla. Ručně v EXE zatím neověřeno. Příště zkontrolovat i překrytí okrajů při aktivním textovém poli, oba pohledy a fyzické tažení přes pravítko. Čítač 3/8, bez EXE, poslední společné adbd7bdbc16c, F1 nadále pozastaveno.
+
+### Další krok k odsouhlasení
+301.1 · Magnet pro mřížku a vodítka, první ze čtyř etap C4. Na UI větvi připravit nadřazený přepínač a nezávislé cíle s uchováním voleb, podle skutečné dostupnosti geometrie. S Codexem sjednotit předání zdrojových bodů výběru, kroků adaptivní mřížky, aktivních vodítek a tolerance v obrazových pixelech do výpočtu v PDF bodech. Codex zajišťuje výpočet včetně hysteréze, ChatGPT náhled a napojení tažení. Ověřit shodu náhledu s polohou po puštění, Escape, Undo, rotace a vysoký zoom. Bez samostatného souhlasu neslučovat větve. Předání požadavku v plánu neznamená, že už Codex provedl svoji část.
