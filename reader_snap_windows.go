@@ -1,0 +1,142 @@
+package main
+
+import "math"
+
+// Keep the mouse position raw for hit testing, drag thresholds and cancellation.
+// Preview and commit use the same subpixel correction in page coordinates.
+type moveSnap struct {
+	locks      [2]snapLock
+	correction textPoint
+	marks      [2]rect
+	pixels     point
+}
+
+func (s moveSnap) active() bool { return s.locks[0].active || s.locks[1].active }
+
+func snapGridLines(anchors [3]float64, extent, pixels, gap, tolerance float64, unit measurementUnit) []snapLine {
+	_, _, _, pitch := adaptiveGridPitch(pixels, extent, gap, unit)
+	if !rulerFinite(pitch) || pitch <= 0 {
+		return nil
+	}
+	step := pitch * extent / pixels
+	if !rulerFinite(step) || step <= 0 || !rulerFinite(tolerance) {
+		return nil
+	}
+	var lines []snapLine
+	for _, at := range anchors {
+		// Include neighbours inside the release radius. Never enumerate a whole page.
+		first := max(1, math.Ceil((at-1.5*tolerance)/step))
+		last := min(math.Ceil(pixels/pitch), math.Floor((at+1.5*tolerance)/step))
+		for n := first; n <= last && n*step < extent; n++ {
+			if math.Round(n*pitch) < pixels {
+				lines = append(lines, snapLine{at: n * step})
+			}
+		}
+	}
+	return lines
+}
+
+func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOptions, previous moveSnap) moveSnap {
+	m := &v.contentMove
+	var result moveSnap
+	if !opts.enabled || opts.omitGrid && opts.omitGuides || !raw.sameCanvasPage(m.pick) || m.resize.active() || m.rotate != nil || raw.source > len(v.sizes) || raw.source < 1 || raw.source > len(v.rotations) {
+		return result
+	}
+	var frame searchRect
+	for _, b := range m.bounds {
+		frame = unionPageRects(frame, b)
+	}
+	if !rulerRectValid(frame) {
+		return result
+	}
+	bounds := searchRect{float64(page.left), float64(page.top), float64(page.right), float64(page.bottom)}
+	size := v.pageDimensions(raw.source, raw.box)
+	if !rulerRectValid(bounds) || size.width <= 0 || size.height <= 0 {
+		return result
+	}
+	var lines [2][]snapLine
+	if !opts.omitGuides && !v.guides.hidden && !v.guides.locked {
+		b, u, rotation, valid := readerGeometryForPage(v.geometry, raw.source, raw.box)
+		p, ok := newLayoutRulerPageWithUnit(bounds, searchRect(b.bounds), rotation+v.rotations[raw.source-1], u)
+		if valid && ok && p.size == size && p.rotation == m.rotation && p.box == m.box {
+			for _, g := range v.guides.guides {
+				if g.Source != raw.source || !v.guides.visible(g) || !v.guides.editable(g) {
+					continue
+				}
+				axis, at, ok := guidePanelPhysicalCoordinate(g, p)
+				if ok {
+					lines[axis] = append(lines[axis], snapLine{at: at, guide: true})
+				}
+			}
+		}
+	}
+	clip := intersectInlineRect(page, v.viewport)
+	for axis, extent := range []float64{size.width, size.height} {
+		pixels := bounds[axis+2] - bounds[axis]
+		shift := raw.point[axis] - m.pick.point[axis]
+		lo, hi := (frame[axis]+shift)*extent, (frame[axis+2]+shift)*extent
+		anchors := [3]float64{lo, (lo + hi) / 2, hi}
+		tolerance := float64(max(2, v.app.scale(4))) * extent / pixels
+		if !opts.omitGrid {
+			lines[axis] = append(lines[axis], snapGridLines(anchors, extent, pixels, float64(v.app.scale(5)), tolerance, v.app.measurementUnit)...)
+		}
+		delta, lock := snapAxis(anchors, lines[axis], tolerance, previous.locks[axis])
+		if !lock.active {
+			continue
+		}
+		result.locks[axis] = lock
+		result.correction[axis] = delta / extent
+		offset := int32(math.Round(delta * pixels / extent))
+		coord := int32(bounds[axis] + math.Round(lock.line.at*pixels/extent))
+		if axis == 0 {
+			result.pixels.x = offset
+			if coord >= clip.left && coord < clip.right {
+				result.marks[axis] = rect{coord, clip.top, coord + 1, clip.bottom}
+			}
+		} else {
+			result.pixels.y = offset
+			if coord >= clip.top && coord < clip.bottom {
+				result.marks[axis] = rect{clip.left, coord, clip.right, coord + 1}
+			}
+		}
+	}
+	return result
+}
+
+func (v *documentView) invalidateSnap(s moveSnap) {
+	for _, r := range s.marks {
+		if r != (rect{}) {
+			v.invalidateOverlay(r)
+		}
+	}
+}
+func (v *documentView) updateMoveSnap(dragged bool, previous point) {
+	m := &v.contentMove
+	old := m.snap
+	var next moveSnap
+	if tab := v.app.activeTab; dragged && tab != nil && tab.snap.enabled && !v.secondary && m.rotate == nil && !m.resize.active() {
+		raw := v.textAt(m.end.x, m.end.y)
+		if page, source := v.textSheetAt(0, 0, m.pick.source); source != 0 {
+			next = v.resolveMoveSnap(raw, page, tab.snap, old)
+		}
+	}
+	if !old.active() && !next.active() {
+		return
+	}
+	if old != next || m.end != previous {
+		v.invalidateSnap(old)
+		v.invalidateSnap(next)
+		if page, source := v.textSheetAt(0, 0, m.pick.source); source != 0 {
+			v.invalidateDragArea(dragScreenBounds(page, m.paintBounds(), previous.x-m.start.x+old.pixels.x, previous.y-m.start.y+old.pixels.y))
+			if m.preview != nil {
+				v.invalidateDragArea(dragScreenBounds(page, m.coverage, 0, 0))
+			}
+		}
+		m.preview = nil
+		m.requested = false
+		// Invalidate only the obsolete drag raster, never its document generation.
+		v.moveSerial++
+		m.serial = v.moveSerial
+	}
+	m.snap = next
+}

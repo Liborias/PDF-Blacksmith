@@ -182,6 +182,10 @@ const (
 )
 
 var win32Translations = map[uiMessage]uiTranslation{
+	"win32.snap.gridHelp": {Czech: "Viditelnost mřížky a přichytávání k ní se nastavují nezávisle.", English: "Grid visibility and snapping to the grid are independent."},
+	"win32.snap.guides": {Czech: "Přichytit k vodítkům", English: "Snap to guides"},
+	"win32.snap.grid": {Czech: "Přichytit k mřížce", English: "Snap to grid"},
+	"win32.snap.help": {Czech: "Při přesunu se okraje a střed výběru přichytí k mřížce nebo k viditelným odemčeným vodítkům. Vypnutí magnetu zachová volbu cílů.", English: "When moving a selection, its edges and centre snap to the grid or visible unlocked guides. Turning off the magnet keeps the selected targets."},
 	"win32.font.filter": {Czech: "Hledat písmo…", English: "Search fonts…"},
 	"win32.font.recent": {Czech: "Naposledy použitá písma", English: "Recently used fonts"},
 	"win32.font.empty": {Czech: "Žádné odpovídající písmo", English: "No matching fonts"},

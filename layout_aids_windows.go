@@ -11,6 +11,7 @@ const (
 
 type layoutAidsPanel struct {
 	grid, rulers uintptr
+ magnet [3]uintptr
  guides nativeGuidePanel
  guideTab *documentTab
  guideScope guideInspectorScope
@@ -22,7 +23,7 @@ type layoutAidsPanel struct {
 
 func (a *app) buildLayoutAidsPanel() {
 	section:=a.beginPropertySection(uiLayoutGrid, 15, uiLayoutGridHelp)
-	section.detail=func()string{return a.uiText(uiMessage("win32.LayoutHelp.GridDetail"))+"\n\n"+a.uiText(uiMessage("win32.LayoutHelp.GridVisualOnly"))}
+	section.detail=func()string{return a.uiText(uiMessage("win32.LayoutHelp.GridDetail"))+"\n\n"+a.uiText(uiMessage("win32.snap.gridHelp"))}
 	a.layoutAids.grid = a.uiButton(uiShowLayoutGrid, idToggleLayoutGrid, 16, 43, 34, bsAutoCheck)
 	a.bindUIHelp(a.layoutAids.grid, layoutGridHelpKey(false))
 	a.addPropertyIconHelpRow(81, uiIconHelpGridDefault, []propertyIconHelpItem{
@@ -33,6 +34,7 @@ func (a *app) buildLayoutAidsPanel() {
  a.layoutAids.rulers=a.uiButton(uiShowRulers,idToggleLayoutRulers,16,169,34,bsAutoCheck)
  a.addPropertyIconHelpRow(207,uiMessage("win32.LayoutHelp.RulerDetail"),[]propertyIconHelpItem{{a.layoutAids.rulers,"i-toggle_rulers",uiMessage("win32.LayoutHelp.RulerDetail")}})
  a.syncActiveRulers()
+ a.buildMagnetPanel()
  a.buildGuidePanel()
 }
 

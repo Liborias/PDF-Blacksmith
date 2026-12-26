@@ -1,6 +1,7 @@
 package main
 
 type canvasContentMove struct {
+	snap        moveSnap
 	pick        textSelection
 	serial      uint64
 	start, end  point
@@ -162,7 +163,12 @@ func (v *documentView) canvasMoveTarget(pos point) textSelection {
 			return target
 		}
 	}
-	return v.textAt(pos.x, pos.y)
+	target := v.textAt(pos.x, pos.y)
+	if pos == m.end && m.snap.active() && target.sameCanvasPage(m.pick) {
+		target.point[0] += m.snap.correction[0]
+		target.point[1] += m.snap.correction[1]
+	}
+	return target
 }
 
 func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool {
@@ -180,6 +186,7 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 		wasDragged := m.activePixels(a.scale(4))
 		m.end = point{x, y}
 		dragged := m.activePixels(a.scale(4))
+		v.updateMoveSnap(dragged, previous)
 		if m.rotate != nil || m.resize.active() || m.preview == nil || dragged != wasDragged {
 			v.redrawContentDrag(previous)
 		}
@@ -207,6 +214,7 @@ func (v *documentView) canvasContentMovePointer(message uint32, x, y int32) bool
 			}
 			return true
 		}
+		v.invalidateSnap(m.snap)
 		m.dropped = true
 		user32.NewProc("ReleaseCapture").Call()
 		return v.commitCanvasContentMove(target)
@@ -218,6 +226,10 @@ func (v *documentView) commitCanvasContentMove(target textSelection) bool {
 	a, m := v.app, &v.contentMove
 	source := m.pick.source
 	edit, area := m.editAt(target.point)
+	if m.snap.active() && edit.Delta == (textPoint{}) {
+		v.cancelCanvasContentMove()
+		return true
+	}
 	status := uiMovingSelection
 	if m.rotate != nil {
 		status = uiRotatingSelection
@@ -256,6 +268,7 @@ func (v *documentView) cancelCanvasContentMove() bool {
 		return false
 	}
 	m := &v.contentMove
+	v.invalidateSnap(m.snap)
 	v.redrawContentDrag(m.end)
 	v.contentMove = canvasContentMove{}
 	v.dragging = false
@@ -383,6 +396,9 @@ func (v *documentView) redrawContentDrag(previous point) {
 			return
 		}
 		bounds := m.paintBounds()
+		if m.snap.active() {
+			v.invalidateDragArea(dragScreenBounds(page, bounds, m.end.x-m.start.x+m.snap.pixels.x, m.end.y-m.start.y+m.snap.pixels.y))
+		}
 		for _, cursor := range []point{m.start, previous, m.end} {
 			v.invalidateDragArea(dragScreenBounds(page, bounds, cursor.x-m.start.x, cursor.y-m.start.y))
 		}
@@ -414,10 +430,15 @@ func (v *documentView) paintCanvasContentMove(dc uintptr) {
 	saved, _, _ := gdi32.NewProc("SaveDC").Call(dc)
 	defer gdi32.NewProc("RestoreDC").Call(dc, saved)
 	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(clip.left), uintptr(clip.top), uintptr(clip.right), uintptr(clip.bottom))
-	dx, dy := m.end.x-m.start.x, m.end.y-m.start.y
+	dx, dy := m.end.x-m.start.x+m.snap.pixels.x, m.end.y-m.start.y+m.snap.pixels.y
 	if m.preview != nil {
 		area := dragScreenBounds(page, m.coverage, 0, 0)
 		drawBitmap(dc, m.preview, int(area.left), int(area.top), int(area.right-area.left), int(area.bottom-area.top))
+	}
+	if !m.dropped && m.snap.active() {
+		for _, mark := range m.snap.marks {
+			if mark != (rect{}) { fillColor(dc, mark, selectionColor) }
+		}
 	}
 	if m.rotate != nil {
 		if !m.dropped {

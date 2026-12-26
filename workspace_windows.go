@@ -968,6 +968,7 @@ func (a *app) loadDocument(path, password string, info os.FileInfo) {
 }
 
 func (a *app) command(id, notification int) {
+ if notification==0 && a.magnetCommand(id){return}
  if a.guideContextStripCommand(id,notification){return}
  if a.guidePanelCommand(id,notification){return}
 	if a.inlineFileCommand(id,notification) || a.inlineViewCommand(id,notification) { return }
@@ -1707,6 +1708,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 		}
 		return true
 	}
+	if a.magnetShortcut(msg){return true}
 	if a.guideInspectorEscape(msg){return true}
 	if a.footerPageInput(msg) { return true }
 	if msg.wParam==0x0d && a.comparisonSearchChanged(msg.window) {return true}
