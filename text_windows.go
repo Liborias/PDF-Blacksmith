@@ -658,8 +658,11 @@ func (a *app) inlineBlockRequest(frame *inlineTextFrame, style inlineTextStyle) 
 			}
 		}
 	}
-	a.preserveInlineRotation(frame, &block)
-	block.Selection = a.inlineGlyphSelection(frame)
+	// A new point or paragraph frame has no source glyphs. Keep its page axes.
+	if frame.newBounds == nil {
+		a.preserveInlineRotation(frame, &block)
+		block.Selection = a.inlineGlyphSelection(frame)
+	}
 	return &textEditRequest{Font: style.font, Size: style.size, Insert: frame.newBounds != nil,
 		Bold: style.bold, Italic: style.italic, Underline: style.underline, Block: block}
 }
