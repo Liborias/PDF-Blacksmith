@@ -2031,6 +2031,10 @@ Jeden výběr rodiny písma v Textu pro systémové i dostupné vložené fonty.
 
 Lokálně prošly go test -count=1 ./... a kompilace testů Windows x64 se zástupným runtime.zip. [Windows 39/39](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51962958408) včetně TestInlineFontHistoryAndFilter a TestInlineNativeFontPicker při 96/144/192 DPI. [Integrace PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51962958376) prošla včetně 115 testů a kontroly tisku. Ruční kontrola vzhledu a změny písma ve skutečném dokumentu v EXE zatím neproběhla. Nadále zbývá i ruční ověření vložení textu na prázdné místo z 297.14. Čítač 1/8, pracovní EXE nespouštěno, poslední společné adbd7bdbc16c. F1 pozastaveno.
 
+### 26. 12. 2026 · doplnění 297.14 po ruční zkoušce adbd7bdbc16c
+
+Uživatel mohl psát na prázdném místě, jednou pak nešlo opustit editaci ani přepnout nástroj. Po zavření a opětovném spuštění se problém neopakoval. Příčina ani konflikt nepotvrzeny. [Test 2625a3f16344](https://github.com/Liborias/PDF-Blacksmith/commit/2625a3f16344e3d2c22af47eb2caa47a96aea6c9) kontroluje zadávání přes RichEdit, hodnoty ovládacích prvků a přípravu požadavku, nikoli celý asynchronní přechod na jiný nástroj. [Windows 40/40](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51963386693). Samostatný zápis a opětovné načtení A, Čaj a Ahoj světe na kopiích obou vzorových PDF prošly. Bez změny chování editoru, čítače nebo sestavení. Při opakování zjistit předchozí sled akcí, stavovou zprávu a zda lze dál psát.
+
 ### Další krok k odsouhlasení
 300.1 · Zvýšit ruční zoom dokumentu z 900 % na navržených 3 200 % v jediném kroku. Prověřit Ctrl + kolečko, tlačítka, klávesnici a další přímé volby včetně duálního zobrazení, přesnost bodu pod kurzorem a paměťové limity dlaždic. Zachovat přizpůsobení stránky, miniatury a tiskový náhled. Hodnota 3 200 % je návrh, uživatel zadal přes 900 %.
 
