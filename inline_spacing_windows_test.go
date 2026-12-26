@@ -55,6 +55,16 @@ func TestInlineMagnetDimensions(t *testing.T) {
 				t.Fatal(rot, px, got)
 			}
 			reset()
+			// A node at the exact centre must keep the equal-gap overlay.
+			idx := v.moveObjectTargets(snapOptions{nodes: true, gaps: true}, pageSize{200, 200})
+			xy := pdfPointToText(textPoint{50, 150}, box, rot)
+			idx.points = append(idx.points, snapPoint{xy[0] * 200, xy[1] * 200, snapNode})
+			idx.prepare()
+			got = v.resolveMoveSnap(raw, v.viewport, snapOptions{enabled: true, omitGrid: true, gaps: true, nodes: true}, moveSnap{})
+			if got.marker == (rect{}) || got.gaps[k] == (gapPlan{}) {
+				t.Fatal("missing coincident dimensions", got)
+			}
+			reset()
 			v.contentMove.text = []glyphSelection{{Token: 3, Glyphs: []int{0}}}
 			k = 1 - k
 			raw = pick

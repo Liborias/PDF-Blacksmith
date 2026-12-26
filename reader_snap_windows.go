@@ -112,9 +112,9 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 				}
 			}
 			if opts.gaps {
-				d, c, plan := idx.equalGap(axis, all, tol[axis], previous.locks[axis])
+				d, c, _ := idx.equalGap(axis, all, tol[axis], previous.locks[axis])
 				if prefer(d, c) {
-					delta, lock, result.gaps[axis] = d, c, plan
+					delta, lock = d, c
 					result.refs[axis] = searchRect{}
 				}
 			}
@@ -150,6 +150,17 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 	}
 	if result.active() {
 		result.page, result.size = page, size
+		// Dimension the final position, even when a coincident point or guide won.
+		if opts.gaps && idx != nil {
+			for k, extent := range [2]float64{size.width, size.height} {
+				for i := range all[k] {
+					all[k][i] += result.correction[k] * extent
+				}
+			}
+			for k := range all {
+				_, _, result.gaps[k] = idx.equalGap(k, all, 1e-8, snapLock{})
+			}
+		}
 	}
 	if pair[0].active {
 		result.refs[0] = idx.refs[snapPoint{pair[0].line.at, pair[1].line.at, pair[0].line.kind}]
