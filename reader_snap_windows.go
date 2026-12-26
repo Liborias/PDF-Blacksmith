@@ -5,6 +5,10 @@ import "math"
 // Keep the mouse position raw for hit testing, drag thresholds and cancellation.
 // Preview and commit use the same subpixel correction in page coordinates.
 type moveSnap struct {
+	page       rect
+	size       pageSize
+	refs       [2]searchRect
+	gaps       [2]gapPlan
 	marker     rect
 	locks      [2]snapLock
 	correction textPoint
@@ -97,6 +101,27 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 	for axis, extent := range []float64{size.width, size.height} {
 		pixels := bounds[axis+2] - bounds[axis]
 		delta, lock := snapAxis(all[axis], lines[axis], tol[axis], previous.locks[axis])
+		if idx != nil && !pair[axis].active {
+			prefer := func(d float64, c snapLock) bool {
+				return c.active && (!lock.active || c == previous.locks[axis] || lock != previous.locks[axis] && (math.Abs(d) < math.Abs(delta) || math.Abs(d) == math.Abs(delta) && !lock.line.guide))
+			}
+			if opts.baselines {
+				d, c, b := idx.baseline(axis, all, (raw.point[axis]-m.pick.point[axis])*extent, tol[axis], previous.locks[axis])
+				if prefer(d, c) {
+					delta, lock, result.refs[axis] = d, c, b
+				}
+			}
+			if opts.gaps {
+				d, c, plan := idx.equalGap(axis, all, tol[axis], previous.locks[axis])
+				if prefer(d, c) {
+					delta, lock, result.gaps[axis] = d, c, plan
+					result.refs[axis] = searchRect{}
+				}
+			}
+			if lock.line.kind == snapEdge {
+				result.refs[axis] = idx.edgeFrame(axis, lock.line.at, all[1-axis][1])
+			}
+		}
 		if pair[axis].active {
 			lock = pair[axis]
 			delta = lock.line.at - all[axis][lock.anchor]
@@ -123,6 +148,12 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 			}
 		}
 	}
+	if result.active() {
+		result.page, result.size = page, size
+	}
+	if pair[0].active {
+		result.refs[0] = idx.refs[snapPoint{pair[0].line.at, pair[1].line.at, pair[0].line.kind}]
+	}
 	if pair[0].active && result.marks[0] != (rect{}) && result.marks[1] != (rect{}) {
 		x, y := result.marks[0].left, result.marks[1].top
 		r := int32(max(4, v.app.scale(5)))
@@ -132,6 +163,10 @@ func (v *documentView) resolveMoveSnap(raw textSelection, page rect, opts snapOp
 }
 
 func (v *documentView) invalidateSnap(s moveSnap) {
+	if s.refs != ([2]searchRect{}) || s.gaps != ([2]gapPlan{}) {
+		v.invalidateOverlay(v.viewport)
+		return
+	}
 	if s.marker != (rect{}) {
 		v.invalidateOverlay(s.marker)
 		return

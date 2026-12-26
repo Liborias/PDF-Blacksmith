@@ -76,6 +76,7 @@ type pdfImageMask struct {
 }
 
 type objectOutline struct {
+ Nodes []textPoint
 	Contours  [][]textPoint
 	Margin    textPoint
 	Rectangle bool

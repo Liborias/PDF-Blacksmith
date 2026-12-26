@@ -145,6 +145,7 @@ type textEditRequest struct {
 }
 
 type textProbeState struct {
+ snapFlight,snapAttempt,snapGeneration int
 	model              *textPage
 	source, generation int
 	next, flight       textSelection
@@ -193,7 +194,8 @@ func (v *documentView) requestNativeText(pick textSelection) {
 func (v *documentView) scheduleNativeText() bool {
 	p := &v.nativeText
 	pick := p.next
-	if pick.source == 0 || v.app.busy {
+	if pick.source==0{return v.scheduleBaselineProbe()}
+ if v.app.busy {
 		return false
 	}
 	p.next = textSelection{}
@@ -209,7 +211,15 @@ func (v *documentView) scheduleNativeText() bool {
 
 func (v *documentView) finishNativeText(job readerJob) {
 	p := &v.nativeText
-	pick := p.flight
+	if p.snapFlight!=0{
+  source:=p.snapFlight
+  p.snapFlight=0
+  if job.generation==v.generation&&p.snapGeneration==v.generation&&job.result.Status=="ok"&&job.result.View!=nil&&job.result.View.TextPage!=nil{
+   p.model,p.source,p.generation=job.result.View.TextPage,source,v.generation
+  }
+  return
+ }
+ pick := p.flight
 	p.flight = textSelection{}
 	if job.generation != v.generation || pick.generation != v.generation || pick.source == 0 {
 		return

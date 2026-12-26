@@ -13,6 +13,9 @@ const (
 	snapEdge
 	snapSide
 	snapCentre
+	snapNode
+	snapBaseline
+	snapGap
 )
 
 type snapPoint struct {
@@ -20,11 +23,17 @@ type snapPoint struct {
 	kind snapKind
 }
 type moveTargets struct {
+	boxes  []searchRect
+	refs   map[snapPoint]searchRect
+	bases  [2][]baselineTarget
+	moving [2][]float64
 	edges  [2][]float64
 	points []snapPoint
 }
 
 func (idx *moveTargets) add(b searchRect, edges, sides, centre bool) {
+	idx.boxes = append(idx.boxes, b)
+	start := len(idx.points)
 	x, y := (b[0]+b[2])/2, (b[1]+b[3])/2
 	if edges {
 		for i := range idx.edges {
@@ -37,8 +46,21 @@ func (idx *moveTargets) add(b searchRect, edges, sides, centre bool) {
 	if centre {
 		idx.points = append(idx.points, snapPoint{x, y, snapCentre})
 	}
+	for _, pt := range idx.points[start:] {
+		idx.remember(pt, b)
+	}
+}
+func (idx *moveTargets) remember(p snapPoint, b searchRect) {
+	if idx.refs == nil {
+		idx.refs = make(map[snapPoint]searchRect)
+	}
+	idx.refs[p] = b
 }
 func (idx *moveTargets) prepare() {
+	for k, b := range idx.bases {
+		sort.Slice(b, func(i, j int) bool { return b[i].at < b[j].at })
+		sort.Float64s(idx.moving[k])
+	}
 	for _, a := range idx.edges {
 		sort.Float64s(a)
 	}

@@ -9,6 +9,9 @@ const (
 	idObjectEdgesSnap
 	idSideCentresSnap
 	idObjectCentresSnap
+	idBaselineSnap
+	idNodeSnap
+	idGapSnap
 )
 const (
 	uiMagnetTitle  uiMessage = "ui.prichytavani.magnet.76a89238ea"
@@ -18,13 +21,14 @@ const (
 // Zero value keeps free dragging until explicitly enabled. Both targets
 // are available by default, independent of the visibility of the grid.
 type snapOptions struct {
+	baselines, nodes, gaps                                         bool
 	enabled, omitGrid, omitGuides                                  bool
 	pageEdges, pageCentre, objectEdges, sideCentres, objectCentres bool
 }
 
 func (a *app) buildMagnetPanel() {
 	a.beginPropertySection(uiMagnetTitle, 267, "win32.snap.help")
-	for i, key := range []uiMessage{"ui.zapnout.prichytavani.fe110549c2", "win32.snap.grid", "win32.snap.guides", "win32.snap.pageEdges", "win32.snap.pageCentre", "win32.snap.objectEdges", "win32.snap.sideCentres", "win32.snap.objectCentres"} {
+	for i, key := range []uiMessage{"ui.zapnout.prichytavani.fe110549c2", "win32.snap.grid", "win32.snap.guides", "win32.snap.pageEdges", "win32.snap.pageCentre", "win32.snap.objectEdges", "win32.snap.sideCentres", "win32.snap.objectCentres", "win32.snap.baselines", "win32.snap.nodes", "win32.snap.gaps"} {
 		h := a.uiButton(key, idMagnet+i, 16, 297+i*34, 282, bsAutoCheck)
 		a.layoutAids.magnet[i] = h
 		a.bindUIHelp(h, "win32.snap.help")
@@ -37,7 +41,7 @@ func (a *app) syncMagnet() {
 	if a.activeTab != nil {
 		opts = a.activeTab.snap
 	}
-	for i, value := range []bool{opts.enabled, !opts.omitGrid, !opts.omitGuides, opts.pageEdges, opts.pageCentre, opts.objectEdges, opts.sideCentres, opts.objectCentres} {
+	for i, value := range []bool{opts.enabled, !opts.omitGrid, !opts.omitGuides, opts.pageEdges, opts.pageCentre, opts.objectEdges, opts.sideCentres, opts.objectCentres, opts.baselines, opts.nodes, opts.gaps} {
 		if h := a.layoutAids.magnet[i]; h != 0 {
 			a.setChecked(h, value)
 		}
@@ -48,7 +52,7 @@ func (a *app) syncMagnet() {
 }
 
 func (a *app) magnetCommand(id int) bool {
-	if id < idMagnet || id > idObjectCentresSnap {
+	if id < idMagnet || id > idGapSnap {
 		return false
 	}
 	if a.activeTab == nil || a.busy || a.view == nil || !a.view.ready() || a.view.contentMove.pick.source != 0 {
@@ -70,6 +74,12 @@ func (a *app) magnetCommand(id int) bool {
 		o.objectEdges = !o.objectEdges
 	case idSideCentresSnap:
 		o.sideCentres = !o.sideCentres
+	case idBaselineSnap:
+		o.baselines = !o.baselines
+	case idNodeSnap:
+		o.nodes = !o.nodes
+	case idGapSnap:
+		o.gaps = !o.gaps
 	case idObjectCentresSnap:
 		o.objectCentres = !o.objectCentres
 	}

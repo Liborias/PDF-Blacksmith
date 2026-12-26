@@ -216,6 +216,7 @@ def path_outline(operators, draw, bounds):
         u, v = point
         return a*u+c*v+x, b*u+d*v+y
 
+    nodes = []
     contours, current, pen = [], [], (0., 0.)
     paint = str(entries[-1].operator)
     close = paint not in {"S", "s"}
@@ -225,6 +226,7 @@ def path_outline(operators, draw, bounds):
             if close:
                 current.append(current[0])
             contours.append([transformed(point) for point in current])
+            nodes.extend(transformed(point) for point in vertices)
 
     for entry in entries[:-1]:
         name = str(entry.operator)
@@ -233,14 +235,17 @@ def path_outline(operators, draw, bounds):
             end_path()
             pen = values
             current = [pen]
+            vertices = [pen]
         elif name == "re":
             end_path()
             u, v, w, h = values
             pen = (u, v)
             current = [pen, (u+w, v), (u+w, v+h), (u, v+h), pen]
+            vertices = current[:4]
         elif name == "l":
             pen = values
             current.append(pen)
+            vertices.append(pen)
         elif name == "h" and current:
             pen = current[0]
             current.append(pen)
@@ -250,6 +255,7 @@ def path_outline(operators, draw, bounds):
             second = goal if name == "y" else values[-4:-2]
             current.extend(cubic_samples(start, first, second, goal))
             pen = goal
+            vertices.append(goal)
         if len(current) > 320:
             return None
     if paint in {"s", "b", "b*"} and current:
@@ -263,7 +269,7 @@ def path_outline(operators, draw, bounds):
               max(0., min(ys)-bounds[1], bounds[3]-max(ys)))
     axis_aligned_rectangle = (len(entries) == 2 and str(entries[0].operator) == "re"
                               and close and (a == d == 0 or b == c == 0))
-    return {"contours": contours, "margin": margin, "rectangle": axis_aligned_rectangle}
+    return {"nodes": list(dict.fromkeys(nodes)), "contours": contours, "margin": margin, "rectangle": axis_aligned_rectangle}
 
 
 def movable_widgets(page):
