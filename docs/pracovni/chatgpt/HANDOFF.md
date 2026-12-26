@@ -2082,3 +2082,15 @@ Schváleno „ok“. [9cd4712d3d5d](https://github.com/Liborias/PDF-Blacksmith/c
 
 ### Další krok k odsouhlasení
 301.3 · Třetí etapa C4. Rozšířit Magnet při přesunu o samostatně volitelná účaří textu, uzly vektorových cest a rovnoměrné rozestupy mezi objekty. Prověřit zdrojovou geometrii s Codexem, rozlišit náhledy, otestovat přesnost, rotace, přiblížení a výkon. Bez zásahu do cizí větve.
+
+
+## 26. 12. 2026 · 301.3 · Magnet, rozestupy a dočasné zvýraznění
+
+Schváleno „ok“ a výslovný doplněk pro kóty. Na chatgpt/ui-review z 672373173b71 [b80f1d722070](https://github.com/Liborias/PDF-Blacksmith/commit/b80f1d7220705d921b12644a662ca49fed8d1877) a oprava souběhu [125a87e40b40](https://github.com/Liborias/PDF-Blacksmith/commit/125a87e40b40e72d8ef71a00568058821d33686b). Codex ověřil zdroje geometrie bez zápisu, codex/ui-palette-v6 40a1b3e77c30 nezměněna. Bez merge.
+
+- Tři nezávislé cíle v Pomůckách rozvržení. Účaří vodorovných a svislých řádků včetně korekce horního/dolního indexu a posunu, vynechání šikmých řádků. Pasivní text_probe bez změny výběru. Skutečné konce úseků a rohy z path_outline v object_edit.py, bez vzorků křivek a masek. Platí dosavadní limity dostupnosti obrysů. Při integraci zkontrolovat změny v object_windows.go a text_document_windows.go.
+- reader_spacing.go a reader_*snap*, reader_targets_windows.go. Mezery hran mezi sousedy i pokračování řady v obou osách se společným příčným překryvem. Zvýraznění referenčních rámečků, plná značka uzlu, dvojice kót s hodnotou v aktuálních jednotkách, při kolizi popisků pouze jeden. Počítáno z konečné polohy i při souběhu s bodem. Jen kresba při tažení v hlavním pohledu, uvolnění i zrušení mažou překryv podle kontroly kódu. Bez zápisu značek do PDF.
+- Prošly Go testy, překlad testů Windows, check_reader_layers.py, check_objects.py včetně uzlů c/v/y/re, čtyři check_page_geometry.py. Výpočet kandidátů mezer 10 000 objektů v obou osách 33,15 µs bez alokací, bez vykreslení a následné kontroly finální polohy. [Integrace 115 testů](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51982134673) na b80f1d722070, [Windows 48 testů](https://github.com/Liborias/PDF-Blacksmith/actions/runs/51982237542) na 125a87e40b40 včetně TestInlineMagnetDimensions, čtyř rotací, vysokého zoomu i souběhu. Ruční vzhled, Esc, puštění a Undo v EXE neověřeny. Čítač 6/8. Bez EXE, poslední společné adbd7bdbc16c, F1 pozastaveno.
+
+### Další krok výslovně zadaný uživatelem
+301.3a · V horním Zobrazení přidat rozbalovací Přichytávání s vícenásobným výběrem cílů. Synchronizovat s panelem a magnetem podle počtu zaškrtnutých možností. Poté zbývá 301.4.
