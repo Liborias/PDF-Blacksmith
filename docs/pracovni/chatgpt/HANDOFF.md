@@ -2284,3 +2284,14 @@ Schváleno „ok“. [Kód c7f2d18b9755](https://github.com/Liborias/PDF-Blacksm
 
 ### Další krok ke schválení
 310 – přetahování samostatných objektů a celých skupin před a za jinou položku i mezi skupinami se zachováním vnitřní hierarchie. Ověřit shodu panelu a pořadí kresby po uložení a otevření, ochranu zámků i zákaz přesunu do vlastního potomka. Samostatně poté 311 zkratky a 312 ikony dle zadání u kroku 307.
+
+## 27. 12. 2026 · 310 · Přetahování v panelu Vrstvy
+
+Na žádost autora pokračovat v rozpracovaném kroku. [Kód 264dcad2c908](https://github.com/Liborias/PDF-Blacksmith/commit/264dcad2c908a1fe8d0ccdebbcbee2080aa67cae) z 1114ba8a2741 na chatgpt/ui-review. Codex d14982a9d6f2, bez otevřeného PR, bez integrace.
+- Horní a dolní okraj řádku vkládají nad a pod položku, střed skupiny dovnitř. Přesun celých skupin, objektů i společného výběru sourozenců mezi skupinami. Panel ukazuje pořadí kresby odzadu, nejvýše je poslední kreslený objekt. Cesta a nové identifikátory členů se předávají historii výběru.
+- layer_move.py mění dotčený rozsah ve společném rodiči, kopíruje upravené výskyty sdílených skupin a zachovává vnoření. Při vyjmutí posledního člena odstraní prázdnou skupinu. Odmítá cykly, zamčené a skryté překážky, nebezpečné hranice grafického stavu a neoddělitelné části textu. Text lze přetahovat jako samostatný blok BT…ET s jediným Tj/TJ a vlastním Tf.
+- Prošly tests/check_objects.py, tests/check_reader_layers.py a go test . v pracovním prostředí. Kontroly zahrnují načtení uloženého stromu, obraz PDFium proti referenci, sdílené transformované skupiny, nezměněnou druhou stránku, zámky zdroje, cíle i předků, zákaz přesunu do potomka a odmítnutí části textu. Kompilace testů Windows x64 prošla na místním základu, všech 11 změněných souborů ověřeno proti commitu. GitHub při kontrole nehlásil běh Actions. Nativní test LISTBOX, gesta myší, Undo/Redo a dřívější kontrola vodítek zbývají ve Windows.
+- Čítač 7/8. Pracovní EXE nesestaveno, poslední a367c18ca105. F1 pozastaveno.
+
+### Další krok ke schválení
+311 – Ctrl+Page Up/Down posune výběr o jednu pozici dopředu/dozadu, Shift+Page Up/Down na začátek/konec pořadí u stejného rodiče. Ověřit vícečetný výběr, zámky a zachování běžného stránkování mimo kontext výběru. Poté zvlášť 312 společné ikony Seskupit a Rozdělit v horní liště a panelu Objekty. Po osmi krocích nepřerušovat rozpracovaný celek sestavením.
