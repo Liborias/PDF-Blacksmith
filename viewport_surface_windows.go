@@ -92,6 +92,11 @@ func (v *documentView) invalidateRasterArea(bounds rect) {
 }
 
 func (v *documentView) invalidateOverlay(bounds rect) {
+ if v.rulerStrips.visible && bounds==v.viewport {
+  for _,strip:=range []rect{nativeRulerRect(v.rulerStrips.horizontal),nativeRulerRect(v.rulerStrips.vertical)}{
+   winInvalidate.Call(v.app.window,uintptr(unsafe.Pointer(&strip)),0)
+  }
+ }
 	winInvalidate.Call(v.app.window, uintptr(unsafe.Pointer(&bounds)), 0)
 }
 

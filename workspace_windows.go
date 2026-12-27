@@ -1690,6 +1690,16 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
+ if h:=a.layoutAids.guides.position.handle;h!=0{
+  if msg.message==0x020a||msg.message==0x020e||msg.message==0x0201&&msg.window!=h||msg.message==0x00a1{a.closeGuidePosition(true,false)
+  }else if msg.window==h{
+   if msg.message==0x0100&&(msg.wParam==0x0d||msg.wParam==0x1b||msg.wParam==9){
+    a.closeGuidePosition(msg.wParam!=0x1b,true)
+    return true
+   }
+   return false
+  }
+ }
  if a.layoutAids.guideClickRelease{
   if msg.message==0x0202{a.layoutAids.guideClickRelease=false;return true}
   if msg.message==0x0201||msg.message==0x0204||msg.message==0x0207||msg.message==0x001f||msg.message==0x0100&&msg.wParam==0x1b{a.layoutAids.guideClickRelease=false}

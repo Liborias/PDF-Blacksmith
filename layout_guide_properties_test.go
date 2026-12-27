@@ -71,7 +71,7 @@ func TestLayoutGuidesTreeRowHit(t *testing.T){
   width:=12*cell
   for _,tc:=range []struct{row layoutGuidePanelRow;x int;want guideRowAction}{
    {group,0,guideRowExpand},{group,cell,guideRowCheck},{group,2*cell,guideRowColor},{group,3*cell,guideRowSelect},{group,9*cell,guideRowEye},{group,10*cell,guideRowLock},{group,11*cell,guideRowTrash},
-   {member,0,guideRowSelect},{member,cell,guideRowCheck},{member,2*cell,guideRowSelect},{member,11*cell,guideRowTrash},
+   {member,0,guideRowSelect},{member,cell,guideRowCheck},{member,2*cell,guideRowColor},{member,3*cell,guideRowPosition},{member,11*cell,guideRowTrash},
   }{if got:=guideTreeRowHit(width,cell,tc.x,tc.row);got!=tc.want{t.Fatal(cell,tc,got)}}
   if guideTreeRowHit(6*cell,cell,0,group)!=guideRowSelect{t.Fatal("narrow header")}
  }

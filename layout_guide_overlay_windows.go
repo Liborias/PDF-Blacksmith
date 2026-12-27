@@ -51,8 +51,8 @@ func (v *documentView) invalidateRestoredGuides(page int) {
 	}
 }
 
-func (v *documentView) paintLayoutGuides(dc uintptr){
- if !nativeGuideOverlayReady{return}
+func (v *documentView) guidePaintLines() []layoutGuideOverlayLine{
+ if !nativeGuideOverlayReady{return nil}
  b:=v.viewport
  canvas:=searchRect{float64(b.left),float64(b.top),float64(b.right),float64(b.bottom)}
  pages:=v.visibleGuidePages()
@@ -62,8 +62,6 @@ func (v *documentView) paintLayoutGuides(dc uintptr){
  if g.view==v&&g.hasPreview&&v.app.guideOwnerValid(g){
   for _,p:=range pages{
    if p.source!=g.drag.source||p.page!=g.page{continue}
-   if grid,_:=v.dragAids();grid&&!v.layoutGridVisible(){v.paintLayoutGrid(dc,g.screenPage(),g.page.size)}
-   v.paintSnapDimensions(dc,g.snap.feedback)
    preview:=g.preview
    // A preview-only identity never enters the guide model.
    if preview.ID==0{preview.ID=^layoutGuideID(0)}
@@ -74,6 +72,15 @@ func (v *documentView) paintLayoutGuides(dc uintptr){
     lines=append(lines,layoutGuideOverlayLine{line:line,color:preview.Color,selected:true,clip:searchRect{max(canvas[0],p.page.bounds[0]),max(canvas[1],p.page.bounds[1]),min(canvas[2],p.page.bounds[2]),min(canvas[3],p.page.bounds[3])}})
    }
   }
+ }
+ return lines
+}
+func (v *documentView) paintLayoutGuides(dc uintptr){
+ b:=v.viewport
+ lines:=v.guidePaintLines()
+ if g:=v.app.guideGesture;g.view==v&&g.hasPreview&&v.app.guideOwnerValid(g){
+  if grid,_:=v.dragAids();grid&&!v.layoutGridVisible(){v.paintLayoutGrid(dc,g.screenPage(),g.page.size)}
+  v.paintSnapDimensions(dc,g.snap.feedback)
  }
  if len(lines)==0{return}
  saved,_,_:=gdi32.NewProc("SaveDC").Call(dc)

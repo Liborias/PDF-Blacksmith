@@ -24,6 +24,8 @@ const (
  idGuidePanelGlobalLock
 )
 type nativeGuidePanel struct {
+ position guidePositionEdit
+ editHandle uintptr
  list,visible,lock,remove,defaultColor,selectedColor uintptr
  globalVisible,globalLock uintptr
  groupName,createGroup,renameGroup,addGroup,ungroup uintptr
@@ -91,6 +93,7 @@ func (a *app) syncGuidePanel(){
  }
  if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation||!slices.Equal(p.rows,rows)||!slices.Equal(p.labels,labels){
   if p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{p.pressedID=0;p.pressedGroup=0;p.nameSelection=nil;p.nameTarget=0;setText(p.groupName,"")}
+  a.closeGuidePosition(false,false)
   a.clearGuideRowTooltip()
   sameContext:=p.tab==a.activeTab&&p.source==source&&p.generation==v.generation
   caret,_,_:=sendMessage.Call(p.list,0x019f,0,0)
@@ -356,6 +359,8 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
   if !ok||msg.wParam&0x13!=0||!trackMouseLeave(p.list){a.clearGuideRowTooltip();return false}
   key:=uiMessage("ui.kliknuti.na.radek.vybira.jedno.v.b7d819557d")
   switch action{
+  case guideRowColor:key="win32.guide.color"
+  case guideRowPosition:key="win32.guide.position"
   case guideRowCheck:key="ui.oznacit.voditko.d5c383d16b"
   case guideRowEye:
    key="ui.skryt.voditko.711cb45148";if row.effectiveHidden{key="ui.zobrazit.voditko.2355cd5b52"}
@@ -395,7 +400,14 @@ func (a *app) guidePanelInput(msg *winMessage)bool{
    if group!=0{
     if action==guideRowColor{a.chooseGuideGroupColor(group,row.color);return true}
     changed=applyGuideGroupRowAction(&v.guides,&v.guideSelection,p.source,group,action,ctrl)
-   }else{changed=applyGuideRowAction(&v.guides,&v.guideSelection,p.source,id,action,ctrl)}
+   }else{
+    if action==guideRowColor{a.chooseOneGuideColor(row.guide);return true}
+    if action==guideRowPosition{
+     if !ctrl&&!row.effectiveLocked{a.openGuidePosition(row);return true}
+     action=guideRowSelect
+    }
+    changed=applyGuideRowAction(&v.guides,&v.guideSelection,p.source,id,action,ctrl)
+   }
    if changed{a.guideSelectionChanged(v)}
    for i,r:=range p.rows{if r.guide.ID==id&&r.group.ID==group{sendMessage.Call(p.list,0x019e,uintptr(i),0);break}}
   }

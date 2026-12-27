@@ -80,4 +80,17 @@ func (v *documentView) paintRulers(dc uintptr) {
   }
   gdi32.NewProc("RestoreDC").Call(dc,saved)
  }
+ // Use the same clipped centre and colour as the page, including a live drag.
+ for _,line:=range v.guidePaintLines(){
+  if line.line.Vertical && v.page>=0 && v.page<len(v.order) && line.line.Source!=v.order[v.page] && line.line.Source!=a.guideGesture.drag.source {continue}
+  band:=guideRulerBand(line,a.dpi,h,s)
+  if band.right>band.left&&band.bottom>band.top{fillColor(dc,band,paletteColor{line.color.R,line.color.G,line.color.B})}
+ }
+}
+
+func guideRulerBand(line layoutGuideOverlayLine,dpi int,h,s rect)rect{
+ _,core:=planGuidePaintBands(line,dpi)
+ b:=core.bounds
+ if line.line.Vertical{return intersectInlineRect(h,rect{int32(b[0]),h.top,int32(b[2]),h.bottom})}
+ return intersectInlineRect(s,rect{s.left,int32(b[1]),s.right,int32(b[3])})
 }

@@ -185,6 +185,9 @@ const (
 var win32Translations = map[uiMessage]uiTranslation{
 	"win32.snap.gridHelp": {Czech: "Viditelnost mřížky a přichytávání k ní se nastavují nezávisle.", English: "Grid visibility and snapping to the grid are independent."},
 	"win32.snap.guides": {Czech: "Přichytit k vodítkům", English: "Snap to guides"},
+ "win32.guide.color": {Czech:"Změnit barvu tohoto vodítka",English:"Change this guide’s colour"},
+ "win32.guide.position": {Czech:"Upravit polohu vodítka v jednotkách pravítka (Enter potvrdí, Esc zruší)",English:"Edit guide position in ruler units (Enter to apply, Esc to cancel)"},
+ "win32.guide.invalid": {Czech:"Zadejte platnou polohu v rozsahu stránky v jednotkách pravítka.",English:"Enter a position within the page in ruler units."},
  "win32.guides.hide": {Czech:"Skrýt vodítka",English:"Hide guides"},
  "win32.snap.expand": {Czech:"Přichytávat",English:"Snap to"},
  "win32.snap.menu": {Czech:"Přichytávání",English:"Snapping"},

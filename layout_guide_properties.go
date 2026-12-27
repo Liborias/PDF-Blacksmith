@@ -96,6 +96,7 @@ const (
  guideRowTrash
  guideRowExpand
  guideRowColor
+ guideRowPosition
 )
 type guideRowLayout struct{cell,width int;actions bool}
 func planGuideRow(width,cell int)guideRowLayout{
@@ -211,7 +212,8 @@ func guideTreeRowHit(width,cell,x int,row layoutGuidePanelRow)guideRowAction{
   if row.group.ID!=0{return guideRowExpand}
   return guideRowSelect
  }
- if row.group.ID!=0&&l.actions&&x-inset>=l.cell&&x-inset<2*l.cell{return guideRowColor}
+ if l.actions&&x-inset>=l.cell&&x-inset<2*l.cell{return guideRowColor}
+ if row.group.ID==0&&l.actions&&x-inset>=2*l.cell&&x-inset<l.width-3*l.cell{return guideRowPosition}
  return l.hit(x-inset)
 }
 func applyGuideGroupRowAction(state *layoutGuideState,sel *layoutGuideSelection,source int,id layoutGuideGroupID,action guideRowAction,ctrl bool)bool{
