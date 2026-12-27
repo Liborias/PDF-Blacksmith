@@ -11,13 +11,16 @@ def hidden_paints(document, page, tokens):
     if not tokens:
         yield
         return
-    from object_edit import draws
+    from object_edit import draws, group_backings
     from text_edit import instruction, pikepdf_operators
 
     hidden = set(tokens)
     contents = page.obj.get("/Contents")
     operators = pikepdf_operators(page)
-    for item in tuple(draws(page, operators)):
+    candidates = list(draws(page, operators))
+    hidden.update(back.token for token, back in group_backings(page, operators, candidates).items()
+                  if token in hidden)
+    for item in candidates:
         if item.token not in hidden:
             continue
         # Preserve normalized operator numbers, clip paths and graphics state.

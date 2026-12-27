@@ -366,6 +366,27 @@ def move_widgets(widgets, delta):
         widget.Rect = pdf.Array((x+dx, y+dy, r+dx, t+dy))
 
 
+def group_backings(page, operators, candidates):
+    """Match the two paints of a layered group by reference and occurrence."""
+    from collections import defaultdict, deque
+    forms = page.resources.get("/XObject", {})
+    pending = defaultdict(deque)
+    result = {}
+    for item in candidates:
+        if item.kind != "form":
+            continue
+        form = forms.get(str(operators[item.first].operands[0]))
+        if not isinstance(form, pdf.Stream):
+            continue
+        if form.get("/PBBacking") is True and form.is_indirect:
+            pending[form.objgen].append(item)
+        elif form.get("/PBTextGroup") is True:
+            rear = form.get("/PBBackingForm")
+            if isinstance(rear, pdf.Stream) and pending.get(rear.objgen):
+                result[item.token] = pending[rear.objgen].popleft()
+    return result
+
+
 def describe_objects(page, operators, candidates, *, outlines=True, widgets=True):
     objects = []
     identified = {candidate.token: candidate for candidate in candidates}
@@ -411,6 +432,15 @@ def describe_objects(page, operators, candidates, *, outlines=True, widgets=True
                         obj["outline"] = outline
                         outline_budget -= sum(map(len, outline["contours"]))
                 objects.append(obj)
+    links = group_backings(page, operators, candidates)
+    if links:
+        by_token = {obj["token"]: obj for obj in objects}
+        for token, back in links.items():
+            if token in by_token and back.token in by_token:
+                front = by_token[token]
+                a, b = front["bounds"], by_token.pop(back.token)["bounds"]
+                front["bounds"] = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+        objects = list(by_token.values())
     if widgets:
         for token, annot, bounds in movable_widgets(page):
             widget = {"token": token, "kind": "widget", "bounds": bounds}
@@ -471,6 +501,12 @@ def modify_page(document, page, operators, candidates, edit, *, blocked=(), trac
         return
     if action not in {"move", "duplicate", "delete"}:
         raise ObjectError("Neznámá úprava objektu.")
+    links = group_backings(page, operators, candidates)
+    extra = [links[item.token] for item in items if item.token in links]
+    if extra:
+        if edit.get("grouping") == "group" or any(back in items for back in extra):
+            raise ObjectError("Nejprve rozeskupte prokládanou skupinu.")
+        items = sorted([*items, *extra], key=lambda item: item.first)
     if action == "delete":
         if not set(blocked).isdisjoint(item.token for item in items):
             raise ObjectError("Skryté nebo zamčené objekty nelze smazat.")

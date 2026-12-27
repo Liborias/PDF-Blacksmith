@@ -3,7 +3,7 @@ from math import isfinite
 
 import pikepdf as pdf
 
-from object_edit import (ObjectError, PATH, STATE, TEXT, draws, object_form, selected_bounds,
+from object_edit import (ObjectError, PATH, STATE, TEXT, draws, group_backings, object_form, selected_bounds,
                          selected_draws)
 from text_edit import (IDENTITY, TextError, compose, describe_text, instruction,
                        invert, pikepdf_operators, show_items, strike_marks, transform_point, underline_marks)
@@ -136,6 +136,10 @@ def caption_group(document, page, ops, candidates, edit, selection, blocked):
         form = page.resources.XObject[ops[token-1].operands[0]]
         if not is_caption(form):
             raise ObjectError("Skupina průhlednosti obsahuje další kresbu. Vyberte ji celou ve Vrstvách.")
+    # Also preserve interleaved fills when the caption is the final paint.
+    if items[0].kind == "path" and any(items[0].end <= c.first < items[-2].first
+                                      and c.token not in members for c in candidates):
+        return group_span(document, page, ops, candidates, items, {}, blocked, caption=True)
     if any(str(op.operator) in {"Tj", "TJ", "Do", "sh", "INLINE IMAGE", "S", "s", "f", "F", "f*", "B", "B*", "b", "b*"}
            for op in ops[items[-1].end:]):
         return group_span(document, page, ops, candidates, items, {}, blocked, caption=True)
@@ -331,11 +335,24 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
         return [instruction("q"), *(ops[i] for i in range(start, end) if i not in omitted),
                 instruction("Q")]
 
+    # A selected fill below an intervening paint cannot be lifted above it
+    # without changing the page. Paint it separately but keep one selection.
+    rear = None
+    lower = set()
+    if caption and before:
+        boundary = min(before)
+        early = [item for item in items if item.end <= boundary]
+        if early and all(item.kind == "path" for item in early):
+            lower = {i for item in early for i in range(item.first, item.end)}
+            back_ops = [ops[i] for i in range(start, end)
+                        if i not in page_tags and i not in other and (i not in selected or i in lower)]
+            rear = object_form(document, resources, bounds, back_ops)
+            rear.PBBacking = True
     prefix.extend(replay(before))
     suffix = replay(after, omit_tags=bool(before))
     if page_tags and not other:
         prefix.extend(ops[i] for i in sorted(page_tags))
-    paints = [ops[i] for i in range(start, end) if i not in other and i not in page_tags]
+    paints = [ops[i] for i in range(start, end) if i not in other and i not in page_tags and i not in lower]
     form = object_form(document, resources, bounds, paints)
     form.PBObjectGroup = True
     if runs or caption:
@@ -348,6 +365,10 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
     page.obj.Resources = pdf.Dictionary(resources)
     page.obj.Resources.XObject = pdf.Dictionary(existing)
     key = page.add_resource(form, pdf.Name.XObject, prefix="PBGroup")
+    if rear is not None:
+        form.PBBackingForm = rear
+        back_key = page.add_resource(rear, pdf.Name.XObject, prefix="PBBack")
+        prefix.insert(start, instruction("Do", back_key))
     content = [*prefix, instruction("Do", key), *suffix, *state[0], *ops[end:]]
     return content, {"object_tokens": [len(prefix)+1], "text_tokens": []}
 
@@ -394,6 +415,19 @@ def split_text(page, ops, candidates, edit, view):
                    for marks in (underline_marks(children, token-start), strike_marks(children, token-start))
                    for index in marks}
     graphics = [start+child.token for child in draws(page, children) if child.token not in decorations]
+    if "/PBBackingForm" in form:
+        back = group_backings(page, ops, candidates).get(item.token)
+        if back is None or back.token in view.get("blocked_objects", ()):
+            raise ObjectError(INVALID)
+        rear = form.PBBackingForm
+        body = pikepdf_operators(rear)
+        parts = list(draws(page, body, resources=rear.Resources))
+        if not parts or any(part.kind != "path" for part in parts) or "/Matrix" in rear:
+            raise ObjectError(INVALID)
+        content[back.first:back.end] = [instruction("q"), *body, instruction("Q")]
+        shift = len(body)+1
+        graphics = [back.first+1+part.token for part in parts] + [t+shift for t in graphics]
+        text = [t+shift for t in text]
     return content, {"object_tokens": graphics, "text_tokens": text}
 
 

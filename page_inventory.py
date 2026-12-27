@@ -5,7 +5,7 @@ from itertools import islice
 
 import pikepdf as pdf
 
-from object_edit import PAINT, draws, has_xfa, movable_widgets, object_group_name
+from object_edit import PAINT, draws, group_backings, has_xfa, movable_widgets, object_group_name
 from object_group import can_order_members, extraction_states
 from object_order import describe_order_neighbors
 from text_edit import STRIKE, pikepdf_operators, strike_end
@@ -135,6 +135,8 @@ def inspect_page(document, page):
                 candidates.clear()
                 crops.clear()
 
+        links = group_backings(page, operators, candidates.values()) if root else {}
+        backing_tokens = {back.token for back in links.values()}
         membership = inherited
         marked, modes = [], []
         strike_stop = 0
@@ -179,6 +181,8 @@ def inspect_page(document, page):
                 node(target, parent, index, "image", membership=membership,
                      object_token=index if root and index in candidates else 0)
             elif operator == "Do" and len(args) == 1:
+                if index in backing_tokens:
+                    continue
                 xobject = xobjects.get(str(args[0]))
                 if not isinstance(xobject, pdf.Stream):
                     continue
@@ -218,6 +222,11 @@ def inspect_page(document, page):
                             if identity and len(cached_forms) < 32 and len(child_ops) < 2000:
                                 cached_forms[identity] = child_ops
                         editable = (root or orderable) and index in candidates and can_order_members(xobject)
+                        if index in links:
+                            rear = xobject.PBBackingForm
+                            yield key(rear), visit(pikepdf_operators(rear), rear.Resources, children,
+                                                   item["id"] + "/back", groups, render_mode)
+                            editable = False
                         yield identity, visit(child_ops, child_resources, children, item["id"], groups,
                                               render_mode, orderable=editable)
                     except (pdf.PdfError, TypeError, ValueError):

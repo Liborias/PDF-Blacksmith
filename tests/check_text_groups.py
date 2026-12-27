@@ -183,7 +183,46 @@ def check_catalog_groups(work):
                 assert tags == [0]
 
 
+def check_interleaved_fill(work):
+    src, group, moved, split, removed, hidden = [work / f"fills-{i}.pdf" for i in range(6)]
+    with Pdf.new() as doc:
+        page = doc.add_blank_page(page_size=(360, 240))
+        font = doc.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))
+        label = doc.make_stream(b"BT /F 14 Tf 40 122 Td (Label) Tj ET",
+                                Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 360, 240],
+                                Group=Dictionary(S=Name.Transparency), Resources=Dictionary(Font=Dictionary(F=font)))
+        page.Resources = Dictionary(XObject=Dictionary(Label=label))
+        page.Contents = doc.make_stream(b"0.9 g 30 40 140 110 re f 0.5 g 30 40 140 110 re f "
+                                        b"0.2 g 60 60 80 50 re f /Label Do")
+        doc.save(src)
+    back, middle, front, title = objects(src)
+    def edit(source, target, operation, **args):
+        return dispatch(dict(action="object_edit", input=str(source), output=str(target),
+                             object_edit=dict(operation=operation, **args),
+                             text_selection=[dict(token=title["token"])] if operation == "group_objects" else []))
+    edit(src, group, "group_objects", grouping="caption", tokens=[o["token"] for o in (back, front, title)])
+    fixed, unit = objects(group)
+    assert unit["text_group"] and bitmap(group) == bitmap(src)
+    assert fixed["bounds"] == middle["bounds"]
+    from working_view import working_page
+    with Pdf.open(group) as doc:
+        hidden.write_bytes(working_page(doc, 1, [unit["token"]]))
+    edit(group, removed, "delete", token=unit["token"])
+    assert len(objects(removed)) == 1 and bitmap(hidden) == bitmap(removed)
+    edit(group, moved, "move", tokens=[unit["token"]], delta=[15, 5])
+    fixed, unit = objects(moved)
+    assert fixed["bounds"] == middle["bounds"]
+    result = edit(moved, split, "ungroup_objects", token=unit["token"])
+    assert bitmap(split) == bitmap(moved) != bitmap(src)
+    layers = objects(split)
+    assert result["moved_selection"]["object_tokens"] == [layers[i]["token"] for i in (0, 2, 3)]
+    for i, old in enumerate((back, middle, front, title)):
+        delta = [0]*4 if i == 1 else [15, 5, 15, 5]
+        assert all(abs(a+d-b) < .001 for a, d, b in zip(old["bounds"], delta, layers[i]["bounds"]))
+
+
 def check_text_groups(work, fonts=None):
+    check_interleaved_fill(work)
     check_catalog_groups(work)
     check_caption_group(work)
     source = work / "source.pdf"
