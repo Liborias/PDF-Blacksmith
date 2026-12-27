@@ -10,6 +10,7 @@ import (
 const nativeGuideInputReady = true
 
 type nativeGuideGesture struct {
+ snap guideSnapSession
  view *documentView
  tab *documentTab
  generation int
@@ -104,8 +105,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    if !valid{a.cancelNativeGuide();return true}
    g.drag.updateThreshold(cursor)
    inside:=contains(v.viewport,int32(cursor[0]),int32(cursor[1]))
-   g.preview,g.hasPreview=layoutGuide{},false
-   if inside{g.preview,g.hasPreview=g.drag.preview(&v.guides,g.drag.source,g.page,cursor)}
+   g.updatePreview(cursor,inside)
    if message==0x0200{
     a.guideGesture=g
     applyLayoutGuideCursor(guideDirectionCursor((g.drag.axis==guidePDFX)!=(g.page.rotation%180!=0),false))
@@ -116,7 +116,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    changed:=false
    if inside{
     if g.drag.crossed{
-     if id,ok:=g.drag.finishSelection(&v.guides,g.drag.source,g.page,cursor);ok{changed=v.guideSelection.click(&v.guides,g.drag.source,id,false)}
+     if id,ok:=g.finishPreview(cursor);ok{changed=v.guideSelection.click(&v.guides,g.drag.source,id,false)}
     }else if !g.drag.create{
      if _,ok:=guideCoordinateAt(g.page,g.drag.axis,cursor);ok{changed=v.guideSelection.click(&v.guides,g.drag.source,g.drag.original.ID,g.drag.duplicate)}
     }
@@ -181,6 +181,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
    if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=a.window{a.cancelNativeGuide()}else{
     applyLayoutGuideCursor(guideDirectionCursor((drag.axis==guidePDFX)!=(p.page.rotation%180!=0),false))
     if !drag.create{a.previewGuideInspector(&a.guideGesture)}
+    if a.guideGesture.tab!=nil && a.guideGesture.tab.snap.enabled && a.guideGesture.tab.snap.objects(){v.schedule()}
    }
    return true
   }

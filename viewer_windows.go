@@ -1262,7 +1262,7 @@ func (v *documentView) schedule() {
 		}
 		return
 	}
-	if v.scheduleContentDragPreview() || v.scheduleNativeText() || v.scheduleObjects() || (!v.secondary && (v.app.scheduleInlinePreview() || v.app.scheduleInlineBackground())) {
+	if v.scheduleGuideProbe() || v.scheduleContentDragPreview() || v.scheduleNativeText() || v.scheduleObjects() || (!v.secondary && (v.app.scheduleInlinePreview() || v.app.scheduleInlineBackground())) {
 		return
 	}
 	_, height := v.viewportSize()
@@ -1442,11 +1442,13 @@ func (v *documentView) finished(job readerJob) {
 	}
 	if job.action == "object_probe" || job.action == "object_snapshot" || job.action == "object_crop_preview" || job.action == "object_crop_motion_preview" {
 		v.finishObjects(job)
+        v.refreshGuideSnap()
 		v.schedule()
 		return
 	}
 	if job.action == "text_probe" {
 		v.finishNativeText(job)
+        v.refreshGuideSnap()
 		v.schedule()
 		return
 	}

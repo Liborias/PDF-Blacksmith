@@ -60,6 +60,9 @@ func (d layoutGuideDrag) preview(state *layoutGuideState,source int,p layoutRule
 func (d layoutGuideDrag) commit(state *layoutGuideState,source int,p layoutRulerPage,point textPoint)(layoutGuideID,bool){
  g,ok:=d.preview(state,source,p,point)
  if !ok{return 0,false}
+ return d.commitPreview(state,source,g)
+}
+func (d layoutGuideDrag) commitPreview(state *layoutGuideState,source int,g layoutGuide)(layoutGuideID,bool){
  if d.create||d.duplicate{
   id,ok:=state.add(source,g.Axis,g.Coordinate)
   if !ok{return 0,false}

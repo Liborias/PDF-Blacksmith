@@ -3,6 +3,9 @@ package main
 // Temporary aids belong to this gesture only. Visibility never changes the
 // tab settings, the guide model or the set of editable guides.
 func (v *documentView) dragAids() (grid, guides bool) {
+	if g := v.app.guideGesture; g.view == v && g.hasPreview && v.app.guideOwnerValid(g) && g.tab.snap.enabled {
+		return !g.tab.snap.omitGrid, !g.tab.snap.omitGuides
+	}
 	m := &v.contentMove
 	if v.secondary || m.dropped || m.skew || m.rotate != nil || m.resize.active() || !m.activePixels(v.app.scale(4)) {
 		return

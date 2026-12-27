@@ -62,6 +62,8 @@ func (v *documentView) paintLayoutGuides(dc uintptr){
  if g.view==v&&g.hasPreview&&v.app.guideOwnerValid(g){
   for _,p:=range pages{
    if p.source!=g.drag.source||p.page!=g.page{continue}
+   if grid,_:=v.dragAids();grid&&!v.layoutGridVisible(){v.paintLayoutGrid(dc,g.screenPage(),g.page.size)}
+   v.paintSnapDimensions(dc,g.snap.feedback)
    preview:=g.preview
    // A preview-only identity never enters the guide model.
    if preview.ID==0{preview.ID=^layoutGuideID(0)}

@@ -13,7 +13,7 @@ func (o snapOptions) needsObjectProbe() bool {
 // geometry without dispatching a selection or changing the active tool.
 func (v *documentView) scheduleSnapProbe() bool {
 	a, p, t := v.app, &v.objectProbe, &v.nativeText
-	if v.secondary || a.busy || a.activeTab == nil || !a.activeTab.snap.enabled || !a.activeTab.snap.needsObjectProbe() || t.model == nil || t.generation != v.generation || t.source <= 0 || p.next.source != 0 || p.flight.source != 0 || p.snapFlight != 0 {
+	if a.guideGesture.view == v || v.secondary || a.busy || a.activeTab == nil || !a.activeTab.snap.enabled || !a.activeTab.snap.needsObjectProbe() || t.model == nil || t.generation != v.generation || t.source <= 0 || p.next.source != 0 || p.flight.source != 0 || p.snapFlight != 0 {
 		return false
 	}
 	if p.model != nil && p.source == t.source && p.generation == v.generation || p.snapAttempt == t.source && p.snapGeneration == v.generation {
@@ -27,7 +27,10 @@ func (v *documentView) scheduleSnapProbe() bool {
 }
 
 func (v *documentView) moveObjectTargets(opts snapOptions, size pageSize) *moveTargets {
-	m := &v.contentMove
+	return v.collectSnapTargets(&v.contentMove, opts, size)
+}
+
+func (v *documentView) collectSnapTargets(m *canvasContentMove, opts snapOptions, size pageSize) *moveTargets {
 	if !opts.objects() {
 		return nil
 	}
@@ -39,9 +42,9 @@ func (v *documentView) moveObjectTargets(opts snapOptions, size pageSize) *moveT
 	switch {
 	case p.source == m.pick.source && p.generation == v.generation:
 		model = p.model
-	case v.mixed.pick.sameCanvasPage(m.pick):
+	case m == &v.contentMove && v.mixed.pick.sameCanvasPage(m.pick):
 		model = v.mixed.objects
-	case v.app.objects.pick.sameCanvasPage(m.pick):
+	case m == &v.contentMove && v.app.objects.pick.sameCanvasPage(m.pick):
 		model = v.app.objects.page
 	}
 	if model == nil || model.Boxes[m.pick.box] != m.box || (model.Rotation+v.rotations[m.pick.source-1]+360)%360 != m.rotation {
@@ -86,7 +89,7 @@ func (v *documentView) moveObjectTargets(opts snapOptions, size pageSize) *moveT
 		idx.add(frame, opts.objectEdges, opts.sideCentres, opts.objectCentres)
 	}
 	if opts.baselines || opts.frames {
-		v.addTextTargets(idx, size, skip, opts)
+		v.addTextTargets(m, idx, size, skip, opts)
 	}
 	idx.prepare()
 	m.targets = idx
@@ -148,7 +151,7 @@ func scaledFrame(b searchRect, size pageSize) searchRect {
 
 func (v *documentView) scheduleBaselineProbe() bool {
 	a, p, o := v.app, &v.nativeText, &v.objectProbe
-	if v.secondary || a.busy || a.activeTab == nil || !a.activeTab.snap.enabled || (!a.activeTab.snap.baselines && !a.activeTab.snap.frames) || o.model == nil || o.source <= 0 || o.generation != v.generation || o.next.source != 0 || p.flight.source != 0 || p.snapFlight != 0 {
+	if a.guideGesture.view == v || v.secondary || a.busy || a.activeTab == nil || !a.activeTab.snap.enabled || (!a.activeTab.snap.baselines && !a.activeTab.snap.frames) || o.model == nil || o.source <= 0 || o.generation != v.generation || o.next.source != 0 || p.flight.source != 0 || p.snapFlight != 0 {
 		return false
 	}
 	if p.model != nil && p.source == o.source && p.generation == v.generation || p.snapAttempt == o.source && p.snapGeneration == v.generation {
@@ -161,15 +164,15 @@ func (v *documentView) scheduleBaselineProbe() bool {
 	return true
 }
 
-func (v *documentView) addTextTargets(idx *moveTargets, size pageSize, skip map[int]bool, opts snapOptions) {
-	m, p := &v.contentMove, &v.nativeText
+func (v *documentView) addTextTargets(m *canvasContentMove, idx *moveTargets, size pageSize, skip map[int]bool, opts snapOptions) {
+	p := &v.nativeText
 	var model *textPage
 	switch {
 	case p.model != nil && p.source == m.pick.source && p.generation == v.generation:
 		model = p.model
-	case v.mixed.pick.sameCanvasPage(m.pick):
+	case m == &v.contentMove && v.mixed.pick.sameCanvasPage(m.pick):
 		model = v.mixed.text
-	case v.app.textTool.pick.sameCanvasPage(m.pick):
+	case m == &v.contentMove && v.app.textTool.pick.sameCanvasPage(m.pick):
 		model = v.app.textTool.model
 	}
 	if model == nil || model.Boxes[m.pick.box] != m.box || (model.Rotation+v.rotations[m.pick.source-1]+360)%360 != m.rotation {
