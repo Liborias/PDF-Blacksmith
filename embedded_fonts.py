@@ -3,6 +3,8 @@
 from hashlib import sha256
 from io import BytesIO
 import re
+import sys
+from statistics import median
 
 from fontTools.fontBuilder import FontBuilder
 from fontTools.ttLib import TTFont, TTLibError
@@ -47,7 +49,60 @@ def unicode_codes(font):
     return result
 
 
-def embedded_truetype(font, codes, stretch=1., *, screen=False):
+def complete_subset(tt, cmap, ps_name, family, bold, italic, wanted, load):
+    """Fill holes only from the same available, editable TrueType face."""
+    missing = wanted.difference(cmap)
+    if not missing:
+        return
+    from fontTools.pens.recordingPen import DecomposingRecordingPen
+    from fontTools.pens.transformPen import TransformPen
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+    # GDI may silently substitute another family. Require a matching
+    # PostScript name and editable embedding rights before taking outlines.
+    base = re.sub(r"[- ]?(BoldItalic|Bold|Italic|Regular|Oblique)$", "", family, flags=re.I)
+    for candidate in dict.fromkeys((base, family)):
+        try:
+            src = TTFont(BytesIO(load(candidate, bold, italic)))
+            if "glyf" not in src or src["name"].getDebugName(6) != ps_name:
+                continue
+            if "OS/2" not in src or src["OS/2"].fsType & 0x306:
+                continue
+            source = src.getBestCmap() or {}
+            metrics = src["hmtx"].metrics
+            target = tt["hmtx"].metrics
+            sy = tt["head"].unitsPerEm / src["head"].unitsPerEm
+            # Reopened private faces may already include the horizontal
+            # PDF matrix. Match existing advances before any new stretch.
+            ratios = [target[name][0]/metrics[source[c]][0] for c,name in cmap.items()
+                      if c in source and metrics[source[c]][0] and target[name][0]]
+            sx = median(ratios) if len(ratios) >= 3 else sy
+            if not .24 <= sx/sy <= 4.01:
+                continue
+            glyphs = src.getGlyphSet()
+            for code in sorted(missing.intersection(source)):
+                if len(tt.getGlyphOrder()) >= 65534:
+                    break
+                original = source[code]
+                if original == ".notdef":
+                    continue
+                name = f"pbExtra{code:04X}"
+                if name in target:
+                    continue
+                recorder = DecomposingRecordingPen(glyphs)
+                glyphs[original].draw(recorder)
+                pen = TTGlyphPen(None)
+                recorder.replay(TransformPen(pen, (sx, 0, 0, sy, 0, 0)))
+                width, bearing = metrics[original]
+                tt["glyf"][name] = pen.glyph()
+                target[name] = round(width*sx), round(bearing*sx)
+                cmap[code] = name
+            return
+        except (ValueError, KeyError, OSError, TTLibError):
+            continue
+
+
+def embedded_truetype(font, codes, stretch=1., *, screen=False, extra=""):
     """Return an SFNT with a real Unicode map and a family private to this process."""
     try:
         descendant = font.DescendantFonts[0]
@@ -99,6 +154,12 @@ def embedded_truetype(font, codes, stretch=1., *, screen=False):
         bold = bool(tt["head"].macStyle & 1) or "bold" in ps_name.casefold() or "-bd" in ps_name.casefold()
         italic = bool(tt["head"].macStyle & 2) or "italic" in ps_name.casefold()
         variant = ("Bold " if bold else "") + ("Italic" if italic else "") or "Regular"
+        if sys.platform == "win32" and (screen or extra):
+            from system_fonts import load_system_font
+            wanted = (set(range(33, 0x250)) | set(range(0x2000, 0x2070)) | {0x20ac}
+                      if screen else set(map(ord, extra)))
+            complete_subset(tt, cmap, ps_name, family, bold, italic, wanted, load_system_font)
+            glyphs = tt.getGlyphOrder()
         builder = FontBuilder(font=tt)
         builder.setupCharacterMap(cmap)
         builder.setupNameTable(dict(familyName=alias, styleName=variant, uniqueFontIdentifier=alias,

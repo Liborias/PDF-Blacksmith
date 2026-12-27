@@ -202,6 +202,7 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
     resources.Font = pdf.Dictionary(resources.get("/Font", pdf.Dictionary()))
     page.obj.Resources = resources
     fonts = {}
+    style_ids = {key: i for i, key in enumerate(style_keys, 1)}
     for key, variants in style_keys.items():
         family, bold, italic = key
         faces, assigned, _ = fonts_for_block(dict(font=family, bold=bold, italic=italic),
@@ -317,6 +318,10 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                 row_mark = pdf.Dictionary(PBRow=row, PBParagraph=paragraph, PBWordWrap=int(wrapped),
                                           PBSpaceAfter=int(wrapped and line[-1][0] == " "),
                                           PBBold=int(bold), PBItalic=int(italic), PBTracking=round(tracking*1000))
+                # A fallback is a physical PDF font, not a user style change.
+                # Keep the association local to this authored block.
+                if len(faces) > 1 and 0 in references:
+                    row_mark.PBStyleFace = -style_ids[key] if index else style_ids[key]
                 if style.script:
                     row_mark.PBScript = style.script
                     row_mark.PBScriptRise = round(style.script_rise*1000)
@@ -488,7 +493,7 @@ def remove_glyphs(entry, step, advances, chosen):
     return instruction("TJ", pdf.Array(output))
 
 
-def strip_selection(document, page, selected, *, palette=None, embedded=None, requested=(), group_target=None):
+def strip_selection(document, page, selected, *, palette=None, embedded=None, requested=(), group_target=None, extra=""):
     from embedded_fonts import embedded_truetype, unicode_codes
     from text_edit import source_objects, source_stretch, text_tree
 
@@ -511,7 +516,7 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
             key = source.objgen, source_stretch(run["matrix"], run.get("horizontal_scale", 100))
             if key not in examined:
                 examined.add(key)
-                if face := embedded_truetype(source, unicode_codes(source), key[1]):
+                if face := embedded_truetype(source, unicode_codes(source), key[1], extra=extra):
                     alias, _, data = face
                     if alias in requested:
                         embedded[alias] = data
@@ -561,7 +566,8 @@ def replace_block(document, page, edits, font_dir):
                  and re.fullmatch(r"PB[0-9a-f]{16}", run["font"])}
     target = {}
     original, color, group = strip_selection(document, page, block.get("selection"), palette=palette,
-                                             embedded=embedded, requested=requested, group_target=target)
+                                             embedded=embedded, requested=requested, group_target=target,
+                                             extra=block.get("text", "") if isinstance(block.get("text"), str) else "")
     if group > 2**31 - 1:
         raise TextError("Na stránce nelze vytvořit další editovatelný blok.")
     commands = block_commands(document, page, block, edits, font_dir, color, group, palette, embedded)

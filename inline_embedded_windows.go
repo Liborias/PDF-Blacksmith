@@ -10,6 +10,15 @@ import (
 // Measure at 1000 em units and round cumulative origins, never individual
 // screen advances. Long narrow rows otherwise drift by several characters.
 func embeddedAdvances(dc uintptr, style inlineTextRun, units []uint16) ([]int32, bool) {
+	return rowAdvances(dc, style, units, nil)
+}
+
+// Only replace missing glyphs. Losing the complete row measurement here
+// would send mouse hits to RichEdit's uncompressed substitute font.
+func rowAdvances(dc uintptr, style inlineTextRun, units []uint16, fallback []bool) ([]int32, bool) {
+	if len(units) == 0 {
+		return nil, false
+	}
 	font := rowFont(style, 1000)
 	if font == 0 {
 		return nil, false
@@ -30,14 +39,37 @@ func embeddedAdvances(dc uintptr, style inlineTextRun, units []uint16) ([]int32,
 	if int(n) != len(units) {
 		return nil, false
 	}
-	for _, id := range ids {
-		if id == 0xffff {
-			return nil, false
+	var missing []uint16
+	for i, id := range ids {
+		if id == 0xffff || id == 0 {
+			if fallback == nil {
+				return nil, false
+			}
+			fallback[i] = true
+			missing = append(missing, units[i])
+			ids[i] = 0
 		}
 	}
 	widths := make([]int32, len(ids))
 	ok, _, _ := gdi32.NewProc("GetCharWidthI").Call(dc, 0, uintptr(len(ids)), uintptr(unsafe.Pointer(&ids[0])), uintptr(unsafe.Pointer(&widths[0])))
-	return widths, ok != 0
+	if ok == 0 {
+		return nil, false
+	}
+	if len(missing) > 0 {
+		// Arial is metrically compatible with the bundled Liberation Sans.
+		style.Font = "Arial"
+		other, found := embeddedAdvances(dc, style, missing)
+		if !found {
+			return nil, false
+		}
+		for i, sub := range fallback {
+			if sub {
+				widths[i] = other[0]
+				other = other[1:]
+			}
+		}
+	}
+	return widths, true
 }
 
 func rowFont(s inlineTextRun, height int32) uintptr {
@@ -88,7 +120,8 @@ func (a *app) paintEmbeddedRow(dc uintptr, x, y int32) bool {
 	if len(units) == 0 || len(units) > 4096 {
 		return false
 	}
-	widths, ok := embeddedAdvances(dc, s, units)
+	fallback := make([]bool, len(units))
+	widths, ok := rowAdvances(dc, s, units, fallback)
 	if !ok {
 		return false
 	}
@@ -111,7 +144,7 @@ func (a *app) paintEmbeddedRow(dc uintptr, x, y int32) bool {
 	b := e.live.image
 	ready := b != nil && !e.layoutPosted && b.width == int(e.clip.right-e.clip.left) && b.height == int(e.clip.bottom-e.clip.top)
 	if !ready || drawBitmap(dc, b, int(x), int(y), b.width, b.height) <= 0 {
-		if !a.paintRowDraft(dc, x, y, s, units, origins) {
+		if !a.paintRowDraft(dc, x, y, s, units, origins, fallback) {
 			return false
 		}
 	}
@@ -126,7 +159,7 @@ func (a *app) paintEmbeddedRow(dc uintptr, x, y int32) bool {
 
 // Supersample the transient row on the same backdrop before presenting
 // it. Avoid a frame with only the background between successive characters.
-func (a *app) paintRowDraft(dc uintptr, x, y int32, s inlineTextRun, units []uint16, origins []float64) bool {
+func (a *app) paintRowDraft(dc uintptr, x, y int32, s inlineTextRun, units []uint16, origins []float64, fallback []bool) bool {
 	e, v := &a.textTool.inline, a.view
 	c := e.clip
 	w, h := c.right-c.left, c.bottom-c.top
@@ -171,9 +204,32 @@ func (a *app) paintRowDraft(dc uintptr, x, y int32, s inlineTextRun, units []uin
 		dx[i] = next - prev
 		prev = next
 	}
-	drawn, _, _ := gdi32.NewProc("ExtTextOutW").Call(draft.dc, uintptr((e.pageArea.left-c.left)*scale+origin), uintptr(baseline), 0, 0, uintptr(unsafe.Pointer(&units[0])), uintptr(len(units)), uintptr(unsafe.Pointer(&dx[0])))
-	if drawn == 0 {
-		return false
+	var other uintptr
+	for i := 0; i < len(units); {
+		j := i + 1
+		for j < len(units) && fallback[j] == fallback[i] {
+			j++
+		}
+		if fallback[i] {
+			if other == 0 {
+				s.Font = "Arial"
+				other = rowFont(s, max(1, int32(math.Round(s.Size*e.textPixels*float64(scale)))))
+				if other == 0 {
+					return false
+				}
+				defer gdiDelete.Call(other)
+			}
+			gdiSelect.Call(draft.dc, other)
+		}
+		at := int32(math.Round(origins[i] * float64(scale)))
+		drawn, _, _ := gdi32.NewProc("ExtTextOutW").Call(draft.dc, uintptr((e.pageArea.left-c.left)*scale+at), uintptr(baseline), 0, 0, uintptr(unsafe.Pointer(&units[i])), uintptr(j-i), uintptr(unsafe.Pointer(&dx[i])))
+		if fallback[i] {
+			gdiSelect.Call(draft.dc, font)
+		}
+		if drawn == 0 {
+			return false
+		}
+		i = j
 	}
 	saved, _, _ := gdi32.NewProc("SaveDC").Call(dc)
 	if saved == 0 {

@@ -204,6 +204,19 @@ func (a *app) syncInlineControls(edited uintptr) {
 		defer e.prepareInsertion(*insertion,start)
 		format = e.characterFormat(*insertion, inlineBaseMask|inlineExtraMask)
 	}
+	// A temporary native fallback does not constitute a user font change.
+	if start < end {
+		runs := e.metricRuns(content)
+		if runs == nil { runs = e.sourceInsertionRuns(content) }
+		if e.pristine && content == e.original { runs = e.sourceRuns }
+		for _, r := range runs {
+			if r.Start <= start && end <= r.End && r.Font != "" {
+				format.face = e.characterFormat(r, inlineFace).face
+				format.mask |= inlineFace
+				break
+			}
+		}
+	}
 	e.mixedFormat = inlineBaseMask &^ format.mask
 	metrics := e.typographyFromFormat(format)
 	if e.hasExtraTypography && content != "" {

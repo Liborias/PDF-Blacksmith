@@ -68,7 +68,17 @@ func glyphRows(glyphs []layoutGlyph) []textLine {
 		})
 		fragment := textLine{baseline: row.baseline, em: row.em}
 		for _, glyph := range row.glyphs {
-			if len(fragment.glyphs) > 0 && glyph.bounds[0]-fragment.bounds[2] > max(8, min(fragment.em, glyph.em)*1.4) {
+			limit := max(8, min(fragment.em, glyph.em)*1.4)
+			if n := len(fragment.glyphs); n > 0 {
+				// A tabular TJ can paint the last space at the end of
+				// the product code, then move to the next column. Measure
+				// the extra jump after the space, even for wide bold digits.
+				prev := fragment.glyphs[n-1]
+				if prev.run == glyph.run && prev.text == " " && glyph.index == prev.index+1 {
+					limit = min(limit, max(5, min(prev.em, glyph.em)))
+				}
+			}
+			if len(fragment.glyphs) > 0 && glyph.bounds[0]-fragment.bounds[2] > limit {
 				fragments = append(fragments, fragment)
 				fragment = textLine{baseline: glyph.baseline, em: glyph.em}
 			}

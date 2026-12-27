@@ -678,6 +678,7 @@ def source_stretch(matrix, horizontal_scale=100.):
 
 def source_objects(page, sources, *, font_catalog=None, excluded=()):
     """Tag a private one-page probe so text objects map to exact operators."""
+    primary_faces, fallback_pieces = {}, []
     buffer = BytesIO()
     with pdf.Pdf.new() as probe:
         probe.pages.append(page)
@@ -719,7 +720,7 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                 continue
             token = number if mode in (0, 2) and number in sources else 0
             metadata = integer_marks(text, ("PBTextBlock", "PBScript", "PBScriptRise", "PBSmallCaps",
-                                            "PBSmallCapsScale", "PBBaselineShift", "PBWordSpacing"))
+                                            "PBSmallCapsScale", "PBBaselineShift", "PBWordSpacing", "PBStyleFace"))
             characters = glyphs.get(object_key(text), [])
             bounds = text.get_bounds() if not text.level else None
             if text.level:
@@ -820,6 +821,13 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                                 size=size, tracking=tracking, bold=bold, italic=italic,
                                 underline=bool(token and has_underline(operator_list, index)),
                                 strike=bool(token and strike_marks(operator_list, index))))
+            slot = metadata.get("PBStyleFace", 0)
+            if block and font_catalog is not None and 0 < abs(slot) <= 128:
+                key = block["id"], abs(slot), bold, italic
+                if slot > 0 and face:
+                    primary_faces.setdefault(key, set()).add(face)
+                elif slot < 0:
+                    fallback_pieces.append((key, objects[-1]))
             # Bind nested glyphs to this occurrence, never to a sibling's operator index.
             ancestor = text.container
             for _ in range(text.level):
@@ -859,6 +867,12 @@ def source_objects(page, sources, *, font_catalog=None, excluded=()):
                     objects[-1]["base_size"] = base_size
                     if has_script:
                         objects[-1].update(script=script, script_rise=rise)
+    # Resolve after scanning: a question mark may precede the first
+    # primary glyph. Keep physical glyph bounds, font and operator tokens.
+    for key, piece in fallback_pieces:
+        candidates = primary_faces.get(key, ())
+        if len(candidates) == 1:
+            piece["face"] = next(iter(candidates))
     counts = Counter(item["block_token"] for item in objects)
     for item in objects:
         if counts[item["block_token"]] != 1 or item["size"] <= 0 or not all(map(isfinite, item["matrix"])):
