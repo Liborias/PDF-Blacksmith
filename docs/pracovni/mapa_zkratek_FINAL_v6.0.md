@@ -43,6 +43,10 @@
 | T / V / M / L | Původní režimy textového výběru — NEMIGROVAT AUTOMATICKY | canvas |
 | Home / End | První / poslední stránka | canvas |
 | Page Up / Page Down | Posun o stránku | canvas |
+| Ctrl+Page Up | Posunout výběr o jednu pozici dopředu | Vrstvy nebo výběr na plátně ve stejném nadřazeném uzlu |
+| Ctrl+Page Down | Posunout výběr o jednu pozici dozadu | Vrstvy nebo výběr na plátně ve stejném nadřazeném uzlu |
+| Shift+Page Up | Přesunout výběr úplně dopředu | Vrstvy nebo výběr na plátně ve stejném nadřazeném uzlu |
+| Shift+Page Down | Přesunout výběr úplně dozadu | Vrstvy nebo výběr na plátně ve stejném nadřazeném uzlu |
 | Šipky | Posunout vybraný obsah o 1 bod ve směru zobrazení stránky | Text nebo Objekty, režim šipky a fokus plátna |
 | Šipka vlevo / vpravo | Předchozí / následující stránka | plátno, pokud šipka neposouvá vybraný obsah |
 | Mezerník | Posun plátna dle fokusu | canvas |

@@ -217,6 +217,30 @@
       "status": "A_statically_documented_needs_Windows_runtime_recheck"
     },
     {
+      "shortcut": "Ctrl+Page Up",
+      "action": "Posunout výběr o jednu pozici dopředu",
+      "scope": "Vrstvy nebo výběr na plátně ve stejném nadřazeném uzlu",
+      "status": "A_statically_documented_needs_Windows_runtime_recheck"
+    },
+    {
+      "shortcut": "Ctrl+Page Down",
+      "action": "Posunout výběr o jednu pozici dozadu",
+      "scope": "Vrstvy nebo výběr na plátně ve stejném nadřazeném uzlu",
+      "status": "A_statically_documented_needs_Windows_runtime_recheck"
+    },
+    {
+      "shortcut": "Shift+Page Up",
+      "action": "Přesunout výběr úplně dopředu",
+      "scope": "Vrstvy nebo výběr na plátně ve stejném nadřazeném uzlu",
+      "status": "A_statically_documented_needs_Windows_runtime_recheck"
+    },
+    {
+      "shortcut": "Shift+Page Down",
+      "action": "Přesunout výběr úplně dozadu",
+      "scope": "Vrstvy nebo výběr na plátně ve stejném nadřazeném uzlu",
+      "status": "A_statically_documented_needs_Windows_runtime_recheck"
+    },
+    {
       "shortcut": "Šipky",
       "action": "Posunout vybraný obsah o 1 bod ve směru zobrazení stránky",
       "scope": "Text nebo Objekty, režim šipky a fokus plátna",

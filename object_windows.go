@@ -49,6 +49,7 @@ type objectEditRequest struct {
 	Grouping   string      `json:"grouping,omitempty"`
 	GroupName  *string     `json:"group_name,omitempty"`
 	Token      int         `json:"token,omitempty"`
+	OrderStep int `json:"order_step,omitempty"`
 	OrderNeighbor int      `json:"order_neighbor,omitempty"`
 	OrderGroup int         `json:"order_group,omitempty"`
 	OrderGroupPath string  `json:"order_group_path,omitempty"`

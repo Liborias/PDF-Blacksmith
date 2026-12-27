@@ -162,15 +162,24 @@ def move_layers(document, page, ops, edit, view):
     dest = path_tokens(edit.get("drop_parent", ""))
     anchor, target, edge = edit.get("token"), edit.get("order_neighbor"), edit.get("drop_edge", 0)
     tokens = edit.get("tokens", [anchor])
+    # Positive steps move towards the front (later in the PDF stream).
+    step = edit.get("order_step", 0)
+    if type(step) is not int or step not in (-2, -1, 0, 1, 2):
+        raise ObjectError(INVALID)
+    if step:
+        if target is not None or dest or edge:
+            raise ObjectError(INVALID)
+        dest = source
     if (not isinstance(tokens, list) or not tokens or any(type(t) is not int or t <= 0 for t in tokens)
             or len(set(tokens)) != len(tokens) or type(anchor) is not int or anchor not in tokens
-            or type(target) is not int or target < 1 or type(edge) is not int or edge not in (-1, 0, 1)
+            or (not step and (type(target) is not int or target < 1))
+            or type(edge) is not int or edge not in (-1, 0, 1)
             or edit.get("order_group", 0) != (source[0] if source else 0)):
         raise ObjectError(INVALID)
-    if not edge:
+    if not step and not edge:
         dest += (target,)
     if (dest[:len(source)] == source and len(dest) > len(source) and dest[len(source)] in tokens
-            or dest == source and (not edge or target in tokens)):
+            or not step and dest == source and (not edge or target in tokens)):
         raise ObjectError("Skupinu nelze přesunout do sebe ani do vlastní podskupiny.")
 
     blocked = set(view.get("blocked_objects", ())) | set(view.get("blocked_text", ()))
@@ -196,7 +205,12 @@ def move_layers(document, page, ops, edit, view):
     indices = [i for i, draw in enumerate(items) if draw.token in required]
     if len(indices) != len(required):
         raise ObjectError(INVALID)
-    span = items[indices[0]:indices[-1]+1]
+    first, last = indices[0], indices[-1]
+    if step > 0:
+        last = len(items)-1 if step == 2 else min(last+1, len(items)-1)
+    elif step < 0:
+        first = 0 if step == -2 else max(0, first-1)
+    span = items[first:last+1]
     if not frames and any(span[0].first < k <= span[-1].end for k in blocked):
         raise ObjectError("Přesun přes skrytý nebo zamčený objekt není možný.")
     gaps = [ops[a.end:b.first] for a, b in zip(span, span[1:])]
@@ -248,16 +262,24 @@ def move_layers(document, page, ops, edit, view):
     if len(moving) != len(chosen):
         raise ObjectError(INVALID)
     original = src[:]
-    src[:] = [s for s in src if s.paint.token not in chosen]
-    if edge:
-        index = next((i for i, s in enumerate(dst) if s.paint.token == target), None)
-        if index is None:
-            raise ObjectError(INVALID)
-        # PDF paints back to front. The panel lists the frontmost row first.
-        index += int(edge < 0)
+    if abs(step) == 1:
+        # Visit the leading edge first so a contiguous run moves as one
+        # while disjoint runs keep their gaps unless pinned at the edge.
+        scan = range(len(src)-2, -1, -1) if step > 0 else range(1, len(src))
+        for i in scan:
+            if src[i].paint.token in chosen and src[i+step].paint.token not in chosen:
+                src[i], src[i+step] = src[i+step], src[i]
     else:
-        index = len(dst)
-    dst[index:index] = moving
+        src[:] = [s for s in src if s.paint.token not in chosen]
+        if edge:
+            index = next((i for i, s in enumerate(dst) if s.paint.token == target), None)
+            if index is None:
+                raise ObjectError(INVALID)
+            # PDF paints back to front. The panel lists the frontmost row first.
+            index += int(edge < 0)
+        else:
+            index = 0 if step == -2 else len(dst)
+        dst[index:index] = moving
     if src == original:
         raise ObjectError("Výběr už je na tomto místě.")
 

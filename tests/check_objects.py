@@ -742,7 +742,7 @@ def check_layer_move(work):
             assert before[0].render(scale=2).to_pil().tobytes() == after[0].render(scale=2).to_pil().tobytes(), path
         return dispatch(dict(action="page_inventory", input=str(path)))["inventory"]["items"]
 
-    def move(path, label, rows, target, edge, blocked=(), reject=False):
+    def move(path, label, rows, target, edge, blocked=(), reject=False, step=0):
         def token(row):
             return row.get("object") or row.get("text") or row.get("member_text") or row["member_order"]["token"]
         parent = rows[0]["id"].rpartition("/")[0]
@@ -751,6 +751,10 @@ def check_layer_move(work):
                     order_group_path=parent, order_neighbor=token(target), drop_parent=dest, drop_edge=edge)
         if parent:
             edit["order_group"] = int(parent.split("/")[0])
+        if step:
+            for field in ("order_neighbor", "drop_parent", "drop_edge"):
+                del edit[field]
+            edit["order_step"] = step
         output = work/f"drag-{label}.pdf"
         req = dict(action="object_edit", input=str(path), output=str(output), page_local=True, object_edit=edit,
                    view=dict(blocked_objects=list(blocked), track_working_tokens=list(blocked)))
@@ -772,6 +776,30 @@ def check_layer_move(work):
     write(source,range(5))
     original = source.read_bytes()
     a,b,c,d,e = verify(source,range(5))
+    def shortcut(rows, step, expected, blocked=()):
+        label = f"key-{step}-" + "-".join(r["id"] for r in rows) + ("-blocked" if blocked else "")
+        output = move(source, label, rows, rows[0], 0, blocked, expected is None, step)
+        if expected is not None:
+            verify(output, expected)
+            with Pdf.open(output) as pdf:
+                xs = [int(args[0])-4 for args, op in parse_content_stream(pdf.pages[0]) if str(op) == "re"]
+                assert xs == expected, (xs, expected)
+
+    shortcut([a], 1, [1,0,2,3,4])
+    shortcut([e], -1, [0,1,2,4,3])
+    shortcut([c,b], 1, [0,3,1,2,4])
+    shortcut([d,b], -1, [1,0,3,2,4])
+    shortcut([c,a], 1, [1,0,3,2,4])
+    shortcut([c,a], 2, [1,3,4,0,2])
+    shortcut([d,b], -2, [1,3,0,2,4])
+    shortcut([e,b], 1, [0,2,1,3,4])
+    shortcut([e], 1, None)
+    shortcut([a], -2, None)
+    shortcut([a,c], 1, None, [d["object"]])
+    shortcut([a], 2, None, [c["object"]])
+    shortcut([e], -2, None, [b["object"]])
+    shortcut([c], 3, None)
+    assert source.read_bytes() == original
     move(source,"locked",[a],d,-1,[b["object"]],True)
     move(source,"locked-source",[a],d,-1,[a["object"]],True)
     move(source,"locked-target",[a],d,-1,[d["object"]],True)
@@ -790,6 +818,12 @@ def check_layer_move(work):
     ab,c,d,e = verify(first,range(5))
     second = group(first,"second",[d,e])
     ab,c,de = verify(second,range(5))
+    verify(move(second,"key-group",[ab],ab,0,step=1),[2,0,1,3,4])
+    member = ab["children"][0]
+    swapped = move(second,"key-member",[member],member,0,step=2)
+    left, middle, right = verify(swapped,[1,0,2,3,4])
+    assert len(left["children"]) == len(right["children"]) == 2
+    move(second,"key-parent-locked",[member],member,0,[ab["object"]],True,1)
     verify(move(second,"whole",[ab],de,-1),[2,3,4,0,1])
     move(second,"cycle",[ab],ab["children"][0],-1,reject=True)
     move(second,"locked-parent",[ab["children"][0]],de,0,[ab["object"]],True)
@@ -835,6 +869,8 @@ def check_layer_move(work):
     art, start, end = tree(split)
     move(split,"partial-text",[start],art,1,reject=True)
     move(split,"partial-text-end",[end],art,1,reject=True)
+    keyed = move(pair,"key-text",[txt],txt,0,step=-1)
+    assert [r["kind"] for r in tree(keyed)] == ["text", "object_group"]
     combined = move(pair,"text-in",[txt],ab,0)
     outer, = tree(combined)
     assert outer["text_group"] and outer["children"][-1]["kind"] == "text"
