@@ -2341,3 +2341,12 @@ Autor po předání c5643f5e20f6 výslovně schválil opravu i následné sestav
 - První sestavení 9023591155ab nepoužívat. Kontrola odhalila zastaralé očekávání v check_text_groups.py z doby před krokem 307. V 35f23f69daeb test požaduje seskupení nesousedících textů, zachování samostatné kresby i shodného obrazu po rozpuštění a odmítnutí přesunu přes uzamčenou kresbu. Místně prošly check_text_groups.py i check_objects.py.
 - [Windows x64, běh 52119573810](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52119573810), [artefakt](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52119573810/artifacts/17979623273). PDFBlacksmith-review-0a2bde7bfb68.exe, 77 907 456 B, SHA-256 370b5209c2f07d734e9e03b5ae1209c32167204ebd196bc3e3a49bfe99c27b0d. Ověřen archiv, kontrolní součet EXE, zdrojový commit a shoda 11 zabalených modulů včetně layer_move.py.
 - Úspěšná kontrola finálního balíčku na Windows včetně 172 testů PDF v přibaleném prostředí, rozdělení přes systémový dialog a všech tří separací přímo v EXE (gray, rich_black, k_cmyk). Čítač 0/8. Další krok je ruční kontrola autorem na vlastním dokumentu, bez dalšího sestavení do dohody.
+
+## 27. 12. 2026 · 314 · Smíšený výběr v katalogu SCHELL
+
+Autor otestoval EXE 0a2bde7bfb68 a poslal dva snímky. [Oprava v UI](https://github.com/Liborias/PDF-Blacksmith/commit/8b97a1378b651e63af99d1b44999ad5f31723c35). Dvě zkušební stránky ve starém kódu vyvolaly obě hlášky. Přesná struktura původního katalogu zatím neověřena.
+
+- Závod 2. Při seskupení grafiky se dvěma texty zachovat místní ořez cesty W/W* n uvnitř q/Q. Samostatně umístěné úseky v jednom BT…ET lze oddělit po obnovení pozice textu. Nevybraný popisek zůstává mimo skupinu.
+- XERIS. Pro textovou skupinu průhlednosti s více operátory Tj/TJ číslovat znaky přes všechny úseky stejného výskytu. Celý vybraný rodič má přednost před dílčím zásahem obdélníku. U samotného titulku bez rodiče vyžadovat všechny viditelné znaky, tolerovat nezachycené mezery. Zámky, duplicity a neúplný text dál kontrolovat.
+- Prošly tests/check_text_groups.py s Liberation, tests/check_objects.py, go test ./... a kompilace testů Windows x64. U obou nových případů rastrová shoda před seskupením, po něm a po rozeskupení. V eae2855655f1 začleněn MultipartCaption do výběru [Windows CI](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52121764314), všech 70 včetně podtestu prošlo.
+- Další krok je ověření obou výběrů na původním PDF včetně přesunu a Undo/Redo. Čítač 1/8, bez dalšího sestavení EXE do dohody.
