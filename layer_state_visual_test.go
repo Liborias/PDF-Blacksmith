@@ -61,7 +61,7 @@ func TestLayerCanvasSelected(t *testing.T) {
 func TestLayerChevronHit(t *testing.T) {
 	for width:=0;width<=500;width++ {
 		for depth:=0;depth<=20;depth++ {
-			indent:=min(4+min(depth,12)*12,max(4,width-70))
+			indent:=layerInset(depth)
 			paint:=layoutBookmarkRow(width,indent,17,14,5,4,24,33)
 			hit:=layoutBookmarkRow(width,indent,17,0,5,4,24,0)
 			if paint.branchLeft!=hit.branchLeft || paint.branchRight!=hit.branchRight { t.Fatal("paint and hit differ") }

@@ -60,6 +60,9 @@ type layerPageKey struct {
 }
 
 type layersPanel struct {
+	horizontal *panelScrollbar
+	extent int
+	pressedBranch, foldedFocus string
 	sidebar, toggle, heading, status, list uintptr
 	help uintptr
 	key                                    layerPageKey
@@ -94,6 +97,14 @@ func (a *app) buildLayersPanel() {
 	a.bindUIHelp(p.list, uiLayerTreeHelp)
 	sendMessage.Call(p.list, 0x01a0, 0, uintptr(a.scale(24))) // LB_SETITEMHEIGHT
 	a.addScrollPane(p.list, a.scale(24), true)
+	p.horizontal = a.addPanelScrollbar(p.sidebar, func(x int) {
+		bar := p.horizontal
+		bar.position = x
+		a.clearLayerRowTooltip()
+		invalidate(bar.handle)
+		invalidate(p.list)
+	})
+	p.horizontal.horizontal = true
 	a.controlParent = 0
 }
 
@@ -108,6 +119,7 @@ func (a *app) layoutLayers() {
 	if !show {
 		a.cancelLayerDrag()
 		a.clearLayerRowTooltip()
+		showControl(p.horizontal.handle, false)
 		pane.arrange(rect{}, false)
 		showControl(p.sidebar, false)
 		return
@@ -126,7 +138,19 @@ func (a *app) layoutLayers() {
 	showControl(p.help,helpVisible)
 	bottom:=max(listTop,height-margin)
 	if height-margin<=listTop || len(p.rows)==0 { a.clearLayerRowTooltip() }
-	pane.arrange(rect{int32(margin), int32(listTop), int32(width - margin), int32(bottom)}, len(p.rows) > 0 && height-margin>listTop)
+	shown := len(p.rows) > 0 && bottom > listTop
+	w, h := layerViewport(width-2*margin, bottom-listTop, p.extent, len(p.rows), pane.lineHeight, d(14), d(16))
+	bar := p.horizontal
+	if h < bottom-listTop && shown {
+		place(bar.handle, margin, listTop+h, w, d(14))
+	}
+	old := bar.position
+	bar.update(p.extent, w, old, shown && h < bottom-listTop)
+	pane.arrange(rect{int32(margin), int32(listTop), int32(width-margin), int32(listTop+h)}, shown)
+	if old != bar.position {
+		a.clearLayerRowTooltip()
+		invalidate(p.list)
+	}
 	showControl(p.sidebar, true)
 }
 
@@ -188,6 +212,11 @@ func (a *app) rebuildLayerRows(keepPosition bool) {
 	}
 	a.clearLayerRowTooltip()
 	selected := p.selected()
+	if !keepPosition {
+		p.foldedFocus = ""
+	} else if selected.id != "" {
+		p.foldedFocus = selected.id
+	}
 	_, _, top := a.scrollPanes[p.list].lines()
 	p.rows = nil
 	switch {
@@ -206,14 +235,20 @@ func (a *app) rebuildLayerRows(keepPosition bool) {
 	sendMessage.Call(p.list, 0x000b, 0, 0)                                          // WM_SETREDRAW
 	sendMessage.Call(p.list, 0x0184, 0, 0)                                          // LB_RESETCONTENT
 	sendMessage.Call(p.list, 0x01a8, uintptr(len(p.rows)), uintptr(96*len(p.rows))) // LB_INITSTORAGE
+	p.extent = 0
+	if !keepPosition {
+		p.horizontal.position = 0
+	}
 	chosen := -1
 	for index, row := range p.rows {
 		sendMessage.Call(p.list, 0x0180, 0, uintptr(unsafe.Pointer(wideString(row.label)))) // LB_ADDSTRING
-		if keepPosition && row.id == selected.id {
+		p.extent = max(p.extent, a.layerRowExtent(row))
+		if keepPosition && row.id == p.foldedFocus {
 			chosen = index
 		}
 	}
 	if chosen >= 0 {
+		p.foldedFocus = ""
 		sendMessage.Call(p.list, 0x0186, uintptr(chosen), 0) // LB_SETCURSEL
 	}
 	if keepPosition {
@@ -324,9 +359,53 @@ func (p *layersPanel) selected() layerTreeRow {
 	return p.rows[index]
 }
 
-func (a *app) layerIndent(row layerTreeRow, width int) int {
+func (a *app) layerOffset() int {
+	if h := a.layers.horizontal; h != nil {
+		return h.position
+	}
+	return 0
+}
+
+func (a *app) layerRowExtent(row layerTreeRow) int {
 	d := a.scale
-	return min(d(4+min(max(row.depth,0),12)*12), max(d(4), width-d(70)))
+	font, label := a.normalFont, row.label
+	if row.depth == 0 {
+		font = a.labelFont
+	}
+	width := d(layerInset(row.depth)) + d(17) + d(4)
+	if row.id == "layers" || row.id == "art" || row.item != nil {
+		width += d(14) + d(5)
+	}
+	if row.item.workingActions() != 0 {
+		width += d(2) + 2*d(23)
+	}
+	states := len(layerStateIcons(row.state, row.locked))
+	if row.item != nil && row.item.Kind == "hidden_text" {
+		states = 1
+	}
+	if states > 0 {
+		width += states * (d(14) + d(5))
+		if row.shortLabel != "" {
+			label = row.shortLabel
+		}
+	}
+	return width + max(d(24), a.captionWidth(label, font))
+}
+
+func (a *app) layerBranchHit(row layerTreeRow, bounds rect, x int32) bool {
+	if !row.branch {
+		return false
+	}
+	if a.layerShowWorkControls(row, bounds) {
+		eye, _ := a.layerControlBounds(bounds)
+		bounds.right = eye.left
+	}
+	if x < bounds.left || x >= bounds.right {
+		return false
+	}
+	d, offset := a.scale, a.layerOffset()
+	layout := layerBranchLayout(int(bounds.right-bounds.left), offset, d(layerInset(row.depth)), d(17), d(5), d(4), d(24))
+	return layerChevronHit(layout, int(x-bounds.left)+offset, d(12))
 }
 
 func (a *app) drawLayerRow(item *buttonDraw) bool {
@@ -398,7 +477,10 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 		}
         width = int(eye.left-bounds.left)
     }
-	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),iconWidth,d(5),d(4),d(24),stateWidth)
+	// Keep the background, focus, visibility and lock controls stationary.
+	offset := a.layerOffset()
+	bounds.left -= int32(offset)
+	layout:=layoutBookmarkRow(width+offset,d(layerInset(row.depth)),d(17),iconWidth,d(5),d(4),d(24),stateWidth)
 	if row.branch && layerChevronVisible(layout,d(12)) {
 		drawTreeChevron(item.dc,bounds.left+int32(layout.branchLeft+d(6)),(bounds.top+bounds.bottom)/2,d(4),d(2),style.ink,p.isFolded(row))
 	}
@@ -493,10 +575,7 @@ func (a *app) layerMouseAction(location uintptr, menu bool) {
 		return
 	}
 	}
-	width:=int(bounds.right-bounds.left)
-	d:=a.scale
-	layout:=layoutBookmarkRow(width,a.layerIndent(row,width),d(17),0,d(5),d(4),d(24),0)
-	if row.branch && (row.item == nil || row.item.Object == 0 && row.orderMember() == nil || layerChevronHit(layout,int(x-bounds.left),d(12))) {
+	if row.branch && (row.item == nil || row.item.Object == 0 && row.orderMember() == nil || a.layerBranchHit(row, bounds, x)) {
 		a.foldLayerRow(row, !p.isFolded(row))
 	} else {
 		a.selectLayerItem(row)
@@ -507,7 +586,7 @@ func (a *app) layerKey(msg *winMessage) bool {
 	if msg.window != a.layers.list || keyDown(0x12) {
 		return false
 	}
-	if msg.wParam == 0x1b && a.layers.drag.source.id != "" {
+	if msg.wParam == 0x1b && (a.layers.drag.source.id != "" || a.layers.pressedBranch != "") {
 		a.cancelLayerDrag()
 		return true
 	}

@@ -156,9 +156,10 @@ func (a *app) moveLayerMembers(source layerTreeRow, rows []layerTreeRow, target 
 
 func (a *app) cancelLayerDrag() {
 	p := &a.layers
-	if p.drag.source.id == "" {
+	if p.drag.source.id == "" && p.pressedBranch == "" {
 		return
 	}
+	p.pressedBranch = ""
 	p.drag.preview.close()
 	p.drag = layerTreeDrag{}
 	capture, _, _ := user32.NewProc("GetCapture").Call()
@@ -171,6 +172,34 @@ func (a *app) cancelLayerDrag() {
 func (a *app) layerDragMouse(message uint32, wParam, location uintptr) bool {
 	p := &a.layers
 	mouse := point{int32(int16(location)), int32(int16(location >> 16))}
+	// A disclosure click must not overwrite the native list selection.
+	if message == 0x0201 {
+		row, bounds, index := p.rowAt(location)
+		if index >= 0 && a.layerBranchHit(row, bounds, mouse.x) {
+			p.pressedBranch = row.id
+			user32.NewProc("SetCapture").Call(p.list)
+			return true
+		}
+	}
+	if p.pressedBranch != "" {
+		switch message {
+		case 0x0215: // WM_CAPTURECHANGED
+			p.pressedBranch = ""
+		case 0x001f: // WM_CANCELMODE
+			a.cancelLayerDrag()
+		case 0x0202:
+			id := p.pressedBranch
+			p.pressedBranch = ""
+			user32.NewProc("ReleaseCapture").Call()
+			row, bounds, index := p.rowAt(location)
+			if index >= 0 && row.id == id && a.layerBranchHit(row, bounds, mouse.x) {
+				a.foldLayerRow(row, !p.isFolded(row))
+			}
+			return true
+		case 0x0200:
+			return true
+		}
+	}
 	if message == 0x0201 && wParam&(4|8) == 0 { // WM_LBUTTONDOWN without Shift or Ctrl.
 		row, bounds, index := p.rowAt(location)
 		if index < 0 || row.item == nil {
@@ -182,7 +211,7 @@ func (a *app) layerDragMouse(message uint32, wParam, location uintptr) bool {
 				return false
 			}
 		}
-		if row.branch && int(mouse.x-bounds.left) < a.layerIndent(row, int(bounds.right-bounds.left))+a.scale(17) {
+		if row.branch && int(mouse.x-bounds.left) < a.scale(layerInset(row.depth))+a.scale(17)-a.layerOffset() {
 			return false
 		}
 		rows, available := a.layerDragRows(row)

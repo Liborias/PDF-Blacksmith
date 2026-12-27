@@ -13,6 +13,7 @@ var (
 const trackClassName = "PDFBlacksmithScrollTrack"
 
 type panelScrollbar struct {
+	horizontal               bool
 	handle                   uintptr
 	total, visible, position int
 	apply                    func(int)
@@ -70,8 +71,18 @@ func scrollTrackProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	if bar != nil {
 		var bounds rect
 		getClientRect.Call(hwnd, uintptr(unsafe.Pointer(&bounds)))
-		track, thumb := bar.geometry(bounds)
+		// Keep thumb calculations on one axis, transposing only at the
+		// window boundary for the horizontal Layers track.
+		transpose := func(r rect) rect { return rect{r.top, r.left, r.bottom, r.right} }
+		axis := bounds
+		if bar.horizontal {
+			axis = transpose(bounds)
+		}
+		track, thumb := bar.geometry(axis)
 		y := int(int16(lParam >> 16))
+		if bar.horizontal {
+			y = int(int16(lParam))
+		}
 		switch msg {
 		case wmEraseBkgnd:
 			return 1
@@ -90,7 +101,10 @@ func scrollTrackProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 					if bar.hovered || bar.dragging { thumbColor=selectionColor }
 				}
 			}
-			if window.isAuxiliaryScrollbar(bar) {
+			if bar.horizontal {
+				track, thumb = transpose(track), transpose(thumb)
+			}
+			if window.isAuxiliaryScrollbar(bar) || bar == window.layers.horizontal {
 				thumbColor=mutedColor
 				if bar.hovered || bar.dragging { thumbColor=selectionColor }
 			}
@@ -347,6 +361,10 @@ func (a *app) wheelSettings(location uintptr, delta int, ctrl bool) bool {
 		return true
 	}
 	if hood := a.layers.sidebar; hover == hood || parent == hood {
+		if h := a.layers.horizontal; h != nil && h.total > h.visible && (keyDown(0x10) || hover == h.handle) {
+			h.setPosition(h.position - rows*a.scale(12))
+			return true
+		}
 		bar := a.scrollPanes[a.layers.list].bar
 		bar.setPosition(bar.position - rows)
 		return true
