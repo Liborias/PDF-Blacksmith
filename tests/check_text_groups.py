@@ -125,7 +125,58 @@ def check_caption_group(work):
             raise AssertionError("partial or blocked caption grouped")
 
 
+def check_catalog_groups(work):
+    for title in (False, True):
+        src, grouped, split = [work / f"catalog-{title}-{i}.pdf" for i in range(3)]
+        with Pdf.new() as doc:
+            page = doc.add_blank_page(page_size=(360, 240))
+            font = doc.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))
+            photo = doc.make_stream(b"0.3 g 0 0 170 100 re f", Type=Name.XObject, Subtype=Name.Form,
+                                    BBox=[0, 0, 170, 100], Group=Dictionary(S=Name.Transparency),
+                                    Resources=Dictionary())
+            label = doc.make_stream(b"BT /F 14 Tf 25 190 Td (Armatura ) Tj [(XERIS)] TJ ET",
+                                    Type=Name.XObject, Subtype=Name.Form, BBox=[0, 0, 360, 240],
+                                    Group=Dictionary(S=Name.Transparency), Resources=Dictionary(Font=Dictionary(F=font)))
+            page.Resources = Dictionary(Font=Dictionary(F=font), XObject=Dictionary(Label=label, Photo=photo))
+            page.Contents = doc.make_stream(
+                b"q 25 80 150 90 re W n 1 0 0 1 20 75 cm /Photo Do Q "
+                + (b"/Label Do " if title else
+                   b"BT /F 14 Tf 25 54 Td (Zavod 2) Tj 210 0 Td (Other) Tj -210 -18 Td (Logistika) Tj ET ")
+                + b"280 20 20 20 re f")
+            doc.save(src)
+        rows = text(src)
+        items = objects(src)
+        edit = dict(operation="group_objects", tokens=[items[0]["token"]])
+        if title:
+            assert len(rows) == 2 and items[1]["caption"]
+            owner = items[1]["token"]
+            edit.update(grouping="caption", tokens=[items[0]["token"], owner])
+            chars = [g for row in rows for g in row["glyphs"]]
+            indices = [i for i, g in enumerate(chars) if not g["text"].isspace()]
+            parts = [dict(token=owner, glyphs=indices)]
+            try:
+                dispatch(dict(action="object_edit", input=str(src), output=str(grouped), object_edit=edit,
+                              text_selection=[dict(token=owner, glyphs=indices[1:])]))
+            except UserError:
+                assert not grouped.exists()
+            else:
+                raise AssertionError("incomplete multipart title")
+        else:
+            parts = [selection(rows[0]), selection(rows[2])]
+        dispatch(dict(action="object_edit", input=str(src), output=str(grouped), object_edit=edit,
+                      text_selection=parts))
+        group, other = objects(grouped)
+        assert group["text_group"] and other["bounds"] == items[-1]["bounds"]
+        if not title:
+            assert [r["text"] for r in text(grouped) if not r.get("selection_group")] == ["Other"]
+        dispatch(dict(action="object_edit", input=str(grouped), output=str(split),
+                      object_edit=dict(operation="ungroup_objects", token=group["token"])))
+        assert bitmap(src) == bitmap(grouped) == bitmap(split)
+        assert len(objects(split)) == len(items)
+
+
 def check_text_groups(work, fonts=None):
+    check_catalog_groups(work)
     check_caption_group(work)
     source = work / "source.pdf"
     fixture(source)

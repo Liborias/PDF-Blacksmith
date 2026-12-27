@@ -147,7 +147,7 @@ func TestGroupShortcutWholeObjects(t *testing.T) {
 			row.Object = target
 			for _, layer := range []bool{false, true} {
 				plan := a.textGroupAction(layer)
-				if !plan.matchesGroupCommand(idObjectGroup) || plan.matchesGroupCommand(idObjectUngroup) || plan.edit.Grouping != "caption" || len(plan.edit.Tokens) != 2 || len(plan.selection) != 1 || plan.selection[0].Token != 71 || len(plan.selection[0].Glyphs) != 2 {
+				if !plan.matchesGroupCommand(idObjectGroup) || plan.matchesGroupCommand(idObjectUngroup) || plan.edit.Grouping != "caption" || len(plan.edit.Tokens) != 2 || len(plan.selection) != 1 || plan.selection[0].Token != 71 || (withForm && plan.selection[0].Glyphs != nil || !withForm && len(plan.selection[0].Glyphs) != 2) {
 					t.Fatalf("caption plan %+v", plan)
 				}
 			}
@@ -187,5 +187,22 @@ func TestGroupShortcutWholeObjects(t *testing.T) {
 	v.generation++
 	if a.textGroupAction(false) != nil || a.textGroupAction(true) != nil {
 		t.Fatal("stale revision")
+	}
+}
+
+func TestMultipartCaptionSelection(t *testing.T) {
+	model := &textPage{Objects: []textRun{
+		{GroupOwner: 71, Glyphs: make([]textGlyph, 2)},
+		{GroupOwner: 72, Glyphs: make([]textGlyph, 5)},
+		{GroupOwner: 71, Glyphs: make([]textGlyph, 1)},
+	}}
+	gs := []layoutGlyph{{run: 2, index: 0}, {run: 0, index: 1}, {run: 0, index: 0}}
+	parts, ok := captionMembers(model, gs, nil)
+	if !ok || len(parts) != 1 || len(parts[0].Glyphs) != 3 || parts[0].Glyphs[0] != 2 || parts[0].Glyphs[2] != 0 {
+		t.Fatalf("caption indices %+v", parts)
+	}
+	parts, ok = captionMembers(model, gs[:1], []pdfObject{{Token: 71, Caption: true}})
+	if !ok || len(parts) != 1 || parts[0].Glyphs != nil {
+		t.Fatalf("whole parent %+v", parts)
 	}
 }

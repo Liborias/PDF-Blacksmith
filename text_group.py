@@ -3,7 +3,7 @@ from math import isfinite
 
 import pikepdf as pdf
 
-from object_edit import (ObjectError, STATE, TEXT, draws, object_form, selected_bounds,
+from object_edit import (ObjectError, PATH, STATE, TEXT, draws, object_form, selected_bounds,
                          selected_draws)
 from text_edit import (IDENTITY, TextError, compose, describe_text, instruction,
                        invert, pikepdf_operators, show_items, strike_marks, transform_point, underline_marks)
@@ -93,17 +93,22 @@ def is_caption(form):
         names = [str(op.operator) for op in pikepdf_operators(form)]
     except (pdf.PdfError, ValueError, TypeError):
         return False
-    return (names.count("Tj")+names.count("TJ") == 1 and
+    return (names.count("Tj")+names.count("TJ") >= 1 and
             not (set(names) - STATE - TEXT - {"BMC", "BDC", "EMC"}))
 
 
 def caption_group(document, page, ops, candidates, edit, selection, blocked):
-    # A caption is a complete, single-show transparency Form. Never turn its
+    # A caption is a complete, text-only transparency Form. Never turn its
     # child into editable page text or move unrelated paints with it.
     items = selected_draws(candidates, edit)
     if len(items) < 2 or any(item.token in blocked for item in items):
         raise ObjectError("Vyberte alespoň dva odemčené objekty.")
-    captions = {r["group_owner"]: r for r in describe_text(page)["objects"] if r.get("group_owner")}
+    # Match the occurrence-local indices produced by captionMembers. A
+    # single visual title can be split across multiple fonts / TJ calls.
+    captions = {}
+    for run in describe_text(page)["objects"]:
+        if owner := run.get("group_owner"):
+            captions.setdefault(owner, []).extend(run["glyphs"])
     if not isinstance(selection, list) or not selection:
         raise ObjectError(INVALID)
     members = {item.token: item for item in items}
@@ -112,9 +117,13 @@ def caption_group(document, page, ops, candidates, edit, selection, blocked):
         if type(token) is not int or token not in captions or token not in members or members[token].kind != "form":
             raise ObjectError("Titulek není samostatným objektem na této stránce.")
         glyphs = part.get("glyphs")
-        if glyphs is not None and (not isinstance(glyphs, list) or any(type(i) is not int for i in glyphs)
-                                   or sorted(glyphs) != list(range(len(captions[token]["glyphs"])))):
-            raise ObjectError("Pro seskupení vyberte celý titulek.")
+        if glyphs is not None:
+            chars = captions[token]
+            if (not isinstance(glyphs, list) or not glyphs or
+                    any(type(i) is not int or not 0 <= i < len(chars) for i in glyphs) or
+                    len(set(glyphs)) != len(glyphs) or
+                    not {i for i, g in enumerate(chars) if not g["text"].isspace()}.issubset(glyphs)):
+                raise ObjectError("Pro seskupení vyberte celý titulek.")
         form = page.resources.XObject[ops[token-1].operands[0]]
         if not is_caption(form):
             raise ObjectError("Skupina průhlednosti obsahuje další kresbu. Vyberte ji celou ve Vrstvách.")
@@ -213,7 +222,9 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
         shows = set()
         for i in range(start, end):
             name = str(ops[i].operator)
-            if name == "BT":
+            if name in ("BT", "Tm", "Td", "TD", "T*"):
+                # These reset the text position independently of the advance
+                # of the preceding show. Keep them in both streams.
                 shows.clear()
             elif name in ("Tj", "TJ"):
                 shows.add(i in selected)
@@ -237,6 +248,16 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
     # by following text. Closed saves need no replay.
     state = [[]]
     marked = 0
+    # A placed photo often has a local path W n before its Do. Keep the
+    # complete path in the Form, including the surrounding save/restore.
+    clip_ops = set()
+    for i in range(start, end):
+        if str(ops[i].operator) in ("W", "W*") and i+1 < end and str(ops[i+1].operator) == "n":
+            j = i
+            while j > start and str(ops[j-1].operator) in PATH:
+                j -= 1
+            if j < i and str(ops[j].operator) in ("m", "re"):
+                clip_ops.update(range(j, i+2))
     for i in range(start, end):
         op = ops[i]
         name = str(op.operator)
@@ -251,8 +272,11 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
             if len(state) == 1:
                 raise ObjectError(INVALID)
             state.pop()
-        elif name == "BDC" and len(op.operands) == 2 and isinstance(op.operands[1], pdf.Dictionary) and (
-                "/PBTextBlock" in op.operands[1] or "/PBRow" in op.operands[1]):
+        elif i in clip_ops and len(state) > 1:
+            continue
+        elif name == "BMC" or (name == "BDC" and len(op.operands) == 2 and
+                               isinstance(op.operands[1], pdf.Dictionary) and
+                               "/MCID" not in op.operands[1] and "/ActualText" not in op.operands[1]):
             marked += 1
         elif name == "EMC" and marked:
             marked -= 1

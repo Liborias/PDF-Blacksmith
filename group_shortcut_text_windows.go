@@ -189,6 +189,17 @@ func (p *textGroupPlan) matchesGroupCommand(id int) bool {
 func captionMembers(model *textPage, glyphs []layoutGlyph, items []pdfObject) ([]glyphSelection, bool) {
 	var parts []glyphSelection
 	byToken := map[int]int{}
+	// Glyph indices restart at zero for every show in a transparency Form.
+	// Use a single index space per occurrence, in probe order.
+	offsets, sizes := map[int]int{}, map[int]int{}
+	if model != nil && len(glyphs) != 0 {
+		for i, r := range model.Objects {
+			if r.GroupOwner > 0 {
+				offsets[i] = sizes[r.GroupOwner]
+				sizes[r.GroupOwner] += len(r.Glyphs)
+			}
+		}
+	}
 	for _, g := range glyphs {
 		if model == nil || g.run < 0 || g.run >= len(model.Objects) {
 			return nil, false
@@ -203,10 +214,17 @@ func captionMembers(model *textPage, glyphs []layoutGlyph, items []pdfObject) ([
 			byToken[r.GroupOwner] = n
 			parts = append(parts, glyphSelection{Token: r.GroupOwner})
 		}
-		parts[n].Glyphs = append(parts[n].Glyphs, g.index)
+		parts[n].Glyphs = append(parts[n].Glyphs, offsets[g.run]+g.index)
 	}
 	for _, item := range items {
-		if _, ok := byToken[item.Token]; item.Caption && !ok {
+		if !item.Caption {
+			continue
+		}
+		if n, ok := byToken[item.Token]; ok {
+			// A selected parent already includes all children, even if a
+			// selection rectangle also hit only part of its glyphs.
+			parts[n].Glyphs = nil
+		} else {
 			byToken[item.Token] = len(parts)
 			parts = append(parts, glyphSelection{Token: item.Token})
 		}
