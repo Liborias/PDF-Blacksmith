@@ -24,6 +24,8 @@ const (
 // Zero value keeps free dragging until explicitly enabled. Both targets
 // are available by default, independent of the visibility of the grid.
 type snapOptions struct {
+	// Pausing exactly grid + guides would otherwise equal a fresh tab.
+	paused                                                         bool
 	frames, widgets, dividers                                      bool
 	baselines, nodes, gaps                                         bool
 	enabled, omitGrid, omitGuides                                  bool
@@ -87,6 +89,7 @@ func (a *app) magnetCommand(id int) bool {
 			o.omitGrid, o.omitGuides = false, false
 		}
 		o.enabled = !o.enabled
+		o.paused = !o.enabled
 	case idMagnetGrid:
 		o.omitGrid = !o.omitGrid
 	case idMagnetGuides:
@@ -208,17 +211,35 @@ func (o snapOptions) pickerState() snapOptions {
 		return snapOptions{omitGrid: true, omitGuides: true}
 	}
 	o.enabled = o.hasTargets()
+	o.paused = false
 	return o
+}
+
+// Return true only when the caller should open the target picker.
+func (a *app) clickMagnetIcon() bool {
+	if a.activeTab == nil || a.view == nil || !a.view.ready() || a.busy || a.view.contentMove.pick.source != 0 {
+		return false
+	}
+	o := &a.activeTab.snap
+	if o.enabled {
+		a.magnetCommand(idMagnet)
+		return false
+	}
+	*o = o.pickerState()
+	a.syncMagnet()
+	if o.enabled && o.objects() && a.view.path != "" {
+		a.view.schedule()
+	}
+	return true
 }
 
 func (a *app) showMagnetMenu() {
 	tab, v := a.activeTab, a.view
 	anchor := a.headerControl(idMagnet)
-	if tab == nil || v == nil || anchor == 0 || a.busy || !v.ready() || v.contentMove.pick.source != 0 {
+	if anchor == 0 || !a.clickMagnetIcon() {
 		return
 	}
 	a.commandBar.openMenu = idMagnet
-	tab.snap = tab.snap.pickerState()
 	a.syncMagnet()
 	defer func() { a.commandBar.openMenu = 0; a.syncMagnet() }()
 	width := 286

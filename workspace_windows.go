@@ -1077,6 +1077,8 @@ func (a *app) command(id, notification int) {
 		a.toggleInlineViewMenu()
 	case idSearchTab, idPagesTab, idLayoutAids, idPageOrderTool, idProofTab, idSignTab, idSplitTab, idMergeTab, idOCRTab, idTextTab, idObjectsTab:
 		a.selectTool(id,toolExplicit)
+	case idToggleLayoutGuides:
+		a.toggleReaderGuides(a.view)
 	case idToggleLayoutGrid:
 		a.toggleLayoutGrid()
  case idToggleLayoutRulers:

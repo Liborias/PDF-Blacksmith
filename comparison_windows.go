@@ -22,7 +22,7 @@ const (
 
 const idCompareLocalBase = 2400
 
-var comparisonLocalActions = [...]int{idHeaderFlow, idHeaderOverview, idReaderZoomOut, idHeaderZoomPercent, idReaderZoomIn, idHeaderActualSize, idHeaderFitPage, idHeaderFitWidth, idToggleLayoutGrid, idToggleLayoutRulers}
+var comparisonLocalActions = [...]int{idHeaderFlow, idHeaderOverview, idReaderZoomOut, idHeaderZoomPercent, idReaderZoomIn, idHeaderActualSize, idHeaderFitPage, idHeaderFitWidth, idToggleLayoutGrid, idToggleLayoutRulers, idToggleLayoutGuides}
 
 type comparisonPane struct {
 	title, thumbs, previous, next, location, pageInput, selection uintptr
@@ -623,6 +623,7 @@ func (v *documentView) showComparisonReaderError(message string) {
 
 func comparisonLocalVisual(v *documentView, id int) (uiMessage,string,bool) {
 	switch id {
+ case idToggleLayoutGuides: return guideVisibilityCaption(v),"i-toggle_guides",v.ready() && !v.guides.hidden
  case idToggleLayoutRulers: return rulerCaption(v.rulersRequested()),"i-toggle_rulers",v.rulersRequested()
  case idToggleLayoutGrid: return layoutGridCaptionKey(v.layoutGridVisible()),"i-toggle_grid",v.layoutGridVisible()
 	case idHeaderFlow:
@@ -678,6 +679,7 @@ func (a *app) runComparisonLocal(index int) {
 		id:=comparisonLocalActions[j]
 		switch id {
   case idToggleLayoutGrid: a.toggleReaderGrid(v)
+ case idToggleLayoutGuides: a.toggleReaderGuides(v)
  case idToggleLayoutRulers: a.toggleReaderRulers(v)
 		case idHeaderZoomPercent:
 			p:=&a.comparison.panes[i]

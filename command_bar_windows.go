@@ -76,6 +76,7 @@ var headerButtons = []commandBarButton{
 	{id: idHeaderLasso, label: uiCanvasLasso, symbol: "i-lasso"},
 	{id: idToggleLayoutGrid, label: uiShowLayoutGrid, symbol: "i-toggle_grid"},
 	{id: idToggleLayoutRulers, label: uiShowRulers, symbol: "i-toggle_rulers"},
+	{id: idToggleLayoutGuides, label: uiShowGuides, symbol: "i-toggle_guides"},
 	{id: idMagnet, label: uiMagnetToggle, symbol: "i-snap_magnet"},
 	{id: idHeaderUndo, label: uiUndo, symbol: "i-undo", shortcut: "Ctrl+Z"},
 	{id: idHeaderRedo, label: uiRedo, symbol: "i-redo", shortcut: "Ctrl+Y"},
@@ -122,6 +123,7 @@ func (a *app) commandBarCaption(button commandBarButton) string {
 	if button.id == idToggleLayoutGrid {
 		key=layoutGridCaptionKey(a.checked(a.layoutAids.grid))
 	}
+	if button.id == idToggleLayoutGuides {key = guideVisibilityCaption(a.view)}
 	if button.id == idToggleLayoutRulers {
 		key = rulerCaption(a.activeRulersRequested())
 	}
@@ -203,7 +205,7 @@ func (a *app) layoutCommandBar() {
 	menuWidth := 0
 	local := a.comparisonLocalAvailable()
 	hideLocal := func(id int) bool {
-		if a.comparisonVisible() && (id==idSearchTab || id==idToggleLayoutGrid || id==idToggleLayoutRulers) {return true}
+		if a.comparisonVisible() && (id==idSearchTab || id==idToggleLayoutGrid || id==idToggleLayoutRulers || id==idToggleLayoutGuides) {return true}
 		if !local {return false}
 		for _,action:=range comparisonLocalActions {if id==action {return true}}
 		return isHeaderPageNavigation(id)
@@ -221,7 +223,7 @@ func (a *app) layoutCommandBar() {
 	}
 	// The HTML's optional order, omitting commands not implemented in the
 	// native bar yet. The emergency order is used only if icons alone overflow.
-	optional := []int{idHeaderHelpIcon, idHeaderSettings, idHeaderCollapseDocks, idHeaderFitWidth, idHeaderFitPage, idToggleLayoutRulers, idToggleLayoutGrid, idMagnet}
+	optional := []int{idHeaderHelpIcon, idHeaderSettings, idHeaderCollapseDocks, idHeaderFitWidth, idHeaderFitPage, idToggleLayoutRulers, idToggleLayoutGrid, idToggleLayoutGuides, idMagnet}
 	emergency := []int{idCompareOpen, idHeaderOverview, idHeaderActualSize, idHeaderFlow,
 		idHeaderThemeMode, idHeaderLasso, idHeaderRectangle, idHeaderHand, idReaderZoomOut, idReaderZoomIn,
 		idSearchTab, idHeaderSave, idHeaderTextCursor, idHeaderPointer}
@@ -340,6 +342,7 @@ func (a *app) redrawCommandBarBand() {
 }
 
 func (a *app) updateCommandBar() {
+	a.syncGuideVisibilityButton()
 	v := a.view
 	ready := v.ready() && !a.busy
 	if a.layoutAids.grid!=0 { setEnabled(a.layoutAids.grid,ready) }
@@ -367,7 +370,7 @@ func (a *app) updateCommandBar() {
 			setEnabled(control.handle, !a.busy && (a.comparisonVisible() || ready && len(a.tabs) > 1))
 		case idHeaderFitPage:
 			setEnabled(control.handle, ready && (!v.overview || len(v.pageSelection)>0))
-		case idHeaderFlow, idHeaderOverview, idReaderZoomOut, idReaderZoomIn, idHeaderFitWidth, idHeaderActualSize, idSearchTab, idToggleLayoutGrid, idToggleLayoutRulers, idMagnet, idHeaderZoomPercent:
+		case idHeaderFlow, idHeaderOverview, idReaderZoomOut, idReaderZoomIn, idHeaderFitWidth, idHeaderActualSize, idSearchTab, idToggleLayoutGrid, idToggleLayoutRulers, idToggleLayoutGuides, idMagnet, idHeaderZoomPercent:
 			setEnabled(control.handle, ready)
 		case idHeaderEdit:
 			setEnabled(control.handle, ready)
@@ -464,6 +467,8 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 			active = !a.view.overview && a.view.fitMode == readingZoomActual
 		case idMagnet:
 			active = active || a.activeTab != nil && a.activeTab.snap.enabled
+		case idToggleLayoutGuides:
+			active = a.view.ready() && !a.view.guides.hidden
 		case idToggleLayoutGrid:
 			active = a.checked(a.layoutAids.grid)
 		case idToggleLayoutRulers:
@@ -605,6 +610,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idToggleLayoutGrid, a.uiText(layoutGridCaptionKey(a.checked(a.layoutAids.grid))), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
 		rulers := a.activeRulersRequested()
 		add(run(idToggleLayoutRulers, a.uiText(rulerCaption(rulers)), ready, ready && rulers), "i-toggle_rulers")
+        add(run(idToggleLayoutGuides, a.uiText(guideVisibilityCaption(v)), ready, ready && !v.guides.hidden), "i-toggle_guides")
 	case idHeaderTools:
 		// Keep the existing native tool list and its enabled-state rules.
 		// File and View already have their own header menus.
@@ -940,7 +946,7 @@ func headerToolbarGroup(id int) int {
 	switch id {
 	case idHeaderPointer, idHeaderTextCursor, idHeaderHand, idHeaderRectangle, idHeaderLasso:
 		return 1
-	case idToggleLayoutGrid, idToggleLayoutRulers, idMagnet:
+	case idToggleLayoutGrid, idToggleLayoutRulers, idToggleLayoutGuides, idMagnet:
 		return 2
 	case idHeaderFlow:
 		return 3

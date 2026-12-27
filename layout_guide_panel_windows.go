@@ -148,9 +148,10 @@ func (a *app) guidePanelCommand(id,notification int)bool{
  if source<1||p.tab!=a.activeTab||p.source!=source||p.generation!=v.generation{a.syncGuidePanel();return true}
  if id==idGuidePanelGlobalVisible||id==idGuidePanelGlobalLock{
   if notification!=0{return true}
+  if id==idGuidePanelGlobalVisible{a.toggleReaderGuides(v);return true}
   a.cancelNativeGuide()
   a.hideGuideContextStrip(false)
-  if id==idGuidePanelGlobalVisible{v.guides.setAllGuidesHidden(!v.guides.hidden)}else{v.guides.setAllGuidesLocked(!v.guides.locked)}
+  v.guides.setAllGuidesLocked(!v.guides.locked)
   v.invalidateOverlay(v.viewport)
   a.syncGuidePanel()
   return true
