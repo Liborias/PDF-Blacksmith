@@ -723,7 +723,146 @@ def check_separated_selection(work):
         assert source.read_bytes() == original
 
 
+def check_layer_move(work):
+    source = work / "drag-original.pdf"
+    paints = [f"q {r} {g} {b} rg {x} 12 50 42 re f Q ".encode()
+              for x, (r,g,b) in enumerate(((1,0,0), (0,1,0), (0,0,1), (1,1,0), (1,0,1)), 4)]
+    def write(path, order):
+        with Pdf.new() as pdf:
+            page = pdf.add_blank_page(page_size=(120,100))
+            page.Contents = pdf.make_stream(b"".join(paints[i] for i in order))
+            pdf.save(path)
+
+    def verify(path, order):
+        reference = work/"order-reference.pdf"
+        write(reference, order)
+        with Pdf.open(path) as pdf:
+            assert not pdf.check_pdf_syntax()
+        with PdfDocument(reference) as before, PdfDocument(path) as after:
+            assert before[0].render(scale=2).to_pil().tobytes() == after[0].render(scale=2).to_pil().tobytes(), path
+        return dispatch(dict(action="page_inventory", input=str(path)))["inventory"]["items"]
+
+    def move(path, label, rows, target, edge, blocked=(), reject=False):
+        def token(row):
+            return row.get("object") or row.get("text") or row.get("member_text") or row["member_order"]["token"]
+        parent = rows[0]["id"].rpartition("/")[0]
+        dest = target["id"].rpartition("/")[0]
+        edit = dict(operation="move_layers", token=token(rows[0]), tokens=list(map(token,rows)),
+                    order_group_path=parent, order_neighbor=token(target), drop_parent=dest, drop_edge=edge)
+        if parent:
+            edit["order_group"] = int(parent.split("/")[0])
+        output = work/f"drag-{label}.pdf"
+        req = dict(action="object_edit", input=str(path), output=str(output), page_local=True, object_edit=edit,
+                   view=dict(blocked_objects=list(blocked), track_working_tokens=list(blocked)))
+        try:
+            result = dispatch(req)
+        except UserError:
+            if not reject:
+                raise
+            assert not output.exists()
+            return
+        assert not reject
+        tree = dispatch(dict(action="page_inventory", input=str(output)))["inventory"]["items"]
+        for key in result["member_group_path"].split("/") if result["member_group_path"] else ():
+            tree = next(r["children"] for r in tree if token(r) == int(key))
+        assert result["order_member_token"] in list(map(token,tree))
+        assert len(result["order_member_tokens"]) == len(rows)
+        return output
+
+    write(source,range(5))
+    original = source.read_bytes()
+    a,b,c,d,e = verify(source,range(5))
+    move(source,"locked",[a],d,-1,[b["object"]],True)
+    move(source,"locked-source",[a],d,-1,[a["object"]],True)
+    move(source,"locked-target",[a],d,-1,[d["object"]],True)
+    raised = move(source,"above",[a],d,-1,[e["object"]])
+    rows = verify(raised,[1,2,3,0,4])
+    below = move(raised,"below",[rows[3]],rows[0],1)
+    verify(below,range(5))
+    verify(move(source,"batch",[c,a],e,-1),[1,3,4,0,2])
+
+    def group(path, label, rows):
+        output = work/f"drag-group-{label}.pdf"
+        dispatch(dict(action="object_edit",input=str(path),output=str(output),page_local=True,
+                      object_edit=dict(operation="group_objects", tokens=[r["object"] for r in rows])))
+        return output
+    first = group(source,"first",[a,b])
+    ab,c,d,e = verify(first,range(5))
+    second = group(first,"second",[d,e])
+    ab,c,de = verify(second,range(5))
+    verify(move(second,"whole",[ab],de,-1),[2,3,4,0,1])
+    move(second,"cycle",[ab],ab["children"][0],-1,reject=True)
+    move(second,"locked-parent",[ab["children"][0]],de,0,[ab["object"]],True)
+    move(second,"locked-destination",[c],de["children"][0],1,[de["object"]],True)
+    nested = move(second,"nested",[ab],de,0)
+    c,outer = verify(nested,[2,3,4,0,1])
+    assert [r["kind"] for r in outer["children"]] == ["path","path","object_group"]
+    inner = outer["children"][-1]
+    moved = move(nested,"extract",[inner],c,1)
+    ab,c,de = verify(moved,range(5))
+    assert len(ab["children"]) == len(de["children"]) == 2
+    cross = move(moved,"cross",[ab["children"][0]],de["children"][0],-1)
+    bgroup,c,dagroup = verify(cross,[1,2,3,0,4])
+    assert len(bgroup["children"]) == 1 and len(dagroup["children"]) == 3
+    inside = move(cross,"inside",[dagroup["children"][0]],dagroup["children"][2],-1)
+    bgroup,c,grouped = verify(inside,[1,2,0,4,3])
+    last = move(inside,"last",[bgroup["children"][0]],grouped,0)
+    c,grouped = verify(last,[2,0,4,3,1])
+    assert len(grouped["children"]) == 4 and source.read_bytes() == original
+
+
+    # A complete text object can travel into and back out of a group.
+    mixed = work/"drag-text.pdf"
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(120,100))
+        font = Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica)
+        page.Resources = Dictionary(Font=Dictionary(F=font))
+        page.Contents = pdf.make_stream(paints[0]+paints[1]+b"BT /F 18 Tf 15 24 Td (ABC) Tj ET")
+        pdf.save(mixed)
+    def tree(file):
+        return dispatch(dict(action="page_inventory", input=str(file)))["inventory"]["items"]
+    def identical(first, second):
+        with PdfDocument(first) as before, PdfDocument(second) as after:
+            assert before[0].render(scale=2).to_pil().tobytes() == after[0].render(scale=2).to_pil().tobytes()
+    pair = group(mixed,"text",tree(mixed)[:2])
+    ab,txt = tree(pair)
+    move(pair,"locked-text",[txt],ab,0,[txt["text"]],True)
+    split = work/"drag-split.pdf"
+    with Pdf.open(mixed) as pdf:
+        page = pdf.pages[0]
+        page.Contents = pdf.make_stream(paints[0]+b"BT /F 18 Tf 15 24 Td (A) Tj (BC) Tj ET")
+        pdf.save(split)
+    art, start, end = tree(split)
+    move(split,"partial-text",[start],art,1,reject=True)
+    move(split,"partial-text-end",[end],art,1,reject=True)
+    combined = move(pair,"text-in",[txt],ab,0)
+    outer, = tree(combined)
+    assert outer["text_group"] and outer["children"][-1]["kind"] == "text"
+    identical(mixed,combined)
+    restored = move(combined,"text-out",[outer["children"][-1]],outer,-1)
+    assert [r["kind"] for r in tree(restored)] == ["object_group","text"]
+    identical(mixed,restored)
+
+    # Editing one invocation of a shared, transformed Form must not alter
+    # another invocation or move the artwork on the page.
+    shared = work/"drag-shared.pdf"
+    nested_group_order_fixture(shared)
+    first,second,foreign = tree(shared)
+    inner = first["children"][0]["children"][0]
+    target = second["children"][0]["children"][0]
+    cross = move(shared,"across-shared",[inner["children"][1]],target,0)
+    identical(shared,cross)
+    left,right,unchanged = tree(cross)
+    assert unchanged["kind"] == foreign["kind"]
+    assert len(left["children"][0]["children"][0]["children"]) == 1
+    assert len(right["children"][0]["children"][0]["children"]) == 3
+    assert len(left["children"][1]["children"][0]["children"]) == 2
+    with PdfDocument(shared) as before, PdfDocument(cross) as after:
+        assert before[1].render().to_pil().tobytes() == after[1].render().to_pil().tobytes()
+
+
 def check_group_objects(work):
+    check_layer_move(work)
     check_separated_selection(work)
     source, grouped, moved = (work / f"group-{name}.pdf" for name in ("source", "result", "moved"))
     with Pdf.new() as pdf:

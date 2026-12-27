@@ -133,7 +133,7 @@ func (a *app) focusOrderedLayerMember() {
 		if row.item == nil || parentLayerRowID(row.id) != location.group {
 			continue
 		}
-		token := row.paintToken()
+		token := row.dragToken()
 		if token == location.token {
 			sendMessage.Call(p.list, 0x0186, uintptr(i), 0) // LB_SETCURSEL
 			a.scrollPanes[p.list].reflow()

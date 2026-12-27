@@ -24,6 +24,7 @@ func (node *inventoryItem) selectionObject() int {
 }
 
 type inventoryItem struct {
+	MemberText int `json:"member_text"`
 	SelectionGroup int `json:"selection_group"`
 	TextGroup bool `json:"text_group,omitempty"`
 	ID, Kind, Name string

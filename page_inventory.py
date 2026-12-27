@@ -165,8 +165,10 @@ def inspect_page(document, page):
                 render_mode = args[0]
             elif operator in ("Tj", "TJ") and len(args) == 1:
                 hidden = render_mode in (3, 7)
-                node(target, parent, index, "hidden_text" if hidden else "text", membership=membership,
+                text_row = node(target, parent, index, "hidden_text" if hidden else "text", membership=membership,
                      text_token=index if root and not hidden else 0)
+                if orderable and not hidden:
+                    text_row["member_text"] = index
             elif operator in PAINT:
                 node(target, parent, index, "path", membership=membership,
                      object_token=index if root and index in candidates else 0)

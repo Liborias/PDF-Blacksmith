@@ -4,12 +4,13 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 	"unsafe"
 )
 
 type layerGroupDrop struct {
 	id   string
-	edge int // Zero inserts into a group. A signed edge extracts to its parent.
+	edge int // Zero inserts into a group. Negative is above the row, positive below.
 }
 
 type layerTreeDrag struct {
@@ -55,102 +56,115 @@ func (a *app) canInsertLayerMember(source, target layerTreeRow) bool {
 }
 
 func (a *app) insertLayerMember(source, target layerTreeRow) {
-	a.moveLayerMembers(source, []layerTreeRow{source}, target, false)
+	if !a.canInsertLayerMember(source, target) {
+		return
+	}
+	key := a.layers.key
+	if a.saveInlineBefore(func() {
+		if a.layers.key == key {
+			a.insertLayerMember(source, target)
+		}
+	}) {
+		return
+	}
+	setFocus.Call(a.window)
+	a.runObjectEdit(key.source, objectEditRequest{Operation: "insert_group_member", Token: source.paintToken(),
+		OrderGroup: source.rootObject, OrderGroupPath: parentLayerRowID(source.id), TargetGroup: target.paintToken()})
+}
+
+func (row layerTreeRow) dragToken() int {
+	if row.item == nil || row.item.Kind == "widget" {
+		return 0
+	}
+	if row.item.Kind == "text" {
+		if row.rootObject != 0 {
+			return row.item.MemberText
+		}
+		return row.item.Text
+	}
+	return row.paintToken()
 }
 
 func (a *app) layerDragRows(source layerTreeRow) ([]layerTreeRow, bool) {
 	p := &a.layers
-	var chosen func(layerTreeRow) bool
-	var count int
-	if p.memberSelection[source.id] {
-		chosen = func(row layerTreeRow) bool { return p.memberSelection[row.id] }
-		count = len(p.memberSelection)
-	} else if len(p.memberSelection) == 0 && source.rootObject == 0 && p.objects[source.paintToken()] {
-		chosen = func(row layerTreeRow) bool { return row.rootObject == 0 && p.objects[row.paintToken()] }
-		count = len(p.objects)
-		if len(p.text) != 0 {
-			return nil, true
+	if source.dragToken() <= 0 || !a.canOrderLayerMember(source) {
+		return nil, false
+	}
+	chosen := func(row layerTreeRow) bool { return p.memberSelection[row.id] }
+	count := len(p.memberSelection)
+	if count == 0 && source.rootObject == 0 {
+		chosen = func(row layerTreeRow) bool {
+			return row.item != nil && row.rootObject == 0 &&
+				(row.item.Object > 0 && p.objects[row.item.Object] || row.item.Text > 0 && p.text[row.item.Text])
 		}
+		count = len(p.objects) + len(p.text)
 	}
-	if count < 2 {
-		member := source.orderMember()
-		available := a.canOrderLayerMember(source) &&
-			(len(source.item.InsertGroups) != 0 || member != nil && member.Extractable)
-		return []layerTreeRow{source}, available
+	if count < 2 || !chosen(source) {
+		return []layerTreeRow{source}, true
 	}
-
 	rows := make([]layerTreeRow, 0, count)
 	for _, row := range p.rows {
 		if chosen(row) {
+			if row.dragToken() <= 0 || parentLayerRowID(row.id) != parentLayerRowID(source.id) || !a.canOrderLayerMember(row) {
+				return nil, true
+			}
 			rows = append(rows, row)
 		}
 	}
 	if len(rows) != count {
 		return nil, true
 	}
-	slices.SortFunc(rows, func(a, b layerTreeRow) int { return cmp.Compare(a.paintToken(), b.paintToken()) })
-	path := parentLayerRowID(source.id)
-	for index, row := range rows {
-		if row.item == nil || row.item.PaintPosition == 0 || parentLayerRowID(row.id) != path ||
-			!a.canOrderLayerMember(row) || index > 0 && row.item.PaintPosition != rows[index-1].item.PaintPosition+1 {
-			return nil, true
-		}
-	}
+	slices.SortFunc(rows, func(a, b layerTreeRow) int { return cmp.Compare(a.dragToken(), b.dragToken()) })
 	return rows, true
 }
 
-func (a *app) canDropLayerMembers(rows []layerTreeRow, target layerTreeRow, extract bool) bool {
-	if len(rows) == 0 || !a.canOrderLayerMember(target) {
+func (a *app) validLayerDrop(rows []layerTreeRow, target layerTreeRow, edge int) bool {
+	if len(rows) == 0 || target.dragToken() <= 0 || !a.canOrderLayerMember(target) ||
+		edge == 0 && target.item.Kind != "object_group" {
 		return false
 	}
-	if !extract {
-		for i := 1; i < len(rows); i++ {
-			if rows[i-1].item.GroupNext != rows[i].paintToken() {
-				return false
-			}
+	// The panel is front-to-back, the PDF content stream is back-to-front.
+	root := func(r layerTreeRow) int {
+		if r.rootObject > 0 {
+			return r.rootObject
 		}
-		if target.paintToken() < rows[0].paintToken() {
-			return a.canInsertLayerMember(rows[0], target)
-		}
-		last := rows[len(rows)-1]
-		return target.paintToken() > last.paintToken() && a.canInsertLayerMember(last, target)
+		return r.dragToken()
 	}
+	lo, hi := root(target), root(target)
 	for _, row := range rows {
-		member := row.orderMember()
-		if member == nil || !member.Extractable || parentLayerRowID(row.id) != target.id {
+		lo, hi = min(lo, root(row)), max(hi, root(row))
+		if row.dragToken() <= 0 || !a.canOrderLayerMember(row) || target.id == row.id ||
+			strings.HasPrefix(target.id, row.id+"/") || edge == 0 && parentLayerRowID(row.id) == target.id {
+			return false
+		}
+	}
+	for key, state := range a.view.workingPages[a.layers.key.source] {
+		if token := max(key.object, key.text); state != 0 && token >= lo && token <= hi {
 			return false
 		}
 	}
 	return true
 }
 
-func (a *app) moveLayerMembers(source layerTreeRow, rows []layerTreeRow, target layerTreeRow, extract bool) {
-	if !a.canDropLayerMembers(rows, target, extract) ||
-		slices.ContainsFunc(rows, func(row layerTreeRow) bool { return !a.canOrderLayerMember(row) }) {
+func (a *app) dropLayerRows(source layerTreeRow, rows []layerTreeRow, target layerTreeRow, edge int) {
+	if !a.validLayerDrop(rows, target, edge) {
 		return
 	}
 	key := a.layers.key
 	if a.saveInlineBefore(func() {
 		if a.layers.key == key {
-			a.moveLayerMembers(source, rows, target, extract)
+			a.dropLayerRows(source, rows, target, edge)
 		}
 	}) {
 		return
 	}
+	edit := objectEditRequest{Operation: "move_layers", Token: source.dragToken(), OrderGroup: source.rootObject,
+		OrderGroupPath: parentLayerRowID(source.id), OrderNeighbor: target.dragToken(),
+		DropParent: parentLayerRowID(target.id), DropEdge: edge, RetainSelection: edge != 0 && target.rootObject == 0}
+	for _, row := range rows {
+		edit.Tokens = append(edit.Tokens, row.dragToken())
+	}
 	setFocus.Call(a.window)
-	edit := objectEditRequest{Token: source.paintToken(), OrderGroup: source.rootObject,
-		OrderGroupPath: parentLayerRowID(source.id)}
-	if extract {
-		edit.Operation = "extract_group_member"
-		edit.RetainSelection = parentLayerRowID(edit.OrderGroupPath) == ""
-	} else {
-		edit.Operation, edit.TargetGroup = "insert_group_member", target.paintToken()
-	}
-	if len(rows) > 1 {
-		for _, row := range rows {
-			edit.Tokens = append(edit.Tokens, row.paintToken())
-		}
-	}
 	a.runObjectEdit(key.source, edit)
 }
 
@@ -245,9 +259,7 @@ func (a *app) layerDragMouse(message uint32, wParam, location uintptr) bool {
 			p.drag.active, p.drag.target = true, drop
 			invalidate(p.list)
 		}
-		if drop.id == "" {
-			a.scrollLayerDrag(mouse)
-		}
+		a.scrollLayerDrag(mouse)
 		user32.NewProc("ClientToScreen").Call(p.list, uintptr(unsafe.Pointer(&mouse)))
 		if len(drag.rows) != 0 {
 			if !drag.active {
@@ -272,7 +284,7 @@ func (a *app) layerDragMouse(message uint32, wParam, location uintptr) bool {
 		}
 		drop, target := a.layerDropAt(drag.rows, location)
 		if drop.id != "" {
-			a.moveLayerMembers(drag.source, drag.rows, target, drop.edge != 0)
+			a.dropLayerRows(drag.source, drag.rows, target, drop.edge)
 		}
 		return true
 	case 0x0215, 0x001f: // WM_CAPTURECHANGED, WM_CANCELMODE.
@@ -289,12 +301,17 @@ func (a *app) layerDropAt(rows []layerTreeRow, location uintptr) (layerGroupDrop
 	y := int32(int16(location >> 16))
 	band := (bounds.bottom - bounds.top) / 4
 	edge := 0
-	if y < bounds.top+band {
+	if row.item != nil && row.item.Kind != "object_group" {
+		edge = 1
+		if y < (bounds.top+bounds.bottom)/2 {
+			edge = -1
+		}
+	} else if y < bounds.top+band {
 		edge = -1
 	} else if y >= bounds.bottom-band {
 		edge = 1
 	}
-	if a.canDropLayerMembers(rows, row, edge != 0) {
+	if a.validLayerDrop(rows, row, edge) {
 		return layerGroupDrop{row.id, edge}, row
 	}
 	return layerGroupDrop{}, layerTreeRow{}

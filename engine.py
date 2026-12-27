@@ -1081,7 +1081,8 @@ def edit_object_document(src, request):
     grouping = operation in {"group_objects", "ungroup_objects", "rename_object_group"}
     extracting = operation == "extract_group_member"
     inserting_member = operation == "insert_group_member"
-    exact_remap = ordering or grouping or extracting or inserting_member or operation == "delete"
+    layer_move = operation == "move_layers"
+    exact_remap = layer_move or ordering or grouping or extracting or inserting_member or operation == "delete"
     state = src.stat()
 
     def select(document):
@@ -1132,7 +1133,13 @@ def edit_object_document(src, request):
                 member_tokens = None
                 member_group = None
                 working_remap = {}
-                if ordering:
+                if layer_move:
+                    from layer_move import move_layers
+                    if request.get("text_selection"):
+                        raise ObjectError("Vyberte celé objekty v panelu Vrstvy.")
+                    member_token, member_tokens, member_group, working_remap, moved = move_layers(
+                        document, page, operators, edit, view)
+                elif ordering:
                     from object_order import reorder_object
                     if request.get("text_selection"):
                         raise ObjectError("Vyberte jeden grafický objekt.")
@@ -1221,6 +1228,8 @@ def edit_object_document(src, request):
                 raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
     except ObjectError as exc:
         raise UserError(str(exc)) from exc
+    if layer_move:
+        return {**description, "message": "Pořadí ve vrstvách bylo změněno."}
     if extracting:
         return {**description, "message": "Člen byl vyjmut ze skupiny."}
     if inserting_member:

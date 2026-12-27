@@ -124,7 +124,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		switch req.ObjectEdit.Operation {
 		case "extract_group_member":
 			destination = parentLayerRowID(path)
-		case "insert_group_member":
+		case "insert_group_member", "move_layers":
 			destination = data.MemberGroupPath
 		}
 		edit.memberOrder = &layerMemberEdit{
