@@ -1,18 +1,19 @@
 """Read paint occurrences and optional content from the active PDF page."""
 
+import json
 from itertools import islice
 
 import pikepdf as pdf
 
 from object_edit import PAINT, draws, has_xfa, movable_widgets, object_group_name
-from object_group import MAX_FORM_DEPTH, can_order_members, extraction_states
+from object_group import can_order_members, extraction_states
 from object_order import describe_order_neighbors
 from text_edit import STRIKE, pikepdf_operators, strike_end
 
 
 MAX_ITEMS = 4000
 MAX_OPERATORS = 180_000
-MAX_DEPTH = MAX_FORM_DEPTH
+MAX_EXPRESSION_DEPTH = 8
 MAX_LAYERS = 256
 MAX_MEMBERSHIPS = 16
 
@@ -74,7 +75,7 @@ def optional_layers(entry, layers):
     expressions = [(entry.get("/VE"), 0)]
     while expressions:
         expression, depth = expressions.pop()
-        if isinstance(expression, pdf.Array) and depth < MAX_DEPTH:
+        if isinstance(expression, pdf.Array) and depth < MAX_EXPRESSION_DEPTH:
             expressions.extend((child, depth+1) for child in islice(expression, MAX_LAYERS))
         elif isinstance(expression, pdf.Dictionary):
             candidates.append(expression)
@@ -112,13 +113,15 @@ def inspect_page(document, page):
         target.append(item)
         return item
 
-    def visit(operators, resources, target, parent, ancestors, inherited, render_mode=0, orderable=False):
+    active = set()
+
+    def visit(operators, resources, target, parent, inherited, render_mode=0, orderable=False):
         nonlocal limited, remaining_ops
         xobjects = dictionary(resources.get("/XObject"))
         properties = dictionary(resources.get("/Properties"))
         # Root tokens use the same normalized operator offsets as existing
         # move/copy. Children of a Form are listed by occurrence in this pass.
-        root = not ancestors
+        root = not parent
         candidates = {}
         crops = {}
         if (root or orderable) and len(operators) <= remaining_ops:
@@ -198,7 +201,7 @@ def inspect_page(document, page):
                         item["group_number"] = number
                 if subtype == pdf.Name.Form:
                     identity = key(xobject)
-                    if (identity in ancestors or len(ancestors) >= MAX_DEPTH or "/Ref" in xobject
+                    if (not identity or identity in active or "/Ref" in xobject
                             or remaining_ops <= 0 or remaining_items <= 0):
                         limited = True
                         continue
@@ -212,9 +215,9 @@ def inspect_page(document, page):
                             child_ops = pikepdf_operators(xobject)
                             if identity and len(cached_forms) < 32 and len(child_ops) < 2000:
                                 cached_forms[identity] = child_ops
-                        visit(child_ops, child_resources,
-                              children, item["id"], (*ancestors, identity), groups, render_mode,
-                              orderable=(root or orderable) and index in candidates and can_order_members(xobject))
+                        editable = (root or orderable) and index in candidates and can_order_members(xobject)
+                        yield identity, visit(child_ops, child_resources, children, item["id"], groups,
+                                              render_mode, orderable=editable)
                     except (pdf.PdfError, TypeError, ValueError):
                         limited = True
                     if children:
@@ -259,7 +262,25 @@ def inspect_page(document, page):
                     item["member_order"] = order
 
     items = []
-    visit(pikepdf_operators(page), page.resources, items, "", (), ())
+    # Suspend each parent while its child is visited. Only the active branch
+    # detects cycles, so a shared Form can still appear in multiple positions.
+    stack = [(None, visit(pikepdf_operators(page), page.resources, items, "", ()))]
+    while stack:
+        identity, visitor = stack[-1]
+        try:
+            child, iterator = next(visitor)
+        except StopIteration:
+            pass
+        except (pdf.PdfError, TypeError, ValueError):
+            if identity is None:
+                raise
+            limited = True
+        else:
+            active.add(child)
+            stack.append((child, iterator))
+            continue
+        stack.pop()
+        active.discard(identity)
 
     # Widgets are drawn separately by the PDF viewer, above page content.
     movable = set() if has_xfa(document) else {token for token, _, _ in movable_widgets(page)}
@@ -272,3 +293,44 @@ def inspect_page(document, page):
         node(items, "", f"widget/{index}", "widget", name=label(annot.get("/T")),
              membership=add_layers((), annot.get("/OC")), object_token=-index if -index in movable else 0)
     return dict(items=items, layers=list(layers.values()), limited=limited)
+
+
+def encode_deep_inventory(response):
+    """Emit the same JSON without recursing through deeply nested children."""
+    chunks = []
+    stack = [iter((response,))]
+    while stack:
+        try:
+            value = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            continue
+        if isinstance(value, dict):
+            chunks.append("{")
+            stack.append(object_parts(value))
+        elif isinstance(value, (list, tuple)):
+            chunks.append("[")
+            stack.append(array_parts(value))
+        elif isinstance(value, bytes):
+            chunks.append(value.decode("ascii"))
+        else:
+            chunks.append(json.dumps(value))
+    return "".join(chunks)
+
+
+def object_parts(mapping):
+    for i, (name, value) in enumerate(mapping.items()):
+        if i:
+            yield b", "
+        yield name
+        yield b": "
+        yield value
+    yield b"}"
+
+
+def array_parts(values):
+    for i, value in enumerate(values):
+        if i:
+            yield b", "
+        yield value
+    yield b"]"

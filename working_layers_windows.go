@@ -85,6 +85,10 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 	}
 	if member := row.orderMember(); member != nil {
 		blocked := !a.canOrderLayerMember(row)
+		if row.item.Kind == "object_group" {
+			items = append(items, popupItem{label: a.uiText(uiUngroupObjects), disabled: blocked})
+			commands = append(commands, func() { a.editLayerMember(row, idObjectUngroup) })
+		}
 		for _, option := range []struct {
 			id int
 			label uiMessage

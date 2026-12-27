@@ -704,6 +704,19 @@ def check_separated_selection(work):
         assert result["working_remap"][rows[-1]["object"]] == tree[-1]["object"]
         assert result["moved_selection"]["object_tokens"] == [tree[1]["object"]]
         assert bitmap(output) == bitmap(expected) != bitmap(source), label
+        if label == "mixed":
+            outer, expanded = work / "mixed-outer.pdf", work / "mixed-expanded.pdf"
+            dispatch(dict(input=str(output), action="object_edit", output=str(outer), page_local=True,
+                          object_edit=dict(operation="group_objects", tokens=[r["object"] for r in tree[1:]])))
+            root = dispatch(dict(action="page_inventory", input=str(outer)))["inventory"]["items"][1]
+            inner = root["children"][0]
+            assert inner["text_group"]
+            dispatch(dict(input=str(outer), action="object_edit", output=str(expanded), page_local=True,
+                          object_edit=dict(operation="ungroup_objects", order_group=root["object"],
+                                           order_group_path=root["id"], token=inner["member_order"]["token"])))
+            parent = dispatch(dict(action="page_inventory", input=str(expanded)))["inventory"]["items"][1]
+            assert parent["text_group"] and [r["kind"] for r in parent["children"]] == ["text", "path", "path"]
+            assert bitmap(expanded) == bitmap(expected)
         dispatch(dict(input=str(output), action="object_edit", output=str(split), page_local=True,
                       object_edit=dict(operation="ungroup_objects", token=tree[1]["object"])))
         assert bitmap(split) == bitmap(expected)
@@ -1129,7 +1142,91 @@ def nested_group_order_fixture(path, *, changed=False):
         pdf.save(path)
 
 
+def check_deep_inventory(work):
+    import json
+    from engine import respond
+    from page_inventory import encode_deep_inventory
+    path = work / "deep-inventory.pdf"
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page()
+        resources = Dictionary(XObject=Dictionary())
+        for level in range(550):
+            form = pdf.make_stream(b"/Child Do" if level else b"0 0 10 10 re f",
+                                   Type=Name.XObject, Subtype=Name.Form, BBox=Array([0, 0, 10, 10]),
+                                   PBObjectGroup=True, Resources=resources)
+            resources = Dictionary(XObject=Dictionary(Child=form))
+        page.Resources = resources
+        page.Contents = pdf.make_stream(b"/Child Do")
+        pdf.save(path)
+    payload = dict(action="page_inventory", input=str(path))
+    message, _ = respond(json.dumps(payload))
+    assert message.count('"kind": "object_group"') == 550 and '"limited": false' in message
+    with Pdf.open(path, allow_overwriting_input=True) as pdf:
+        top = pdf.pages[0].Resources.XObject.Child
+        top.Resources.XObject.Child = top
+        pdf.save(path)
+    result = dispatch(payload)
+    assert result["inventory"]["limited"]
+    assert encode_deep_inventory(result) == json.dumps(result)
+
+
+def check_nested_group_split(work):
+    source = work / "stack-source.pdf"
+    with Pdf.new() as pdf:
+        page = pdf.add_blank_page(page_size=(160, 100))
+        page.Contents = pdf.make_stream(b" ".join(
+            f"q {i%2} 0 {1-i%2} rg {i*9} 20 18 40 re f Q".encode() for i in range(13)))
+        pdf.save(source)
+
+    def bitmap(path):
+        with PdfDocument(path) as doc:
+            return doc[0].render(scale=2).to_pil().tobytes()
+
+    def tree(path):
+        inventory = dispatch(dict(action="page_inventory", input=str(path)))["inventory"]
+        assert not inventory["limited"]
+        return inventory["items"]
+
+    def edit(path, output, operation, **args):
+        return dispatch(dict(action="object_edit", input=str(path), output=str(output), page_local=True,
+                             object_edit=dict(operation=operation, **args)))
+
+    current = source
+    for level in range(1, 13):
+        first, second, *_ = tree(current)
+        output = work / f"stack-{level}.pdf"
+        edit(current, output, "group_objects", tokens=[second["object"], first["object"]])
+        current = output
+    root, = tree(current)
+    parent = root
+    for level in range(12, 1, -1):
+        assert parent["group_number"] == level
+        child, sibling = parent["children"]
+        assert sibling["kind"] == "path" and child["kind"] == "object_group"
+        if level > 2:
+            parent = child
+    assert len(child["children"]) == 2
+    assert bitmap(current) == bitmap(source)
+    split = work / "stack-split.pdf"
+    result = edit(current, split, "ungroup_objects", order_group=root["object"],
+                  order_group_path=parent["id"], token=child["member_order"]["token"])
+    node, = tree(split)
+    for _ in range(10):
+        node = node["children"][0]
+    assert node["group_number"] == 2
+    assert [r["kind"] for r in node["children"]] == ["path"] * 3
+    assert result["order_member_tokens"] == [r["member_order"]["token"] for r in node["children"][:2]]
+    assert bitmap(split) == bitmap(source)
+    outer = work / "stack-outer.pdf"
+    edit(current, outer, "ungroup_objects", token=root["object"])
+    group, sibling = tree(outer)
+    assert group["group_number"] == 11 and sibling["kind"] == "path"
+    assert bitmap(outer) == bitmap(source)
+
+
 def check_nested_group_member_order(work):
+    check_nested_group_split(work)
+    check_deep_inventory(work)
     source, expected, actual, restored = (work/f"nested-{name}.pdf" for name in ("source", "expected", "edited", "restored"))
     nested_group_order_fixture(source)
     nested_group_order_fixture(expected, changed=True)
@@ -1151,6 +1248,16 @@ def check_nested_group_member_order(work):
                                     token=first["token"], order_neighbor=second["token"]),
                    view=dict(blocked_objects=[shared["object"]], track_working_tokens=[shared["object"]]))
     snapshot = source.read_bytes()
+    split = work/"split-shared.pdf"
+    dispatch({**request, "output": str(split),
+              "object_edit": dict(operation="ungroup_objects", order_group=root["object"],
+                                  order_group_path=middle["id"], token=inner["member_order"]["token"])})
+    edited, untouched, foreign = tree(split)
+    assert untouched == shared and foreign == imported and tree(split, 2) == tree(source, 2)
+    assert edited["children"][1] == root["children"][1]
+    assert [r["kind"] for r in edited["children"][0]["children"]] == ["path", "group", "object_group"]
+    with PdfDocument(source) as before, PdfDocument(split) as after:
+        assert before[0].render(scale=2).to_pil().tobytes() == after[0].render(scale=2).to_pil().tobytes()
     result = dispatch(request)
     assert result["changed_pages"] == [1]
     assert result["working_remap"] == {shared["object"]: shared["object"]}

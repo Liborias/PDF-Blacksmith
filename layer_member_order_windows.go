@@ -84,7 +84,9 @@ func (a *app) editLayerMember(row layerTreeRow, id int) {
 	path := parentLayerRowID(row.id)
 	operation, neighbor := objectOrderRequest(id, member.FrontNeighbor, member.BackNeighbor)
 	extract := id == idObjectExtractGroupMember && member.Extractable
-	if extract {
+	if id == idObjectUngroup && row.item.Kind == "object_group" {
+		operation, neighbor = "ungroup_objects", 0
+	} else if extract {
 		operation = "extract_group_member"
 	} else if neighbor == 0 {
 		return

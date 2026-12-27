@@ -1161,6 +1161,15 @@ def edit_object_document(src, request):
                     member_token, member_tokens, member_group, working_remap = insert_group_member(
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                elif operation == "ungroup_objects" and "order_group" in edit:
+                    from object_group import ungroup_member
+                    if request.get("text_selection"):
+                        raise ObjectError("Vyberte jednu vnořenou skupinu.")
+                    member_tokens, working_remap = ungroup_member(
+                        document, page, operators, list(draws(page, operators)), edit,
+                        view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                    if member_tokens:
+                        member_token = member_tokens[0]
                 elif grouping:
                     from text_group import edit_text_group, is_text_group
                     if ((operation == "group_objects" and request.get("text_selection")) or
@@ -2065,7 +2074,13 @@ def respond(payload, *, raster=False, reader=None, progress=None):
                     "Zkontrolujte přístup a zavřete soubor v jiné aplikaci."}
     except Exception as exc:
         response = {"status": "error", "message": f"PDF se nepodařilo zpracovat ({type(exc).__name__}).\n{str(exc)[:1600]}"}
-    return json.dumps(response, ensure_ascii=True), pixels
+    try:
+        return json.dumps(response, ensure_ascii=True), pixels
+    except RecursionError:
+        if "inventory" not in response.get("view", {}):
+            raise
+        from page_inventory import encode_deep_inventory
+        return encode_deep_inventory(response), pixels
 
 
 def search_responses(payload):

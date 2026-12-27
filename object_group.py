@@ -11,9 +11,6 @@ from object_order import (apply_state, minimum_graphics_depth, order_plan,
 from text_edit import IDENTITY, TextError, compose, instruction, invert, pikepdf_operators, transform_point
 
 
-MAX_FORM_DEPTH = 8
-
-
 def next_group_number(resources):
     highest = 0
     for entry in resources.get("/XObject", {}).values():
@@ -172,14 +169,14 @@ def read_group_branch(page, operators, candidates, edit, blocked):
     if type(root) is not int or root in blocked:
         raise ObjectError("Vyberte člena odemčené a viditelné skupiny.")
     path = edit.get("order_group_path", str(root))
-    if not isinstance(path, str):
+    if not isinstance(path, str) or len(path) > 180_000:
         raise ObjectError("Cesta ke skupině je neplatná.")
-    parts = path.split("/", MAX_FORM_DEPTH)
+    parts = path.split("/")
     try:
         tokens = [int(part) for part in parts]
     except ValueError as exc:
         raise ObjectError("Cesta ke skupině je neplatná.") from exc
-    if len(tokens) > MAX_FORM_DEPTH or tokens[0] != root or any(token < 1 for token in tokens):
+    if tokens[0] != root or any(token < 1 for token in tokens):
         raise ObjectError("Cesta ke skupině je neplatná.")
 
     frames = []
@@ -416,22 +413,32 @@ def insert_group_member(document, page, operators, candidates, edit, blocked, tr
 
 
 def ungroup_objects(document, page, operators, candidates, edit, blocked, tracked):
+    content, resources, retained, _ = expanded_group(page, page.resources, operators, candidates, edit, blocked)
+    remap = remap_content_tokens(operators, content, tracked)
+    page.obj.Resources = resources
+    page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+    return {"object_tokens": retained, "text_tokens": []}, remap
+
+
+def expanded_group(page, parent_resources, operators, candidates, edit, blocked, ancestors=()):
     items = selected_draws(candidates, edit)
     if len(items) != 1 or items[0].kind != "form" or items[0].token in blocked:
         raise ObjectError("Vyberte jednu odemčenou skupinu objektů.")
     item = items[0]
     name = operators[item.first].operands[0]
-    form = page.resources.get("/XObject", {}).get(str(name))
-    if (not isinstance(form, pdf.Stream) or form.get("/PBObjectGroup") is not True or
-            any(key in form for key in ("/Group", "/OC", "/StructParent", "/StructParents", "/Ref"))):
+    form = parent_resources.get("/XObject", {}).get(str(name))
+    if not can_order_members(form):
         raise ObjectError("Tento formát skupiny nelze bezpečně rozdělit.")
 
-    resources = group_resources(page.resources, form)
+    if form.objgen in ancestors:
+        raise ObjectError("Skupina obsahuje cyklický odkaz.")
+    resources = group_resources(parent_resources, form)
 
     children = pikepdf_operators(form)
     paints = list(draws(page, children, resources=resources))
     names = [str(op.operator) for op in children]
-    if (not paints or len(paints) != sum(name in PAINT | {"Do", "sh", "INLINE IMAGE"} for name in names)
+    has_text = any(name in ("Tj", "TJ") for name in names)
+    if ((not paints and not has_text) or len(paints) != sum(name in PAINT | {"Do", "sh", "INLINE IMAGE"} for name in names)
             or names.count("q") != names.count("Q") or minimum_graphics_depth((children,)) < 0):
         raise ObjectError("Samostatné členy skupiny nelze bezpečně určit.")
     prefix = [instruction("q")]
@@ -441,8 +448,17 @@ def ungroup_objects(document, page, operators, candidates, edit, blocked, tracke
     # The original clips are in children; adding a fixed outer clip would hide
     # members as soon as the user moved them outside their former group.
     content = [*operators[:item.first], *prefix, *children, instruction("Q"), *operators[item.end:]]
-    remap = remap_content_tokens(operators, content, tracked)
-    page.obj.Resources = resources
-    page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
     retained = [item.first+len(prefix)+child.token for child in paints]
-    return {"object_tokens": retained, "text_tokens": []}, remap
+    return content, resources, retained, has_text
+
+
+def ungroup_member(document, page, operators, candidates, edit, blocked, tracked):
+    frames, local_ops, members = read_group_branch(page, operators, candidates, edit, blocked)
+    parent = frames[-1][0]
+    content, resources, retained, has_text = expanded_group(
+        page, parent.Resources, local_ops, members, edit, (), {frame[0].objgen for frame in frames})
+    replacement = copy_group_contents(document, parent, content, resources)
+    if has_text:
+        replacement.PBTextGroup = True
+    write_group_branch(document, page, frames, replacement)
+    return retained, {token: token for token in tracked}
