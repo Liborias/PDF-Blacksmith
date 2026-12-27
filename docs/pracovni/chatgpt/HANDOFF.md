@@ -2251,3 +2251,14 @@ Doplnění výslovně zadané během 305. [Kód c99ef7ec7052](https://github.com
 
 ### Další krok
 Po příštím povoleném sestavení ověřit na skutečném dokumentu souběh Magnetu, tažení a zobrazení v pravítku i v duálu, zadání souřadnice a barvu jediného vodítka při vícenásobném výběru. Ruční kontrola vzhledu a odezvy zatím neproběhla. Teď nové EXE nespouštět.
+
+## 27. 12. 2026 · 307 · Seskupení nesousedících objektů
+
+Schváleno „ok“. [Kód 71352d0b9aa3](https://github.com/Liborias/PDF-Blacksmith/commit/71352d0b9aa323d3103dd3462a349419f2054cc6) z f3d531aeacbc na chatgpt/ui-review. Codex d14982a9d6f2 beze změny, bez otevřeného PR, bez integrace.
+- object_group_windows.go, object_group.py, text_group.py. Seskupení na úrovni stránky už nevyžaduje sousední výběr. Vyšší nevybraná kresba zůstává nahoře. Členové zachovají pořadí kreslení nezávisle na pořadí výběru. Mezilehlá kresba zůstává mimo skupinu. Stávající historie a přemapování pracovních stavů. Zámky, skryté objekty a nebezpečné přechody mezi grafickými stavy mohou operaci zastavit. Formulářová pole se neseskupují.
+- tests/check_objects.py. Místní běh celého souboru prošel, včetně čtyř nových porovnání PDFium po uložení a následném rozdělení (grafika, text s grafikou, grafika přes text, dva texty), pořadí inventáře, výběru, přemapování, odmítnutí přes zámek a zachování originálu. Kompilace testů Windows x64 na místní kopii společného základu s upravenými soubory prošla. Ruční Windows GUI, Undo/Redo a předchozí kontrola vodítek čekají na sestavení.
+- Čítač 4/8, bez pracovního EXE, poslední a367c18ca105. F1 pozastaveno. Priorita autora má přednost před další kontrolou vodítek.
+
+### Další krok ke schválení
+308 – vnoření skupiny jako samostatného člena nové skupiny, rozdělení jen vybrané úrovně, odstranit pevný uživatelský limit osmi úrovní při zachování ochrany proti cyklům a poškozeným PDF. Ověřit strukturu po uložení a opětovném otevření.
+Plán poté jednotlivě schvalovat. 309 strom, odsazení a posuvníky. 310 přetahování objektů i skupin s odpovídajícím pořadím v PDF. 311 Ctrl+Page Up/Down o pozici a Shift+Page Up/Down na kraj. 312 společné ikony Seskupit a Rozdělit v horní liště a v panelu Objekty. Po ověření celé funkce úkol uzavřít.
