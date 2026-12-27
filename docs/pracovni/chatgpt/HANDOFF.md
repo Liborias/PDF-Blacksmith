@@ -2350,3 +2350,11 @@ Autor otestoval EXE 0a2bde7bfb68 a poslal dva snímky. [Oprava v UI](https://git
 - XERIS. Pro textovou skupinu průhlednosti s více operátory Tj/TJ číslovat znaky přes všechny úseky stejného výskytu. Celý vybraný rodič má přednost před dílčím zásahem obdélníku. U samotného titulku bez rodiče vyžadovat všechny viditelné znaky, tolerovat nezachycené mezery. Zámky, duplicity a neúplný text dál kontrolovat.
 - Prošly tests/check_text_groups.py s Liberation, tests/check_objects.py, go test ./... a kompilace testů Windows x64. U obou nových případů rastrová shoda před seskupením, po něm a po rozeskupení. V eae2855655f1 začleněn MultipartCaption do výběru [Windows CI](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52121764314), všech 70 včetně podtestu prošlo.
 - Další krok je ověření obou výběrů na původním PDF včetně přesunu a Undo/Redo. Čítač 1/8, bez dalšího sestavení EXE do dohody.
+
+## 27. 12. 2026 · 315 · Ověření obou skupin na skutečném katalogu
+
+Krok 314 sám nestačil. Dodaný šestnáctistránkový soubor byl použit pouze lokálně. Do repozitáře patří jen obecný test. Při výběru napříč značkami PDF nyní vyvažujeme i BMC/BDC…EMC a q/Q. Identifikátory MCID zůstávají na stránce bez duplikace ve Form. U pozdního titulku zachovat pořadí podle poslední vybrané grafiky, jinak sousední karty změní překrytí. Doplněny testy na ořez, značky, překryv a počty MCID. Příslušnost přesunutého textu ve stromu přístupnosti nebyla ověřena.
+
+- Strana 1, XERIS. Obě výplně, obrázek, obrys a titulek (26, 29, 35, 42, 583). Původní titulek je jeden úsek s mezerami, ověřen i výběr bez mezer. Strana 2, Závod 2. Skupina průhlednosti 95 a texty 214 a 225.
+- Obě sestavy na kopiích původního PDF přes engine.dispatch. Shoda rastru 1×, 2×, 3× před seskupením, po něm i po rozeskupení. Přesun o (+5, −8) pt, uložení, otevření a rozeskupení s vizuální shodou přesunuté verze 2×. Zachováno 16 stran, původní soubor beze změny. Prošly tests/check_text_groups.py s Liberation a tests/check_objects.py.
+- Výběr jen vrchní výplně s obrázkem, rámečkem a titulkem také prošel. Při výběru spodní výplně bez vrchní dojde ke změně pořadí a barvy, protože horní výplň původně ležela mezi vybranými objekty. Další krok je řešení prokládaných překryvů. Ruční výběr, Ctrl+G, Ctrl+U a Undo/Redo v okně Windows zbývají ověřit. Čítač 2/8, bez EXE.

@@ -51,6 +51,7 @@ def paint_span(ops, runs, items):
             if not marks:
                 raise ObjectError(INVALID)
             begin, previous_count = marks.pop()
+            pairs.append((begin, i))
             args = ops[begin].operands
             if len(args) == 2 and isinstance(args[1], pdf.Dictionary) and "/PBTextBlock" in args[1]:
                 if selected_shows != previous_count:
@@ -76,13 +77,21 @@ def paint_span(ops, runs, items):
             covered.update(i-1 for i in decoration)
     indices = covered | selected
     start, stop = min(indices), max(indices)
-    # Pairs are in closing order. Include crossed saves, but never swallow
-    # unrelated paints just to balance the graphics stack.
-    for left, right in pairs:
-        if left < start <= right <= stop:
-            start = left
-        if start <= left <= stop < right:
-            stop = right
+    # Saves and marked content can cross. Walk only newly included ranges
+    # until both stacks balance, even if a tag ends outside a save.
+    partners = dict(pairs)
+    partners.update((right, left) for left, right in pairs)
+    pending = [(start, stop)]
+    while pending:
+        lo, hi = pending.pop()
+        for i in range(lo, hi+1):
+            peer = partners.get(i, i)
+            if peer < start:
+                pending.append((peer, start-1))
+                start = peer
+            elif peer > stop:
+                pending.append((stop+1, peer))
+                stop = peer
     return start, stop+1, covered
 
 
@@ -215,6 +224,7 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
     other.update(i for i in range(start, end)
                  if str(ops[i].operator) in ("Tj", "TJ") and i+1 not in runs)
     prefix = ops[:start]
+    anchor = max(selected)
     if other:
         if max(other) > max(selected) or other & selected:
             raise ObjectError(INVALID)
@@ -232,9 +242,13 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
                 raise ObjectError(INVALID)
             if len(shows) > 1:
                 raise ObjectError(INVALID)
-        prefix.append(instruction("q"))
-        prefix.extend(ops[i] for i in range(start, end) if i not in selected)
-        prefix.append(instruction("Q"))
+        if caption:
+            # A title may be painted long after its panel, above unrelated
+            # cards. Anchor at the last artwork, before later overlays.
+            artwork = [item.end-1 for item in items if item.kind != "form" or
+                       not is_caption(page.resources.XObject[ops[item.first].operands[0]])]
+            if artwork:
+                anchor = max(artwork)
     matrix, stack = IDENTITY, []
     for op in ops[:start]:
         name = str(op.operator)
@@ -247,7 +261,8 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
     # Replay persistent state outside the Form, including font changes used
     # by following text. Closed saves need no replay.
     state = [[]]
-    marked = 0
+    marked = []
+    page_tags = set()
     # A placed photo often has a local path W n before its Do. Keep the
     # complete path in the Form, including the surrounding save/restore.
     clip_ops = set()
@@ -276,10 +291,14 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
             continue
         elif name == "BMC" or (name == "BDC" and len(op.operands) == 2 and
                                isinstance(op.operands[1], pdf.Dictionary) and
-                               "/MCID" not in op.operands[1] and "/ActualText" not in op.operands[1]):
-            marked += 1
+                               "/ActualText" not in op.operands[1]):
+            tagged = name == "BDC" and "/MCID" in op.operands[1]
+            marked.append(tagged)
+            if tagged:
+                page_tags.add(i)
         elif name == "EMC" and marked:
-            marked -= 1
+            if marked.pop():
+                page_tags.add(i)
         elif name in STATE | TEXT:
             state[-1].append(op)
         else:
@@ -297,7 +316,26 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
     if not all(map(isfinite, bounds)):
         raise ObjectError(INVALID)
     resources = pdf.Dictionary(page.resources)
-    paints = [ops[i] for i in range(start, end) if i not in other]
+    # MCIDs belong to the page structure tree. Never duplicate those IDs
+    # inside a Form or on split. With intervening paints the page replay
+    # already contains the original markers.
+    before = {i for i in other if i < anchor}
+    after = other - before
+
+    def replay(keep, omit_tags=False):
+        if not keep:
+            return []
+        omitted = selected | (other - keep)
+        if omit_tags:
+            omitted.update(page_tags)
+        return [instruction("q"), *(ops[i] for i in range(start, end) if i not in omitted),
+                instruction("Q")]
+
+    prefix.extend(replay(before))
+    suffix = replay(after, omit_tags=bool(before))
+    if page_tags and not other:
+        prefix.extend(ops[i] for i in sorted(page_tags))
+    paints = [ops[i] for i in range(start, end) if i not in other and i not in page_tags]
     form = object_form(document, resources, bounds, paints)
     form.PBObjectGroup = True
     if runs or caption:
@@ -310,7 +348,7 @@ def group_span(document, page, ops, candidates, items, runs, blocked, *, caption
     page.obj.Resources = pdf.Dictionary(resources)
     page.obj.Resources.XObject = pdf.Dictionary(existing)
     key = page.add_resource(form, pdf.Name.XObject, prefix="PBGroup")
-    content = [*prefix, instruction("Do", key), *state[0], *ops[end:]]
+    content = [*prefix, instruction("Do", key), *suffix, *state[0], *ops[end:]]
     return content, {"object_tokens": [len(prefix)+1], "text_tokens": []}
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
-from pikepdf import Dictionary, Name, Pdf
+from pikepdf import Dictionary, Name, Pdf, parse_content_stream
 from pypdfium2 import PdfDocument
 
 from engine import UserError, dispatch
@@ -139,17 +139,17 @@ def check_catalog_groups(work):
                                     Group=Dictionary(S=Name.Transparency), Resources=Dictionary(Font=Dictionary(F=font)))
             page.Resources = Dictionary(Font=Dictionary(F=font), XObject=Dictionary(Label=label, Photo=photo))
             page.Contents = doc.make_stream(
-                b"q 25 80 150 90 re W n 1 0 0 1 20 75 cm /Photo Do Q "
-                + (b"/Label Do " if title else
-                   b"BT /F 14 Tf 25 54 Td (Zavod 2) Tj 210 0 Td (Other) Tj -210 -18 Td (Logistika) Tj ET ")
+                b"/Artifact BMC q 25 80 150 90 re W n 1 0 0 1 20 75 cm /Photo Do Q EMC "
+                + (b"/Figure <</MCID 0>> BDC 120 90 90 60 re f EMC /Artifact BMC /Label Do EMC " if title else
+                   b"q /P <</MCID 0>> BDC BT /F 14 Tf 25 54 Td (Zavod 2) Tj 210 0 Td (Other) Tj -210 -18 Td (Logistika) Tj ET EMC Q ")
                 + b"280 20 20 20 re f")
             doc.save(src)
         rows = text(src)
         items = objects(src)
         edit = dict(operation="group_objects", tokens=[items[0]["token"]])
         if title:
-            assert len(rows) == 2 and items[1]["caption"]
-            owner = items[1]["token"]
+            assert len(rows) == 2 and items[2]["caption"]
+            owner = items[2]["token"]
             edit.update(grouping="caption", tokens=[items[0]["token"], owner])
             chars = [g for row in rows for g in row["glyphs"]]
             indices = [i for i, g in enumerate(chars) if not g["text"].isspace()]
@@ -165,14 +165,22 @@ def check_catalog_groups(work):
             parts = [selection(rows[0]), selection(rows[2])]
         dispatch(dict(action="object_edit", input=str(src), output=str(grouped), object_edit=edit,
                       text_selection=parts))
-        group, other = objects(grouped)
-        assert group["text_group"] and other["bounds"] == items[-1]["bounds"]
+        grouped_items = objects(grouped)
+        assert grouped_items[0]["text_group"] and grouped_items[-1]["bounds"] == items[-1]["bounds"]
+        group = grouped_items[0]
+        if title:
+            assert grouped_items[1]["bounds"] == items[1]["bounds"]
         if not title:
             assert [r["text"] for r in text(grouped) if not r.get("selection_group")] == ["Other"]
         dispatch(dict(action="object_edit", input=str(grouped), output=str(split),
                       object_edit=dict(operation="ungroup_objects", token=group["token"])))
         assert bitmap(src) == bitmap(grouped) == bitmap(split)
         assert len(objects(split)) == len(items)
+        for path in (grouped, split):
+            with Pdf.open(path) as doc:
+                tags = [op.operands[1].MCID for op in parse_content_stream(doc.pages[0])
+                        if str(op.operator) == "BDC" and "/MCID" in op.operands[1]]
+                assert tags == [0]
 
 
 def check_text_groups(work, fonts=None):
