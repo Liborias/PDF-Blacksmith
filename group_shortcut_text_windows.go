@@ -64,6 +64,10 @@ func (a *app) textGroupAction(layer bool) *textGroupPlan {
 		if row == nil || v.page < 0 || v.page >= len(v.order) || a.layers.key != (layerPageKey{a.activeTab, v.order[v.page], v.generation}) || v.workingPages[a.layers.key.source][row.workingTarget()] != 0 {
 			return nil
 		}
+		current := a.layers.selected()
+		if current.orderMember() != nil {
+			return a.layerSubgroupPlan(current)
+		}
 		if row.TextGroup && row.Object > 0 && row.Text == 0 && a.layers.key.source > 0 && a.layers.key.source <= len(v.rotations) {
 			return &textGroupPlan{key: a.layers.key, edit: objectEditRequest{Operation: "ungroup_objects", Token: row.Object}}
 		}

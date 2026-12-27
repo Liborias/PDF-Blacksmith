@@ -34,6 +34,9 @@ func (row layerTreeRow) orderMember() *layerMemberOrder {
 	if row.item == nil || row.rootObject == 0 {
 		return nil
 	}
+	if row.item.MemberText > 0 {
+		return &layerMemberOrder{Token: row.item.MemberText}
+	}
 	return row.item.MemberOrder
 }
 
@@ -49,6 +52,18 @@ func (a *app) selectLayerMember(row layerTreeRow) {
 		return
 	}
 	p := &a.layers
+	// A member is not a page paint. Drop the old canvas target before
+	// accepting a local selection, so commands cannot affect its parent.
+	if a.textTool.inline.visible || a.textTool.inline.loading {
+		return
+	}
+	if len(p.objects)+len(p.text) != 0 {
+		a.view.cancelCanvasSelectionProbe()
+		a.view.clearMixedSelection()
+		a.clearObjectSelection()
+		a.clearTextSelection()
+		a.view.invalidateCanvas()
+	}
 	change := canvasSelectionChange()
 	path := parentLayerRowID(row.id)
 	for id := range p.memberSelection {
@@ -82,6 +97,20 @@ func (a *app) editLayerMember(row layerTreeRow, id int) {
 		return
 	}
 	path := parentLayerRowID(row.id)
+	if step := memberOrderStep(id); step != 0 {
+		rows, ok := a.layerDragRows(row)
+		if !ok || len(rows) == 0 || !a.memberCanStep(row, step) {
+			return
+		}
+		edit := objectEditRequest{Operation: "move_layers", Token: member.Token, OrderStep: step,
+			OrderGroup: row.rootObject, OrderGroupPath: path}
+		for _, child := range rows {
+			edit.Tokens = append(edit.Tokens, child.dragToken())
+		}
+		setFocus.Call(a.window)
+		a.runObjectEdit(key.source, edit)
+		return
+	}
 	operation, neighbor := objectOrderRequest(id, member.FrontNeighbor, member.BackNeighbor)
 	extract := id == idObjectExtractGroupMember && member.Extractable
 	if id == idObjectUngroup && row.item.Kind == "object_group" {
@@ -143,4 +172,63 @@ func (a *app) focusOrderedLayerMember() {
 		}
 	}
 	invalidate(p.list)
+}
+
+// Resolve only selected siblings, in paint order. Never fall back to a
+// previously selected page group when the user has focused a child.
+func (a *app) layerSubgroupPlan(row layerTreeRow) *textGroupPlan {
+	p := &a.layers
+	if row.orderMember() == nil || !p.memberSelection[row.id] || p.model == nil || p.model.Limited ||
+		!a.canOrderLayerMember(row) || a.textTool.inline.visible {
+		return nil
+	}
+	rows, ok := a.layerDragRows(row)
+	if !ok || len(rows) == 0 {
+		return nil
+	}
+	edit := objectEditRequest{Token: row.dragToken(), OrderGroup: row.rootObject, OrderGroupPath: parentLayerRowID(row.id)}
+	if len(rows) == 1 {
+		if row.item.Kind != "object_group" {
+			return nil
+		}
+		edit.Operation = "ungroup_objects"
+	} else {
+		edit.Operation = "group_objects"
+		for _, child := range rows {
+			edit.Tokens = append(edit.Tokens, child.dragToken())
+		}
+	}
+	return &textGroupPlan{key: p.key, edit: edit}
+}
+
+func memberOrderStep(id int) int {
+	switch id {
+	case idObjectOrderFront:
+		return 1
+	case idObjectOrderBack:
+		return -1
+	case idObjectToFront:
+		return 2
+	case idObjectToBack:
+		return -2
+	}
+	return 0
+}
+
+func (a *app) memberCanStep(row layerTreeRow, step int) bool {
+	parent := parentLayerRowID(row.id)
+	lo, hi := row.dragToken(), row.dragToken()
+	for _, child := range a.layers.rows {
+		if a.layers.memberSelection[child.id] && parentLayerRowID(child.id) == parent {
+			lo, hi = min(lo, child.dragToken()), max(hi, child.dragToken())
+		}
+	}
+	for _, child := range a.layers.rows {
+		t := child.dragToken()
+		if t > 0 && parentLayerRowID(child.id) == parent && !a.layers.memberSelection[child.id] &&
+			(step > 0 && t > lo || step < 0 && t < hi) {
+			return true
+		}
+	}
+	return false
 }

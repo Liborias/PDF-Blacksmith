@@ -461,4 +461,11 @@ def ungroup_member(document, page, operators, candidates, edit, blocked, tracked
     if has_text:
         replacement.PBTextGroup = True
     write_group_branch(document, page, frames, replacement)
+    # Local text tokens are show positions, not graphics candidates.
+    if has_text:
+        item = selected_draws(members, edit)[0]
+        last = len(content) - (len(local_ops) - item.end)
+        retained.extend(i+1 for i in range(item.first, last)
+                        if str(content[i][1]) in ("Tj", "TJ"))
+        retained.sort()
     return retained, {token: token for token in tracked}

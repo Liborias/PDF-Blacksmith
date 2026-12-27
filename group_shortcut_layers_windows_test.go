@@ -97,3 +97,39 @@ func TestGroupShortcutDropTargets(t *testing.T) {
 	a.view.workingPages = map[int]map[inventoryTarget]workingItemState{1: {{object: 5}: workLocked}}
 	check(txt, 0, 10, 0, false)
 }
+
+func TestGroupShortcutCaptionChildren(t *testing.T) {
+	parent := newTestRichEdit(t)
+	list, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(wideString("LISTBOX"))), 0, wsChild, 0, 0, 200, 150, parent, 0, 0, 0)
+	if list == 0 {
+		t.Fatal(err)
+	}
+	a := &app{window: parent, mode: idObjectsTab, view: &documentView{generation: 2}}
+	old := window
+	window = a
+	defer func() { window = old }()
+	v, p := a.view, &a.layers
+	v.app, v.order, v.rotations = a, []int{1}, []int{0}
+	p.list, p.key, p.model = list, layerPageKey{a.activeTab, 1, 2}, &pageInventory{}
+	p.rows = []layerTreeRow{
+		{id: "9/6", rootObject: 9, item: &inventoryItem{Kind: "text", MemberText: 6, SelectionGroup: 9}},
+		{id: "9/12", rootObject: 9, item: &inventoryItem{Kind: "text", MemberText: 12, SelectionGroup: 9}},
+	}
+	for _, row := range p.rows {
+		sendMessage.Call(list, 0x0180, 0, uintptr(unsafe.Pointer(wideString(row.id))))
+	}
+	sendMessage.Call(list, 0x0186, 0, 0)
+	a.selectLayerItem(p.rows[0])
+	if !p.memberSelection["9/6"] || len(p.memberSelection) != 1 || a.textGroupAction(true) != nil {
+		t.Fatal("single caption selected the parent")
+	}
+	p.memberSelection["9/12"] = true
+	plan := a.textGroupAction(true)
+	if plan == nil || plan.edit.Operation != "group_objects" || plan.edit.OrderGroupPath != "9" || plan.edit.OrderGroup != 9 || len(plan.edit.Tokens) != 2 || plan.edit.Tokens[0] != 6 || plan.edit.Tokens[1] != 12 {
+		t.Fatalf("nested group %+v", plan)
+	}
+	v.workingPages = map[int]map[inventoryTarget]workingItemState{1: {{object: 9}: workLocked}}
+	if a.textGroupAction(true) != nil {
+		t.Fatal("locked parent")
+	}
+}

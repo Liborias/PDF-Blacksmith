@@ -6,10 +6,10 @@ from math import isfinite
 
 import pikepdf as pdf
 
-from object_edit import ObjectError, TEXT, draws, selected_bounds
+from object_edit import ObjectError, TEXT, draws, group_backings, object_form, selected_bounds
 from object_group import (add_group_reference, can_order_members, copy_group_contents, form_bounds,
                           read_group_branch, write_group_branch)
-from object_order import apply_state, common_graphics_start, remaining_state, remap_content_tokens
+from object_order import apply_state, remaining_state, remap_content_tokens
 from text_edit import IDENTITY, compose, describe_text, instruction, pikepdf_operators, transform_point
 
 
@@ -65,6 +65,7 @@ class Slot:
     form: object = None
     box: tuple | None = None
     position: int = 0
+    marks: tuple = ()
 
 
 def replay_state(ops, layers):
@@ -87,11 +88,11 @@ def replay_state(ops, layers):
     return begin is None and apply_state(ops[cursor:], layers)
 
 
-def scoped(ops, items, start, inherited, budget):
+def scoped(ops, items, start, inherited, budget, ignored=()):
     layers, slots = [[]], []
     cursor = start
     for item in items:
-        if not replay_state(ops[cursor:item.first], layers):
+        if not replay_state([ops[i] for i in range(cursor, item.first) if i not in ignored], layers):
             raise ObjectError(UNSAFE)
         budget[0] -= len(inherited) + sum(map(len, layers)) + item.end-item.first + 2
         if budget[0] < 0:
@@ -103,6 +104,115 @@ def scoped(ops, items, start, inherited, budget):
             layers[-1].extend(op for op in body if str(op.operator) not in ("Tj", "TJ"))
         cursor = item.end
     return slots, layers
+
+
+def balanced_slots(ops, items, first, last, budget, inherited=None):
+    """Expand crossed scopes, keeping outer scopes common to all paints intact."""
+    start, end = items[first].first, items[last].end
+    if inherited is not None:
+        start, end = 0, len(ops)
+    saves, marks, partners = [], [], {}
+    for i, op in enumerate(ops):
+        name = str(op.operator)
+        if name in ("q", "BMC", "BDC"):
+            (saves if name == "q" else marks).append(i)
+        elif name in ("Q", "EMC"):
+            stack = saves if name == "Q" else marks
+            if not stack:
+                raise ObjectError(UNSAFE)
+            j = stack.pop()
+            partners[j], partners[i] = i, j
+    if saves or marks:
+        raise ObjectError(UNSAFE)
+    pending = [(start, end)]
+    while pending:
+        lo, hi = pending.pop()
+        for i in range(lo, hi):
+            j = partners.get(i, i)
+            if j < start:
+                pending.append((j, start))
+                start = j
+            elif j >= end:
+                pending.append((end, j+1))
+                end = j+1
+    span = [item for item in items if start <= item.first and item.end <= end]
+    # Marked content is independent of the graphics stack. Keep a tag on
+    # its paint, never replicate MCIDs or cross optional-content layers.
+    active, annotations, empty, ignored = [], {}, [], set()
+    cursor = start
+    for item in [*span, None]:
+        stop = item.first if item else end
+        for i in range(cursor, stop):
+            name = str(ops[i].operator)
+            if name in ("BMC", "BDC"):
+                args = ops[i].operands
+                if not args or str(args[0]) == "/OC" or (name == "BDC" and
+                        (len(args) != 2 or not isinstance(args[1], pdf.Dictionary)
+                         or any(k in args[1] for k in ("/PBTextBlock", "/PBRow", "/ActualText")))):
+                    raise ObjectError(UNSAFE)
+                active.append([ops[i], 0])
+                ignored.add(i)
+            elif name == "EMC":
+                if not active:
+                    raise ObjectError(UNSAFE)
+                tag, count = active.pop()
+                if not count:
+                    empty.extend((tag, ops[i]))
+                ignored.add(i)
+        if item:
+            for entry in active:
+                entry[1] += 1
+                if entry[1] > 1 and str(entry[0].operator) == "BDC":
+                    raise ObjectError(UNSAFE)
+            annotations[item.token] = tuple(tag for tag, _ in active)
+            cursor = item.end
+    if active:
+        raise ObjectError(UNSAFE)
+    # Indexes must remain page-relative for selection and Undo.
+    slots, layers = scoped(ops, span, start, inherited or [], budget, ignored)
+    tail = [ops[i] for i in range(span[-1].end, end) if i not in ignored]
+    if not replay_state(tail, layers) or len(layers) != 1:
+        raise ObjectError(UNSAFE)
+    for slot in slots:
+        slot.marks = annotations[slot.paint.token]
+    left = span.index(items[first])
+    right = left + last-first+1
+    return (start, end, slots[:left], slots[left:right], slots[right:],
+            [*remaining_state(layers), *empty])
+
+
+def subgroup(document, page, ops, edit, view):
+    """Create one nested Form without changing any other occurrence."""
+    blocked = set(view.get("blocked_objects", ()))
+    frames, local, _ = read_group_branch(page, ops, list(draws(page, ops)), edit, blocked)
+    parent = frames[-1][0]
+    resources = pdf.Dictionary(parent.Resources)
+    items = paints(page, local, resources)
+    tokens = edit.get("tokens")
+    if (not isinstance(tokens, list) or len(tokens) < 2 or any(type(t) is not int for t in tokens)
+            or len(set(tokens)) != len(tokens) or edit.get("token") not in tokens):
+        raise ObjectError(INVALID)
+    chosen = set(tokens)
+    indices = [i for i, item in enumerate(items) if item.token in chosen]
+    if len(indices) != len(tokens):
+        raise ObjectError(INVALID)
+    start, end, left, rows, right, tail = balanced_slots(
+        local, items, indices[0], indices[-1], [max(180_000, 4*len(local))])
+    picked = [s for s in rows if s.paint.token in chosen]
+    rest = [s for s in rows if s.paint.token not in chosen]
+    body = emit(picked)
+    nested = object_form(document, resources, form_bounds(parent), body)
+    nested.PBObjectGroup = True
+    if any(s.paint.kind == "text" for s in picked):
+        nested.PBTextGroup = True
+    outer = pdf.Dictionary(resources)
+    outer.XObject = pdf.Dictionary(resources.get("/XObject", {}))
+    call = add_group_reference(outer.XObject, nested)
+    prefix = [*local[:start], *emit(left+rest)]
+    content = [*prefix, call, *emit(right), *tail, *local[end:]]
+    replacement = copy_group_contents(document, parent, content, outer)
+    write_group_branch(document, page, frames, replacement)
+    return len(prefix)+1, {t:t for t in view.get("track_working_tokens", ())}
 
 
 def transformed_box(state, box):
@@ -121,11 +231,12 @@ def transformed_box(state, box):
 def emit(slots, offset=0):
     content = []
     for slot in slots:
-        content.extend([instruction("q"), *slot.state])
+        content.extend([instruction("q"), *slot.state, *slot.marks])
         slot.position = offset + len(content) + slot.paint.token-slot.paint.first
         if slot.children is not None:
             slot.position = offset + len(content) + 1
         content.extend(slot.body)
+        content.extend(instruction("EMC") for _ in slot.marks)
         content.append(instruction("Q"))
     return content
 
@@ -202,6 +313,15 @@ def move_layers(document, page, ops, edit, view):
     if dest or edge:
         required.add(dest[0] if dest else target)
     items = paints(page, ops, resources)
+    # Both occurrences of a linked fill must travel together. Reordering
+    # explicitly places them adjacent at the requested destination.
+    paired = {}
+    if not frames and not source:
+        links = group_backings(page, ops, items)
+        paired = {t: links[t].token for t in tokens if t in links}
+        if paired and dest:
+            raise ObjectError("Pro vložení prokládané skupiny do jiné skupiny ji nejprve rozeskupte.")
+        required.update(paired.values())
     indices = [i for i, draw in enumerate(items) if draw.token in required]
     if len(indices) != len(required):
         raise ObjectError(INVALID)
@@ -213,12 +333,8 @@ def move_layers(document, page, ops, edit, view):
     span = items[first:last+1]
     if not frames and any(span[0].first < k <= span[-1].end for k in blocked):
         raise ObjectError("Přesun přes skrytý nebo zamčený objekt není možný.")
-    gaps = [ops[a.end:b.first] for a, b in zip(span, span[1:])]
-    start = common_graphics_start(ops, span[0].first, gaps)
-    if start is None:
-        raise ObjectError(UNSAFE)
     budget = [max(180_000, 4*len(ops))]
-    roots, layers = scoped(ops, span, start, [], budget)
+    start, end, left, roots, right, tail = balanced_slots(ops, items, first, last, budget)
     resources.XObject = pdf.Dictionary(resources.get("/XObject", {}))
     opened = []
 
@@ -246,9 +362,7 @@ def move_layers(document, page, ops, edit, view):
             slot.box = transformed_box(state, box)
             l, b, r, t = box
             state.extend([instruction("re", l, b, r-l, t-b), instruction("W"), instruction("n")])
-            children, tail = scoped(inner, members, 0, state, budget)
-            if not replay_state(inner[members[-1].end:], tail) or len(tail) != 1:
-                raise ObjectError(UNSAFE)
+            _, _, _, children, _, _ = balanced_slots(inner, members, 0, len(members)-1, budget, state)
             slot.form, slot.children = form, children
             opened.append((rows, slot))
             branch.append(slot)
@@ -258,6 +372,11 @@ def move_layers(document, page, ops, edit, view):
     src, _ = descend(source)
     dst, destination = descend(dest)
     chosen = set(tokens)
+    back_slots = {}
+    if paired:
+        by_token = {s.paint.token: s for s in src}
+        back_slots = {t: by_token[b] for t, b in paired.items()}
+        src[:] = [s for s in src if s not in back_slots.values()]
     moving = [s for s in src if s.paint.token in chosen]
     if len(moving) != len(chosen):
         raise ObjectError(INVALID)
@@ -282,6 +401,11 @@ def move_layers(document, page, ops, edit, view):
         dst[index:index] = moving
     if src == original:
         raise ObjectError("Výběr už je na tomto místě.")
+
+    if paired:
+        for unit in moving:
+            if unit.paint.token in back_slots:
+                src.insert(src.index(unit), back_slots[unit.paint.token])
 
     # Project the transferred paints into the common coordinate system to
     # extend only the destination boxes. Original clips stay with each child.
@@ -326,7 +450,7 @@ def move_layers(document, page, ops, edit, view):
         slot.state = []
         slot.body = [add_group_reference(resources.XObject, form)]
 
-    content = [*ops[:start], *emit(roots, start), *remaining_state(layers), *ops[span[-1].end:]]
+    content = [*ops[:start], *emit(left+roots+right, start), *tail, *ops[end:]]
     if frames:
         new_form = copy_group_contents(document, frames[-1][0], content, resources)
         if any(s.paint.kind == "text" for s in moving):
