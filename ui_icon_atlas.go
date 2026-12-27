@@ -11,6 +11,9 @@ import (
 	"image/png"
 )
 
+const groupSymbol = "i-group_objects"
+const ungroupSymbol = "i-ungroup_objects"
+
 const themeToggleIcon = "i-theme_quick_inline"
 
 // These masks are generated from the v3.26 SVG symbols by tools/generate_ui_icons.py.
@@ -155,6 +158,10 @@ var uiLayerImageIcon []byte
 //go:embed assets/ui_group_objects.png
 var uiLayerGroupIcon []byte
 
+// Rasterized from the matching i-ungroup_objects symbol in HTML v3.26.
+//go:embed assets/ui_ungroup_objects.png
+var uiUngroupIcon []byte
+
 //go:embed assets/ui_nav_forms.png
 var uiLayerFormsIcon []byte
 
@@ -285,7 +292,7 @@ func loadUIIconAtlas() uiIconAtlas {
 		{"i-guide_eye_off", uiGuideEyeOffIcon},
 		{"i-guide_lock", uiGuideLockIcon},
 		{"i-image_edit", uiLayerImageIcon},
-		{"i-group_objects", uiLayerGroupIcon},
+		{groupSymbol, uiLayerGroupIcon},
 		{"i-nav_forms", uiLayerFormsIcon},
 	} {
 		icon, err := png.Decode(bytes.NewReader(extra.data))
@@ -319,6 +326,7 @@ func loadUIIconAtlas() uiIconAtlas {
 	atlas.appendStrip(uiConvertGrayIcon, []string{"i-convert_gray"})
 	atlas.appendStrip(uiConvertKIcon, []string{"i-convert_k"})
 	atlas.appendStrip(uiColorProfileIcon, []string{"i-color_profile"})
+	atlas.appendStrip(uiUngroupIcon, []string{ungroupSymbol})
 	return atlas
 }
 

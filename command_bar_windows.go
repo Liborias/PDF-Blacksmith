@@ -36,6 +36,8 @@ const (
 	idHeaderCollapseDocks
 	idHeaderHand
 	idHeaderTextCursor
+	idHeaderGroup
+	idHeaderUngroup
 )
 
 type commandBarButton struct {
@@ -74,6 +76,8 @@ var headerButtons = []commandBarButton{
 	{id: idHeaderHand, label: uiHandTool, symbol: "i-hand"},
 	{id: idHeaderRectangle, label: uiCanvasRectangle, symbol: "i-rect_select"},
 	{id: idHeaderLasso, label: uiCanvasLasso, symbol: "i-lasso"},
+	{id: idHeaderGroup, label: uiGroupObjects, symbol: groupSymbol, shortcut: "Ctrl+G"},
+	{id: idHeaderUngroup, label: uiUngroupObjects, symbol: ungroupSymbol, shortcut: "Ctrl+U"},
 	{id: idToggleLayoutGrid, label: uiShowLayoutGrid, symbol: "i-toggle_grid"},
 	{id: idToggleLayoutRulers, label: uiShowRulers, symbol: "i-toggle_rulers"},
 	{id: idToggleLayoutGuides, label: uiShowGuides, symbol: "i-toggle_guides"},
@@ -223,7 +227,7 @@ func (a *app) layoutCommandBar() {
 	}
 	// The HTML's optional order, omitting commands not implemented in the
 	// native bar yet. The emergency order is used only if icons alone overflow.
-	optional := []int{idHeaderHelpIcon, idHeaderSettings, idHeaderCollapseDocks, idHeaderFitWidth, idHeaderFitPage, idToggleLayoutRulers, idToggleLayoutGrid, idToggleLayoutGuides, idMagnet}
+	optional := []int{idHeaderHelpIcon, idHeaderSettings, idHeaderGroup, idHeaderUngroup, idHeaderCollapseDocks, idHeaderFitWidth, idHeaderFitPage, idToggleLayoutRulers, idToggleLayoutGrid, idToggleLayoutGuides, idMagnet}
 	emergency := []int{idCompareOpen, idHeaderOverview, idHeaderActualSize, idHeaderFlow,
 		idHeaderThemeMode, idHeaderLasso, idHeaderRectangle, idHeaderHand, idReaderZoomOut, idReaderZoomIn,
 		idSearchTab, idHeaderSave, idHeaderTextCursor, idHeaderPointer}
@@ -237,6 +241,7 @@ func (a *app) layoutCommandBar() {
    if a.comparisonVisible() {small,minimum,maximum=0,0,0}
    p:=planHeaderToolbar(budget, icons, optional, emergency,
 				d(30), d(4), d(27), d(2), small, minimum, maximum, zoomSize)
+			p.keepGroupPairTogether()
 			return p
 		}, func(plan headerToolbarPlan) int {
 			var groups []int
@@ -342,6 +347,7 @@ func (a *app) redrawCommandBarBand() {
 }
 
 func (a *app) updateCommandBar() {
+	a.syncGroupButtons()
 	a.syncGuideVisibilityButton()
 	v := a.view
 	ready := v.ready() && !a.busy
@@ -769,6 +775,10 @@ func (a *app) commandBarCommand(id, notification int) bool {
 		return false
 	}
 	switch id {
+	case idHeaderGroup:
+		return a.objectCommand(idObjectGroup, 0)
+	case idHeaderUngroup:
+		return a.objectCommand(idObjectUngroup, 0)
 	case idHeaderFile:
 		a.showFileMenuAt(a.headerControl(id))
 	case idHeaderSettings:
@@ -944,7 +954,7 @@ func (a *app) syncHeaderPageNavigation() {
 // menus belong to different bands and do not receive these separators.
 func headerToolbarGroup(id int) int {
 	switch id {
-	case idHeaderPointer, idHeaderTextCursor, idHeaderHand, idHeaderRectangle, idHeaderLasso:
+	case idHeaderPointer, idHeaderTextCursor, idHeaderHand, idHeaderRectangle, idHeaderLasso, idHeaderGroup, idHeaderUngroup:
 		return 1
 	case idToggleLayoutGrid, idToggleLayoutRulers, idToggleLayoutGuides, idMagnet:
 		return 2

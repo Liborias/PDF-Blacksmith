@@ -169,8 +169,10 @@ func (a *app) buildObjectPanel() {
 	e.duplicate = a.uiTextIconButton(uiObjectDuplicateKey, idObjectDuplicate, 96, 198, 34)
 	e.remove = a.uiTextIconButton(uiObjectRemoveKey, idObjectDelete, 136, 198, 34)
 	e.undo = a.uiTextIconButton(uiObjectUndoKey, idObjectUndo, 176, 198, 34)
-	e.group = a.uiTextIconButton(uiGroupObjects, idObjectGroup, 16, 236, 145)
-	e.ungroup = a.uiTextIconButton(uiUngroupObjects, idObjectUngroup, 169, 236, 145)
+	e.group = a.uiTextIconButton(uiGroupObjects, idObjectGroup, 16, 236, 34)
+	e.ungroup = a.uiTextIconButton(uiUngroupObjects, idObjectUngroup, 56, 236, 34)
+	watchNavigationHover(e.group)
+	watchNavigationHover(e.ungroup)
 	e.flipHorizontal = a.uiTextIconButton(uiFlipObjectHorizontal, idObjectFlipHorizontal, 16, 276, 145)
 	e.flipVertical = a.uiTextIconButton(uiFlipObjectVertical, idObjectFlipVertical, 169, 276, 145)
 	e.orderFront = a.uiTextIconButton(uiObjectOrderFront, idObjectOrderFront, 16, 316, 145)
@@ -183,8 +185,8 @@ func (a *app) buildObjectPanel() {
 		{e.duplicate, "i-duplicate", uiIconHelpObjectDuplicate},
 		{e.remove, "i-delete", uiIconHelpObjectRemove},
 		{e.undo, "i-undo", uiIconHelpObjectUndo},
-		{e.group, "", uiGroupObjectsHelp},
-		{e.ungroup, "", uiUngroupObjectsHelp},
+		{e.group, groupSymbol, uiGroupObjectsHelp},
+		{e.ungroup, ungroupSymbol, uiUngroupObjectsHelp},
 		{e.flipHorizontal, "", uiFlipObjectHorizontalHelp},
 		{e.flipVertical, "", uiFlipObjectVerticalHelp},
 		{e.orderFront, "", uiObjectOrderFrontHelp},
@@ -234,9 +236,7 @@ func (a *app) updateObjectActions() {
 	flipEnabled := artwork && !a.full && !e.crop.active
 	setEnabled(e.flipHorizontal, flipEnabled)
 	setEnabled(e.flipVertical, flipEnabled)
-	plan := a.textGroupAction(false)
-	setEnabled(e.group, ready && plan.matchesGroupCommand(idObjectGroup) || flipEnabled && e.canGroup())
-	setEnabled(e.ungroup, ready && plan.matchesGroupCommand(idObjectUngroup) || flipEnabled && e.canUngroup())
+	a.syncGroupButtons()
 	singleGraphic := artwork && len(e.items) == 1
 	setEnabled(e.orderFront, singleGraphic && flipEnabled && e.selected.FrontNeighbor != 0)
 	setEnabled(e.orderBack, singleGraphic && flipEnabled && e.selected.BackNeighbor != 0)
@@ -648,11 +648,17 @@ func (a *app) copySelectedObject() {
 }
 
 func (a *app) objectCommand(id, notification int) bool {
-	if notification == 0 && a.mode == idObjectsTab && (id == idObjectGroup || id == idObjectUngroup) {
-		if plan := a.textGroupAction(false); plan.matchesGroupCommand(id) {
-			a.runTextGroup(plan)
-			return true
+	if notification == 0 && (id == idObjectGroup || id == idObjectUngroup) {
+		command, plan := a.availableGroupCommand()
+		if command == id {
+			if plan != nil {
+				a.runTextGroup(plan)
+			} else {
+				setFocus.Call(a.window)
+				a.editObjectGroup(id)
+			}
 		}
+		return true
 	}
 	if a.mode == idObjectsTab && id == idObjectCropMoveMode && notification == 1 {
 		setFocus.Call(a.window)
@@ -679,12 +685,6 @@ func (a *app) objectCommand(id, notification int) bool {
 			return true
 		case idObjectCropZoomIn:
 			a.zoomCropImage(1, nil)
-			return true
-		case idObjectGroup, idObjectUngroup:
-			if !a.busy && a.view.ready() {
-				setFocus.Call(a.window)
-				a.editObjectGroup(id)
-			}
 			return true
 		case idObjectOrderFront, idObjectOrderBack, idObjectToFront, idObjectToBack:
 			if !a.busy && a.view.ready() {
