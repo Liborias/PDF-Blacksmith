@@ -73,7 +73,7 @@ func (a *app) scheduleInlinePreview() bool {
 func (a *app) finishInlinePreview(job readerJob) {
 	e := &a.textTool.inline
 	b := job.frame.image
-	if e.live.accepts(job.textFrame, job.generation, a.view.generation) && !e.layoutPosted {
+	if e.visible && e.metric.hold && e.live.accepts(job.textFrame, job.generation, a.view.generation) && !e.layoutPosted {
 		defer a.releaseMetricPreview()
 	}
 	if !e.visible || e.pristine || e.layoutPosted || b == nil || job.result.Status != "ok" ||

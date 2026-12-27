@@ -13,6 +13,9 @@ func TestGroupShortcutLayerOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &app{window: parent, mode: idObjectsTab, view: &documentView{generation: 4}}
+	previous := window
+	window = a
+	defer func() { window = previous }()
 	v, p, e := a.view, &a.layers, &a.objects
 	v.app = a
 	v.order, v.rotations = []int{1}, []int{0}

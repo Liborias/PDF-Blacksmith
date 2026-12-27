@@ -15,6 +15,9 @@ func TestGroupShortcutToolbarPair(t *testing.T) {
 		return h
 	}
 	a := &app{window: parent, mode: idObjectsTab, view: &documentView{generation: 3}}
+	previous := window
+	window = a
+	defer func() { window = previous }()
 	v, e := a.view, &a.objects
 	v.app = a
 	v.order, v.rotations = []int{1}, []int{0}
