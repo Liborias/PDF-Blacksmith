@@ -203,6 +203,9 @@ Přidat viditelný přesun a úchyty objektů. Samostatně ověřit změnu velik
 
 **4C. Pravítka a vodítka:** osa X/Y správně, pouze drag z pravítka, Ctrl+klik vs Ctrl+drag, per-page stav, skupiny a zámky, barvy „Použít“, kontext pravým klikem bez „Vybrat“, dočasná aktivace Pomůcek rozvržení. Nahradit pouze dekorativní paralelní prvky, ne PDF data.
 
+**Doplnění 27. 12. 2026 · 304–306.** Aktivní ikona Magnetu pozastaví přichytávání, další kliknutí obnoví cíle a otevře nabídku. Nový výběr bez cílů ponechá Magnet vypnutý. Viditelnost vodítek je samostatný přepínač na liště dokumentu. Nastavení cílů platí i při vytahování, přesunu a Ctrl kopírování vodítek. Svislá linka přebírá X, vodorovná Y v zobrazené orientaci. Vlastní linku vynechat. Rozestupy vyhodnocovat pro nulovou tloušťku linky. Náhled i výsledek používají stejnou souřadnici. Barevný přesah linky v pravítku se pohybuje s náhledem. V Pevných vodítkách kliknutí na souřadnici otevře číselné pole v jednotkách pravítka, Enter potvrdí, Esc zruší, mimo rozsah stránky nebo při zámku beze změny. Kliknutí na vzorek barvy upraví pouze dané vodítko. Zachovat výběr zaškrtávátky a Ctrl, samostatné skupinové akce a nezávislost dokumentů.
+
+
 **4D. SnapEngine:** zvlášť po prokázané přesné geometrii a výkonu. Nikdy nepřepisovat aktuální výběr, neukládat vodítka do tiskového PDF.
 
 **Done:** pro každé gesto alespoň pozitivní/negativní test, overlap, PDF s rotací, rozložení CZ/EN, historií Undo/Redo a dokumentem bez rizika.
