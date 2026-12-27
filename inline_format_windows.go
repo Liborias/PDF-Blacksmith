@@ -358,9 +358,12 @@ func (a *app) formatEmptyTextFrame(style inlineTextRun, mask uint32) {
 }
 
 func (a *app) changeInlineCharacters(mask uint32) {
+	if mask == inlineCharScale {
+		a.textTool.inline.beginMetricPreview()
+	} else {
+		a.textTool.inline.metric = inlineMetricPreview{}
+	}
 	a.textTool.inline.discardPreview()
-	a.textTool.inline.clickedRun = nil
-	a.textTool.inline.sourceInsert = nil
 	e := &a.textTool.inline
 	frame := a.inlineCurrent()
 	if frame == nil || !frame.editable || a.busy {
@@ -414,6 +417,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		e.typographySpans = nil
 		e.wordSpacePending = false
 	}
+	e.clickedRun, e.sourceInsert = nil, nil
 	start, end := inlineSelection(e.handle)
 	change := inlineTextRun{Font: style.font, Size: style.size, Tracking: style.tracking,
 		Bold: style.bold, Italic: style.italic, Underline: style.underline,
@@ -439,12 +443,17 @@ func (a *app) changeInlineCharacters(mask uint32) {
 	}
 	sendMessage.Call(e.handle, 0x0458, 0, 0)
 	e.loading = false
+	if mask == inlineCharScale {
+		e.metric.scaled = true
+		a.syncMetricScale()
+	}
 	a.syncInlineControls(edited)
 	a.updateHistoryButtons()
 }
 
 func (a *app) inlineRuns(content string) []inlineTextRun {
 	e := &a.textTool.inline
+	if runs := e.metricRuns(content); runs != nil { return runs }
 	if runs := e.sourceInsertionRuns(content); runs != nil { return runs }
 	length := len(utf16.Encode([]rune(content)))
 	if length == 0 {
@@ -563,6 +572,7 @@ func (a *app) finishInlineLayout(control uintptr) {
 // Apply ink through the same RichEdit selection and serialized run path as
 // existing character formatting. Preserve all unrelated character attributes.
 func (a *app) changeInlineInk(ink uint32) {
+	a.textTool.inline.metric = inlineMetricPreview{}
 	a.textTool.inline.discardPreview()
 	a.textTool.inline.clickedRun = nil
 	a.textTool.inline.sourceInsert = nil

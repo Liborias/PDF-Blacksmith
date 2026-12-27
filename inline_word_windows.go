@@ -93,10 +93,11 @@ func (e *inlineTextEditor) sourceInsertionRuns(content string) []inlineTextRun {
 // Resolve the current UTF-16 position without selecting the whole control.
 // Reading RichEdit's substituted display font here would lose the PDF face.
 func (e *inlineTextEditor) insertionAt(content string, at int) (*inlineTextRun, []inlineTextRun) {
-	if e.pristine && (content == e.original || e.original == "") && e.clickedRun != nil && e.clickedOffset == at {
+	if (e.pristine || e.metricRuns(content) != nil && !e.metric.scaled) && (content == e.original || e.original == "") && e.clickedRun != nil && e.clickedOffset == at {
 		return e.clickedRun, e.sourceRuns
 	}
-	runs := e.sourceInsertionRuns(content)
+	runs := e.metricRuns(content)
+	if runs == nil { runs = e.sourceInsertionRuns(content) }
 	if runs == nil {
 		if !e.pristine || content != e.original {
 			return nil, nil

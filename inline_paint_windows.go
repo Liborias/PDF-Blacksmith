@@ -124,7 +124,7 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 		// RichEdit handles input, but its own paint and print paths always
 		// draw horizontal text. Keep them out of the rotated child even
 		// while the viewport is being rebuilt or scratch allocation fails.
-		if hwnd == e.handle && e.visible && e.oriented != nil {
+		if hwnd == e.handle && e.visible && (e.oriented != nil || e.holdingMetric()) {
 			switch message {
 			case 0x0014: // WM_ERASEBKGND
 				return 1
@@ -285,6 +285,16 @@ func (a *app) paintInlineWindow(dc uintptr) {
 	x, y := clip.left-e.rect.left, clip.top-e.rect.top
 	gdi32.NewProc("IntersectClipRect").Call(dc, uintptr(x), uintptr(y), uintptr(x+w), uintptr(y+h))
 	e.rowStops=nil
+	if e.holdingMetric() && !e.pristine {
+		if surface.dc != 0 {
+			copySurface.Call(dc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), surface.dc,
+				uintptr(clip.left-a.view.viewport.left), uintptr(clip.top-a.view.viewport.top), 0x00cc0020)
+		}
+		if b := e.metric.previous; b != nil {
+			drawBitmap(dc, b, int(e.metric.clip.left-e.rect.left), int(e.metric.clip.top-e.rect.top), b.width, b.height)
+		}
+		return
+	}
 	if e.oriented!=nil {
 		a.paintOriented(dc,x,y)
 		return
@@ -299,7 +309,9 @@ func (a *app) paintInlineWindow(dc uintptr) {
 		gdi32.NewProc("RestoreDC").Call(dc, saved)
 
 	} else {
-		if !a.paintEmbeddedRow(dc,x,y) && !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
+		if e.metric.runs != nil && e.paintPDFPreview(dc, x, y) {
+			a.metricSelection(dc)
+		} else if !a.paintEmbeddedRow(dc,x,y) && !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
 			sendMessage.Call(hwnd, 0x0318, dc, 4|8)
 		}
 		a.paintTypingCaret(dc)

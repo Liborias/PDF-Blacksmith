@@ -119,7 +119,9 @@ func (e *inlineTextEditor) rememberRemoval(left, right int) {
 	}
 	content := e.value()
 	runs := e.sourceInsertionRuns(content)
-	if e.pristine && content == e.original {
+	if current := e.metricRuns(content); current != nil {
+		runs = current
+	} else if e.pristine && content == e.original {
 		runs = e.sourceRuns
 	}
 	if len(runs) == 0 || right > runs[len(runs)-1].End {

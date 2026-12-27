@@ -18,6 +18,7 @@ type inlineTextFrame struct {
 }
 
 type inlineTextEditor struct {
+	metric inlineMetricPreview
 	oriented *orientedInline
 	orientedClip [4]point
 	rowStops []rect
@@ -218,6 +219,7 @@ func (a *app) clearInlineFrames() {
 	e.composite.close()
 	e.endInlineMouse()
 	e.stopCaretBlink()
+	e.metric = inlineMetricPreview{}
 	e.visible, e.pristine, e.mouseSelecting = false, false, false
 	e.mixedFormat = 0
 	e.rowStops = nil
@@ -324,6 +326,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	}
 	e.discardPreview()
 	frame := &e.frames[index]
+	e.metric = inlineMetricPreview{}
 	e.active, e.loading, e.fixedWidth, e.pixels = index, true, false, 0
 	e.hasExtraTypography, e.typographySpans = false, nil
 	e.importedWordSpaces = nil
@@ -382,6 +385,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 			at := screenTextPoint(e.pageArea, caret)
 			index := a.originalInlinePosition(at.x, at.y)
 			selectInline(e.handle, index, index)
+			e.primeMetricCaret()
 		}
 	}
 	a.syncInlineControls(0)
@@ -606,14 +610,15 @@ func (a *app) layoutInlineEditor() {
 		return
 	}
 	e.oriented = nil
-	paragraphs := a.inlineParagraphSpacing(content)
+	paragraphs, valid := a.previewParagraphs(content)
+	if !valid { return }
 	desired := style.width
 	if !e.fixedWidth {
 		var inset float64
 		for _, paragraph := range paragraphs {
 			inset = max(inset, paragraph.Left+max(0., paragraph.First)+paragraph.Right)
 		}
-		desired = max(e.sourceBounds[2]-e.sourceBounds[0], a.measureInlineWidth(style, scale)+inset)
+		desired = max(e.sourceBounds[2]-e.sourceBounds[0], a.measureInlineWidth(style, scale)*e.metricStretch(content)+inset)
 		if p.pick.insertPoint {
 			desired = max(18, desired)
 		}
@@ -633,6 +638,9 @@ func (a *app) layoutInlineEditor() {
 	}
 	lines, _, _ := sendMessage.Call(e.handle, 0x00ba, 0, 0) // EM_GETLINECOUNT
 	lines = max(lines, uintptr(strings.Count(content, "\n")+1))
+	if e.fixedWidth && e.metricStretch(content)>1 {
+		lines = uintptr(math.Ceil(float64(lines)*e.metricStretch(content)))
+	}
 	wantedHeight := int32(math.Ceil((1.25+float64(max(1, int(lines))-1)*style.leading)*float64(px))) + padding*2 + 4
 	var paragraphHeight float64
 	for _, spacing := range paragraphs {
@@ -699,7 +707,12 @@ func (a *app) inlineControlChange(handle uintptr) {
 	if e.loading || a.inlineCurrent() == nil {
 		return
 	}
-	e.discardPreview()
+	if handle == p.leading || handle == p.width || handle == p.charScale || slices.Contains(p.paragraphFields[:], handle) {
+		e.beginMetricPreview()
+	} else if handle == e.handle || handle == p.size || handle == p.tracking || handle == p.baselineShift || handle == p.wordSpace {
+		e.discardPreview()
+		e.metric.hold, e.metric.previous = false, nil
+	}
 	if handle == p.wordSpace {
 		e.wordSpacePending = true
 		if a.activeTab != nil {
@@ -711,6 +724,10 @@ func (a *app) inlineControlChange(handle uintptr) {
 	for i, field := range p.paragraphFields {
 		if handle == field {
 			e.paragraphPending[i] = true
+			if !e.layoutPosted {
+				e.layoutPosted = true
+				postMessage.Call(a.window, wmInlineLayout, handle, uintptr(e.serial))
+			}
 			a.refreshFooterInfo()
 			if a.activeTab != nil {
 				invalidate(a.activeTab.button)
@@ -761,6 +778,12 @@ func (a *app) paintInlineFrames(dc uintptr, area rect) {
 				if !p.pick.insertPoint {
 					a.drawTextFrameOutline(dc, toPixel(e.bounds))
 				}
+			} else if e.holdingMetric() {
+				if b := e.metric.previous; b != nil {
+					a.paintInlineBackdrop(dc, area, frame.flow.highlightBounds(), toPixel)
+					c := e.metric.clip
+					drawBitmap(dc, b, int(c.left), int(c.top), b.width, b.height)
+				}
 			} else if !e.pristine {
 				a.paintInlineBackdrop(dc, area, frame.flow.highlightBounds(), toPixel)
 			}
@@ -792,6 +815,7 @@ func (a *app) resumeCaretGesture(pick textSelection) {
  end:=anchor
  if pick.textDrag {p:=screenTextPoint(e.pageArea,pick.dragEnd);end=a.originalInlinePosition(p.x,p.y)}
  selectInline(e.handle,min(anchor,end),max(anchor,end))
+ e.primeMetricCaret()
  if keyDown(0x01) && e.pristine {
   // Transfer capture only after clearing the old gesture, otherwise the
   // parent would cancel it on WM_CAPTURECHANGED.

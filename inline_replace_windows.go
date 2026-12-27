@@ -11,7 +11,7 @@ func (e *inlineTextEditor) replaceTypedCharacter(ch uintptr, native func() uintp
 	var clicked *inlineTextRun
 	var runs []inlineTextRun
 	var content string
-	if start == end && inlinePrintableUnit(ch) && (e.clickedRun != nil || e.sourceInsert != nil) {
+	if start == end && inlinePrintableUnit(ch) && (e.clickedRun != nil || e.sourceInsert != nil || e.metric.runs != nil) {
 		content = e.value()
 		clicked, runs = e.insertionAt(content, start)
 	}

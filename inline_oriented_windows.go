@@ -158,10 +158,22 @@ func (a *app) layoutOriented(frame *inlineTextFrame, style inlineTextStyle, cont
 			if o.chars[i] == '\n' {
 				u, v = 0, v+size*style.leading
 			} else {
+				if r.HorizontalScale > 0 { width *= r.HorizontalScale/100 }
+				if o.chars[i] == ' ' { width += r.WordSpace*scale }
 				u += width + r.Tracking*scale
 			}
 			o.stops[i+1] = textPoint{u, v}
 		}
+	}
+	if !e.pristine && e.metric.runs != nil {
+		layouts,ok := a.previewParagraphs(content)
+		if !ok { return true }
+		if saved:=frame.stored; saved!=nil && len(saved.ParagraphSpacing)>0 {
+			firstLayout:=saved.ParagraphSpacing[0]
+			at := o.page(-(firstLayout.Left+firstLayout.First)*scale,-firstLayout.Before*scale)
+			o.x, o.y = at[0], at[1]
+		}
+		o.metricLayout(layouts,scale,style.width,style.leading,e.fixedWidth)
 	}
 	if e.pristine {
 		measured := append([]textPoint(nil), o.stops...)

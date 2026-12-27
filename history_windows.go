@@ -32,6 +32,10 @@ func (a *app) doInlineHistory(command documentCommand) {
 	sendMessage.Call(e.handle, message, 0, 0)
 	e.typographySpans = nil
 	e.paragraphSpacing = nil
+	if e.metricRuns(e.value()) != nil {
+		e.beginMetricPreview()
+		a.syncMetricScale()
+	}
 	format := readInlineParagraph(e.handle)
 	e.loading = true
 	if format.mask&0x100 != 0 && format.rule == 5 && format.spacing != int32(math.Round(e.previewStyle.leading*20)) {

@@ -1,7 +1,5 @@
 package main
 
-import "slices"
-
 const inlinePreviewTimer = 0x5042
 
 type inlinePDFPreview struct {
@@ -19,7 +17,11 @@ func (e *inlineTextEditor) discardPreview() {
 
 func (e *inlineTextEditor) queuePreview() {
 	if e.visible && !e.pristine && !e.loading {
-		user32.NewProc("SetTimer").Call(e.handle, inlinePreviewTimer, 85, 0)
+		delay := uintptr(85)
+		if e.holdingMetric() {
+			delay = 1
+		}
+		user32.NewProc("SetTimer").Call(e.handle, inlinePreviewTimer, delay, 0)
 	}
 }
 
@@ -29,10 +31,16 @@ func (a *app) scheduleInlinePreview() bool {
 		return false
 	}
 	e.live.queued = false
+	launched := false
+	defer func() {
+		if !launched && !e.layoutPosted && !e.loading {
+			a.releaseMetricPreview()
+		}
+	}()
 	frame := a.inlineCurrent()
 	if frame == nil || !frame.editable || !e.visible || e.loading || e.layoutPosted || e.pristine ||
 		a.busy || p.model == nil || p.pick.generation != v.generation || p.pick.source < 1 ||
-		p.pick.source > len(v.rotations) || e.wordSpacePending || slices.Contains(e.paragraphPending[:], true) ||
+		p.pick.source > len(v.rotations) || e.wordSpacePending ||
 		!a.inlineDirty() {
 		return false
 	}
@@ -51,7 +59,13 @@ func (a *app) scheduleInlinePreview() bool {
 	}
 	req := v.request("text_preview")
 	req.View.Page, req.View.Rotation, req.View.Region = p.pick.source, v.rotations[p.pick.source-1], &region
+	layouts, ok := a.previewParagraphs(e.value())
+	if !ok {
+		return false
+	}
 	req.TextEdit = a.inlineBlockRequest(frame, a.inlineStyle())
+	req.TextEdit.Block.ParagraphSpacing = layouts
+	launched = true
 	v.launch(req, p.pick.source, 0, false, nil)
 	return true
 }
@@ -59,6 +73,9 @@ func (a *app) scheduleInlinePreview() bool {
 func (a *app) finishInlinePreview(job readerJob) {
 	e := &a.textTool.inline
 	b := job.frame.image
+	if e.live.accepts(job.textFrame, job.generation, a.view.generation) && !e.layoutPosted {
+		defer a.releaseMetricPreview()
+	}
 	if !e.visible || e.pristine || e.layoutPosted || b == nil || job.result.Status != "ok" ||
 		!e.live.accepts(job.textFrame, job.generation, a.view.generation) ||
 		b.width != int(e.clip.right-e.clip.left) || b.height != int(e.clip.bottom-e.clip.top) ||
@@ -81,7 +98,7 @@ func (e *inlineTextEditor) paintPDFPreview(dc uintptr, x, y int32) bool {
 		return false
 	}
 	start, end := inlineSelection(e.handle)
-	if start != end {
+	if start != end && e.metric.runs == nil {
 		if focus, _, _ := user32.NewProc("GetFocus").Call(); focus == e.handle {
 			return false
 		}

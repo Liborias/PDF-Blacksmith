@@ -216,6 +216,7 @@ func (a *app) applyParagraphMetric(field int, value float64, relative bool) bool
 			changes = append(changes, paragraphChange{i, i, layout})
 		}
 	}
+	e.beginMetricPreview()
 	e.paragraphPending[field] = false
 	e.loading = true
 	e.paragraphSpacing = nil

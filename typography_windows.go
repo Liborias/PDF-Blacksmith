@@ -180,7 +180,7 @@ func (a *app) syncInlineControls(edited uintptr) {
 	// Without a character selection the Typography commands address the active frame.
 	content := a.inlineValue()
 	var insertion *inlineTextRun
-	if start == end && (e.clickedRun != nil || e.sourceInsert != nil) {
+	if start == end && (e.pristine || e.clickedRun != nil || e.sourceInsert != nil || e.metricRuns(content) != nil) {
 		insertion, _ = e.insertionAt(content,start)
 	}
 	wholeFrame := insertion == nil && start == end && content != ""
@@ -313,6 +313,7 @@ func (a *app) stepInlineSizes(larger bool) {
 	})
 	if len(changes) > 0 {
 		e.discardPreview()
+		e.metric = inlineMetricPreview{}
 		e.clickedRun, e.sourceInsert = nil, nil
 		sendMessage.Call(e.handle, 0x0458, 0, 0) // EM_STOPGROUPTYPING
 		var endCollection func()
