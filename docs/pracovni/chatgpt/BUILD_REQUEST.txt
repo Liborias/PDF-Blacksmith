@@ -49,3 +49,9 @@ Joint Windows x64 review 297–298, source 3af372f5c163d9b81ba6e9d54eae4136e12be
 26 Dec 2026. Explicitly requested joint review for 297.14 insertion fix. UI 1e853b42b5bdbc7c9c78fc67dbc39d7cc0b661a4, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb, verified integration a607618251df4d552c3e88d900cf8183ba18ab06, Windows tests 51951216882. Verify PDF, split and separations. No publication.
 
 26 Dec 2026. Approved 302.1 joint Windows review, integration 01306f1e6d1239a56622e08098dc1f96b02098d6, UI 33b4138f86242844d7093407a92cdfa19711390d, Codex 40a1b3e77c30d9a11f0000268492f342dee4b4eb. Source checks 51987118136, 51987118188. Verify runtime, PDF, split and separations. No publication.
+
+27 Dec 2026. Approved exceptional review after 303 for visual testing of drag redraw, temporary aids and Magnet menus. UI e523f0068703546b8386b1a296c0c5306eddd333, Codex d14982a9d6f27b772bde5df316a90334acab8a72 included. Windows 51991811022, PDF 51991811062. Verify bundled modules, PDF, split and separations. No release.
+
+2026-12-27 · 313 · Joint Windows x64 review requested by author. UI 95de7aa6777779fb98fa0884fc4e087e4bde3be8 includes Codex d14982a9d6f27b772bde5df316a90334acab8a72, main and feature/icc-gray-k-separations. Preserve integration 0e5b95158b8f22d9c5affe5f2e11fb0d5c04ef94. Steps 304–313 including guides, nested groups, ordering, icons and inline text metric previews. Verify layer_move.py, packaged runtime, PDF regressions, split and separations. No release.
+
+313 retry, 2026-12-27. UI 35f23f69daeb49a818670857f8d0a8e0eb50d9d1 includes Codex d14982a9d6f27b772bde5df316a90334acab8a72. Same sources and milestone, check_text_groups now requires successful round trip for non-adjacent text, rejection through locked vector. Rerun Windows package tests, split and separations.
