@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 27. 12. 2026 · 303 · Mimořádné kontrolní EXE Windows x64
+
+Autor výslovně schválil kontrolní sestavení po jednom kroku kvůli vizuální kontrole přesunu a Magnetu. Záloha backup/before-drag-303-d14982a9. UI e523f0068703546b8386b1a296c0c5306eddd333 je o dva commity před Codexem d14982a9d6f27b772bde5df316a90334acab8a72, který je společným předkem. Žádné konflikty ani otevřený PR. Všech 14 souborů Go kroku 303 se shodovalo s místní kopií. Nezapsané změny na PC autora nelze ověřit. Sestavovací commit a367c18ca105d2bc0c219198ffc6be5a065c73f6 na integration/exe-magnet se proti UI liší pouze požadavkem na sestavení.
+[Balíček](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52079517718/artifacts/17963737069) obsahuje PDFBlacksmith-review-a367c18ca105.exe, 77 811 712 B, SHA-256 fb800f929dce8f29fa0881cf540fe34ae554928dc9178f8cdbd9da47688eb1eb. Stažený ZIP i EXE ověřeny včetně zdrojového SHA a architektury. [Windows 54/54](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52079517783), [PDF 172/172](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52079517759), [kontrola balíčku na Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52079517718) úspěšná včetně vložených modulů, 172 testů PDF, integrity originálů, skupin, tisku, rozdělení a tří režimů separací. Bez veřejného vydání. Čítač 0/8, F1 pozastaveno.
+
+### Další krok
+Ruční zkouška v tomto EXE na původním dokumentu se snímkem budovy. Při pohybu sleduje kurzor obrys, po 65 ms klidu se vyžádá plný náhled. Ověřit plynulost a případné zbytky náhledu s Magnetem i bez něj, dočasnou mřížku při různém zoomu a barevná vodítka po puštění nebo Esc. Zkontrolovat rozbalení v nabídce Zobrazení a zavření nabídky ikony bez výběru. Skutečná plynulost na PC autora zatím neověřena.
+
 ## 26. 12. 2026 · 302.1 · Ověřené společné EXE a sjednocení větví
 
 Na žádost autora sjednotit chatgpt/ui-review a codex/ui-palette-v6 po úspěšných kontrolách na tomto společném stavu. Zálohy backup/pre-sync-33b4138f8624, backup/pre-sync-40a1b3e77c30 a backup/before-magnet-aff4d633. Main zůstává samostatný. Při dalším převzetí porovnat aktuální HEAD, místní nezapsané změny nejsou ze vzdáleného GitHubu vidět. Starší integrační větve nejsou výchozím bodem další práce. Předchozí pokyny pro oddělení rolí a schvalování dalších integrací platí.
