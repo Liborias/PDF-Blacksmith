@@ -587,6 +587,9 @@ func (a *app) startTextEdit() {
 	if a.busy || frame == nil || !frame.editable || p.model == nil || p.pick.generation != v.generation {
 		return
 	}
+	if e.layoutPosted && e.layoutControl != 0 {
+		a.finishInlineLayout(e.layoutControl)
+	}
 	style := a.inlineStyle()
 	_, trackingOK := a.inlineMetric(p.tracking, inlineTracking, -72, 72, e.initialStyle.tracking)
 	if _, ok := a.inlineMetric(p.baselineShift, inlineBaseline, -baselineShiftLimit, baselineShiftLimit, 0); !ok {

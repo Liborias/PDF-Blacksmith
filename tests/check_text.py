@@ -314,6 +314,40 @@ def catalog_fixture(path, fonts):
         document.save(path)
 
 
+def check_metric_previews(folder, fonts):
+    """Match intermediate paragraph previews to the reopened page with a private PDF face."""
+    source = folder / "metric-source.pdf"
+    catalog_fixture(source, fonts)
+    original = source.read_bytes()
+    row = dispatch(dict(action="text_probe", input=str(source)))["text_page"]["objects"][0]
+    content = "bez zdroje, chrom\nbez zdroje"
+    selection = [dict(token=row["block_token"], glyphs=list(range(len(row["glyphs"]))))]
+    view = dict(page=1, region=dict(zoom=2, x=0, y=0, width=840, height=600))
+    changes = [(0, 1.2, 116, 100), (7, 1.2, 116, 100), (7, 1.65, 116, 100),
+               (7, 1.65, 65, 100), (7, 1.65, 65, 130), (2, 1.3, 103, 82)]
+    for angle in (0, 90):
+        last = None
+        for index, (indent, leading, width, scale) in enumerate(changes):
+            target = folder / f"metric-{angle}-{index}.pdf"
+            run = dict(start=0, end=len(content), font=row["face"], size=10,
+                       tracking=0, color=0, horizontal_scale=scale)
+            block = dict(text=content, runs=[run], align="left", origin=[100, 150],
+                         baseline_offset=9, rotation=angle, width=width, height=145, wrap=True,
+                         leading=leading, tracking=0, selection=selection,
+                         paragraph_spacing=[dict(left=indent), dict(left=indent)])
+            request = dict(input=str(source), text_fonts=str(fonts), text_edit=dict(size=10, block=block))
+            image = bytes(dispatch(dict(**request, action="text_preview", view=view), raster=True)["raster"])
+            assert image != last and source.read_bytes() == original and not target.exists()
+            last = image
+            dispatch(dict(**request, action="text_edit", output=str(target)))
+            reopened = dispatch(dict(action="screen", input=str(target), view=view), raster=True)
+            assert image == bytes(reopened["raster"]), (angle, index)
+            objects = dispatch(dict(action="text_probe", input=str(target)))["text_page"]["objects"]
+            rows = [r for r in objects if r.get("block")]
+            assert len(rows) >= 2 and all(r.get("face") and r["font"].replace(" ", "") ==
+                                          row["font"].replace(" ", "") for r in rows)
+
+
 def check_catalog(folder, fonts):
     source, target = folder / "catalog.pdf", folder / "catalog-edited.pdf"
     catalog_fixture(source, fonts)
@@ -1240,6 +1274,7 @@ if __name__ == "__main__":
         check_block(Path(tmp), fonts)
         check_font_fallback(Path(tmp), fonts)
         check_catalog(Path(tmp), fonts)
+        check_metric_previews(Path(tmp), fonts)
         check_rich_text_in_shared_form(Path(tmp), fonts)
         check_strikethrough(Path(tmp), fonts)
         check_scripts(Path(tmp), fonts)

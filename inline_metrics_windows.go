@@ -19,6 +19,7 @@ type inlineMetricPreview struct {
 
 func (e *inlineTextEditor) beginMetricPreview() {
 	if !e.visible || len(e.sourceRuns) == 0 {
+		e.discardPreview()
 		return
 	}
 	m := &e.metric

@@ -532,14 +532,14 @@ func (a *app) formatInlineParagraph(style inlineTextStyle) {
 // Do not apply a delayed size or baseline command to a different PDF frame.
 func (a *app) receiveInlineLayout(control, serial uintptr) {
 	e := &a.textTool.inline
-	if e.layoutPosted && uintptr(e.serial) == serial {
+	if e.layoutPosted && uintptr(e.serial) == serial && (e.layoutControl == 0 || e.layoutControl == control) {
 		a.finishInlineLayout(control)
 	}
 }
 
 func (a *app) finishInlineLayout(control uintptr) {
 	p, e := &a.textTool, &a.textTool.inline
-	e.layoutPosted = false
+	e.layoutPosted, e.layoutControl = false, 0
 	if e.loading || a.inlineCurrent() == nil || a.busy {
 		return
 	}

@@ -55,6 +55,7 @@ type inlineTextEditor struct {
 	previewStyle          inlineTextStyle
 	mixedFormat           uint32
 	layoutPosted          bool
+	layoutControl         uintptr
 	textPixels            float64
 	fontHandles           map[string]uintptr
 	glyphPositions        []inlineGlyphPosition
@@ -160,7 +161,8 @@ func (a *app) inlineDirty() bool {
 	}
 	modified, _, _ := sendMessage.Call(e.handle, 0x00c6, 0, 0) // EM_CANUNDO
 	style := a.inlineStyle()
-	return a.inlineValue() != e.original || e.wordSpacePending || slices.Contains(e.paragraphPending[:], true) ||
+	return e.layoutPosted && e.layoutControl == a.textTool.charScale && e.layoutControl != 0 ||
+		a.inlineValue() != e.original || e.wordSpacePending || slices.Contains(e.paragraphPending[:], true) ||
 		modified != 0 || e.fixedWidth != e.initialFixedWidth ||
 		e.fixedWidth && style.width != e.initialStyle.width ||
 		style.leading != e.initialStyle.leading || style.alignment != e.initialStyle.alignment
@@ -214,7 +216,7 @@ func (a *app) clearInlineFrames() {
 	e.frames, e.active = nil, -1
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
-	e.layoutPosted = false
+	e.layoutPosted, e.layoutControl = false, 0
 	e.capture.close()
 	e.composite.close()
 	e.endInlineMouse()
@@ -336,7 +338,7 @@ func (a *app) focusInlineFrame(index int, caret textPoint, useCaret bool) {
 	e.mixedFormat = 0
 	e.backdrop, e.backdropRequested = nil, false
 	e.serial++
-	e.layoutPosted = false
+	e.layoutPosted, e.layoutControl = false, 0
 	e.clickSeries=inlineClickSeries{}
 	e.mousePhase=0
 	if frame.newBounds != nil {
@@ -707,6 +709,12 @@ func (a *app) inlineControlChange(handle uintptr) {
 	if e.loading || a.inlineCurrent() == nil {
 		return
 	}
+	// Coalesce repeated keystrokes in one field, but never let a later
+	// control replace a pending character-width or leading adjustment.
+	if e.layoutPosted && e.layoutControl != 0 && e.layoutControl != handle && handle != e.handle &&
+		(handle == p.leading || handle == p.width || handle == p.charScale || slices.Contains(p.paragraphFields[:], handle)) {
+		a.finishInlineLayout(e.layoutControl)
+	}
 	if handle == p.leading || handle == p.width || handle == p.charScale || slices.Contains(p.paragraphFields[:], handle) {
 		e.beginMetricPreview()
 	} else if handle == e.handle || handle == p.size || handle == p.tracking || handle == p.baselineShift || handle == p.wordSpace {
@@ -725,7 +733,7 @@ func (a *app) inlineControlChange(handle uintptr) {
 		if handle == field {
 			e.paragraphPending[i] = true
 			if !e.layoutPosted {
-				e.layoutPosted = true
+				e.layoutPosted, e.layoutControl = true, handle
 				postMessage.Call(a.window, wmInlineLayout, handle, uintptr(e.serial))
 			}
 			a.refreshFooterInfo()
@@ -747,7 +755,7 @@ func (a *app) inlineControlChange(handle uintptr) {
 			e.fixedWidth = getText(handle) != ""
 		}
 		if !e.layoutPosted {
-			e.layoutPosted = true
+			e.layoutPosted, e.layoutControl = true, handle
 			postMessage.Call(a.window, wmInlineLayout, handle, uintptr(e.serial))
 		}
 	}
