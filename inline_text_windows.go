@@ -161,7 +161,7 @@ func (a *app) inlineDirty() bool {
 	}
 	modified, _, _ := sendMessage.Call(e.handle, 0x00c6, 0, 0) // EM_CANUNDO
 	style := a.inlineStyle()
-	return e.layoutPosted && e.layoutControl == a.textTool.charScale && e.layoutControl != 0 ||
+	return e.layoutPosted && a.inlineNumber(e.layoutControl).step > 0 ||
 		a.inlineValue() != e.original || e.wordSpacePending || slices.Contains(e.paragraphPending[:], true) ||
 		modified != 0 || e.fixedWidth != e.initialFixedWidth ||
 		e.fixedWidth && style.width != e.initialStyle.width ||
@@ -595,6 +595,7 @@ func (a *app) layoutInlineEditor() {
 	}
 	e.pageArea = area
 	e.pristine = frame.newBounds == nil && !a.inlineDirty()
+	if e.pristine { e.metric = inlineMetricPreview{} }
 	scale := float64(area.right-area.left) / p.dim[0]
 	style := a.inlineStyle()
 	if style.size <= 0 || style.leading <= 0 || e.fixedWidth && style.width <= 0 {
@@ -709,20 +710,22 @@ func (a *app) inlineControlChange(handle uintptr) {
 	if e.loading || a.inlineCurrent() == nil {
 		return
 	}
-	// Coalesce repeated keystrokes in one field, but never let a later
-	// control replace a pending character-width or leading adjustment.
-	if e.layoutPosted && e.layoutControl != 0 && e.layoutControl != handle && handle != e.handle &&
-		(handle == p.leading || handle == p.width || handle == p.charScale || slices.Contains(p.paragraphFields[:], handle)) {
-		a.finishInlineLayout(e.layoutControl)
-	}
-	if handle == p.leading || handle == p.width || handle == p.charScale || slices.Contains(p.paragraphFields[:], handle) {
+	if handle != e.handle {
+		if a.inlineNumber(handle).step == 0 { return }
+		if e.layoutPosted && e.layoutControl != 0 && e.layoutControl != handle {
+			a.finishInlineLayout(e.layoutControl)
+		}
 		e.beginMetricPreview()
-	} else if handle == e.handle || handle == p.size || handle == p.tracking || handle == p.baselineShift || handle == p.wordSpace {
+	} else if !e.metric.hold || e.metric.content != e.value() {
 		e.discardPreview()
-		e.metric.hold, e.metric.previous = false, nil
+		e.metric.active, e.metric.hold, e.metric.previous = false, false, nil
 	}
 	if handle == p.wordSpace {
 		e.wordSpacePending = true
+		if !e.layoutPosted {
+			e.layoutPosted, e.layoutControl = true, handle
+			postMessage.Call(a.window, wmInlineLayout, handle, uintptr(e.serial))
+		}
 		if a.activeTab != nil {
 			invalidate(a.activeTab.button)
 		}
@@ -766,6 +769,10 @@ func (a *app) applyPendingWordSpace() bool {
 	e := &a.textTool.inline
 	if e.wordSpacePending && !e.loading && !a.busy {
 		a.changeInlineCharacters(inlineWordSpace)
+		if !e.wordSpacePending {
+			a.layoutInlineEditor()
+			a.view.invalidateCanvas()
+		}
 	}
 	return !e.wordSpacePending
 }

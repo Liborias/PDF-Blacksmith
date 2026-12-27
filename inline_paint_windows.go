@@ -124,7 +124,7 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 		// RichEdit handles input, but its own paint and print paths always
 		// draw horizontal text. Keep them out of the rotated child even
 		// while the viewport is being rebuilt or scratch allocation fails.
-		if hwnd == e.handle && e.visible && (e.oriented != nil || e.holdingMetric()) {
+		if hwnd == e.handle && e.visible && (e.oriented != nil || e.holdingMetric() || e.metric.active && e.live.image != nil && !e.layoutPosted && message != 0x0318) {
 			switch message {
 			case 0x0014: // WM_ERASEBKGND
 				return 1
@@ -309,7 +309,7 @@ func (a *app) paintInlineWindow(dc uintptr) {
 		gdi32.NewProc("RestoreDC").Call(dc, saved)
 
 	} else {
-		if e.metric.runs != nil && e.paintPDFPreview(dc, x, y) {
+		if e.metric.active && e.paintPDFPreview(dc, x, y) {
 			a.metricSelection(dc)
 		} else if !a.paintEmbeddedRow(dc,x,y) && !e.paintPDFPreview(dc, x, y) && !e.paintInlineComposite(dc, surface.dc, a.view.viewport) {
 			sendMessage.Call(hwnd, 0x0318, dc, 4|8)

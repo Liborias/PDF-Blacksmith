@@ -156,7 +156,7 @@ func (a *app) syncParagraphSpacingControls() {
 		metric := paragraphFieldValue(current, i)
 		value := metric
 		if i >= paragraphLeft {
-			value = math.Round(metric/pointsPerMM*10) / 10
+			value = math.Round(metric/pointsPerMM*100) / 100
 		}
 		caption := formatTextNumber(value)
 		for _, other := range selected {
@@ -206,8 +206,14 @@ func (a *app) applyParagraphMetric(field int, value float64, relative bool) bool
 			}
 		case paragraphRight:
 			layout.Right = value
+			if relative {
+				layout.Right = min(max(0., layouts[i].Right+value), maxSideIndent*pointsPerMM)
+			}
 		case paragraphFirst:
 			layout.Left, layout.First = layouts[i].Left, value
+			if relative {
+				layout.First = min(max(-maxFirstIndent*pointsPerMM, layouts[i].First+value), maxFirstIndent*pointsPerMM)
+			}
 		}
 		n := len(changes)
 		if n > 0 && changes[n-1].layout == layout {

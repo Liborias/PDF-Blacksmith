@@ -29,11 +29,18 @@ func (a *app) doInlineHistory(command documentCommand) {
 	if command == docUndo {
 		message = 0x00c7 // EM_UNDO
 	}
+	content := e.value()
+	var before []inlineTextRun
+	if e.metric.active || e.pristine {
+		e.beginMetricPreview()
+		if e.metricRuns(content) != nil { before = a.nativeInlineRuns(content) }
+	}
 	sendMessage.Call(e.handle, message, 0, 0)
 	e.typographySpans = nil
 	e.paragraphSpacing = nil
-	if e.metricRuns(e.value()) != nil {
-		e.beginMetricPreview()
+	if content == e.value() && before != nil {
+		e.clickedRun, e.sourceInsert = nil, nil
+		e.metric.runs = restoreInlineAttributes(e.metric.runs, before, a.nativeInlineRuns(content))
 		a.syncMetricScale()
 	}
 	format := readInlineParagraph(e.handle)

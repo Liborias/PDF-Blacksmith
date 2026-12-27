@@ -12,13 +12,13 @@ type inlineMetricPreview struct {
 	content    string
 	runs       []inlineTextRun
 	scaled     bool
-	hold       bool
+	active, hold bool
 	page, clip rect
 	previous   *printBitmap
 }
 
 func (e *inlineTextEditor) beginMetricPreview() {
-	if !e.visible || len(e.sourceRuns) == 0 {
+	if !e.visible || len(e.sourceRuns) == 0 && e.live.image == nil && !e.metric.hold {
 		e.discardPreview()
 		return
 	}
@@ -35,7 +35,7 @@ func (e *inlineTextEditor) beginMetricPreview() {
 	if e.live.image != nil || !m.hold {
 		m.page, m.clip, m.previous = e.pageArea, e.clip, e.live.image
 	}
-	m.hold = true
+	m.active, m.hold = true, true
 	e.discardPreview()
 }
 

@@ -358,12 +358,6 @@ func (a *app) formatEmptyTextFrame(style inlineTextRun, mask uint32) {
 }
 
 func (a *app) changeInlineCharacters(mask uint32) {
-	if mask == inlineCharScale {
-		a.textTool.inline.beginMetricPreview()
-	} else {
-		a.textTool.inline.metric = inlineMetricPreview{}
-	}
-	a.textTool.inline.discardPreview()
 	e := &a.textTool.inline
 	frame := a.inlineCurrent()
 	if frame == nil || !frame.editable || a.busy {
@@ -417,6 +411,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		e.typographySpans = nil
 		e.wordSpacePending = false
 	}
+	e.beginMetricPreview()
 	e.clickedRun, e.sourceInsert = nil, nil
 	start, end := inlineSelection(e.handle)
 	change := inlineTextRun{Font: style.font, Size: style.size, Tracking: style.tracking,
@@ -429,6 +424,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		change.Script = scriptSub
 	}
 	e.loading = true
+	sendMessage.Call(e.handle, 0x000b, 0, 0) // WM_SETREDRAW
 	sendMessage.Call(e.handle, 0x0458, 0, 0) // EM_STOPGROUPTYPING
 	switch {
 	case start != end:
@@ -442,7 +438,9 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		a.setInlineCharacters(0, 0, change, mask, false)
 	}
 	sendMessage.Call(e.handle, 0x0458, 0, 0)
+	sendMessage.Call(e.handle, 0x000b, 1, 0)
 	e.loading = false
+	e.metric.runs = patchInlineRuns(e.metric.runs, start, end, mask, change)
 	if mask == inlineCharScale {
 		e.metric.scaled = true
 		a.syncMetricScale()
@@ -455,6 +453,11 @@ func (a *app) inlineRuns(content string) []inlineTextRun {
 	e := &a.textTool.inline
 	if runs := e.metricRuns(content); runs != nil { return runs }
 	if runs := e.sourceInsertionRuns(content); runs != nil { return runs }
+	return a.nativeInlineRuns(content)
+}
+
+func (a *app) nativeInlineRuns(content string) []inlineTextRun {
+	e := &a.textTool.inline
 	length := len(utf16.Encode([]rune(content)))
 	if length == 0 {
 		return nil
@@ -524,6 +527,8 @@ func (a *app) formatInlineParagraph(style inlineTextStyle) {
 		spacing: int32(math.Round(style.leading * 20)), rule: 5}
 	para.size = uint32(unsafe.Sizeof(para))
 	start, end := inlineSelection(e.handle)
+	sendMessage.Call(e.handle, 0x000b, 0, 0)
+	defer sendMessage.Call(e.handle, 0x000b, 1, 0)
 	selectInline(e.handle, 0, -1)
 	sendMessage.Call(e.handle, 0x0447, 0, uintptr(unsafe.Pointer(&para)))
 	selectInline(e.handle, start, end)
@@ -572,16 +577,15 @@ func (a *app) finishInlineLayout(control uintptr) {
 // Apply ink through the same RichEdit selection and serialized run path as
 // existing character formatting. Preserve all unrelated character attributes.
 func (a *app) changeInlineInk(ink uint32) {
-	a.textTool.inline.metric = inlineMetricPreview{}
-	a.textTool.inline.discardPreview()
-	a.textTool.inline.clickedRun = nil
-	a.textTool.inline.sourceInsert = nil
  e:=&a.textTool.inline
  frame:=a.inlineCurrent()
  if frame==nil || !frame.editable || a.busy {return}
+ e.beginMetricPreview()
+ e.clickedRun, e.sourceInsert = nil, nil
  start,end:=inlineSelection(e.handle)
  change:=inlineTextRun{Color:ink&0xffffff}
  e.loading=true
+ sendMessage.Call(e.handle,0x000b,0,0)
  sendMessage.Call(e.handle,0x0458,0,0)
  switch {
  case start!=end: a.setInlineCharacters(0,0,change,inlineColor,false)
@@ -590,7 +594,9 @@ func (a *app) changeInlineInk(ink uint32) {
  default: a.setInlineCharacters(0,0,change,inlineColor,false)
  }
  sendMessage.Call(e.handle,0x0458,0,0)
+ sendMessage.Call(e.handle,0x000b,1,0)
  e.loading=false
+ e.metric.runs = patchInlineRuns(e.metric.runs, start, end, inlineColor, change)
  a.syncInlineControls(0)
  a.updateHistoryButtons()
 }

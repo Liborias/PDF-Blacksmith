@@ -31,16 +31,16 @@ func (a *app) scheduleInlinePreview() bool {
 		return false
 	}
 	e.live.queued = false
-	launched := false
+	retainFrame := false
 	defer func() {
-		if !launched && !e.layoutPosted && !e.loading {
+		if !retainFrame && !e.layoutPosted && !e.loading {
 			a.releaseMetricPreview()
 		}
 	}()
 	frame := a.inlineCurrent()
 	if frame == nil || !frame.editable || !e.visible || e.loading || e.layoutPosted || e.pristine ||
 		a.busy || p.model == nil || p.pick.generation != v.generation || p.pick.source < 1 ||
-		p.pick.source > len(v.rotations) || e.wordSpacePending ||
+		p.pick.source > len(v.rotations) ||
 		!a.inlineDirty() {
 		return false
 	}
@@ -61,11 +61,23 @@ func (a *app) scheduleInlinePreview() bool {
 	req.View.Page, req.View.Rotation, req.View.Region = p.pick.source, v.rotations[p.pick.source-1], &region
 	layouts, ok := a.previewParagraphs(e.value())
 	if !ok {
+		retainFrame = true // keep the frame while a paragraph number is incomplete
 		return false
 	}
 	req.TextEdit = a.inlineBlockRequest(frame, a.inlineStyle())
 	req.TextEdit.Block.ParagraphSpacing = layouts
-	launched = true
+	if e.wordSpacePending {
+		value, valid := readTextNumber(p.wordSpace, minWordSpace, maxWordSpace)
+		if !valid {
+			// A partial decimal is not a new layout. Keep the last frame.
+			retainFrame = true
+			return false
+		}
+		left, right := inlineSelection(e.handle)
+		block := &req.TextEdit.Block
+		block.Runs = patchInlineRuns(block.Runs, left, right, inlineWordSpace, inlineTextRun{WordSpace: value})
+	}
+	retainFrame = true
 	v.launch(req, p.pick.source, 0, false, nil)
 	return true
 }
@@ -98,7 +110,7 @@ func (e *inlineTextEditor) paintPDFPreview(dc uintptr, x, y int32) bool {
 		return false
 	}
 	start, end := inlineSelection(e.handle)
-	if start != end && e.metric.runs == nil {
+	if start != end && !e.metric.active {
 		if focus, _, _ := user32.NewProc("GetFocus").Call(); focus == e.handle {
 			return false
 		}

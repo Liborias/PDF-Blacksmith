@@ -130,11 +130,11 @@ func (a *app) buildTextPanel() {
 	a.beginPropertySection(uiTextFormat, 139, uiTextFormatHelp)
 	p.original = a.add("STATIC", "", 0, 16, 181, 158, 21, 0x4000, 0, a.normalFont)
 	a.uiLabel(uiFont, 16, 209, 205, false)
-	a.uiLabel(uiFontSize, 236, 209, 78, false)
+	a.uiLabel(uiFontSize, 220, 209, 78, false)
 	p.fonts = a.installedTextFonts()
 	p.fontKeys = p.fonts
-	p.font = a.combo(idTextFont, 16, 231, 210, p.fonts)
-	p.size = a.edit(236, 231, 54, false)
+	p.font = a.combo(idTextFont, 16, 231, 194, p.fonts)
+	p.size = a.edit(220, 231, 70, false)
 	a.bindUIHelp(p.font, uiFont)
 	a.bindUIHelp(p.size, uiFontSize)
 	p.typography[0] = a.uiTextIconButton(uiSmallerType, idTextSmaller, 180, 176, 32)
@@ -250,12 +250,14 @@ func (a *app) buildTextPanel() {
 	icons := [...]string{"i-paragraph_spacing", "i-paragraph_spacing", "i-indent_increase", "i-indent_decrease", "i-paragraph"}
 	for i, label := range labels {
 		y := 1058 + i*36
+		if i > paragraphLeft { y += 36 }
 		help := uiTextParagraphSpacingHelp
 		if i >= paragraphLeft {
 			help = uiTextParagraphIndentHelp
 		}
 		info := a.uiTextIconButton(label, idTextParagraphSpaceHelp+i, 16, y, 23)
 		a.uiLabel(label, 45, y, 171, false)
+		if i == paragraphLeft { y += 36 }
 		field := a.edit(218, y-5, 90, false)
 		p.paragraphFields[i] = field
 		a.bindUIHelp(info, help)
@@ -265,7 +267,7 @@ func (a *app) buildTextPanel() {
 			propertyIconHelpItem{field, "", help})
 	}
 	for i, label := range [...]uiMessage{uiTextIndentLess, uiTextIndentMore} {
-		button := a.uiTextIconButton(label, idTextIndentLess+i, 16+i*36, 1237, 32)
+		button := a.uiTextIconButton(label, idTextIndentLess+i, 16+i*36, 1161, 32)
 		p.indentSteps[i] = button
 		icon := "i-indent_decrease"
 		if i == 1 {
@@ -286,6 +288,7 @@ func (a *app) buildTextPanel() {
 	for _, handle := range p.typography {
 		watchNavigationHover(handle)
 	}
+	a.installInlineSteps()
 	a.syncTextSelectionModes()
 }
 
@@ -413,7 +416,7 @@ func (a *app) textCommand(id, notification int) bool {
 	}
 	if id == idTextIndentLess || id == idTextIndentMore {
 		if frame := a.inlineCurrent(); frame != nil && frame.editable && !a.busy && a.applyPendingParagraphSpacing(0) {
-			delta := float64([2]int{-5, 5}[id-idTextIndentLess]) * pointsPerMM
+			delta := float64([2]int{-1, 1}[id-idTextIndentLess]) * a.inlineIndentStep()
 			a.applyParagraphMetric(paragraphLeft, delta, true)
 			a.focusInlineEditor()
 		}
@@ -446,6 +449,7 @@ func (a *app) textCommand(id, notification int) bool {
 		a.syncTextSelectionModes()
 		a.view.invalidateOverlay(a.view.viewport)
 	case id >= idTextAlignLeft && id <= idTextAlignJustify:
+		p.inline.beginMetricPreview()
 		p.alignment = id - idTextAlignLeft
 		a.updateTextActions()
 	default:
