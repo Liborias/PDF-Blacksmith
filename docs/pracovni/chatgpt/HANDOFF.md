@@ -2319,3 +2319,13 @@ Schváleno „ok“. [Kód 935fc7a8d1ec](https://github.com/Liborias/PDF-Blacksm
 - Zdroje UI 935fc7a8d1ec8e8b5984205acdd43499426357a9 plus toto předání, Codex d14982a9d6f27b772bde5df316a90334acab8a72 je merge-base (21 commitů jen UI, 0 jen Codex před tímto zápisem). Žádný otevřený PR ani konflikt mezi dostupnými zdroji. Nezapsané změny na PC autora nelze ověřit.
 - Poslední ověřené společné EXE a367c18ca105 ze zdroje e523f0068703 obsahovalo 303. Jediná odlišnost na sestavovací straně je starý BUILD_REQUEST.txt. Zahrnout 304–306 Magnet, přichytávání, pravítka, polohu a barvu vodítek a 307–312 skupiny, strom, posuvníky, přesuny, zkratky a ikony. Ověřena shoda 45 dalších změněných souborů Go/Python s místní kopií.
 - Po schválení znovu ověřit obě větve, vytvořit záložní bod a samostatnou integration/exe-layers-312 z ověřeného UI včetně předání. Pokud se stav nezmění, není třeba slučovat ani přenášet jednotlivé commity. Spustit společné sestavení a kontroly Windows, PDF, vloženého layer_move.py a artefaktu včetně SHA a architektury. Bez přepisu pracovních větví, main či vydání. Čítač resetovat až po ověření.
+
+## 27. 12. 2026 · Předání pro dalšího agenta · Stabilní náhled při úpravě odstavce
+
+Uživatel hlásí, že při změně odsazení, řádkování nebo šířky text viditelně přeskočí do editoru a na chvíli se zobrazí jiným písmem. Požaduje obdobnou opravu jako při psaní (297.13–297.14). Zatím pouze zaznamenáno, příčina neověřena.
+
+- Zachovat původní písmo, řez, velikost a ostatní nezměněné formátování od první změny hodnoty přes průběžný náhled až po kliknutí jinam. Posun a zalomení mají odpovídat pouze zadané úpravě. Zabránit mezisnímku s náhradním písmem, probliknutí nebo skoku na jiné účaří. Kurzor a výběr mají sledovat aktuální text.
+- Prověřit přechod mezi vykreslením RichEdit a náhledem PDF při změně parametrů. Navázat na stabilizaci při psaní a zachovat podporu více řádků i natočeného textu. U šířky prověřit šířku rámečku i šířku znaků v procentech, hlášení konkrétní ovladač nerozlišuje.
+- Ověřit na víceřádkovém textu s vloženým písmem (např. Myriad Web Pro). Měnit jednotlivé hodnoty i rychle za sebou, pak kliknout mimo objekt. Sledovat i přechodné snímky během změny, porovnat s výsledkem po potvrzení a po otevření uložené kopie. Zkontrolovat také následné psaní a Undo/Redo.
+
+Pouze dokumentační zápis na výslovnou žádost uživatele. Bez změny kódu a bez sestavení EXE. Čítač 9/8 zůstává beze změny. Předchozí návrh sestavení tento zápis neschvaluje.
