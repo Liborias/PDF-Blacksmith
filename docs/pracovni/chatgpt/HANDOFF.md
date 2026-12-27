@@ -2222,3 +2222,15 @@ Autor výslovně schválil kontrolní sestavení po jednom kroku kvůli vizuáln
 
 ### Další krok
 Ruční zkouška v tomto EXE na původním dokumentu se snímkem budovy. Při pohybu sleduje kurzor obrys, po 65 ms klidu se vyžádá plný náhled. Ověřit plynulost a případné zbytky náhledu s Magnetem i bez něj, dočasnou mřížku při různém zoomu a barevná vodítka po puštění nebo Esc. Zkontrolovat rozbalení v nabídce Zobrazení a zavření nabídky ikony bez výběru. Skutečná plynulost na PC autora zatím neověřena.
+
+## 27. 12. 2026 · 304 · Přepínač Magnetu a horní tlačítko vodítek
+
+Uživatelská úprava v jednom funkčním kroku. [Kód 68becf560f06](https://github.com/Liborias/PDF-Blacksmith/commit/68becf560f063de7ab6a06d7ce3fdc8771d4437a) na chatgpt/ui-review z 846b6e68e635578f1cb23c78aba496c2d0bec70b. Codex d14982a9d6f27b772bde5df316a90334acab8a72 beze změny, bez otevřeného PR při zahájení.
+
+- reader_magnet_windows.go a ui_text.go. Kliknutí na zapnutou ikonu vypne přichytávání bez nabídky a zachová cíle. Další kliknutí obnoví uloženou kombinaci a otevře nabídku. Příznak pozastavení rozlišuje vypnutou dvojici mřížka a vodítka od čerstvé záložky. První výběr bez cílů lze zavřít bez aktivace. Zobrazení → Přichytávat ponecháno pro přímé úpravy.
+- command_bar_windows.go, guide_visibility_windows.go, layout_guide_panel_windows.go, workspace_windows.go, comparison_windows.go a comparison_geometry.go. Tlačítko i-toggle_guides mezi pravítky a Magnetem, také v nabídce Zobrazení a místních lištách obou pohledů. Přepíná tutéž viditelnost v celém dokumentu jako globální oko panelu. Individuální skrytí a zámky vodítek i skupin, přichytávání a dočasné zobrazení při tahu zůstávají nezávislé.
+- comparison_geometry_test.go a inline_magnet_toolbar_windows_test.go. Lokální Go testy a kompilace testů Windows x64 prošly. [Windows 56/56](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52082145336), včetně všech 8191 neprázdných výběrů při vypnutí a obnovení, prázdného výběru a nezávislosti masek dokumentů. [Kontrola tisku a PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52082145355) prošla včetně 172 testů.
+- Čítač 1/8, bez EXE. Poslední společné EXE a367c18ca105 obsahuje krok 303. F1 pozastaveno. Ruční klikání v nové verzi neověřeno.
+
+### Další krok k odsouhlasení
+Mimořádné kontrolní sestavení po 304 pro ruční ověření obou ikon, zejména zavření nabídky, opětovné aktivace a nezávislosti vodítek v duálním zobrazení. Až po schválení výjimky z intervalu.
