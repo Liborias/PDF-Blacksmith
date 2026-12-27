@@ -205,13 +205,31 @@ def check_text_groups(work, fonts=None):
     dispatch(dict(action="object_edit", input=str(projected), output=str(again),
                   object_edit=dict(operation="ungroup_objects", token=group["token"])))
     assert bitmap(again) == bitmap(projected)
+    # Non-adjacent text is supported. Keep the intervening vector on the
+    # page, outside the group, with identical appearance after both edits.
+    separated = work / "nonadjacent-text.pdf"
+    dispatch(dict(**req, output=str(separated), text_selection=[more, beta],
+                  object_edit=dict(operation="group_objects", tokens=[])))
+    nodes = dispatch(dict(action="page_inventory", input=str(separated)))["inventory"]["items"]
+    assert [n["kind"] for n in nodes] == ["path", "text", "path", "object_group"]
+    assert [n["kind"] for n in nodes[-1]["children"]] == ["text", "text"]
+    group_token = nodes[-1]["object"]
+    assert [r["text"] for r in text(separated) if r.get("selection_group") == group_token] == ["Beta", "Outside"]
+    restored = work / "nonadjacent-restored.pdf"
+    dispatch(dict(action="object_edit", input=str(separated), output=str(restored),
+                  object_edit=dict(operation="ungroup_objects", token=group_token)))
+    for path in (separated, restored):
+        assert bitmap(path) == pixels
+        assert [o["bounds"] for o in objects(path) if not o.get("object_group")] == [panel["bounds"], other["bounds"]]
+        assert [r["text"] for r in text(path)] == ["Alpha", "Beta", "Outside"]
+    assert source.read_bytes() == original
     rejected = work / "rejected.pdf"
     for tokens, sels, view in (
         ([], [alpha, alpha], {}),
         ([], [alpha], {}),
         ([], [dict(alpha, glyphs=[0, 0, 1, 2, 3, 4]), beta], {}),
         ([panel["token"]], [dict(alpha, glyphs=[0, 1])], {}),
-        ([], [beta, more], {}),  # Intervening unselected vector.
+        ([], [beta, more], dict(blocked_objects=[other["token"]])),  # Locked intervening vector.
         ([panel["token"]], [beta], dict(blocked_text=[beta["token"]])),
         ([panel["token"]], [alpha], dict(blocked_objects=[panel["token"]])),
         ([], [alpha, beta], dict(blocked_text=[alpha["token"]])),
