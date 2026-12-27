@@ -10,6 +10,9 @@ func TestInlineGuideTargets(t *testing.T) {
 	a := &app{dpi: 96, activeTab: tab, measurementUnit: measurePoint}
 	v := &documentView{app: a, viewport: rect{0, 0, 600, 600}}
 	a.view = v
+	previous := window
+	window = a
+	defer func() { window = previous }()
 	v.order = []int{1}
 	v.rotations = []int{0}
 	box := searchRect{0, 0, 200, 200}
