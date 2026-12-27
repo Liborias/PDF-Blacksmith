@@ -70,3 +70,40 @@ func TestInlineStepNewTextFrame(t *testing.T) {
 		t.Fatal("new text lost last verified frame")
 	}
 }
+
+func TestInlineStepRetryHoldsVerifiedFrame(t *testing.T) {
+	a := &app{view: &documentView{generation: 3}}
+	e := &a.textTool.inline
+	e.handle = newTestRichEdit(t)
+	defer e.discardPreview()
+	setText(e.handle, "Ceník")
+	image := &printBitmap{width: 2, height: 1, pixels: []byte{0, 1, 2, 0, 3, 4, 5, 0}}
+	e.visible, e.live.image, e.clip = true, image, rect{right: 2, bottom: 1}
+	e.beginMetricPreview()
+	var job readerJob
+	job.generation, job.textFrame, job.result.Status = 3, e.live.revision, "ok"
+	job.frame.image = &printBitmap{width: 2, height: 1, pixels: make([]byte, 8)}
+	a.finishInlinePreview(job)
+	if !e.holdingMetric() || e.metric.previous != image || !e.metric.retried || e.live.revision == job.textFrame {
+		t.Fatal("blank raster released preview")
+	}
+	job.frame.image = image
+	a.finishInlinePreview(job)
+	if !e.holdingMetric() {
+		t.Fatal("late image accepted")
+	}
+	job.textFrame = e.live.revision
+	a.finishInlinePreview(job)
+	if e.live.image != image || e.metric.hold {
+		t.Fatal("retry failed")
+	}
+	e.beginMetricPreview()
+	for i := 0; i < 2; i++ {
+		job.textFrame = e.live.revision
+		job.result.Status = "error"
+		a.finishInlinePreview(job)
+	}
+	if e.metric.hold {
+		t.Fatal("retry loop")
+	}
+}

@@ -85,20 +85,27 @@ func (a *app) scheduleInlinePreview() bool {
 func (a *app) finishInlinePreview(job readerJob) {
 	e := &a.textTool.inline
 	b := job.frame.image
-	if e.visible && e.metric.hold && e.live.accepts(job.textFrame, job.generation, a.view.generation) && !e.layoutPosted {
-		defer a.releaseMetricPreview()
-	}
-	if !e.visible || e.pristine || e.layoutPosted || b == nil || job.result.Status != "ok" ||
-		!e.live.accepts(job.textFrame, job.generation, a.view.generation) ||
-		b.width != int(e.clip.right-e.clip.left) || b.height != int(e.clip.bottom-e.clip.top) ||
-		len(b.pixels) != 4*b.width*b.height {
+	if !e.visible || e.pristine || e.layoutPosted ||
+		!e.live.accepts(job.textFrame, job.generation, a.view.generation) {
 		return
 	}
-	// An empty raster is not a usable replacement for visible native text.
-	if !inlinePreviewHasDetail(b.pixels) && a.inlineValue() != "" {
+	valid := b != nil && job.result.Status == "ok" &&
+		b.width == int(e.clip.right-e.clip.left) && b.height == int(e.clip.bottom-e.clip.top) &&
+		len(b.pixels) == 4*b.width*b.height
+	if !valid || !inlinePreviewHasDetail(b.pixels) && a.inlineValue() != "" {
+		// Keep the verified raster for one retry. A persistent failure
+		// must not freeze the old text or create a render loop.
+		if e.holdingMetric() && !e.metric.retried && !e.loading {
+			e.metric.retried = true
+			e.discardPreview()
+			e.queuePreview()
+			return
+		}
+		a.releaseMetricPreview()
 		return
 	}
 	e.live.image = b
+	a.releaseMetricPreview()
 	invalidate(e.handle)
 }
 

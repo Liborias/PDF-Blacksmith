@@ -13,6 +13,7 @@ type inlineMetricPreview struct {
 	runs       []inlineTextRun
 	scaled     bool
 	active, hold bool
+	retried bool
 	page, clip rect
 	previous   *printBitmap
 }
@@ -35,7 +36,7 @@ func (e *inlineTextEditor) beginMetricPreview() {
 	if e.live.image != nil || !m.hold {
 		m.page, m.clip, m.previous = e.pageArea, e.clip, e.live.image
 	}
-	m.active, m.hold = true, true
+	m.active, m.hold, m.retried = true, true, false
 	e.discardPreview()
 }
 
