@@ -2273,3 +2273,14 @@ Schváleno „ok“. [Kód fb3f388d04c6](https://github.com/Liborias/PDF-Blacksm
 
 ### Další krok ke schválení
 309 – strom panelu Vrstvy. Odstranit vizuální zastavení odsazení po 12 úrovních, zajistit vodorovný i svislý posuv při přesahu, ověřit klikání po posunu, rozbalení a zachování výběru. Pak samostatně 310 přetahování, 311 zkratky, 312 ikony dle zadání u kroku 307.
+
+## 27. 12. 2026 · 309 · Odsazení a posuvníky panelu Vrstvy
+
+Schváleno „ok“. [Kód c7f2d18b9755](https://github.com/Liborias/PDF-Blacksmith/commit/c7f2d18b975513bde4c01b5142d2457085bcc20f) z 2174adf67400 na chatgpt/ui-review. Codex d14982a9d6f2 bez změny, bez otevřeného PR, bez integrace.
+- layers_windows.go, layer_scroll.go, panel_scroll_windows.go. Strom odsazuje všechny viditelné úrovně dle DPI a měří názvy včetně prostoru pro ikony. Podle obsahu se zobrazí svislý a vodorovný posuvník včetně vzájemného vlivu na dostupnou velikost. Vodorovně lze posouvat také Shift + kolečko. Oko a zámek zůstávají u pravého okraje.
+- layer_group_drag_windows.go. Rozbalovací šipka respektuje vodorovný posun při kliknutí i zahájení tažení. Kliknutí na šipku zachovává výběr členů, seznam si pamatuje vybraný řádek při sbalení a opětovném rozbalení.
+- layer_scroll_test.go, layer_state_visual_test.go, group_shortcut_layers_windows_test.go. Místní go test . a cílené testy vrstev a posuvníků prošly, včetně čtyř DPI a přesahu v obou osách. Kompilace testů Windows x64 na místní kopii společného základu s aktuálními dotčenými soubory prošla. Test nativního LISTBOX na 16. úrovni zkompilován. GitHub při kontrole nehlásil běh Actions na tomto commitu, spuštění testu Win32 a ruční vzhled i gesta dosud neověřeny.
+- Čítač 6/8. Pracovní EXE nesestaveno, poslední a367c18ca105. Předchozí kontroly vodítek a Undo/Redo zbývají, F1 pozastaveno.
+
+### Další krok ke schválení
+310 – přetahování samostatných objektů a celých skupin před a za jinou položku i mezi skupinami se zachováním vnitřní hierarchie. Ověřit shodu panelu a pořadí kresby po uložení a otevření, ochranu zámků i zákaz přesunu do vlastního potomka. Samostatně poté 311 zkratky a 312 ikony dle zadání u kroku 307.
