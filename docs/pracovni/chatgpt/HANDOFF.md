@@ -2295,3 +2295,14 @@ Na žádost autora pokračovat v rozpracovaném kroku. [Kód 264dcad2c908](https
 
 ### Další krok ke schválení
 311 – Ctrl+Page Up/Down posune výběr o jednu pozici dopředu/dozadu, Shift+Page Up/Down na začátek/konec pořadí u stejného rodiče. Ověřit vícečetný výběr, zámky a zachování běžného stránkování mimo kontext výběru. Poté zvlášť 312 společné ikony Seskupit a Rozdělit v horní liště a panelu Objekty. Po osmi krocích nepřerušovat rozpracovaný celek sestavením.
+
+## 27. 12. 2026 · 311 · Klávesové zkratky pořadí vrstev
+
+Schváleno „ok“. [Kód b8914aceaff5](https://github.com/Liborias/PDF-Blacksmith/commit/b8914aceaff589b2e5a913c31d3442494328fbc1) z ea011d627852 na chatgpt/ui-review. Codex d14982a9d6f2, bez otevřeného PR, bez integrace.
+- V panelu Vrstvy a při výběru na plátně posouvají Ctrl+Page Up/Down o jednu pozici dopředu/dozadu a Shift+Page Up/Down na přední/zadní kraj u stejného rodiče. Page Up/Down bez modifikátoru zůstávají navigaci. Ochrana aktivní editace, ovládacích polí, neaktuálního výběru a gest. Doplněny obě mapy zkratek v6.0.
+- Sdílený příkaz move_layers používá order_step ±1 nebo ±2. Ctrl posouvá jednotlivé souvislé části výběru bez přeskupení, Shift zachová vzájemné pořadí. Zamčená či skrytá položka v dotčeném rozsahu zastaví celou změnu. Platí ochrany a omezení textu z 310.
+- Prošly go test . (včetně 32 kombinací kláves a modifikátorů), tests/check_objects.py (PDFium, kontrola pořadí operátorů, vnoření, text, nesousedící výběr, krajní pozice, zámky) a kompilace testů Windows x64 na místním základu. JSON ověřen, každá zkratka je uvedena jednou. Všech 10 souborů ověřeno proti commitu. GitHub při kontrole nehlásil běh Actions. Nativní test výběru a ruční zkouška ve Windows včetně fokusu, listování, Undo/Redo, přetahování a dřívější kontroly vodítek zbývají.
+- Čítač 8/8. Celek pokračuje krokem 312, bez pracovního EXE, poslední a367c18ca105. F1 pozastaveno.
+
+### Další krok ke schválení
+312 – sjednotit ikony Seskupit a Rozdělit v horní liště a v panelu Objekty. Napojit je na stejné příkazy a stav dostupnosti podle výběru. Po ověření uzavřít celek a připravit návrh společného sestavení podle BUILD_COORDINATION.md.
