@@ -2306,3 +2306,16 @@ Schváleno „ok“. [Kód b8914aceaff5](https://github.com/Liborias/PDF-Blacksm
 
 ### Další krok ke schválení
 312 – sjednotit ikony Seskupit a Rozdělit v horní liště a v panelu Objekty. Napojit je na stejné příkazy a stav dostupnosti podle výběru. Po ověření uzavřít celek a připravit návrh společného sestavení podle BUILD_COORDINATION.md.
+
+## 27. 12. 2026 · 312 · Seskupit a Rozdělit v horní liště a v panelu Objekty
+
+Schváleno „ok“. [Kód 935fc7a8d1ec](https://github.com/Liborias/PDF-Blacksmith/commit/935fc7a8d1ec8e8b5984205acdd43499426357a9) z 58fc93cce922 na chatgpt/ui-review. Všech osm souborů ověřeno proti commitu včetně binární masky.
+- Obě místa používají i-group_objects a i-ungroup_objects z HTML v3.26. Maska Rozdělit je přidaná na konec atlasu. V horní liště jsou tlačítka za lasem, při nedostatku místa se skrývají jako pár. Panel má dvě tlačítka šířky 34 ve stávající řadě a aktualizovanou kontextovou nápovědu s Ctrl+G a Ctrl+U.
+- Sdílená kontrola dostupnosti a stejné příkazy pro panel a lištu, nové ověření při kliknutí. Zachovány stávající funkce pro text, smíšený výběr, obrázky a skupiny. Opraven zastaralý popis o sousedících objektech.
+- Místně prošlo go test -count=1 ., cílené testy ikon, lišty a vrstev, kontrola masek v pěti velikostech, kompilace testů Windows x64, tests/check_objects.py, tests/check_reader_layers.py a čtyři testy geometrie stránek. [GitHub Actions](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52116856363) prošly včetně kompilace Windows UI a 172 integračních testů PDF. Nový nativní TestGroupShortcutToolbarPair zkompilován. Spuštění tohoto testu, ruční vzhled při různých DPI, fokus, gesta ve Vrstvách, Undo/Redo a dřívější kontrola vodítek zbývají ve Windows.
+- Implementační blok 304–312 uzavřen. Čítač 9/8 do ověření nového sestavení. EXE nevytvářeno, F1 pozastaveno.
+
+### Návrh dalšího kroku ke schválení · společné kontrolní EXE Windows x64
+- Zdroje UI 935fc7a8d1ec8e8b5984205acdd43499426357a9 plus toto předání, Codex d14982a9d6f27b772bde5df316a90334acab8a72 je merge-base (21 commitů jen UI, 0 jen Codex před tímto zápisem). Žádný otevřený PR ani konflikt mezi dostupnými zdroji. Nezapsané změny na PC autora nelze ověřit.
+- Poslední ověřené společné EXE a367c18ca105 ze zdroje e523f0068703 obsahovalo 303. Jediná odlišnost na sestavovací straně je starý BUILD_REQUEST.txt. Zahrnout 304–306 Magnet, přichytávání, pravítka, polohu a barvu vodítek a 307–312 skupiny, strom, posuvníky, přesuny, zkratky a ikony. Ověřena shoda 45 dalších změněných souborů Go/Python s místní kopií.
+- Po schválení znovu ověřit obě větve, vytvořit záložní bod a samostatnou integration/exe-layers-312 z ověřeného UI včetně předání. Pokud se stav nezmění, není třeba slučovat ani přenášet jednotlivé commity. Spustit společné sestavení a kontroly Windows, PDF, vloženého layer_move.py a artefaktu včetně SHA a architektury. Bez přepisu pracovních větví, main či vydání. Čítač resetovat až po ověření.
