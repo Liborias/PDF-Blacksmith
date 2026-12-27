@@ -1,5 +1,13 @@
 # Předání Codexu · PDF Blacksmith
 
+## 27. 12. 2026 · 316 · Prokládané výplně a kontrolní EXE
+
+Autor schválil dořešení překryvů a následné sestavení. UI [6f2d5e19829f](https://github.com/Liborias/PDF-Blacksmith/commit/6f2d5e19829f76f24ee6307548c886ad1725c887) zahrnuje Codex d14982a9d6f27b772bde5df316a90334acab8a72. Sestavení z integration/exe-magnet [f75bdc3c52cf](https://github.com/Liborias/PDF-Blacksmith/commit/f75bdc3c52cfa14eadbc62cda873d79533958312) se zachováním obou historií, bez vydání a bez zásahu do main či větve Codexu.
+
+- U smíšené skupiny s titulkem, kde výběr začíná cestami a mezi nimi a další grafikou je samostatná kresba, zůstává spodní část na původní straně této kresby. Dvojice PDF Form je propojena přes PBBackingForm. Čtení objektů a panel Vrstvy ukazují jednu skupinu. Přesun, skrytí, duplikace, smazání a rozeskupení respektují obě části. Není to obecné řešení libovolného počtu střídajících se vrstev. Další transformace, schránku a přesuny v pořadí vrstev u těchto propojených částí ještě samostatně prověřit.
+- SCHELL 16 stran, kopie zpracované místně. Strana 1 XERIS (26 nebo 29 nebo obě výplně + 35, 42 a 583) a strana 2 Závod 2 (95 + 214 a 225). Ve všech 4 případech rastrová shoda při 1×, 2×, 3× před seskupením, po něm i po rozeskupení. Přesun (+5, −8) pt, uložení, otevření a rozeskupení s vizuální shodou přesunuté verze 2×. Prošly check_text_groups.py s Liberation, check_objects.py a check_reader_layers.py. Nový test ověřuje i polohu samostatné prostřední výplně, skrytí, smazání a výběr po rozeskupení. Ceník není v repozitáři.
+- [Kontrola Windows](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52155216896) 70 úspěšných testů včetně podtestu MultipartCaption. [Sestavení a kontrola EXE](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52155216898) úspěšné, 172 testů PDF, skupiny, rozdělení i všechny tři separace v balíčku. [Artefakt](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52155216898/artifacts/17994581572) PDFBlacksmith-review-f75bdc3c52cf.exe, 77 910 016 B, SHA-256 4bf0f7026fd24fc1899739fbfa5029ea2850ad1511264f52fbf48653542f90e3. Ověřen ZIP, EXE, zdrojový commit a 13 modulů. Čítač 0/8. Další krok je ruční kontrola obou výběrů a Undo/Redo autorem ve Windows.
+
 
 ## 27. 12. 2026 · 313 · Stabilní úpravy odstavce a společné pracovní EXE
 
