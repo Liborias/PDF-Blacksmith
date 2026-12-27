@@ -87,6 +87,7 @@ func TestGroupShortcutContext(t *testing.T) {
 }
 
 func TestGroupShortcutWholeObjects(t *testing.T) {
+	t.Run("MultipartCaption", checkMultipartCaptionSelection)
 	parent := newTestRichEdit(t)
 	a := &app{window: parent, mode: idTextTab, view: &documentView{generation: 3}}
 	old := window
@@ -190,7 +191,7 @@ func TestGroupShortcutWholeObjects(t *testing.T) {
 	}
 }
 
-func TestMultipartCaptionSelection(t *testing.T) {
+func checkMultipartCaptionSelection(t *testing.T) {
 	model := &textPage{Objects: []textRun{
 		{GroupOwner: 71, Glyphs: make([]textGlyph, 2)},
 		{GroupOwner: 72, Glyphs: make([]textGlyph, 5)},
