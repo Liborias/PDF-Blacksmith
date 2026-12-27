@@ -2262,3 +2262,14 @@ Schváleno „ok“. [Kód 71352d0b9aa3](https://github.com/Liborias/PDF-Blacksm
 ### Další krok ke schválení
 308 – vnoření skupiny jako samostatného člena nové skupiny, rozdělení jen vybrané úrovně, odstranit pevný uživatelský limit osmi úrovní při zachování ochrany proti cyklům a poškozeným PDF. Ověřit strukturu po uložení a opětovném otevření.
 Plán poté jednotlivě schvalovat. 309 strom, odsazení a posuvníky. 310 přetahování objektů i skupin s odpovídajícím pořadím v PDF. 311 Ctrl+Page Up/Down o pozici a Shift+Page Up/Down na kraj. 312 společné ikony Seskupit a Rozdělit v horní liště a v panelu Objekty. Po ověření celé funkce úkol uzavřít.
+
+## 27. 12. 2026 · 308 · Vnořené skupiny a rozdělení jedné úrovně
+
+Schváleno „ok“. [Kód fb3f388d04c6](https://github.com/Liborias/PDF-Blacksmith/commit/fb3f388d04c6d7fc9e30dd24a43d49218a3c6732) z f60bce5ade14 na chatgpt/ui-review. Codex d14982a9d6f2 beze změny. Bez otevřeného PR, bez integrace.
+- page_inventory.py, engine.py, object_group.py. Zrušena hranice osmi úrovní pro čtení i úpravy skupin. Zásobník pro průchod a kontrolu cyklů jen na aktivní cestě, při překročení rekurze JSON iterativní zápis. Zůstávají pojistky inventáře 4000 položek a 180 000 operátorů, ochrana délky vstupu, omezení výrazů viditelnosti OCG a zákaz úprav nebezpečných forem.
+- working_layers_windows.go, layer_member_order_windows.go. Kontextová nabídka Vrstvy umožní rozdělit vybranou vnořenou skupinu v rámci upravitelné větve. Přepíše se jen daný výskyt včetně cesty rodičů. Ostatní skupiny zůstávají a vnitřní členové přejdou o úroveň výše. Zachována cesta historie člena a kontrola zámku kořene.
+- tests/check_objects.py. Na místní kopii společného základu s aktuálními dotčenými soubory prošly celé check_objects.py a check_reader_layers.py, go test . a kompilace testů Windows x64. PDFium po uložení a otevření 12 skutečně vytvořených úrovní, rozdělení vnější i nejhlubší skupiny, smíšený text s grafikou a sdílený výskyt na dvou stránkách. Syntetických 550 úrovní ověřeno pro inventář a JSON, nikoliv pro vykreslení. Ověřeno zastavení při cyklu. Ruční Win32 včetně Undo/Redo a předchozí kontroly vodítek zbývá.
+- Čítač 5/8. Pracovní EXE nesestaveno, poslední a367c18ca105. F1 pozastaveno.
+
+### Další krok ke schválení
+309 – strom panelu Vrstvy. Odstranit vizuální zastavení odsazení po 12 úrovních, zajistit vodorovný i svislý posuv při přesahu, ověřit klikání po posunu, rozbalení a zachování výběru. Pak samostatně 310 přetahování, 311 zkratky, 312 ikony dle zadání u kroku 307.
