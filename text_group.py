@@ -8,7 +8,7 @@ from object_edit import (ObjectError, STATE, TEXT, draws, object_form, selected_
 from text_edit import (IDENTITY, TextError, compose, describe_text, instruction,
                        invert, pikepdf_operators, show_items, strike_marks, transform_point, underline_marks)
 
-INVALID = "Vyberte celé sousedící textové objekty a odemčenou grafiku na jedné stránce."
+INVALID = "Vyberte celé textové objekty a odemčenou grafiku na jedné stránce."
 
 
 def text_members(page, operators, selection, blocked):
@@ -118,6 +118,9 @@ def caption_group(document, page, ops, candidates, edit, selection, blocked):
         form = page.resources.XObject[ops[token-1].operands[0]]
         if not is_caption(form):
             raise ObjectError("Skupina průhlednosti obsahuje další kresbu. Vyberte ji celou ve Vrstvách.")
+    if any(str(op.operator) in {"Tj", "TJ", "Do", "sh", "INLINE IMAGE", "S", "s", "f", "F", "f*", "B", "B*", "b", "b*"}
+           for op in ops[items[-1].end:]):
+        return group_span(document, page, ops, candidates, items, {}, blocked, caption=True)
     return project_group(document, page, ops, candidates, items, {})
 
 
@@ -186,13 +189,41 @@ def group_text(document, page, ops, candidates, edit, selection, view):
     items = selected_draws(candidates, edit) if has_graphics else []
     if len(runs)+len(items) < 2 or any(item.token in blocked for item in items):
         raise ObjectError(INVALID)
+    return group_span(document, page, ops, candidates, items, runs, blocked)
+
+
+def group_span(document, page, ops, candidates, items, runs, blocked, *, caption=False):
     start, end, covered = paint_span(ops, runs, items)
-    if any(i+1 in blocked for i in covered):
+    selected = covered | {k-1 for k in runs}
+    if any(i+1 in blocked for i in range(start, end)):
         raise ObjectError(INVALID)
-    if items and any(i not in covered and i+1 not in runs and
-                     str(ops[i].operator) in {"Tj", "TJ", "Do", "sh", "INLINE IMAGE", "S", "s", "f", "F", "f*", "B", "B*", "b", "b*"}
-                     for i in range(start, end)):
-        return project_group(document, page, ops, candidates, items, runs)
+    # Separate complete paints only. Both streams replay the same state,
+    # and the page retains its original state for all subsequent paints.
+    other = set()
+    for item in candidates:
+        if start <= item.first and item.end <= end and item.first not in covered:
+            other.update(range(item.first, item.end))
+    other.update(i for i in range(start, end)
+                 if str(ops[i].operator) in ("Tj", "TJ") and i+1 not in runs)
+    prefix = ops[:start]
+    if other:
+        if max(other) > max(selected) or other & selected:
+            raise ObjectError(INVALID)
+        # A partial text object would change the advance of later glyphs.
+        shows = set()
+        for i in range(start, end):
+            name = str(ops[i].operator)
+            if name == "BT":
+                shows.clear()
+            elif name in ("Tj", "TJ"):
+                shows.add(i in selected)
+            elif name == "Tr" and int(ops[i].operands[0]) >= 4:
+                raise ObjectError(INVALID)
+            if len(shows) > 1:
+                raise ObjectError(INVALID)
+        prefix.append(instruction("q"))
+        prefix.extend(ops[i] for i in range(start, end) if i not in selected)
+        prefix.append(instruction("Q"))
     matrix, stack = IDENTITY, []
     for op in ops[:start]:
         name = str(op.operator)
@@ -209,7 +240,7 @@ def group_text(document, page, ops, candidates, edit, selection, view):
     for i in range(start, end):
         op = ops[i]
         name = str(op.operator)
-        if i in covered:
+        if i in covered or i in other:
             continue
         if name in ("Tj", "TJ"):
             if i+1 not in runs:
@@ -242,16 +273,21 @@ def group_text(document, page, ops, candidates, edit, selection, view):
     if not all(map(isfinite, bounds)):
         raise ObjectError(INVALID)
     resources = pdf.Dictionary(page.resources)
-    form = object_form(document, resources, bounds, ops[start:end])
-    form.PBObjectGroup = form.PBTextGroup = True
+    paints = [ops[i] for i in range(start, end) if i not in other]
+    form = object_form(document, resources, bounds, paints)
+    form.PBObjectGroup = True
+    if runs or caption:
+        form.PBTextGroup = True
+    if caption:
+        form.PBCaptionGroup = True
     existing = resources.get("/XObject", {})
     numbers = [x.get("/PBGroupNumber") for x in existing.values() if isinstance(x, pdf.Stream)]
     form.PBGroupNumber = 1+max((n for n in numbers if type(n) is int and 0 < n < 2**63-1), default=0)
     page.obj.Resources = pdf.Dictionary(resources)
     page.obj.Resources.XObject = pdf.Dictionary(existing)
     key = page.add_resource(form, pdf.Name.XObject, prefix="PBGroup")
-    content = [*ops[:start], instruction("Do", key), *state[0], *ops[end:]]
-    return content, {"object_tokens": [start+1], "text_tokens": []}
+    content = [*prefix, instruction("Do", key), *state[0], *ops[end:]]
+    return content, {"object_tokens": [len(prefix)+1], "text_tokens": []}
 
 
 def split_text(page, ops, candidates, edit, view):

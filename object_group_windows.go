@@ -6,20 +6,8 @@ import (
 )
 
 func (e *objectEditor) canGroup() bool {
-	if len(e.items) < 2 || e.hasWidgets() {
-		return false
-	}
-	selected := make(map[int]bool, len(e.items))
-	for _, item := range e.items {
-		selected[item.Token] = true
-	}
-	links := 0
-	for _, item := range e.items {
-		if selected[item.GroupNeighbor] {
-			links++
-		}
-	}
-	return links == len(e.items)-1
+	// The engine checks graphics scopes and locks against the current page.
+	return len(e.items) >= 2 && !e.hasWidgets()
 }
 
 func (e *objectEditor) canUngroup() bool {

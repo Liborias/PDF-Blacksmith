@@ -1,4 +1,4 @@
-"""Wrap contiguous graphics as an ordinary Form in their original paint slot."""
+"""Group graphics at the foremost selected paint slot."""
 
 from itertools import chain
 from math import isfinite
@@ -27,17 +27,40 @@ def next_group_number(resources):
 def group_objects(document, page, operators, candidates, edit, blocked, tracked):
     items = selected_draws(candidates, edit)
     if len(items) < 2:
-        raise ObjectError("Vyberte alespoň dva sousedící grafické objekty.")
+        raise ObjectError("Vyberte alespoň dva grafické objekty.")
     first, last = items[0], items[-1]
     index = candidates.index(first)
-    if candidates[index:index+len(items)] != items or any(item.token in blocked for item in items):
-        raise ObjectError("Seskupit lze souvislý výběr bez skrytých nebo zamčených objektů.")
+    span = candidates[index:candidates.index(last)+1]
+    if any(item.token in blocked for item in span):
+        raise ObjectError("Výběr nelze seskupit přes skryté nebo zamčené objekty.")
 
-    plan = order_plan(operators, items)
+    plan = order_plan(operators, span)
     if plan is None:
-        raise ObjectError("Výběr nelze seskupit přes text, vrstvu nebo jinou samostatnou kresbu.")
+        # A complete intervening text block needs text-state replay too.
+        from text_group import group_span
+        content, moved = group_span(document, page, operators, candidates, items, {}, blocked)
+        page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
+        return moved, remap_content_tokens(operators, content, tracked)
     bounds, _ = selected_bounds(page, operators, candidates, items)
     start, end, layers, form_bounds, paints = group_content(operators, first, plan, bounds)
+    prefix = operators[:start]
+    if len(span) != len(items):
+        # Both passes inherit the same CTM, clips and colours. Keep intervening
+        # draws on the page, then invoke the Form before any higher artwork.
+        chosen = {item.token for item in items}
+        others = [item for item in span if item.token not in chosen]
+
+        def without(excluded):
+            cursor = start
+            for item in excluded:
+                yield from operators[cursor:item.first]
+                cursor = item.end
+            yield from operators[cursor:end]
+            for _ in layers[1:]:
+                yield instruction("Q")
+
+        prefix.extend([instruction("q"), *without(items), instruction("Q")])
+        paints = list(without(others))
     resources = pdf.Dictionary(page.resources)
     form = object_form(document, resources, form_bounds, paints)
     form.PBObjectGroup = True
@@ -46,9 +69,9 @@ def group_objects(document, page, operators, candidates, edit, blocked, tracked)
     page_resources.XObject = pdf.Dictionary(page_resources.get("/XObject", {}))
     page.obj.Resources = page_resources
     name = page.add_resource(form, pdf.Name.XObject, prefix="PBGroup")
-    content = [*operators[:start], instruction("Do", name), *remaining_state(layers), *operators[end:]]
+    content = [*prefix, instruction("Do", name), *remaining_state(layers), *operators[end:]]
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(content))
-    return {"object_tokens": [start+1], "text_tokens": []}, remap_content_tokens(operators, content, tracked)
+    return {"object_tokens": [len(prefix)+1], "text_tokens": []}, remap_content_tokens(operators, content, tracked)
 
 
 def group_content(operators, first, plan, bounds):

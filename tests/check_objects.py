@@ -653,7 +653,65 @@ def check_object_order(work):
     assert source.read_bytes() == original
 
 
+def check_separated_selection(work):
+    red = b"q 1 0 0 rg 10 10 60 60 re f Q "
+    green = b"q 0 1 0 rg 20 20 60 60 re f Q "
+    blue = b"q 0 0 1 rg 30 30 60 60 re f Q "
+    top = b"0 g 40 40 10 10 re f "
+    text = b"BT /F 18 Tf 24 32 Td (ABC) Tj ET "
+
+    def write(path, data):
+        with Pdf.new() as pdf:
+            page = pdf.add_blank_page(page_size=(100, 100))
+            font = Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica)
+            page.Resources = Dictionary(Font=Dictionary(F=font))
+            page.Contents = pdf.make_stream(data)
+            pdf.save(path)
+
+    def bitmap(path):
+        with PdfDocument(path) as doc:
+            return doc[0].render(scale=2).to_pil().tobytes()
+
+    for label, low, middle, high in [
+            ("paths", red, green, blue), ("mixed", text, green, blue),
+            ("across-text", red, text, blue), ("texts", text, green, text.replace(b"ABC", b"XYZ"))]:
+        source, expected, output, split = [work / f"{label}-{suffix}.pdf"
+                                          for suffix in ("in", "expected", "out", "split")]
+        write(source, low + middle + high + top)
+        write(expected, middle + low + high + top)
+        original = source.read_bytes()
+        rows = dispatch(dict(action="page_inventory", input=str(source)))["inventory"]["items"]
+        tokens = [r["object"] for r in (rows[2], rows[0]) if r.get("object")]
+        edit = dict(operation="group_objects")
+        if tokens:
+            edit["tokens"] = tokens
+        req = dict(input=str(source), action="object_edit", output=str(output), page_local=True,
+                   object_edit=edit, view=dict(track_working_tokens=[rows[-1]["object"]]))
+        if low == text:
+            runs = dispatch(dict(action="text_probe", input=str(source)))["text_page"]["objects"]
+            req["text_selection"] = [dict(token=r["block_token"], glyphs=list(range(len(r["glyphs"]))))
+                                     for r in runs]
+        if label == "paths":
+            try:
+                dispatch({**req, "view": dict(blocked_objects=[rows[1]["object"]])})
+            except UserError:
+                assert not output.exists()
+            else:
+                raise AssertionError("Moved across a locked object")
+        result = dispatch(req)
+        tree = dispatch(dict(action="page_inventory", input=str(output)))["inventory"]["items"]
+        assert len(tree) == 3 and len(tree[1]["children"]) == 2, tree
+        assert result["working_remap"][rows[-1]["object"]] == tree[-1]["object"]
+        assert result["moved_selection"]["object_tokens"] == [tree[1]["object"]]
+        assert bitmap(output) == bitmap(expected) != bitmap(source), label
+        dispatch(dict(input=str(output), action="object_edit", output=str(split), page_local=True,
+                      object_edit=dict(operation="ungroup_objects", token=tree[1]["object"])))
+        assert bitmap(split) == bitmap(expected)
+        assert source.read_bytes() == original
+
+
 def check_group_objects(work):
+    check_separated_selection(work)
     source, grouped, moved = (work / f"group-{name}.pdf" for name in ("source", "result", "moved"))
     with Pdf.new() as pdf:
         page = pdf.add_blank_page(page_size=(420, 340))
@@ -817,7 +875,7 @@ def check_group_objects(work):
     edit = req["object_edit"]
     for overrides in ({"view": {"blocked_objects": [blue["token"]]}},
                       {"object_edit": {**edit, "tokens": [red["token"]]}},
-                      {"object_edit": {**edit, "tokens": [red["token"], green["token"]]}},
+                      {"object_edit": {**edit, "tokens": [red["token"], red["token"]]}},
                       {"object_edit": {**edit, "tokens": [green["token"], identical_a["token"]]}}):
         try:
             dispatch({**req, "output": str(invalid), **overrides})
