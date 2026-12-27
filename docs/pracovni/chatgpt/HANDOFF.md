@@ -2234,3 +2234,9 @@ Uživatelská úprava v jednom funkčním kroku. [Kód 68becf560f06](https://git
 
 ### Další krok k odsouhlasení
 Mimořádné kontrolní sestavení po 304 pro ruční ověření obou ikon, zejména zavření nabídky, opětovné aktivace a nezávislosti vodítek v duálním zobrazení. Až po schválení výjimky z intervalu.
+
+## 27. 12. 2026 · 305 · Přichytávání tažených vodítek
+
+Na žádost autora v jednom funkčním kroku pro nové vodítko z pravítka, přesun i Ctrl+tažení. [Kód 0c599a567b41](https://github.com/Liborias/PDF-Blacksmith/commit/0c599a567b418fc513f2a5e7b0e9b38cd52173a7) z 0fba22b1deae40aa427e195eb4da88d2f4b3f35a, Codex d14982a9d6f27b772bde5df316a90334acab8a72 beze změny. Bez otevřeného PR při zahájení. guide_snap_windows.go, layout_guide_input_windows.go, layout_guide_actions.go, reader_targets_windows.go, viewer_windows.go, drag_overlay_windows.go, layout_guide_overlay_windows.go, ui_text.go. Magnet používá nastavení příslušného dokumentu. Svislá linka přebírá X, vodorovná Y. U rozestupů jde o nulovou šířku ve směru pohybu, u bodů o průmět na osu. Vlastní linka není cílem. Geometrie objektů a textu se podle potřeby načítá i bez předchozího výběru. Přichycení jen k dostupné geometrii, omezení zámků i polí zůstávají.
+- Go a kompilace testů Windows x64 prošly. [PDF a tisk 172/172](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52083073407). První test Win32 neměl inicializované okno pro čtení aktivního výřezu. [Oprava testu](https://github.com/Liborias/PDF-Blacksmith/commit/223030a0fe420143eb6d711d749d810fa4448bd8) v inline_guide_snap_windows_test.go. [Windows 58/58](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52083215615), všech 13 cílů, přenos souřadnice do výsledku, otočení, UserUnit, posunutý výřez a Ctrl kopie. Ruční gesta a odezva při načítání zatím neověřeny.
+- Čítač 2/8, bez EXE podle pokynu autora, poslední a367c18ca105. Navazuje již zadané doplnění indikátorů pravítek, polohy a barvy v jednotlivých řádcích.
