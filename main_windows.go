@@ -197,6 +197,7 @@ type app struct {
 	recent                                                         recentPanel
 	exportScope, exportRange, exportIncludeNotes, exportRemovePrintNotes                                       uintptr
 	splitScope, splitRange, splitButton, splitReport               uintptr
+	splitSeparate, splitCombined, splitNamesLabel, splitSepLabel uintptr
 	splitNames, splitSeparator, splitImport                       uintptr
 	exportFormat, exportWarning, proofApply                        uintptr
 	exportColors, proofColors                                      pdfConversionPanel

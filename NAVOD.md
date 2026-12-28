@@ -156,9 +156,12 @@ Otevřete vlevo **Pořadí stránek** nebo **Zobrazení → Stránky**. Přesun,
 
 Po smazání stránek se při uložení přenese výstupní záměr ICC a označení původní shody PDF/X se odstraní. Pro vytvoření nového PDF/X použijte příslušnou předvolbu v **Soubor → Export**.
 
-## Rozdělení PDF po stránkách
+## Rozdělení PDF
 
-Vlevo zvolte **Rozdělit PDF**. Vpravo vyberte všechny strany, aktuální stranu, **Vybrané náhledy** nebo vlastní rozsah, například `1, 3–5, 8`. Tlačítko **Vybrat složku a rozdělit PDF…** uloží každou vybranou stranu jako samostatné PDF, například `katalog-strana-003.pdf`.
+Vlevo zvolte **Rozdělit PDF**. Vpravo vyberte všechny strany, aktuální stranu, **Vybrané náhledy** nebo vlastní rozsah, například `1, 3–5, 8`. Potom zvolte způsob uložení.
+
+- **Vybrané stránky do jednoho PDF** – klikněte na **Uložit do jednoho PDF…** a zadejte název souboru. Například výběr 2, 5 a 8 vytvoří třístránkový dokument v aktuálním pořadí stran.
+- **Každou stránku samostatně** – tlačítko **Vybrat složku a rozdělit PDF…** uloží každou vybranou stranu jako samostatné PDF, například `katalog-strana-003.pdf`.
 
 Čísla souborů odpovídají aktuálnímu pořadí stran. Přenesou se i rozpracovaná otočení a existující ochrana heslem. Původní dokument zůstává beze změny. Pokud ve složce názvy už existují, aplikace požádá o jinou složku. U podepsaného dokumentu potvrdíte vytvoření souborů bez původních podpisů.
 

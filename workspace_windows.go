@@ -71,6 +71,8 @@ const (
 	idProofCheckDPI
 	idProofRaster
 	idProofRepairDPI
+	idSplitSeparate
+	idSplitCombined
 )
 
 const (
@@ -669,6 +671,12 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 		return a.recentItemLayout(item)
 	}
 	if tab == idSplitTab {
+		if a.checked(a.splitCombined) {
+			switch item.handle {
+			case a.splitNamesLabel, a.splitNames, a.splitSepLabel, a.splitSeparator, a.splitImport:
+				return item, false
+			}
+		}
 		custom := comboIndex(a.splitScope) == exportPageRanges
 		if item.handle == a.splitScope && !custom {
 			item.width = 298
@@ -969,6 +977,7 @@ func (a *app) clearDocumentControls() {
 	// Export-note choices belong to the current document, not another tab.
 	a.setChecked(a.exportIncludeNotes, false)
 	a.setChecked(a.exportRemovePrintNotes, false)
+	a.setSplitMode(false)
 	chooseCombo(a.splitScope, exportAllPages)
 	setText(a.splitRange, "")
 	setText(a.splitNames, "")
@@ -1134,6 +1143,11 @@ func (a *app) command(id, notification int) {
 		a.toggleMaximized()
 	case idCloseWindow:
 		postMessage.Call(a.window, wmClose, 0, 0)
+	case idSplitSeparate, idSplitCombined:
+		if !a.busy && a.mode == idSplitTab {
+			a.setSplitMode(id == idSplitCombined)
+			a.layoutPanel()
+		}
 	case idSplitRun:
 		a.splitDocument()
 	case idSplitImport:
@@ -1347,7 +1361,7 @@ func (a *app) updateActions() {
 	a.updateObjectActions()
 	a.updateHistoryButtons()
 	a.refreshPDFPanel(a.detailsTab())
-	for _, button := range []uintptr{a.runButton, a.signButton, a.verifyButton, a.scanButton, a.splitButton, a.splitImport, a.proofApply, a.ocr.start} {
+	for _, button := range []uintptr{a.runButton, a.signButton, a.verifyButton, a.scanButton, a.splitButton, a.splitImport, a.splitSeparate, a.splitCombined, a.proofApply, a.ocr.start} {
 		setEnabled(button, ready)
 	}
 	a.updateMergeActions()
@@ -1582,7 +1596,7 @@ func (a *app) finish(result response) {
 	}
 	if result.Status == "ok" && req.Output != "" && !req.ReplaceSource && !draft {
 		a.lastOutput, a.lastPassword = req.Output, ""
-		if req.Action == "save_document" ||
+		if req.Action == "save_document" || req.Action == "split" ||
 			(req.Action == "transform" && (req.Preset == "export" ||
 				(req.Preset == "" && !req.Gray && !req.Outline && req.Profile == "" && !req.Decrypt))) {
 			a.lastPassword = req.PDFPassword
@@ -1631,7 +1645,7 @@ func (a *app) finish(result response) {
 			setText(target, multiline(message))
 		}
 		if req.Action == "split" {
-			if result.Status == "ok" {
+			if result.Status == "ok" && req.OutputDir != "" {
 				message += "\n" + req.OutputDir
 			}
 			setText(a.splitReport, multiline(message))

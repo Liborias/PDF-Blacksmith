@@ -301,8 +301,17 @@ func (a *app) drawButton(item *buttonDraw) bool {
 		if a.checked(item.handle) && !disabled { boxEdge,checkInk=selectionColor,selectionColor }
 		if focused && !disabled { boxEdge=uiColors["focus"] }
 		if box.right<=bounds.right && box.bottom<=bounds.bottom {
-			rounded(item.dc,box,a.scale(5),inputColor,boxEdge)
-			if a.checked(item.handle) { drawCheck(item.dc,box,checkInk) }
+			if item.handle == a.splitSeparate || item.handle == a.splitCombined {
+				rounded(item.dc, box, int(edge), inputColor, boxEdge)
+				if a.checked(item.handle) {
+					pad := int32(a.scale(4))
+					dot := rect{box.left + pad, box.top + pad, box.right - pad, box.bottom - pad}
+					rounded(item.dc, dot, int(dot.right-dot.left), checkInk, checkInk)
+				}
+			} else {
+				rounded(item.dc,box,a.scale(5),inputColor,boxEdge)
+				if a.checked(item.handle) { drawCheck(item.dc,box,checkInk) }
+			}
 		}
 		bounds.left += int32(a.scale(28))
 		if bounds.right>bounds.left { drawText(item.dc,getText(item.handle),bounds,a.normalFont,foreground,0x8000) }

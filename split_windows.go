@@ -9,9 +9,14 @@ func (a *app) buildSplitPanel() {
 	a.bindUICue(a.splitRange, uiRangeExample)
 	a.bindUIHelp(a.splitScope, uiSplitPagesHelp)
 	a.bindUIHelp(a.splitRange, uiRangeExample)
-	a.uiLabel(uiSplitNames, 16, 126, 298, false)
+	a.splitSeparate = a.uiButton(uiSplitSeparate, idSplitSeparate, 16, 124, 298, bsAutoCheck)
+	a.splitCombined = a.uiButton(uiSplitCombined, idSplitCombined, 16, 154, 298, bsAutoCheck)
+	a.bindUIHelp(a.splitSeparate, uiIconHelpSplitRun)
+	a.bindUIHelp(a.splitCombined, uiSplitCombinedHelp)
+	a.setChecked(a.splitSeparate, true)
+	a.splitNamesLabel = a.uiLabel(uiSplitNames, 16, 192, 298, false)
 	const multilineInput = wsTabstop | 0x0004 | 0x0040 | 0x1000 // Multiline, auto vertical scrolling, accept Enter.
-	a.splitNames = a.add("EDIT", "", 0, 16, 150, 298, 100, multilineInput, 0, a.normalFont)
+	a.splitNames = a.add("EDIT", "", 0, 16, 216, 298, 100, multilineInput, 0, a.normalFont)
 	margin := a.scale(6)
 	sendMessage.Call(a.splitNames, 0x00d3, 3, uintptr(margin)|uintptr(margin)<<16)
 	sendMessage.Call(a.splitNames, 0x00c5, 1_100_000, 0) // EM_SETLIMITTEXT
@@ -19,18 +24,31 @@ func (a *app) buildSplitPanel() {
 	comctl32.NewProc("SetWindowSubclass").Call(a.splitNames, propertyEditSubclass, 1, 0)
 	a.addScrollPane(a.splitNames, a.textLineHeight(a.splitNames), false)
 	a.bindUIHelp(a.splitNames, uiSplitNamesHelp)
-	a.uiLabel(uiSplitSeparator, 16, 264, 145, false)
-	a.splitSeparator = a.edit(169, 262, 145, false)
+	a.splitSepLabel = a.uiLabel(uiSplitSeparator, 16, 330, 145, false)
+	a.splitSeparator = a.edit(169, 328, 145, false)
 	a.bindUICue(a.splitSeparator, uiSplitSeparatorExample)
 	a.bindUIHelp(a.splitSeparator, uiSplitNamesHelp)
-	a.splitImport = a.uiTextIconButton(uiSplitImport, idSplitImport, 16, 304, 298)
+	a.splitImport = a.uiTextIconButton(uiSplitImport, idSplitImport, 16, 370, 298)
 	a.bindUIHelp(a.splitImport, uiSplitImportHelp)
-	a.splitButton = a.uiTextIconButton(uiSplitToFolder, idSplitRun, 16, 347, 298)
+	a.splitButton = a.uiTextIconButton(uiSplitToFolder, idSplitRun, 16, 413, 298)
 	a.primaryButtons[a.splitButton] = true
-	a.addPropertyIconHelpRow(385, uiSplitNamesHelp, []propertyIconHelpItem{
+	a.addPropertyIconHelpRow(451, uiSplitPagesHelp, []propertyIconHelpItem{
 		{a.splitButton, "i-nav_split_pdf", uiIconHelpSplitRun},
 	})
-	a.splitReport = a.readout(16, 439, 298, 170)
+	a.splitReport = a.readout(16, 505, 298, 170)
+}
+
+func (a *app) setSplitMode(combined bool) {
+	a.setChecked(a.splitSeparate, !combined)
+	a.setChecked(a.splitCombined, combined)
+	caption, help, icon := uiSplitToFolder, uiIconHelpSplitRun, "i-nav_split_pdf"
+	if combined {
+		caption, help, icon = uiSplitSaveOne, uiSplitCombinedHelp, "i-save_copy"
+	}
+	a.bindUILabel(a.splitButton, caption)
+	a.bindUIHelp(a.splitButton, help)
+	a.updatePropertyIconHelpItem(a.splitButton, icon, help)
+	setText(a.splitReport, "")
 }
 
 func (a *app) importSplitNames() {
@@ -65,6 +83,19 @@ func (a *app) splitDocument() {
 	if !a.selectPages(&req, a.splitScope, a.splitRange) {
 		return
 	}
+	if a.checked(a.splitCombined) {
+		if !a.chooseOutput(&req, "-vyber", a.view.path) {
+			return
+		}
+	} else if !a.chooseSplitFolder(&req) {
+		return
+	}
+	a.view.includeEdits(&req)
+	setText(a.splitReport, "")
+	a.run(req)
+}
+
+func (a *app) chooseSplitFolder(req *request) bool {
 	names, parsed := parseSplitNames(getText(a.splitNames), getText(a.splitSeparator))
 	count := len(req.View.Pages)
 	if count == 0 {
@@ -79,16 +110,11 @@ func (a *app) splitDocument() {
 		a.reportUI(key, args...)
 		a.revealPropertyControl(a.splitNames)
 		setFocus.Call(a.splitNames)
-		return
+		return false
 	}
 	req.SplitNames = names
 	req.OutputDir = a.selectSplitFolder(filepath.Dir(a.view.path))
-	if req.OutputDir == "" {
-		return
-	}
-	a.view.includeEdits(&req)
-	setText(a.splitReport, "")
-	a.run(req)
+	return req.OutputDir != ""
 }
 
 // Let outstanding readers finish before the split worker opens the source.

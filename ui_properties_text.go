@@ -312,6 +312,10 @@ const (
 	uiShowFewer                     uiMessage = "win32.properties.ShowFewer"
 	uiNoRecentPDFs                  uiMessage = "win32.properties.NoRecentPDFs"
 	uiRecentPDFList                 uiMessage = "win32.properties.RecentPDFList"
+	uiSplitSeparate                 uiMessage = "win32.properties.SplitSeparate"
+	uiSplitCombined                 uiMessage = "win32.properties.SplitCombined"
+	uiSplitSaveOne                  uiMessage = "win32.properties.SplitSaveOne"
+	uiSplitCombinedHelp             uiMessage = "win32.properties.SplitCombinedHelp"
 	uiSplitPages                    uiMessage = "win32.properties.SplitPages"
 	uiSplitPagesHelp                uiMessage = "win32.properties.SplitPagesHelp"
 	uiSplitNames                    uiMessage = "win32.properties.SplitNames"
@@ -968,8 +972,12 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiShowFewer:                     {Czech: "Zobrazit méně", English: "Show fewer"},
 	uiNoRecentPDFs:                  {Czech: "Zatím tu nejsou žádná nedávná PDF.", English: "There are no recent PDFs yet."},
 	uiRecentPDFList:                 {Czech: "Nedávno otevřené soubory PDF", English: "Recently opened PDFs"},
+	uiSplitSeparate:                 {Czech: "Každou stránku samostatně", English: "One PDF per page"},
+	uiSplitCombined:                 {Czech: "Vybrané stránky do jednoho PDF", English: "Selected pages in one PDF"},
+	uiSplitSaveOne:                  {Czech: "Uložit do jednoho PDF…", English: "Save as one PDF…"},
+	uiSplitCombinedHelp:             {Czech: "Zvolte název souboru. Vybrané stránky se uloží v pořadí podle dokumentu.", English: "Choose a filename. Selected pages are saved in document order."},
 	uiSplitPages:                    {Czech: "Strany k rozdělení", English: "Pages to split"},
-	uiSplitPagesHelp:                {Czech: "Každá vybraná strana se uloží do samostatného PDF ve zvolené složce.", English: "Each selected page is saved as its own PDF in the chosen folder."},
+	uiSplitPagesHelp:                {Czech: "Vyberte stránky a uložte je jednotlivě nebo společně do jednoho PDF.", English: "Select pages and save them separately or together in one PDF."},
 	uiSplitNames:                    {Czech: "Názvy výstupů (volitelné)", English: "Output names (optional)"},
 	uiSplitNamesHelp:                {Czech: "Jeden název na řádek, případně zadejte oddělovač. Prázdný seznam ponechá číslování.", English: "Enter one name per line or specify a separator. Leave the list blank to keep numbered names."},
 	uiSplitSeparator:                {Czech: "Oddělovač (volitelný)", English: "Separator (optional)"},

@@ -1431,6 +1431,23 @@ def split_output_names(raw, count):
 
 
 def split_document(src, request):
+    if request.get("output"):
+        if request.get("output_dir") or "split_names" in request:
+            raise UserError("Pro společné PDF zvolte pouze jeden výstupní soubor.")
+        view = request.get("view", {})
+        password = request.get("pdf_password", "")
+        original = src.stat()
+        with output_file(src, request) as pending, open_pdf(src, password) as pdf:
+            order = document_order(view, len(pdf.pages))
+            positions = selected_pages(view, len(order))
+            if positions is not None:
+                order = [order[number - 1] for number in positions]
+            prepare_edit(pdf, request)
+            write_page_edits(pdf, src, password, pending, {**view, "order": order})
+            if not same_file_state(original, src.stat()):
+                raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
+        return f"PDF bylo uloženo. Počet stran: {len(order)}."
+
     destination = Path(request.get("output_dir") or "")
     if not request.get("output_dir") or not destination.is_dir():
         raise UserError("Vyberte existující výstupní složku.")
