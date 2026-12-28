@@ -91,6 +91,7 @@ func (v *documentView) setPageOverview(show bool) {
 		v.overviewAnchor = v.page
 		if v.pageFeedbackEnabled() { v.overviewAnchor=v.nativePageAnchor() }
 	}
+	if v.pageDrag.overview { v.endPageDrag() }
 	v.overview = show
 	v.reference = v.page
 	v.pageWheel = pageWheelGesture{}
@@ -180,6 +181,8 @@ func (v *documentView) overviewPointer(msg uint32, x, y int32) bool {
 			toggle, extend := keyDown(0x11), keyDown(0x10)
 			if msg == 0x0203 && !toggle && !extend && index >= 0 {
 				v.openThumbnailPage(index)
+			} else if msg == 0x0201 && index >= 0 && !toggle && !extend && v.canReorderThumbnails() {
+				v.beginOverviewDrag(index, point{x,y})
 			} else {
 				v.selectOverviewPage(index, toggle, extend)
 			}
@@ -289,6 +292,9 @@ func (v *documentView) paintOverview(dc uintptr) {
 		if feedback && marks.active { font=a.labelFont }
 		drawText(dc, strconv.Itoa(index+1), label, font, textColor, 1)
 		if feedback { v.paintPageSelectionMarks(dc,card,label,marks) }
+	}
+	if v.pageDrag.overview && v.pageDrag.moving && v.pageDrag.boundary >= 0 {
+		fillColor(dc, v.pageDrag.overviewLine, selectionColor)
 	}
 }
 

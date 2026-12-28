@@ -115,3 +115,29 @@ func overviewWidthLimitSwitch(delta, requested float64, width, base, gap int) bo
 	return delta > 0 && width > 2*gap && base > 0 &&
 		requested*float64(base) >= float64(width-2*gap)
 }
+
+// A boundary belongs to the row under the pointer. The right edge of a
+// full row and the left edge of the next row share the same insertion index.
+type overviewInsertion struct {
+	boundary, x, y int
+	horizontal     bool
+}
+
+func (g overviewLayout) insertion(x, y int) overviewInsertion {
+	if g.columns <= 0 || g.count < 1 || g.cardWidth < 1 || g.cardHeight < 1 || y < 0 {
+		return overviewInsertion{boundary: -1}
+	}
+	dy, dx := g.cardHeight+g.gap, g.cardWidth+g.gap
+	if g.columns == 1 {
+		index := min(g.count, (y+g.cardHeight/2)/dy)
+		return overviewInsertion{index, g.left, g.gap/2 + index*dy, true}
+	}
+	row := min((g.count-1)/g.columns, max(0, y-g.gap/2)/dy)
+	start := row * g.columns
+	width := min(g.columns, g.count-start)
+	col := min(width, max(0, x-g.left+g.cardWidth/2+g.gap)/dx)
+	if y >= g.height {
+		col = width
+	}
+	return overviewInsertion{start + col, g.left + col*dx - g.gap/2, g.gap + row*dy, false}
+}

@@ -6,10 +6,11 @@ import (
 	"testing"
 )
 
-func TestPageMoveHistory(t *testing.T) {
+func newPageMoveTestView(t *testing.T) *documentView {
+	t.Helper()
 	h := newTestRichEdit(t)
 	previous := window
-	defer func() { window = previous }()
+	t.Cleanup(func() { window = previous })
 	tab := &documentTab{button: h, redo: []documentContent{{page: 9}}}
 	a := &app{dpi: 96, displayDPI: 96, window: h, activeTab: tab, thumbnailSwitchDepth: 1, mode: idPagesTab, documentTools: true, uiLocale: uiCzech}
 	window = a
@@ -30,6 +31,12 @@ func TestPageMoveHistory(t *testing.T) {
 	}
 	v.pageSelection = []int{1, 3, 4}
 	v.page = 3
+	return v
+}
+
+func TestPageMoveHistory(t *testing.T) {
+	v := newPageMoveTestView(t)
+	a, tab := v.app, v.app.activeTab
 	calls := 0
 	cancel := func(q string) bool {
 		calls++

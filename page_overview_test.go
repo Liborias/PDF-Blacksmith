@@ -62,7 +62,7 @@ func TestOverviewSelectionKeepsSortedPositionsAndEarlierSelection(t *testing.T) 
 func TestOverviewWheelTransition(t *testing.T) {
 	for _, tc := range []struct {
 		delta, page, viewport float64
-		overview, want bool
+		overview, want        bool
 	}{
 		{1, 599, 1000, true, false},
 		{1, 600, 1000, true, true},
@@ -81,16 +81,16 @@ func TestOverviewWheelTransition(t *testing.T) {
 
 func TestOverviewReturnScale(t *testing.T) {
 	for _, dpi := range []int{96, 120, 144, 192} {
-		d := func(px int) int { return px*dpi/96 }
-		for _, size := range []pageSize{{595,842},{842,595},{300,1000},{1000,300}} {
+		d := func(px int) int { return px * dpi / 96 }
+		for _, size := range []pageSize{{595, 842}, {842, 595}, {300, 1000}, {1000, 300}} {
 			for _, width := range []int{350, 800, 1400} {
 				for _, height := range []int{420, 800, 1200} {
 					w, h := d(width), float64(d(height))
-					scale := overviewReturnScale(w,d(172),d(12),d(28),d(23),d(7),size,h)
-					grid := layoutOverview(1,w,int(float64(d(172))*scale),d(12),d(28))
-					_, actual := overviewPreviewSize(grid,size,d(23),d(7))
+					scale := overviewReturnScale(w, d(172), d(12), d(28), d(23), d(7), size, h)
+					grid := layoutOverview(1, w, int(float64(d(172))*scale), d(12), d(28))
+					_, actual := overviewPreviewSize(grid, size, d(23), d(7))
 					if float64(actual) >= overviewSwitchFraction*h {
-						t.Fatalf("returned thumbnail already above threshold: %d / %f",actual,h)
+						t.Fatalf("returned thumbnail already above threshold: %d / %f", actual, h)
 					}
 				}
 			}
@@ -104,5 +104,38 @@ func TestOverviewWidthLimitSwitch(t *testing.T) {
 		!overviewWidthLimitSwitch(1, 3, 500, 172, 12) ||
 		overviewWidthLimitSwitch(1, 3, 20, 172, 12) {
 		t.Fatal("only enlargement at the available card width may open the page")
+	}
+}
+
+func TestOverviewInsertionAcrossRows(t *testing.T) {
+	for _, width := range []int{100, 340, 520, 720, 1280} {
+		for _, size := range []int{83, 150, 173, 330} {
+			for _, count := range []int{1, 2, 5, 8, 31, 10000} {
+				g := layoutOverview(count, width, size, 12, 28)
+				for i := range count {
+					x, y := g.card(i)
+					before, after := g.insertion(x+1, y+1), g.insertion(x+g.cardWidth-1, y+g.cardHeight-1)
+					if before.boundary != i || after.boundary != i+1 || before.horizontal != (g.columns == 1) {
+						t.Fatalf("card %d in %+v: %+v %+v", i, g, before, after)
+					}
+					if g.columns > 1 {
+						if before.x >= x || after.x < x+g.cardWidth || before.y != y || after.y != y {
+							t.Fatal("vertical marker", i, g)
+						}
+						if g.insertion(x+g.cardWidth+g.gap/2, y+5).boundary != i+1 {
+							t.Fatal("gap", i)
+						}
+					} else if before.y >= y || after.y < y+g.cardHeight || before.x != x {
+						t.Fatal("horizontal marker", i)
+					}
+				}
+				if g.insertion(0, 0).boundary != 0 || g.insertion(width-1, g.height-1).boundary != count || g.insertion(0, g.height+30).boundary != count {
+					t.Fatal("edges", g)
+				}
+			}
+		}
+	}
+	if (overviewLayout{}).insertion(0, 0).boundary != -1 {
+		t.Fatal("empty grid")
 	}
 }

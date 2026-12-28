@@ -17,6 +17,8 @@ type thumbnailDrag struct {
 	primaryTab                  *documentTab
 	primaryGeneration           int
 	primaryMode                 int
+	overview                    bool
+	overviewLine                rect
 	primaryComparison           *documentTab
 	primarySelection            []int
 	guardPrimary                bool
@@ -360,12 +362,7 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 			setFocus.Call(v.pageList)
 			*drag = thumbnailDrag{start: xy, current: xy, page: row, boundary: -1, pressed: true}
 			if v == a.view && !v.secondary {
-				drag.guardPrimary = true
-				drag.primaryTab, drag.primaryGeneration = a.activeTab, v.generation
-				drag.primaryMode = a.mode
-				if a.comparisonVisible() {
-					drag.primaryComparison = a.comparison.tab
-				}
+				v.guardPageDrag()
 			}
 			user32.NewProc("SetCapture").Call(v.pageList)
 			if drag.guardPrimary {
@@ -454,6 +451,16 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 	return false
 }
 
+func (v *documentView) guardPageDrag() {
+	drag, a := &v.pageDrag, v.app
+	drag.guardPrimary = true
+	drag.primaryTab, drag.primaryGeneration = a.activeTab, v.generation
+	drag.primaryMode = a.mode
+	if a.comparisonVisible() {
+		drag.primaryComparison = a.comparison.tab
+	}
+}
+
 // The active document owns the history. The comparison partner remains a
 // copy source/target, never an implicit reorder of a different document.
 func (v *documentView) canReorderThumbnails() bool {
@@ -537,7 +544,9 @@ func (v *documentView) showPageDragPreview() {
 
 func (v *documentView) thumbnailScreenPoint() point {
 	xy := v.pageDrag.current
-	user32.NewProc("ClientToScreen").Call(v.pageList, uintptr(unsafe.Pointer(&xy)))
+	owner := v.pageList
+	if v.pageDrag.overview { owner = v.app.window }
+	user32.NewProc("ClientToScreen").Call(owner, uintptr(unsafe.Pointer(&xy)))
 	return xy
 }
 
@@ -595,11 +604,16 @@ func (v *documentView) endPageDrag() {
 	if !v.pageDrag.pressed {
 		return
 	}
+	owner, timer := v.pageList, uintptr(thumbnailDragTimer)
+	if v.pageDrag.overview {
+		owner, timer = v.app.window, overviewDragTimer
+		v.invalidateCanvas()
+	}
 	target, overDelete := v.pageDrag.target, v.pageDrag.overDelete
 	v.pageDrag.preview.close()
 	v.pageDrag = thumbnailDrag{}
-	user32.NewProc("KillTimer").Call(v.pageList, thumbnailDragTimer)
-	if capture, _, _ := user32.NewProc("GetCapture").Call(); capture == v.pageList {
+	user32.NewProc("KillTimer").Call(owner, timer)
+	if capture, _, _ := user32.NewProc("GetCapture").Call(); capture == owner {
 		user32.NewProc("ReleaseCapture").Call()
 	}
 	if target != nil {

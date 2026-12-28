@@ -1704,6 +1704,15 @@ func (a *app) finish(result response) {
 }
 
 func (a *app) handleInput(msg *winMessage) bool {
+	if v := a.view; v != nil && v.pageDrag.overview {
+		switch msg.message {
+		case 0x0100: // WM_KEYDOWN: don't navigate or edit underneath a captured drag.
+			if msg.wParam == 0x1b { v.endPageDrag() }
+			return true
+		case 0x020a, 0x020e:
+			return true
+		}
+	}
  if h:=a.layoutAids.guides.position.handle;h!=0{
   if msg.message==0x020a||msg.message==0x020e||msg.message==0x0201&&msg.window!=h||msg.message==0x00a1{a.closeGuidePosition(true,false)
   }else if msg.window==h{

@@ -150,6 +150,8 @@ Nástroj **Separace** přepne náhled na simulaci tisku a vpravo zobrazí její 
 
 V panelu **Náhledy** můžete měnit pořadí stránek aktivního dokumentu při práci v kterémkoli nástroji. Označte stránky pomocí **Ctrl** nebo **Shift** a táhněte za některou z označených miniatur. U horního a dolního okraje se seznam automaticky posouvá. Klávesou **Esc** tažení zrušíte. Rozpracovanou editaci textu nebo ořez nejprve dokončete nebo zrušte. Přetažením do druhého dokumentu vložíte kopie.
 
+Po oddálení do **Přehledu stran** můžete stejným způsobem táhnout přímo za karty na ploše. Levá polovina karty vkládá před ni, pravá za ni. V jediném sloupci rozhoduje horní a dolní polovina. Vínová čára ukazuje místo vložení. U horního a dolního okraje se přehled posouvá. Puštění mimo přehled nebo **Esc** přesun zruší. Dvojklik otevře stránku a **Enter** otevře vybranou stránku na výšku.
+
 Pro zadání přesné pozice otevřete vlevo **Pořadí stránek** nebo **Zobrazení → Stránky**. Přesun, otočení i smazání lze použít na více označených náhledů najednou.
 
 - **Přesunout** vloží vybrané stránky na zadanou pozici. Zadané číslo bude výsledná pozice první přesunuté strany. Stejného výsledku dosáhnete přetažením vybraných náhledů k vínové čáře mezi stránkami. I nesousedící stránky se vloží jako jeden blok v pořadí podle dokumentu.

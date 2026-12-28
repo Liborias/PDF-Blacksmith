@@ -442,6 +442,9 @@ func multiline(value string) string {
 
 func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	a := window
+	if a.view != nil && a.view.pageDrag.overview && a.view.overviewDragMessage(msg, wParam, lParam, a.view.confirmPageMove) {
+		return 0
+	}
 	if a.view != nil && (a.readerPanPointer(msg, lParam) || a.pointer(msg, lParam)) {
 		return 0
 	}
