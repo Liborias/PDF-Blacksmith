@@ -14,9 +14,11 @@ func TestPageMoveHistory(t *testing.T) {
 	a := &app{dpi: 96, displayDPI: 96, window: h, activeTab: tab, thumbnailSwitchDepth: 1, mode: idPagesTab, documentTools: true, uiLocale: uiCzech}
 	window = a
 	v := newDocumentView(a)
+	v.overviewBar = &panelScrollbar{}
+	a.checkedOptions = make(map[uintptr]bool)
 	a.view = v
 	a.comparison.view = newDocumentView(a)
-	a.scrollPanes = map[uintptr]*scrollPane{0: {}}
+	a.scrollPanes = map[uintptr]*scrollPane{0: {bar: &panelScrollbar{}}}
 	v.bookmarkPanel.selected = -1
 	v.path = "source.pdf"
 	v.order = []int{6, 3, 4, 1, 2, 5}
