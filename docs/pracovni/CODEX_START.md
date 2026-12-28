@@ -1,5 +1,7 @@
 # START PRO CODEX — PDF Blacksmith v6.0
 
+**Od kroku 320 (28. 12. 2026)** pokračuj z aktuálního HEAD `chatgpt/ui-review`. Je to jediná výchozí větev pro oba agenty. Změny textu i vrstev z kroků 318 jsou již zahrnuté. Větve `chatgpt/layers-318`, `codex/ui-palette-v6` a `integration/exe-magnet` po sjednocení slouží jako referenční body. Starší pokyny o oddělených větvích použij pouze při novém souběžném vývoji. Před zápisem ověř HEAD a případné novější změny druhého agenta. Bez nového souhlasu autora nesestavuj EXE ani neměň BUILD_REQUEST.
+
 **Toto je jediné aktuální vstupní zadání.** Staré iniciační dokumenty a historická specifikace v5.0 byly **nahrazeny** jednotnou vydanou sadou 25. listopadu 2026.
 
 ## Nejdříve a pouze tyto dokumenty

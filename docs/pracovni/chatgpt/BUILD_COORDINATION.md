@@ -1,5 +1,7 @@
 # PDF Blacksmith — společné sestavení ChatGPT a Codexu (3. 12. 2026)
 
+**Od kroku 320 (28. 12. 2026)** pokračuj z aktuálního HEAD `chatgpt/ui-review`. Je to jediná výchozí větev pro oba agenty. Změny textu i vrstev z kroků 318 jsou již zahrnuté. Větve `chatgpt/layers-318`, `codex/ui-palette-v6` a `integration/exe-magnet` po sjednocení slouží jako referenční body. Starší pokyny o oddělených větvích použij pouze při novém souběžném vývoji. Před zápisem ověř HEAD a případné novější změny druhého agenta. Bez nového souhlasu autora nesestavuj EXE ani neměň BUILD_REQUEST.
+
 Schválený požadavek autora: pracovní EXE má obsahovat dokončené ověřené úkoly z obou pracovních větví. Toto pravidlo doplňuje START a hierarchii C0–C5, nikoliv nahrazuje produktovou specifikaci. Nepřerušovat rozpracovaný schválený úkol.
 
 ## Pravidla před každým pracovním EXE

@@ -1,5 +1,16 @@
 # Předání Codexu · PDF Blacksmith
 
+## 28. 12. 2026 · 320 · Ovládání dokumentu a sjednocení větví
+
+**Od kroku 320 (28. 12. 2026)** pokračuj z aktuálního HEAD `chatgpt/ui-review`. Je to jediná výchozí větev pro oba agenty. Změny textu i vrstev z kroků 318 jsou již zahrnuté. Větve `chatgpt/layers-318`, `codex/ui-palette-v6` a `integration/exe-magnet` po sjednocení slouží jako referenční body. Starší pokyny o oddělených větvích použij pouze při novém souběžném vývoji. Před zápisem ověř HEAD a případné novější změny druhého agenta. Bez nového souhlasu autora nesestavuj EXE ani neměň BUILD_REQUEST.
+
+- Společný základ 319, poslední ověřené EXE `73f3db102324`. [Změny kroku 320](https://github.com/Liborias/PDF-Blacksmith/commit/3831b5e134fb8d87cfce71b7c282d8a486f68fe3). Původní špičky před sjednocením pro dohledání historie — chatgpt/ui-review `608efac80f54`, chatgpt/layers-318 `7f228a0bbc52`, integration/exe-magnet `68c2fbc072ce`, codex/ui-palette-v6 `d14982a9d6f2`. Bez zásahu do main, záloh nebo historie.
+- Panel Text používá pro kurzor šipky, kreslení a kliknutí stejnou oblast krokování podle DPI. Nad editovatelnou částí pole zůstává textový kurzor. Panel Vrstvy při změně výběru a otevření ukáže vybraný objekt, skupinu nebo text, u vícenásobného výběru upřednostní nově přidaný řádek. Viditelný řádek svisle neposouvá.
+- Mezerník a tažení levým tlačítkem posouvají dokument napříč nástroji i při zaměření podřízeného ovládacího prvku. Nad dokumentem při psaní se obyčejná mezera předá po uvolnění nebo před další klávesou, při tažení se nevloží.
+- Ověření — lokálně go test ./... a kompilace testů Windows amd64. Na Windows uspělo [80 testů včetně všech tří nových kontrol](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52353701416) i [integrace exportu a tisku PDF](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52353701417).
+- Čítač 1/8, F1 pozastaveno. Krok uzavřen bez nového EXE. V novém chatu vyčkej na zadání autora. Při příštím povoleném sestavení ručně zkontroluj kurzor šipek při různém DPI, výběr skupiny mimo výřez dlouhého seznamu, posun nad editovaným textem i ve dvojím zobrazení a běžné psaní mezer. Zachovej dříve popsané omezení prokládané zadní výplně (318).
+
+
 ## 28. 12. 2026 · 319 · Společné kontrolní EXE Windows x64
 
 Autor výslovně schválil společné sestavení po krocích 317 a dvou nezávislých krocích 318. Obnovitelný bod backup/before-joint-319-f00383d2. Integrační commit [73f3db102324](https://github.com/Liborias/PDF-Blacksmith/commit/73f3db1023249705080b1c29f9f45a9362266ee3) na integration/exe-magnet má rodiče chatgpt/ui-review 7be44ece3fce655d1ea0527f693f94ec0a6a0129 (317, 318 text), chatgpt/layers-318 7f228a0bbc5220387a92446f0f65a77e189f3ef1 (318 vrstvy) a předchozí integraci f00383d25ad6dcae3e7ecee914fd01b5efa7cacd. Společný základ vývojových větví 501dd9b41883c8abf866080ac66763162f2b7362. Od něj na straně textu 8 souborů kódu a testů, na straně vrstev 12. Společný byl pouze HANDOFF, zachovány oba zápisy. Codex d14982a9d6f27b772bde5df316a90334acab8a72 je předkem UI a současně merge-base s Codexem. Main 7ae12e11fc671ab9ffc14639d8effefb2eaab695 rovněž zahrnutý. Zahrnuty zveřejněné změny z repozitáře, případná neodeslaná práce na počítači autora není dostupná. Bez veřejného vydání. Pracovní větve zůstávají samostatné, při pokračování zachovat obě části společného milníku.
