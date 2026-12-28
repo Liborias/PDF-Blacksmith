@@ -59,7 +59,7 @@ func inlineEditProc(hwnd uintptr, message uint32, wParam, lParam, id, data uintp
 			}
 		}
 		if e.visible && message == 0x0020 && uint16(lParam) == 1 { // WM_SETCURSOR, HTCLIENT
-			if a.setCanvasCursor() {
+			if a.readerPanCursor() || a.setCanvasCursor() {
 				return 1
 			}
 			if !a.canvasTextCursor {

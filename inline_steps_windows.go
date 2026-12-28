@@ -152,11 +152,28 @@ func (a *app) installInlineSteps() {
 	}
 }
 
+func (a *app) stepArea(b rect) rect {
+	b.left = b.right - int32(a.scale(17))
+	return b
+}
+
 func inlineStepProc(h uintptr, msg uint32, w, l, id, data uintptr) uintptr {
 	a := window
 	var b rect
 	if a != nil {
 		switch msg {
+		case 0x0020: // WM_SETCURSOR. The two arrows are painted inside an EDIT.
+			if uint16(l) == 1 {
+				var pt point
+				user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&pt)))
+				user32.NewProc("ScreenToClient").Call(h, uintptr(unsafe.Pointer(&pt)))
+				getClientRect.Call(h, uintptr(unsafe.Pointer(&b)))
+				if contains(a.stepArea(b), pt.x, pt.y) {
+					cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32512)
+					user32.NewProc("SetCursor").Call(cursor)
+					return 1
+				}
+			}
 		case 0x0100:
 			if w == 0x26 || w == 0x28 {
 				direction := 1
@@ -168,8 +185,8 @@ func inlineStepProc(h uintptr, msg uint32, w, l, id, data uintptr) uintptr {
 			}
 		case 0x0201, 0x0203, wmPaint:
 			getClientRect.Call(h, uintptr(unsafe.Pointer(&b)))
-			b.left = b.right - int32(a.scale(17))
-			if msg != wmPaint && int32(int16(l)) >= b.left {
+			b = a.stepArea(b)
+			if msg != wmPaint && contains(b, int32(int16(l)), int32(int16(l>>16))) {
 				direction := 1
 				if int32(int16(l>>16)) >= b.bottom/2 {
 					direction = -1

@@ -460,7 +460,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 				a.view.leaveProofCursor()
 			}
 			a.closeFontPicker(-1)
-			a.pan.space = nil
+			a.finishPanSpace(false)
 			a.endReaderPan()
 			a.hideViewHover()
 			a.hideFileMenu(false)
@@ -490,7 +490,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			return 0
 		}
 	case 0x0008: // WM_KILLFOCUS
-		a.pan.space = nil
+		a.finishPanSpace(false)
 		a.endReaderPan()
 	case 0x0005: // WM_SIZE
 		a.endReaderPan()

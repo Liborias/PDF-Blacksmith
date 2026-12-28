@@ -116,6 +116,7 @@ func (a *app) layoutLayers() {
 		return
 	}
 	width, height := int(area.right-area.left), int(area.bottom-area.top)
+	wasShown := pane.shown
 	show := width > 0 && a.visibleRightAuxiliary() == auxiliaryLayers
 	if !show {
 		a.cancelLayerDrag()
@@ -153,6 +154,9 @@ func (a *app) layoutLayers() {
 		invalidate(p.list)
 	}
 	showControl(p.sidebar, true)
+	if !wasShown && shown && len(p.memberSelection) == 0 {
+		a.revealCanvasLayer(nil, nil)
+	}
 }
 
 func (a *app) syncLayersPage() {
@@ -671,8 +675,56 @@ func (a *app) syncLayerSelection() {
 		}
 	}
 	if !maps.Equal(p.objects, objects) || !maps.Equal(p.text, texts) {
+		previousObjects, previousText := p.objects, p.text
 		p.objects, p.text = objects, texts
 		p.memberSelection = nil
+		a.revealCanvasLayer(previousObjects, previousText)
 		invalidate(p.list)
+	}
+}
+
+// Reveal the newly added row of a multi-selection. Do not select or focus
+// the LISTBOX: the document keeps its active tool and keyboard focus.
+func (a *app) revealCanvasLayer(oldObjects, oldText map[int]bool) {
+	p := &a.layers
+	pane := a.scrollPanes[p.list]
+	if pane == nil || !pane.shown || pane.lineHeight <= 0 || p.drag.active || len(p.objects)+len(p.text) == 0 {
+		return
+	}
+	if p.folded["art"] {
+		p.folded["art"] = false
+		a.rebuildLayerRows(true)
+	}
+	index := -1
+	for i, row := range p.rows {
+		if row.rootObject != 0 || row.item == nil {
+			continue
+		}
+		o, t := row.item.selectionObject(), row.item.Text
+		if !layerCanvasSelected(o, t, p.objects, p.text) {
+			continue
+		}
+		if index < 0 {
+			index = i
+		}
+		if !layerCanvasSelected(o, t, oldObjects, oldText) {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		return
+	}
+	total, visible, top := pane.lines()
+	if index >= total {
+		return
+	}
+	if index < top || index >= top+visible {
+		pane.scrollTo(max(0, min(index-visible/2, total-visible)))
+		pane.syncScrollbar()
+		a.clearLayerRowTooltip()
+	}
+	if bar := p.horizontal; bar != nil && bar.position > a.scale(layerInset(p.rows[index].depth)) {
+		bar.setPosition(0)
 	}
 }
