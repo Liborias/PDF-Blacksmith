@@ -332,7 +332,7 @@ func (a *app) appendLayerRows() {
                     row.label += " · " + a.uiText(uiWorkingLocked)
                 }
 				// Full text remains in the native list for accessibility.
-				if item.MemberOrder == nil && layerItemUnavailable(row.branch,item.selectionObject(),item.Text) {
+				if row.orderMember() == nil && layerItemUnavailable(row.branch,item.selectionObject(),item.Text) {
 					row.label += " · " + a.uiText(uiLayerItemUnavailable)
 				}
 				p.rows = append(p.rows, row)
@@ -416,8 +416,8 @@ func (a *app) drawLayerRow(item *buttonDraw) bool {
 	fillColor(item.dc,bounds,panelColor)
 	if item.itemID>=uint32(len(p.rows)) { return true }
 	row:=p.rows[item.itemID]
-	selected:=p.memberSelection[row.id] || row.item!=nil && len(p.memberSelection)==0 && layerCanvasSelected(row.item.selectionObject(),row.item.Text,p.objects,p.text)
-	unavailable:=row.item!=nil && row.item.MemberOrder==nil && layerItemUnavailable(row.branch,row.item.selectionObject(),row.item.Text)
+	selected:=p.memberSelection[row.id] || row.item!=nil && row.rootObject==0 && len(p.memberSelection)==0 && layerCanvasSelected(row.item.selectionObject(),row.item.Text,p.objects,p.text)
+	unavailable:=row.item!=nil && row.orderMember()==nil && layerItemUnavailable(row.branch,row.item.selectionObject(),row.item.Text)
 	// Native list focus is not equivalent to actual canvas selection.
 	dragSource := p.drag.active && slices.ContainsFunc(p.drag.rows, func(source layerTreeRow) bool { return source.id == row.id })
 	style:=a.auxiliaryRowStyle(item,unavailable || a.workingRowState(row)&workHidden!=0 || item.state&4!=0,selected || dragSource,false)
@@ -561,7 +561,10 @@ func (a *app) layerMouseAction(location uintptr, menu bool) {
 	}
 	x, y := int32(int16(location)), int32(int16(location>>16))
 	if menu {
-		sendMessage.Call(p.list, 0x0186, uintptr(index), 0) // LB_SETCURSEL
+		sendMessage.Call(p.list, 0x0186, uintptr(index), 0)
+		if row.orderMember() != nil && !p.memberSelection[row.id] {
+			a.selectLayerMember(row)
+		}
 		a.layerWorkMenu(row, point{x, y})
 		return
 	}

@@ -400,8 +400,13 @@ def split_text(page, ops, candidates, edit, view):
         depth += (name == "q") - (name == "Q")
         if depth < 0:
             raise ObjectError(INVALID)
-    if depth or (form.get("/PBCaptionGroup") is not True and not any(str(op.operator) in ("Tj", "TJ") for op in children)):
+    if depth:
         raise ObjectError(INVALID)
+    if form.get("/PBCaptionGroup") is not True and not any(str(op.operator) in ("Tj", "TJ") for op in children):
+        # The last direct text paints may now belong to a nested subgroup.
+        if not any(str(op.operator) == "Do" and isinstance(child := resources.get("/XObject", {}).get(
+                str(op.operands[0])), pdf.Stream) and child.get("/PBObjectGroup") is True for op in children):
+            raise ObjectError(INVALID)
     prefix = [instruction("q")]
     if "/Matrix" in form:
         prefix.append(instruction("cm", *form.Matrix))

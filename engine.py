@@ -1168,6 +1168,10 @@ def edit_object_document(src, request):
                     member_token, member_tokens, member_group, working_remap = insert_group_member(
                         document, page, operators, list(draws(page, operators)), edit,
                         view.get("blocked_objects", ()), view.get("track_working_tokens", ()))
+                elif operation == "group_objects" and "order_group" in edit:
+                    from layer_move import subgroup
+                    member_token, working_remap = subgroup(document, page, operators, edit, view)
+                    member_tokens = [member_token]
                 elif operation == "ungroup_objects" and "order_group" in edit:
                     from object_group import ungroup_member
                     if request.get("text_selection"):

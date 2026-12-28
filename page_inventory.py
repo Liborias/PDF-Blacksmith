@@ -226,9 +226,10 @@ def inspect_page(document, page):
                             rear = xobject.PBBackingForm
                             yield key(rear), visit(pikepdf_operators(rear), rear.Resources, children,
                                                    item["id"] + "/back", groups, render_mode)
-                            editable = False
-                        yield identity, visit(child_ops, child_resources, children, item["id"], groups,
+                        foreground = []
+                        yield identity, visit(child_ops, child_resources, foreground, item["id"], groups,
                                               render_mode, orderable=editable)
+                        children.extend(foreground)
                     except (pdf.PdfError, TypeError, ValueError):
                         limited = True
                     if children:

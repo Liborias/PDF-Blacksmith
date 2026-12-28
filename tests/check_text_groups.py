@@ -221,7 +221,63 @@ def check_interleaved_fill(work):
         assert all(abs(a+d-b) < .001 for a, d, b in zip(old["bounds"], delta, layers[i]["bounds"]))
 
 
+def check_layer_subgroup(work):
+    src, moved, grouped, nested, split, locked, ordered, outer_split = [
+        work / f"nested-layer-{i}.pdf" for i in range(8)]
+    with Pdf.new() as doc:
+        page = doc.add_blank_page(page_size=(360, 240))
+        font = doc.make_indirect(Dictionary(Type=Name.Font, Subtype=Name.Type1, BaseFont=Name.Helvetica))
+        page.Resources = Dictionary(Font=Dictionary(F=font))
+        page.Contents = doc.make_stream(
+            b"/Artifact BMC q 0.6 g 20 120 100 80 re f Q EMC "
+            b"q /P <</MCID 0>> BDC BT /F 14 Tf 25 90 Td (Plant) Tj ET EMC Q "
+            b"q /P <</MCID 1>> BDC BT /F 12 Tf 25 65 Td (Hall) Tj ET EMC Q "
+            b"q /P <</MCID 2>> BDC BT /F 12 Tf 200 65 Td (Other) Tj ET EMC Q")
+        doc.save(src)
+
+    def tree(file):
+        return dispatch(dict(action="page_inventory", input=str(file)))["inventory"]["items"]
+
+    def change(file, target, operation, parts=(), blocked=(), **edit):
+        return dispatch(dict(action="object_edit", input=str(file), output=str(target),
+                             object_edit=dict(operation=operation, **edit), page_local=True,
+                             text_selection=list(parts), view=dict(blocked_objects=list(blocked))))
+
+    panel, a, b, outside = tree(src)
+    change(src, moved, "move_layers", token=panel["object"], order_neighbor=outside["text"], drop_edge=-1)
+    assert tree(moved)[-1]["kind"] == "path" and bitmap(src) == bitmap(moved)
+    with Pdf.open(moved) as doc:
+        assert sorted(op.operands[1].MCID for op in parse_content_stream(doc.pages[0])
+                      if str(op.operator) == "BDC") == [0, 1, 2]
+    change(src, grouped, "group_objects", parts=map(selection, text(src)[:2]), tokens=[panel["object"]])
+    parent, other = tree(grouped)
+    root = parent["object"]
+    change(grouped, ordered, "move_layers", token=root, order_neighbor=other["text"], drop_edge=-1)
+    assert tree(ordered)[-1]["text_group"] and bitmap(ordered) == bitmap(src)
+    tokens = [c["member_text"] for c in parent["children"] if c["kind"] == "text"]
+    branch = dict(order_group=root, order_group_path=parent["id"])
+    try:
+        change(grouped, locked, "group_objects", token=tokens[0], tokens=tokens, blocked=[root], **branch)
+    except UserError:
+        assert not locked.exists()
+    else:
+        raise AssertionError("locked parent changed")
+    result = change(grouped, nested, "group_objects", token=tokens[0], tokens=tokens, **branch)
+    panel, sub = tree(nested)[0]["children"]
+    assert sub["member_order"]["token"] == result["order_member_token"]
+    assert [c["kind"] for c in sub["children"]] == ["text", "text"]
+    restored = change(nested, split, "ungroup_objects", token=result["order_member_token"], **branch)
+    assert restored["order_member_tokens"] == [c["member_text"] for c in tree(split)[0]["children"][1:]]
+    change(nested, outer_split, "ungroup_objects", token=root)
+    assert any(c.get("text_group") for c in tree(outer_split))
+    for file in (nested, split, outer_split):
+        assert bitmap(file) == bitmap(src)
+        with Pdf.open(file) as doc:
+            assert not doc.check_pdf_syntax()
+
+
 def check_text_groups(work, fonts=None):
+    check_layer_subgroup(work)
     check_interleaved_fill(work)
     check_catalog_groups(work)
     check_caption_group(work)

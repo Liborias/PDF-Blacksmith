@@ -85,7 +85,7 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 	}
 	if member := row.orderMember(); member != nil {
 		blocked := !a.canOrderLayerMember(row)
-		if row.item.Kind == "object_group" {
+		if row.item.Kind == "object_group" && a.layerSubgroupPlan(row) == nil {
 			items = append(items, popupItem{label: a.uiText(uiUngroupObjects), disabled: blocked})
 			commands = append(commands, func() { a.editLayerMember(row, idObjectUngroup) })
 		}
@@ -96,8 +96,8 @@ func (a *app) layerWorkMenu(row layerTreeRow, at point) {
 			{idObjectOrderFront, uiObjectOrderFront}, {idObjectOrderBack, uiObjectOrderBack},
 			{idObjectToFront, uiObjectToFront}, {idObjectToBack, uiObjectToBack},
 		} {
-			_, neighbor := objectOrderRequest(option.id, member.FrontNeighbor, member.BackNeighbor)
-			items = append(items, popupItem{label: a.uiText(option.label), disabled: blocked || neighbor == 0})
+			canStep := a.memberCanStep(row, memberOrderStep(option.id))
+			items = append(items, popupItem{label: a.uiText(option.label), disabled: blocked || !canStep})
 			commands = append(commands, func() { a.editLayerMember(row, option.id) })
 		}
 		items = append(items, popupItem{separator: true},

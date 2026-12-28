@@ -18,6 +18,9 @@ func (a *app) groupKey(msg *winMessage) bool {
 			return true
 		}
 	}
+	if layer && msg.window != 0 && a.layers.selected().orderMember() != nil {
+		return true
+	}
 	id := a.groupShortcutID(msg)
 	return id != 0 && a.objectCommand(id, 0)
 }
