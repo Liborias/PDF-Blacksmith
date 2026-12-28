@@ -150,7 +150,9 @@ Nástroj **Separace** přepne náhled na simulaci tisku a vpravo zobrazí její 
 
 Otevřete vlevo **Pořadí stránek** nebo **Zobrazení → Stránky**. Přesun, otočení i smazání lze použít na více označených náhledů najednou.
 
-- **Přesunout** vloží vybrané stránky na zadanou pozici. Zadané číslo bude výsledná pozice první přesunuté strany. Stejného výsledku dosáhnete přetažením vybraných náhledů k vínové čáře mezi stránkami.
+- **Přesunout** vloží vybrané stránky na zadanou pozici. Zadané číslo bude výsledná pozice první přesunuté strany. Stejného výsledku dosáhnete přetažením vybraných náhledů k vínové čáře mezi stránkami. I nesousedící stránky se vloží jako jeden blok v pořadí podle dokumentu.
+- Šipky pro posun o jednu pozici zachovají mezery mezi vybranými stranami.
+- Před přesunem zkontrolujte počet stran a jejich současné i výsledné pozice. Volba **Ne** ponechá pořadí i historii beze změny. Celý přesun vrátíte pomocí **Ctrl+Z** a zopakujete pomocí **Ctrl+Y**.
 - **Smazat vybrané** odstraní výběr z rozpracovaného dokumentu. Použít lze také klávesu **Delete** při zaměření seznamu nebo přetažení náhledů na tlačítko. Dokument musí obsahovat alespoň jednu stranu.
 - **Vrátit změnu** obnoví stav před posledním přesunem, smazáním nebo otočením. **Uložit upravenou kopii…** uloží úpravy do nového PDF. Rozpracované pořadí platí i pro export a rozdělení. U podepsaného souboru aplikace zobrazí potvrzení uložení bez původních podpisů.
 

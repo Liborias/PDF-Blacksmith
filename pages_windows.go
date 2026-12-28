@@ -219,24 +219,64 @@ func (v *documentView) changePageOrder(order, selection []int, page int) {
 	setText(v.scanReport, "")
 	v.updateDocumentInfo()
 	v.changedViewport()
+	if scope, _ := v.app.scopeControls(); v.app.thumbnailScopes[scope] {
+		v.app.applyThumbnailScope()
+	}
+}
+
+// Use the final, one-based positions in the question, even for downward drops.
+// Keep the dialog bounded for very large disjoint selections.
+func pageMovePositions(positions []int) string {
+	if len(positions) <= 12 || contiguousPages(positions) {
+		return pageRanges(pageNumbers(positions))
+	}
+	return pageRanges(pageNumbers(positions[:5])) + ", …, " + pageRanges(pageNumbers(positions[len(positions)-5:]))
+}
+
+func (v *documentView) confirmPageMove(question string) bool {
+	return notice(v.app.window, question, 0x134) == 6 // Yes/No, default No
+}
+
+func (v *documentView) applyPageMove(order, positions []int, page int, confirm func(string) bool) bool {
+	a := v.app
+	if len(order) != len(v.order) || len(positions) == 0 || slices.Equal(order, v.order) {
+		return false
+	}
+	tab, generation := a.activeTab, v.generation
+	before, selected, current := slices.Clone(v.order), slices.Clone(v.pageSelection), v.page
+	valid := func() bool {
+		return tab != nil && a.activeTab == tab && a.view == v && !v.secondary && v.ready() &&
+			!a.busy && !v.pageDrag.pressed && !a.inlineDirty() && v.generation == generation &&
+			v.page == current && slices.Equal(v.order, before) && slices.Equal(v.pageSelection, selected)
+	}
+	if !valid() { return false }
+	question := a.uiLocale.formatMessage(localizedMessage{key: uiConfirmPageMove, args: []any{
+		len(positions), pageMovePositions(v.selectedPagePositions()), pageMovePositions(positions),
+	}})
+	// A modal dialog pumps messages. Never apply a stale move or discard redo
+	// if the active tab, revision or selection changed while awaiting the answer.
+	if !confirm(question) || !valid() { return false }
+	a.dropRedo(tab)
+	v.history = append(v.history, pageEdit{page: current, order: before, selection: selected})
+	if len(selected) == 0 { positions = nil } // implicit current page
+	v.changePageOrder(order, positions, page)
+	a.updateHistoryButtons()
+	return true
 }
 
 func (v *documentView) moveSelectedPages(first int) bool {
+	return v.movePageBlock(first, v.confirmPageMove)
+}
+
+func (v *documentView) movePageBlock(first int, confirm func(string) bool) bool {
 	selected := v.selectedPagePositions()
 	order := placePages(v.order, selected, first)
 	if order == nil {
 		return false
 	}
-	v.rememberOrder()
-	var selection []int
-	if len(v.pageSelection) > 0 {
-		selection = make([]int, len(selected))
-		for i := range selection {
-			selection[i] = first + i
-		}
-	}
-	v.changePageOrder(order, selection, first)
-	return true
+	positions := make([]int, len(selected))
+	for i := range positions { positions[i] = first + i }
+	return v.applyPageMove(order, positions, first, confirm)
 }
 
 // Group stepping is limited to the primary page-editing mode; other modes
@@ -259,8 +299,7 @@ func (v *documentView) stepSelectedPages(step int) {
 	if order==nil { return }
 	page:=selection[0]
 	if v.inPageSelection(v.page) { page=v.page+step }
-	v.rememberOrder()
-	v.changePageOrder(order,selection,page)
+	v.applyPageMove(order, selection, page, v.confirmPageMove)
 }
 
 func (v *documentView) moveToPosition() {
@@ -281,10 +320,13 @@ func (v *documentView) moveToPosition() {
 		setFocus.Call(v.moveTarget)
 		return
 	}
+	if positions := v.selectedPagePositions(); positions[0] == position-1 && (len(positions) == 1 || contiguousPages(positions)) {
+		v.app.reportStatus(v.app.uiText(uiPageMoveUnchanged))
+		return
+	}
 	if v.moveSelectedPages(position - 1) {
 		v.app.reportStatus("")
-	} else {
-		v.app.reportStatus("Strany už jsou na této pozici.")
+		setFocus.Call(v.app.window)
 	}
 }
 

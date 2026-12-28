@@ -145,7 +145,12 @@ func (a *app) documentKey(msg *winMessage) bool {
 	e := &a.textTool.inline
 	inline := e.visible && e.handle != 0 && msg.window == e.handle
 	page := msg.window == a.window || a.full
-	if !inline && !page {
+	// Page controls can retain focus after a drop or step. Route only history
+	// shortcuts here. Native range and target edits keep their own undo.
+	v := a.view
+	pageControl := v != nil && msg.window != 0 && (msg.window == v.pageList ||
+		msg.window == v.moveButton || msg.window == v.back || msg.window == v.ahead || msg.window == v.undoButton)
+	if !inline && !page && !pageControl {
 		return false
 	}
 	ctrl, _, _ := user32.NewProc("GetKeyState").Call(0x11)
@@ -155,6 +160,14 @@ func (a *app) documentKey(msg *winMessage) bool {
 		return false
 	}
 	hasShift := shift&0x8000 != 0
+	if pageControl && !page && !inline {
+		command, ok := viewShortcuts[documentShortcut{msg.wParam, hasShift}]
+		if ctrl&0x8000 == 0 || !ok || (command != docUndo && command != docRedo) {
+			return false
+		}
+		if !v.pageDrag.pressed { a.doDocumentCommand(v, command, false) }
+		return true
+	}
 	if msg.wParam == 0x5d || msg.wParam == 0x79 && hasShift {
 		if inline {
 			a.trackDocumentContext(a.view, point{e.clip.left, e.clip.bottom}, true)
