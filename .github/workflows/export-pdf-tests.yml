@@ -30,6 +30,7 @@ on:
       - 'tests/check_page_geometry.py'
       - 'engine.py'
       - 'pages_windows.go'
+      - 'thumbnails_windows.go'
       - 'page_order*.go'
       - 'page_move*.go'
       - 'document_commands_windows.go'

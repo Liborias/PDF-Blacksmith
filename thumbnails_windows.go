@@ -16,6 +16,8 @@ type thumbnailDrag struct {
 	page, boundary              int
 	primaryTab                  *documentTab
 	primaryGeneration           int
+	primaryMode                 int
+	primaryComparison           *documentTab
 	primarySelection            []int
 	guardPrimary                bool
 	target                      *documentView
@@ -350,16 +352,20 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 			}
 		}
 	case 0x0201: // WM_LBUTTONDOWN
-		if !v.ready() || a.busy || (!a.comparisonVisible() && a.mode != idPagesTab) ||
+		if !v.ready() || a.busy || a.full || (!a.comparisonVisible() && (v != a.view || v.secondary || a.activeTab == nil)) ||
 			keys&(4|8) != 0 || !contains(v.pageListBounds(), xy.x, xy.y) { // Use native Shift and Ctrl selection.
 			return false
 		}
 		if row := v.pageAt(xy.y); row >= 0 && row < len(v.order) {
 			setFocus.Call(v.pageList)
 			*drag = thumbnailDrag{start: xy, current: xy, page: row, boundary: -1, pressed: true}
-			if v==a.view && !a.comparisonVisible() {
-				drag.guardPrimary=true
-				drag.primaryTab,drag.primaryGeneration=a.activeTab,v.generation
+			if v == a.view && !v.secondary {
+				drag.guardPrimary = true
+				drag.primaryTab, drag.primaryGeneration = a.activeTab, v.generation
+				drag.primaryMode = a.mode
+				if a.comparisonVisible() {
+					drag.primaryComparison = a.comparison.tab
+				}
 			}
 			user32.NewProc("SetCapture").Call(v.pageList)
 			if drag.guardPrimary {
@@ -374,8 +380,19 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 			deltaX, deltaY := xy.x-drag.start.x, xy.y-drag.start.y
 			distance := max(max(deltaX, -deltaX), max(deltaY, -deltaY))
 			if !drag.moving && !a.busy && distance >= int32(a.scale(5)) {
+				// Don't navigate away from an unfinished edit just to start a drag.
+				// Transfers between documents already have their own save continuation.
+				if drag.guardPrimary && !a.comparisonVisible() && !v.canReorderThumbnails() {
+					v.endPageDrag()
+					a.reportStatus(a.uiText(uiFinishEditBeforePageMove))
+					return true
+				}
 				if !v.inPageSelection(drag.page) {
 					v.selectOnlyPage(drag.page)
+				}
+				if !drag.pressed || !v.validPrimaryThumbnailDrag() {
+					v.endPageDrag()
+					return true
 				}
 				drag.moving = true
 				if drag.guardPrimary {
@@ -403,10 +420,12 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 			v.endPageDrag()
 			if !last.moving {
 				v.selectOnlyPage(last.page)
-			} else if !a.busy && last.overDelete {
+			} else if !a.busy && last.overDelete && a.mode == idPagesTab {
 				v.deleteSelectedPages()
 			} else if !a.busy && last.target == v {
-				v.moveSelectedPages(dropPosition(v.selectedPagePositions(), last.boundary))
+				if v.canReorderThumbnails() && last.boundary >= 0 && last.boundary <= len(v.order) {
+					v.moveSelectedPages(dropPosition(v.selectedPagePositions(), last.boundary))
+				}
 			} else if !a.busy && last.target != nil {
 				a.insertDraggedPages(v, last.target, last.boundary)
 			}
@@ -435,14 +454,28 @@ func (v *documentView) pageListMouse(msg uint32, keys, position uintptr) bool {
 	return false
 }
 
-// Do not dispatch a stale primary drag after a document, order or selection change.
+// The active document owns the history. The comparison partner remains a
+// copy source/target, never an implicit reorder of a different document.
+func (v *documentView) canReorderThumbnails() bool {
+	a := v.app
+	return v == a.view && !v.secondary && a.activeTab != nil && v.ready() && !a.busy && !a.full &&
+		!v.dragging && !v.selection.active() && v.contentMove.pick.source == 0 &&
+		a.pan.owner == nil && a.guideGesture.view == nil && !a.objects.pressed &&
+		!a.objects.crop.active && !a.textTool.inline.mouseSelecting && !a.inlineDirty()
+}
+
+// Do not dispatch a stale drag after a tab, tool, order or selection change.
 func (v *documentView) validPrimaryThumbnailDrag() bool {
-	drag,a:=&v.pageDrag,v.app
-	if !drag.guardPrimary { return true }
-	return v==a.view && a.activeTab==drag.primaryTab && v.generation==drag.primaryGeneration &&
-		!a.busy && !a.full && !a.comparisonVisible() && a.mode==idPagesTab &&
-		v.ready() && drag.page>=0 && drag.page<len(v.order) &&
-		(!drag.moving || slices.Equal(v.selectedPagePositions(),drag.primarySelection))
+	drag, a := &v.pageDrag, v.app
+	if !drag.guardPrimary {
+		return v.secondary && v == a.comparison.view && a.comparisonVisible() && !a.busy && v.ready()
+	}
+	return v == a.view && a.activeTab != nil && a.activeTab == drag.primaryTab &&
+		v.generation == drag.primaryGeneration && a.mode == drag.primaryMode &&
+		!a.busy && !a.full && a.comparisonVisible() == (drag.primaryComparison != nil) &&
+		(drag.primaryComparison == nil || drag.primaryComparison == a.comparison.tab) &&
+		v.ready() && drag.page >= 0 && drag.page < len(v.order) &&
+		(!drag.moving || slices.Equal(v.selectedPagePositions(), drag.primarySelection))
 }
 
 func (v *documentView) draggedPage() int {
@@ -522,9 +555,9 @@ func (v *documentView) updatePageDrop() {
 	drag := &v.pageDrag
 	oldTarget, oldBoundary, oldDelete := drag.target, drag.boundary, drag.overDelete
 	drag.target, drag.boundary, drag.overDelete = nil, -1, false
-	canReorder := !v.secondary && a.mode == idPagesTab
+	canReorder := v.canReorderThumbnails()
 	for _, target := range [...]*documentView{a.view, a.comparison.view} {
-		if (target == v && !canReorder) || (target != v && !a.comparisonVisible()) || !target.ready() {
+		if target == nil || (target == v && !canReorder) || (target != v && !a.comparisonVisible()) || !target.ready() {
 			continue
 		}
 		visible, _, _ := user32.NewProc("IsWindowVisible").Call(target.pageList)
@@ -540,7 +573,7 @@ func (v *documentView) updatePageDrop() {
 		drag.target, drag.boundary = target, min(row, len(target.order))
 		break
 	}
-	if drag.target == nil && canReorder && a.settingsWidth > 0 && !a.full {
+	if drag.target == nil && canReorder && a.mode == idPagesTab && a.settingsWidth > 0 && !a.full {
 		screen := v.thumbnailScreenPoint()
 		hover, _, _ := user32.NewProc("WindowFromPoint").Call(uintptr(uint32(screen.x)) | uintptr(uint32(screen.y))<<32)
 		drag.overDelete = hover == v.deleteButton && len(v.selectedPagePositions()) < len(v.order)

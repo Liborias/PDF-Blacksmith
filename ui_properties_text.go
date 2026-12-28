@@ -228,6 +228,7 @@ const (
 	uiMergeOutput                   uiMessage = "win32.properties.MergeOutput"
 	uiMergeOutputHelp               uiMessage = "win32.properties.MergeOutputHelp"
 	uiSaveMerged                    uiMessage = "win32.properties.SaveMerged"
+	uiFinishEditBeforePageMove      uiMessage = "win32.properties.FinishEditBeforePageMove"
 	uiConfirmPageMove               uiMessage = "win32.properties.ConfirmPageMove"
 	uiPageMoveUnchanged             uiMessage = "win32.properties.PageMoveUnchanged"
 	uiMovePages                     uiMessage = "win32.properties.MovePages"
@@ -893,6 +894,7 @@ var propertyTranslations = map[uiMessage]uiTranslation{
 	uiMergeOutput:                   {Czech: "Výstup", English: "Output"},
 	uiMergeOutputHelp:               {Czech: "Sloučený dokument se uloží jako nový soubor.", English: "The merged document is saved as a new file."},
 	uiSaveMerged:                    {Czech: "Uložit sloučené PDF…", English: "Save merged PDF…"},
+	uiFinishEditBeforePageMove:     {Czech: "Před přesunem stránek dokončete nebo zrušte rozpracovanou úpravu.", English: "Finish or cancel the current edit before moving pages."},
 	uiConfirmPageMove:              {Czech: "Opravdu přesunout vybrané stránky?\n\nPočet stran: %d\nNynější pozice: %s\nVýsledné pozice: %s", English: "Move the selected pages?\n\nPage count: %d\nCurrent positions: %s\nFinal positions: %s"},
 	uiPageMoveUnchanged:            {Czech: "Strany už jsou na této pozici.", English: "The pages are already at this position."},
 	uiMovePages:                     {Czech: "Přesun stránek", English: "Move pages"},

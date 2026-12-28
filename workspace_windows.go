@@ -535,7 +535,7 @@ func (a *app) activateFrom(id int,source toolActivationSource) {
 		(a.thumbnailScopes[scope] || comboIndex(scope) == exportAllPages) {
 		a.applyThumbnailScope()
 	}
-	if old == idPagesTab && a.mode != idPagesTab {
+	if old != a.mode && a.view.pageDrag.guardPrimary {
 		a.view.endPageDrag()
 	}
 	a.view.schedule()

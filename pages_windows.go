@@ -246,7 +246,7 @@ func (v *documentView) applyPageMove(order, positions []int, page int, confirm f
 	before, selected, current := slices.Clone(v.order), slices.Clone(v.pageSelection), v.page
 	valid := func() bool {
 		return tab != nil && a.activeTab == tab && a.view == v && !v.secondary && v.ready() &&
-			!a.busy && !v.pageDrag.pressed && !a.inlineDirty() && v.generation == generation &&
+			!a.busy && !v.pageDrag.pressed && !a.objects.crop.active && !a.inlineDirty() && v.generation == generation &&
 			v.page == current && slices.Equal(v.order, before) && slices.Equal(v.pageSelection, selected)
 	}
 	if !valid() { return false }
@@ -256,6 +256,9 @@ func (v *documentView) applyPageMove(order, positions []int, page int, confirm f
 	// A modal dialog pumps messages. Never apply a stale move or discard redo
 	// if the active tab, revision or selection changed while awaiting the answer.
 	if !confirm(question) || !valid() { return false }
+	// In text and object tools, the old selection belongs to the previous
+	// page layout. Clear it only after confirmation, before changing generation.
+	v.leaveSelectionPage()
 	a.dropRedo(tab)
 	v.history = append(v.history, pageEdit{page: current, order: before, selection: selected})
 	if len(selected) == 0 { positions = nil } // implicit current page
