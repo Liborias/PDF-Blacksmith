@@ -11,6 +11,9 @@ import (
 )
 
 func TestWin32InlineFaceSwitch(t *testing.T) {
+	if os.Getenv("BLACKSMITH_FONT_SWITCH") == "" {
+		t.Skip("requires Python with fontTools and Windows Arial")
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	dir := t.TempDir()
@@ -101,5 +104,11 @@ f.save(sys.argv[1])`
 		}
 		if l, r := inlineSelection(e.handle); l != 0 || r != 6 { t.Fatal("selection", l, r) }
 		if e.holdingMetric() { t.Fatal("editor stuck on old page until preview finishes") }
+		if native := a.nativeInlineRuns(e.original); len(native) != 1 || native[0].Font != face {
+			t.Fatal("native face", native)
+		}
 	}
+	selectInline(e.handle, 6, 6)
+	sendMessage.Call(e.handle, 0x0102, '?', 1)
+	if e.value() != "SCHELL?" { t.Fatal("typing after switch", e.value()) }
 }

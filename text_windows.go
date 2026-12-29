@@ -399,6 +399,10 @@ func (a *app) textCommand(id, notification int) bool {
 	if id == idTextFont && notification == 1 && !a.textTool.inline.loading {
 		a.changeInlineCharacters(inlineFace)
 		a.finishInlineLayout(0)
+		// The native selection already has its new face. Keep the PDF runs
+		// and queued render, but don't cover the editor with the previous
+		// face while the reader is busy.
+		a.releaseMetricPreview()
 		a.focusInlineEditor()
 		return true
 	}
