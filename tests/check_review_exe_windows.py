@@ -122,12 +122,12 @@ def check_native_split(exe, separation=False):
     user.SendMessageTimeoutW.restype = w.LPARAM
     user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 
-    def windows(parent=None):
+    def windows(parent=None, *, include_hidden=False):
         result = []
 
         @callback
         def append(hwnd, _):
-            if user.IsWindowVisible(hwnd):
+            if include_hidden or user.IsWindowVisible(hwnd):
                 result.append(hwnd)
             return True
 
@@ -271,8 +271,12 @@ def check_native_split(exe, separation=False):
                         else:
                             assert any(op in ("g", "G") for _, op in ops), ops
                     assert source.read_bytes() == original
-                    tab = wait_for(lambda: next((hwnd for hwnd in windows(window)
-                        if user.GetDlgCtrlID(hwnd) == 450 and caption(hwnd) == source.name), None), "original tab")
+                    # Narrow workspaces can move inactive tabs into the overflow menu.
+                    def tabs():
+                        return [h for h in windows(window, include_hidden=True) if user.GetDlgCtrlID(h) == 450]
+                    print("Document controls:", [(caption(h), bool(user.IsWindowVisible(h))) for h in tabs()], flush=True)
+                    tab = wait_for(lambda: next((h for h in tabs()
+                        if caption(h) == source.name and user.IsWindowEnabled(h)), None), "original tab")
                     assert user.PostMessageW(window, 0x0111, 450, tab)
                     wait_for(lambda: caption(window).startswith(source.name + " ·"), "original tab activation")
                     print("Native separation copy verified:", suffix, flush=True)
