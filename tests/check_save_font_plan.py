@@ -1,0 +1,135 @@
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTFont
+import pikepdf as pdf
+
+from engine import dispatch, UserError
+from save_font_inventory import metadata
+
+
+def program(style="Bold", revision=1.0, flags=8, width=500, shape=320, missing=False):
+    b = FontBuilder(1000, isTTF=True)
+    b.font["head"].fontRevision = revision
+    b.setupGlyphOrder([".notdef", "A", "B"])
+    b.setupCharacterMap({66: "B"} if missing else {65: "A", 66: "B"})
+    pen = TTGlyphPen(None)
+    pen.moveTo((0, 0))
+    pen.lineTo((shape, 0))
+    pen.lineTo((100, 550))
+    pen.closePath()
+    b.setupGlyf({".notdef": TTGlyphPen(None).glyph(), "A": pen.glyph(), "B": TTGlyphPen(None).glyph()})
+    b.setupHorizontalMetrics({k: (width, 0) for k in (".notdef", "A", "B")})
+    b.setupHorizontalHeader(ascent=800, descent=-200)
+    b.setupNameTable(dict(familyName="Demo", styleName=style, psName="Demo-"+style))
+    b.setupOS2(fsType=flags)
+    b.setupPost()
+    buf = BytesIO()
+    b.save(buf)
+    return buf.getvalue()
+
+
+class SaveFontPlan(TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name)/"sample.pdf"
+        self.catalog = []
+        mock = patch("save_font_plan.local_fonts", return_value=self.catalog)
+        mock.start()
+        self.addCleanup(mock.stop)
+        self.fixture()
+
+    def fixture(self, flags=8, width=500, cid=False, target="0041"):
+        D, N = pdf.Dictionary, pdf.Name
+        with pdf.Pdf.new() as doc:
+            page = doc.add_blank_page()
+            desc = D(FontFile2=doc.make_stream(program(flags=flags)))
+            base = N("/ABCDEF+Demo-Bold")
+            font = D(Type=N.Font, BaseFont=base)
+            if cid:
+                font.Subtype = N.Type0
+                font.Encoding = N("/Identity-H")
+                child = D(Subtype=N.CIDFontType2, BaseFont=base, FontDescriptor=desc, DW=width,
+                          CIDToGIDMap=doc.make_stream(b"\0\0\0\0\0\1"))
+                font.DescendantFonts = [child]
+                font.ToUnicode = doc.make_stream(f"1 beginbfchar\n<0002> <{target}>\nendbfchar".encode())
+                text = b"<0002> Tj"
+            else:
+                font.Subtype = N.TrueType
+                font.Encoding = N.WinAnsiEncoding
+                font.FontDescriptor = desc
+                font.FirstChar = 65
+                font.Widths = [width]
+                text = b"[(A) -12 (A)] TJ"
+            page.Resources = D(Font=D(F=doc.make_indirect(font)))
+            page.Contents = doc.make_stream(b"BT /F 12 Tf "+text+b" ET")
+            doc.save(self.path)
+
+    def add(self, **kw):
+        file = self.path.with_name(f"local-{len(self.catalog)}.ttf")
+        file.write_bytes(program(**kw))
+        with TTFont(file) as tt:
+            self.catalog.append((metadata(tt), file, -1))
+
+    def check(self, scope="full", **kw):
+        return dispatch(dict(action="save_font_plan", input=str(self.path), font_scope=scope, **kw))["font_plan"]
+
+    def test_subset(self):
+        before = self.path.read_bytes()
+        result = self.check("subset")
+        self.assertEqual(result["status"], "ready", result)
+        self.assertEqual(result["entries"][0]["glyphs"], [0, 1])
+        self.assertEqual(self.check("subset"), result)
+        self.assertEqual(self.check()["entries"][0]["reasons"], ["missing_face"])
+        self.assertEqual(self.path.read_bytes(), before)
+        self.fixture(flags=0x108)
+        limited = self.check("subset")
+        self.assertEqual(limited["status"], "confirm")
+        self.assertNotEqual(limited["plan_id"], result["plan_id"])
+        self.assertEqual(self.check("preserve")["entries"], [])
+
+    def test_source_checks(self):
+        for options, reason in [({"revision": 2.0}, "version_mismatch"),
+                                ({"missing": True}, "missing_glyph"),
+                                ({"width": 510}, "metrics_mismatch"),
+                                ({"shape": 330}, "outline_mismatch")]:
+            self.catalog.clear()
+            self.add(**options)
+            result = self.check()
+            self.assertEqual(result["status"], "blocked")
+            self.assertEqual(result["entries"][0]["reasons"], [reason], result)
+        self.fixture(width=510)
+        self.assertEqual(self.check("subset")["entries"][0]["reasons"], ["pdf_width_mismatch"])
+
+    def test_cid(self):
+        self.fixture(cid=True)
+        self.add()
+        result = self.check()
+        self.assertEqual(result["status"], "ready", result)
+        self.assertEqual(result["entries"][0]["mapping"][0]["source_gid"], 1)
+        self.fixture(cid=True, target="0042")
+        self.assertEqual(self.check()["entries"][0]["reasons"], ["unicode_mismatch"])
+
+    def test_family(self):
+        self.add()
+        self.add(style="Italic", flags=2)
+        names = ["Demo-Bold", "Demo-Italic"]
+        self.assertEqual(self.check("family", family_faces=names[:1])["status"], "blocked")
+        result = self.check("family", family_faces=names)
+        self.assertEqual(result["status"], "confirm", result)
+        self.assertTrue(result["entries"][1]["unused"])
+        missing = self.check("family", family_faces=names+["Demo-Regular"])
+        self.assertEqual(missing["status"], "blocked")
+        self.assertEqual(missing["entries"][-1]["reasons"], ["missing_face"])
+
+    def test_invalid_requests(self):
+        for scope, args in [("other", {}), ("subset", dict(output=str(self.path))),
+                            ("full", dict(family_faces=["Demo"])), ("family", dict(family_faces="Demo"))]:
+            with self.assertRaises(UserError):
+                self.check(scope, **args)

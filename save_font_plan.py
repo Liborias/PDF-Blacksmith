@@ -1,0 +1,229 @@
+"""Read-only Save As preflight. A plan is never a grant to write or embed."""
+from collections import defaultdict
+from hashlib import sha256
+from io import BytesIO
+import json
+import re
+
+import pikepdf as pdf
+from fontTools.pens.recordingPen import DecomposingRecordingPen
+from fontTools.ttLib import TTFont
+
+from embedded_fonts import unicode_codes
+from save_font_inventory import local_fonts, metadata, restrictions, scan_fonts
+from text_edit import code_size, source_widths
+
+
+class Blocked(ValueError):
+    pass
+
+
+def require(condition, reason):
+    if not condition:
+        raise Blocked(reason)
+
+
+def collect(document):
+    """Retain PDF codes, not text strings. Repeated shows share one resource."""
+    used = {}
+
+    def show(row, font, value):
+        step = code_size(font)
+        entry = used.setdefault(id(row), (font, set()))
+        if not step:
+            return
+        for part in value if isinstance(value, pdf.Array) else [value]:
+            if isinstance(part, pdf.String):
+                data = bytes(part)
+                if len(data) % step:
+                    row["broken"] = True
+                elif step == 1:
+                    entry[1].update(data)
+                else:
+                    entry[1].update(int.from_bytes(data[i:i+2], "big") for i in range(0, len(data), 2))
+
+    rows, warnings = scan_fonts(document, show)
+    return [(row, *used[id(row)]) for row in rows.values() if id(row) in used], warnings
+
+
+def load_face(data, index=-1):
+    require(0 < len(data) <= 64 << 20, "invalid_size")
+    tt = TTFont(BytesIO(data), fontNumber=index)
+    info = metadata(tt)
+    require(info["truetype"] and info["glyphs"] and "fvar" not in tt, "unsupported_face")
+    return tt, info, dict(sha256=sha256(data).hexdigest(), index=index,
+                          name=info["postscript"], revision=info["revision"])
+
+
+def physical(candidate):
+    expected, path, index = candidate
+    with path.open("rb") as stream:
+        data = stream.read((64 << 20) + 1)
+    tt, info, identity = load_face(data, index)
+    require(info == expected, "source_changed")
+    require(info["postscript"] and info["family"] and info["face"] and tt.getBestCmap(),
+            "incomplete_face")
+    require(not re.match(r"^[A-Z]{6}\+", info["postscript"]), "subset_source")
+    return tt, info, identity
+
+
+def resolve(font, codes, tt):
+    step = code_size(font)
+    require(step and codes, "unsupported_encoding")
+    widths = source_widths(font, step, codes)
+    mapping = unicode_codes(font)
+    cmap = tt.getBestCmap() or {}
+    if step == 1:
+        require(font.get("/Encoding") == pdf.Name.WinAnsiEncoding, "unsupported_encoding")
+    else:
+        child = font.DescendantFonts[0]
+        require(child.Subtype == pdf.Name.CIDFontType2, "unsupported_encoding")
+        gids = child.get("/CIDToGIDMap", pdf.Name.Identity)
+        if isinstance(gids, pdf.Stream):
+            gids = gids.read_bytes()
+        else:
+            require(gids == pdf.Name.Identity, "unsupported_mapping")
+            gids = None
+    result = []
+    for code in sorted(codes):
+        text = mapping.get(code)
+        if step == 1:
+            win = bytes([code]).decode("cp1252", "replace")
+            require(win.isprintable() and win != "\ufffd" and code not in (160, 173), "unsupported_code")
+            require("/ToUnicode" not in font or win == text, "unicode_mismatch")
+            text = win
+            glyph = cmap.get(ord(text))
+            require(glyph, "missing_glyph")
+            gid = tt.getGlyphID(glyph)
+        else:
+            require(text and len(text) == 1, "missing_unicode")
+            require(gids is None or 2*code+2 <= len(gids), "missing_gid")
+            gid = code if gids is None else int.from_bytes(gids[2*code:2*code+2], "big")
+            if ord(text) in cmap:
+                require(tt.getGlyphID(cmap[ord(text)]) == gid, "unicode_mismatch")
+        require(0 < gid < tt["maxp"].numGlyphs, "missing_glyph")
+        glyph = tt.getGlyphName(gid)
+        advance = tt["hmtx"][glyph][0] * 1000 / tt["head"].unitsPerEm
+        require(code in widths and abs(widths[code] - advance) <= 0.501, "pdf_width_mismatch")
+        result.append(dict(code=code, unicode=ord(text), embedded_gid=gid, source_gid=gid,
+                           width=widths[code]))
+    return result
+
+
+def outline(glyphs, name):
+    pen = DecomposingRecordingPen(glyphs)
+    glyphs[name].draw(pen)
+    return pen.value
+
+
+def compare(original, replacement, mapping):
+    require(original["head"].unitsPerEm == replacement["head"].unitsPerEm, "units_mismatch")
+    src, dst = original.getGlyphSet(), replacement.getGlyphSet()
+    cmap = replacement.getBestCmap() or {}
+    for pair in mapping:
+        before = original.getGlyphName(pair["embedded_gid"])
+        after = cmap.get(pair["unicode"])
+        require(after and replacement.getGlyphID(after) > 0, "missing_glyph")
+        require(original["hmtx"][before] == replacement["hmtx"][after], "metrics_mismatch")
+        require(outline(src, before) == outline(dst, after), "outline_mismatch")
+        pair["source_gid"] = replacement.getGlyphID(after)
+
+
+def dependencies(tt, mapping):
+    glyf = tt["glyf"]
+    ids = {0} | {pair["source_gid"] for pair in mapping}
+    pending = list(ids)
+    while pending:
+        name = tt.getGlyphName(pending.pop())
+        for component in glyf[name].getComponentNames(glyf):
+            gid = tt.getGlyphID(component)
+            if gid not in ids:
+                ids.add(gid)
+                pending.append(gid)
+    return sorted(ids)
+
+
+def verify(row, font, codes, scope, candidates, editable):
+    require(not row.get("broken"), "invalid_code_length")
+    require(code_size(font), "unsupported_encoding")
+    face = font.DescendantFonts[0] if code_size(font) == 2 else font
+    stream = face.get("/FontDescriptor", pdf.Dictionary()).get("/FontFile2")
+    require(isinstance(stream, pdf.Stream), "missing_reference")
+    original, info, identity = load_face(stream.read_bytes())
+    name = re.sub(r"^[A-Z]{6}\+", "", info["postscript"])
+    require(not name or name == row["name"], "name_mismatch")
+    mapping = resolve(font, codes, original)
+    flags = restrictions(info["version"], info["flags"], subset=scope == "subset", editable=editable)
+    result = dict(embedded=identity, mapping=mapping, family=info["family"])
+    if scope == "subset":
+        result.update(source=identity, glyphs=dependencies(original, mapping))
+    else:
+        require(name and info["revision"] is not None, "unknown_identity")
+        matches = candidates[name]
+        require(matches, "missing_face")
+        same = [c for c in matches if c[0]["revision"] == info["revision"]]
+        require(same, "version_mismatch")
+        require(len(same) == 1, "ambiguous_face")
+        local, meta, source = physical(same[0])
+        for key in ("family", "face"):
+            require(not info[key] or meta[key] == info[key], "style_mismatch")
+        require(meta["glyphs"] >= info["glyphs"], "incomplete_face")
+        compare(original, local, mapping)
+        flags += restrictions(meta["version"], meta["flags"], subset=False, editable=editable)
+        result.update(source=source, family=meta["family"])
+    return dict(result, status="confirm" if flags else "ready", reasons=sorted(set(flags)))
+
+
+def plan(document, scope, *, editable=True, family_faces=None):
+    """family_faces is the explicit list reviewed by the user, never inferred completeness."""
+    entries, warnings = [], set()
+    catalog = defaultdict(list)
+    if scope != "preserve":
+        used, warnings = collect(document)
+        if scope in ("full", "family") and used:
+            for candidate in local_fonts(warnings, sources=True):
+                catalog[candidate[0]["postscript"]].append(candidate)
+        for index, (row, font, codes) in enumerate(used):
+            result = dict(name=row["name"], pages=sorted(row["pages"]), resource=index,
+                          objgen=list(font.objgen))
+            try:
+                result.update(verify(row, font, codes, scope, catalog, editable))
+            except Blocked as exc:
+                result.update(status="blocked", reasons=[str(exc)])
+            except Exception:
+                result.update(status="blocked", reasons=["unreadable_source"])
+            entries.append(result)
+    if scope == "family":
+        families = {r["family"] for r in entries if r.get("family")}
+        names = {r["name"] for r in entries}
+        requested = set(family_faces or ())
+        available = {name for name, faces in catalog.items()
+                     if any(info["family"] in families for info, _, _ in faces)}
+        if not requested or available - requested or names - requested:
+            warnings.add("review_family_faces")
+        for name in sorted(requested - names):
+            result = dict(name=name, unused=True)
+            try:
+                require(catalog[name], "missing_face")
+                require(len(catalog[name]) == 1, "ambiguous_face")
+                _, info, identity = physical(catalog[name][0])
+                require(info["family"] in families, "unrelated_family")
+                flags = restrictions(info["version"], info["flags"], subset=False, editable=editable)
+                result.update(source=identity, family=info["family"], reasons=flags,
+                              status="confirm" if flags else "ready")
+            except Blocked as exc:
+                result.update(status="blocked", reasons=[str(exc)])
+            except Exception:
+                result.update(status="blocked", reasons=["unreadable_source"])
+            entries.append(result)
+    states = {r["status"] for r in entries}
+    blockers = warnings - {"local_scan_incomplete"} if scope != "family" else warnings
+    status = "blocked" if blockers or "blocked" in states else "confirm" if "confirm" in states else "ready"
+    return dict(scope=scope, editable=editable, status=status, entries=entries, warnings=sorted(warnings))
+
+
+def bind_plan(result, digest):
+    result["document"] = digest
+    payload = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    result["plan_id"] = sha256(payload.encode()).hexdigest()
+    return result

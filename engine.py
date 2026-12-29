@@ -2066,6 +2066,26 @@ def dispatch(request, *, raster=False, reader=None, progress=None):
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
+    if request["action"] == "save_font_plan":
+        from hashlib import file_digest
+        from save_font_plan import plan, bind_plan
+        scope = request.get("font_scope")
+        editable = request.get("editable", True)
+        faces = request.get("family_faces", [])
+        if (scope not in ("preserve", "subset", "full", "family") or type(editable) is not bool
+                or request.get("output") or request.get("output_dir")
+                or not isinstance(faces, list) or len(faces) > 4096
+                or any(not isinstance(s, str) or not s or len(s) > 255 for s in faces)
+                or len(set(faces)) != len(faces) or (faces and scope != "family")):
+            raise UserError("Neplatné volby kontroly vložení písem.")
+        with src.open("rb") as stream:
+            digest = file_digest(stream, "sha256").hexdigest()
+        with open_pdf(src, request.get("pdf_password", "")) as document:
+            result = plan(document, scope, editable=editable, family_faces=faces)
+        with src.open("rb") as stream:
+            if digest != file_digest(stream, "sha256").hexdigest():
+                raise UserError("Dokument se během kontroly písem změnil.")
+        return {"font_plan": bind_plan(result, digest)}
     if request["action"] == "save_font_inventory":
         from save_font_inventory import inventory
         editable = request.get("editable", True)

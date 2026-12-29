@@ -42,7 +42,7 @@ def metadata(tt):
                 truetype=all(k in tt for k in ("glyf", "loca", "head", "maxp", "hmtx")))
 
 
-def local_fonts(warnings):
+def local_fonts(warnings, *, sources=False):
     # Enumerate physical faces, including collections. Do not let GDI synthesize a style.
     if os.name != "nt":
         warnings.add("local_scan_unavailable")
@@ -66,11 +66,11 @@ def local_fonts(warnings):
                     continue
                 if ext in (".ttc", ".otc"):
                     with TTCollection(path, lazy=True) as collection:
-                        for font in collection.fonts:
-                            yield metadata(font)
+                        for index, font in enumerate(collection.fonts):
+                            yield (metadata(font), path, index) if sources else metadata(font)
                 else:
                     with TTFont(path, lazy=True) as font:
-                        yield metadata(font)
+                        yield (metadata(font), path, -1) if sources else metadata(font)
             except Exception:
                 # A damaged font must not suppress all other candidates.
                 warnings.add("local_scan_incomplete")
@@ -98,7 +98,7 @@ def describe(font, warnings):
                 embedded=bool(key), original=info, used=False, pages=set())
 
 
-def inventory(document, *, editable=True, catalog=None):
+def scan_fonts(document, on_show=None):
     rows, warnings = {}, set()
     budget = 10000
 
@@ -117,7 +117,7 @@ def inventory(document, *, editable=True, catalog=None):
             if ref not in rows:
                 rows[ref] = describe(font, warnings)
             rows[ref]["pages"].add(page)
-            entries[tag] = rows[ref]
+            entries[tag] = (rows[ref], font)
         current, stack, invoked = None, [], set()
         try:
             for args, op in pdf.parse_content_stream(stream):
@@ -134,7 +134,10 @@ def inventory(document, *, editable=True, catalog=None):
                     if current is None:
                         warnings.add("unresolved_text")
                     else:
-                        current["used"] = True
+                        row, font = current
+                        row["used"] = True
+                        if on_show is not None:
+                            on_show(row, font, args[-1])
         except Exception:
             warnings.add("incomplete_content")
         for tag, form in resources.get("/XObject", pdf.Dictionary()).items():
@@ -151,6 +154,11 @@ def inventory(document, *, editable=True, catalog=None):
                     scan(appearance, page.obj.get("/Resources", pdf.Dictionary()), number,
                          set(), mode == "/N" and selected)
 
+    return rows, warnings
+
+
+def inventory(document, *, editable=True, catalog=None):
+    rows, warnings = scan_fonts(document)
     by_name = defaultdict(list)
     by_family = defaultdict(list)
     if rows:
