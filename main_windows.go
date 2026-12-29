@@ -155,7 +155,7 @@ type app struct {
 	placement                                                      windowPlacement
 	savedStyle                                                     uintptr
 	viewport                                                       rect
-	canvasBrush, panelBrush, inputBrush, logo                      uintptr
+	titleBrush, canvasBrush, panelBrush, inputBrush, logo                      uintptr
 	windowButtons                                                  [3]uintptr
 	historyButtons                                                 [2]uintptr
 	commandBar                                                     commandBar
@@ -522,7 +522,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			a.minimumSize(lParam)
 			return 0
 		}
-	case wmCtlColorEdit, wmCtlColorList, wmCtlColorText:
+	case wmCtlColorEdit, wmCtlColorList, wmCtlColorButton, wmCtlColorText:
 		return a.colorControl(msg, wParam, lParam)
 	case wmDrawItem:
 		if a.drawControl(lParam) {
@@ -701,9 +701,9 @@ func writeControlText(handle uintptr, value string) {
 			return
 		}
 		// A nonempty report can change its wrapped height too. Coalesce
-		// layout requests; popup and other non-panel edits retain the old rule.
+		// layout requests. The help popup measures and positions its own text.
 		parent, _, _ := user32.NewProc("GetParent").Call(handle)
-		if (parent == window.sidebar || (old == "") != (value == "")) && !window.propertyLayoutQueued {
+		if handle != window.propertyHelp.text && (parent == window.sidebar || (old == "") != (value == "")) && !window.propertyLayoutQueued {
 			result, _, _ := postMessage.Call(window.window, wmPropertyReadoutLayout, 0, 0)
 			window.propertyLayoutQueued = result != 0
 		}

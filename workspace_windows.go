@@ -137,7 +137,7 @@ func (a *app) setupWorkspace() bool {
 	if ok, _, _ := registerClass.Call(uintptr(unsafe.Pointer(&class))); ok == 0 || !a.registerScrollTrack(cursor) {
 		return false
 	}
-	a.sidebar, _, _ = createWindow.Call(0x10000, uintptr(unsafe.Pointer(className)), 0,
+	a.sidebar, _, _ = createWindow.Call(0x10000|wsExPanelComposited, uintptr(unsafe.Pointer(className)), 0,
 		wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
 	a.thumbnailSidebar, _, _ = createWindow.Call(0x10000, uintptr(unsafe.Pointer(className)), 0,
 		wsChild|0x02000000|0x04000000, 0, 0, 1, 1, a.window, 0, a.instance, 0) // Clip the File menu above it.
@@ -752,7 +752,10 @@ func (a *app) layoutPanel() {
 				continue
 			}
 			if show {
-				place(item.handle, item.x, a.scale(item.y-offset), item.width, a.scale(item.height))
+				// MoveWindow(..., TRUE) calls UpdateWindow after each move.
+				// Finish positioning siblings before drawing the panel.
+				moveWindow.Call(item.handle, uintptr(item.x), uintptr(a.scale(item.y-offset)),
+					uintptr(max(1,item.width)), uintptr(max(1,a.scale(item.height))), 0)
 			}
 			showControl(control.handle, show)
 		}
@@ -760,7 +763,7 @@ func (a *app) layoutPanel() {
 	a.refreshPropertyIconHelp()
 	// Moving native child controls and changing their visibility exposes old
 	// pixels. Invalidate the whole subtree, not just the clipped parent.
-	user32.NewProc("RedrawWindow").Call(a.sidebar, 0, 0, 0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
+	user32.NewProc("RedrawWindow").Call(a.sidebar, 0, 0, 0x00a1) // INVALIDATE | NOERASE | ALLCHILDREN
 	a.updatePropertyHelp()
 }
 
@@ -800,6 +803,7 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		if hwnd == a.guideContextStrip.handle {
 			rounded(dc,bounds,a.scale(5),uiColors["popoverBg"],divider)
 		} else if hwnd == a.propertyHelp.handle {
+			fillColor(dc, bounds, panelColor)
 			rounded(dc, bounds, a.scale(7), panelColor, divider)
 		} else if hwnd == a.viewHover.handle {
 			a.paintViewHover(dc, bounds)
@@ -834,7 +838,7 @@ func sidebarProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		if a.drawControl(lParam) {
 			return 1
 		}
-	case wmCtlColorEdit, wmCtlColorList, wmCtlColorText:
+	case wmCtlColorEdit, wmCtlColorList, wmCtlColorButton, wmCtlColorText:
 		return a.colorControl(msg, wParam, lParam)
 	case wmCommand:
 		notification := int(wParam >> 16 & 0xffff)

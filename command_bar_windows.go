@@ -362,7 +362,7 @@ func (a *app) redrawCommandBarBand() {
  left,top,right,bottom,ok:=headerBandDamage(a.width,a.height,a.scale(headerHeight),a.scale(workspaceTop))
  if !ok{return}
  bounds:=rect{int32(left),int32(top),int32(right),int32(bottom)}
- user32.NewProc("RedrawWindow").Call(a.window,uintptr(unsafe.Pointer(&bounds)),0,0x0085) // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN
+ user32.NewProc("RedrawWindow").Call(a.window,uintptr(unsafe.Pointer(&bounds)),0,0x00a1) // INVALIDATE | NOERASE | ALLCHILDREN
 }
 
 func (a *app) updateCommandBar() {

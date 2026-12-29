@@ -67,6 +67,9 @@ on:
       - 'export_target_selection_windows.go'
       - 'main_windows.go'
       - 'workspace_windows.go'
+      - 'panel_paint_windows_test.go'
+      - 'theme_windows.go'
+      - 'property_help_windows.go'
       - 'command_bar_windows.go'
       - 'layout_aids_windows.go'
       - 'layout_grid.go'
@@ -217,6 +220,7 @@ jobs:
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
           go test -run 'Test(WorkspaceMode|Home|Favorite|RecentRemove|Overview|PageMove|PlacePages|DropPosition|StepPages|InvalidPageSelections|SplitSelectionModes|ExportProgress|Print|MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|ComparisonDocumentLabels|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutGrid|LayoutRuler|LayoutGuides|ReaderPageGeometry|ProofTone|ProofTAC)' ./...
+          go test -count=1 -timeout 60s -v -run '^TestWin32PanelPaint$' .
       - name: Install pinned PDF dependencies
         run: |
           set -euo pipefail

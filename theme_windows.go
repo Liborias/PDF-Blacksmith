@@ -14,6 +14,9 @@ const (
 	wmDrawItem     = 0x002b
 	wmCtlColorEdit = 0x0133
 	wmCtlColorList = 0x0134
+	wmCtlColorButton = 0x0135
+	// Buffer only the properties pane and its help popup, never the PDF canvas.
+	wsExPanelComposited = 0x02000000
 	wmCtlColorText = 0x0138
 	bsOwnerDraw    = 0x000b
 )
@@ -73,7 +76,8 @@ func makeBrush(color paletteColor) uintptr {
 }
 
 func invalidate(hwnd uintptr) {
-	winInvalidate.Call(hwnd, 0, 0)
+	// InvalidateRect(NULL, ...) would invalidate every window on the desktop.
+	if hwnd != 0 { winInvalidate.Call(hwnd, 0, 0) }
 }
 
 func fillColor(dc uintptr, bounds rect, color paletteColor) {
@@ -155,7 +159,7 @@ func (a *app) applyPalette() {
 		brush *uintptr
 		color paletteColor
 	}{
-		{&a.canvasBrush, canvasColor}, {&a.panelBrush, panelColor}, {&a.inputBrush, inputColor},
+		{&a.titleBrush, titleColor}, {&a.canvasBrush, canvasColor}, {&a.panelBrush, panelColor}, {&a.inputBrush, inputColor},
 	} {
 		if brush := makeBrush(entry.color); brush != 0 {
 			old := *entry.brush
@@ -231,6 +235,27 @@ func (a *app) paint(hwnd uintptr) {
 }
 
 func (a *app) colorControl(msg uint32, dc, handle uintptr) uintptr {
+	// Even owner-drawn buttons can request their background before WM_DRAWITEM.
+	// Keep the brush and the DC background in sync during focus and layout changes.
+	if msg == wmCtlColorButton {
+		color, brush := canvasColor, a.canvasBrush
+		if a.panelButtons[handle] || handle == a.home.back {
+			color, brush = panelColor, a.panelBrush
+		} else if handle == a.modeSwitch || handle == a.tabList {
+			color, brush = titleColor, a.titleBrush
+		} else {
+			for _, control := range a.commandBar.controls {
+				if handle == control.handle {
+					color, brush = titleColor, a.titleBrush
+					break
+				}
+			}
+		}
+		gdiTextColor.Call(dc, textColor.win())
+		gdiBkColor.Call(dc, color.win())
+		gdiBkMode.Call(dc, 1)
+		return brush
+	}
 	if a.propertyEdits[handle] {
 		ink := textColor
 		if enabled, _, _ := user32.NewProc("IsWindowEnabled").Call(handle); enabled == 0 {
@@ -264,8 +289,10 @@ func (a *app) colorControl(msg uint32, dc, handle uintptr) uintptr {
 	}
 	gdiBkMode.Call(dc, 1)
 	if a.panelLabels[handle] {
+		gdiBkColor.Call(dc, panelColor.win())
 		return a.panelBrush
 	}
+	gdiBkColor.Call(dc, canvasColor.win())
 	return a.canvasBrush
 }
 
@@ -356,7 +383,7 @@ func (a *app) drawButton(item *buttonDraw) bool {
 }
 
 func (a *app) disposeTheme() {
-	for _, object := range []uintptr{a.canvasBrush, a.panelBrush, a.inputBrush, a.normalFont, a.titleFont, a.labelFont, a.railFont} {
+	for _, object := range []uintptr{a.titleBrush, a.canvasBrush, a.panelBrush, a.inputBrush, a.normalFont, a.titleFont, a.labelFont, a.railFont} {
 		if object != 0 {
 			gdiDelete.Call(object)
 		}

@@ -18,7 +18,7 @@ func (a *app) togglePropertyHelp(anchor uintptr, section *propertySection) {
 	}
 	a.hidePropertyHelp(false)
 	if help.handle == 0 {
-		help.handle, _, _ = createWindow.Call(0, uintptr(unsafe.Pointer(wideString("PDFBlaksmithSidebar"))), 0,
+		help.handle, _, _ = createWindow.Call(wsExPanelComposited, uintptr(unsafe.Pointer(wideString("PDFBlaksmithSidebar"))), 0,
 			wsChild|0x06000000, 0, 0, 1, 1, a.window, 0, a.instance, 0)
 		if help.handle == 0 {
 			return
@@ -56,7 +56,7 @@ func (a *app) hidePropertyHelp(restoreFocus bool) {
 		return
 	}
 	help.anchor = 0
-	showControl(help.handle, false)
+	a.hideFileMenuSurface(help.handle)
 	if a.tooltip != 0 {
 		sendMessage.Call(a.tooltip, 0x0401, 1, 0)
 	}
@@ -138,12 +138,13 @@ func (a *app) updatePropertyHelp() {
 		return
 	}
 	height = box.bottom-box.top
+	// Arrange the text and scroll bar before exposing the new popup.
+	pane.arrange(rect{int32(pad), int32(pad), int32(width-pad), int32(height-pad)}, true)
 	if shown, _, _ := user32.NewProc("SetWindowPos").Call(help.handle, 0, uintptr(box.left), uintptr(box.top), uintptr(width), uintptr(height), 0x0050); shown == 0 {
 		a.hidePropertyHelp(false)
 		return
 	}
-	pane.arrange(rect{int32(pad), int32(pad), int32(width-pad), int32(height-pad)}, true)
-	user32.NewProc("RedrawWindow").Call(help.handle, 0, 0, 0x0185)
+	user32.NewProc("RedrawWindow").Call(help.handle, 0, 0, menuRedrawFlags)
 }
 
 func (a *app) propertyHelpInput(msg *winMessage) bool {
