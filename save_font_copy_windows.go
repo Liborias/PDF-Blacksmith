@@ -16,6 +16,7 @@ const (
 
 type subsetQuestion struct {
 	rows []saveFontRow
+	overview bool
 	answer chan fontDecision
 }
 
@@ -44,6 +45,7 @@ func (a *app) subsetCurrent(job *subsetJob) bool {
 func (a *app) chooseSubsetCopy() {
 	base := a.view.path
 	suffix := "-subset.pdf"
+	if a.saveAs.scope==usedFamilies { suffix="-family.pdf" }
 	if a.saveAs.scope==usedFaces { suffix="-full.pdf" }
 	a.startSubsetCopy(func() string {
 		return a.fileDialog(pdfFilter, strings.TrimSuffix(base,filepath.Ext(base))+suffix,"pdf",true)
@@ -87,8 +89,8 @@ func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
 	}
 	hwnd := a.window
 	a.launchJob(func() response {
-		return prepareSubset(job.ctx,command,req,dir,key.locale,job.scope,func(rows []saveFontRow) fontDecision {
-			q := subsetQuestion{rows,make(chan fontDecision,1)}
+		return prepareSubset(job.ctx,command,req,dir,key.locale,job.scope,func(rows []saveFontRow,overview bool) fontDecision {
+			q := subsetQuestion{rows,overview,make(chan fontDecision,1)}
 			job.questions <- q
 			if ok,_,_ := postMessage.Call(hwnd,wmSubsetQuestion,job.serial,0); ok==0 { return fontCancel }
 			select {
@@ -106,7 +108,11 @@ func (a *app) subsetQuestion(serial uintptr) {
 	case q:= <-job.questions:
 		decision := fontCancel
 		if job.ctx.Err()==nil && a.subsetCurrent(job) {
-			decision = a.confirmSaveFonts(q.rows,job.scope==usedFaces)
+			if q.overview {
+				decision = showFontDialogFor(a.window,job.key.locale,familyReport(job.key.locale,q.rows),fontDialogProc,true)
+			} else {
+				decision = a.confirmSaveFonts(q.rows,job.scope!=usedCharacters)
+			}
 			if job.ctx.Err()!=nil || !a.subsetCurrent(job) { decision=fontCancel }
 		}
 		q.answer <- decision

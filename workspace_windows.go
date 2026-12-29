@@ -1522,7 +1522,7 @@ func (a *app) finish(result response) {
 	}
 	a.busy = false
 	a.pending = request{}
-	if req.Action == "save_font_subset" || req.Action == "save_font_full" {
+	if req.Action == "save_font_subset" || req.Action == "save_font_full" || req.Action == "save_font_family" {
 		a.finishSubsetCopy(result)
 		return
 	}

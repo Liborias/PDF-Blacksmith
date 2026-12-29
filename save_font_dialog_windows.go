@@ -58,10 +58,24 @@ func fontDialogMessage(hwnd, msg, wp, lp uintptr) uintptr {
 
 // Standard Win32 DLGTEMPLATE in dialog units. Keep the report scrollable
 // and separate from the fixed warning and acknowledgement.
-func fontDialogTemplate(l uiLocale) []uint16 {
+func familyReport(l uiLocale, rows []saveFontRow) string {
+	var lines []string
+	for _,row:=range rows {
+		usage:=l.text("win32.Family.Unused")
+		if row.Used { usage=l.text("win32.FontCheck.Used") }
+		lines=append(lines,fontLabel(row.Family)+" · "+row.title()+" – "+usage+" – "+row.Full.label(l))
+	}
+	return strings.Join(lines,"\r\n")
+}
+
+func fontDialogTemplate(l uiLocale) []uint16 { return fontDialogTemplateFor(l,false) }
+
+func fontDialogTemplateFor(l uiLocale,overview bool) []uint16 {
+	prefix:="win32.FontCheck."
+	if overview { prefix="win32.Family." }
 	data := []uint16{0x08c0,0x80c8,0,0,6,0,0,310,222,0,0}
 	str := func(s string) { data = append(append(data, utf16.Encode([]rune(s))...),0) }
-	str(l.text("win32.FontCheck.Title"))
+	str(l.text(uiMessage(prefix+"Title")))
 	data = append(data, 9)
 	str("Segoe UI")
 	add := func(style uint32, x,y,w,h,id,class uint16, label string) {
@@ -71,17 +85,21 @@ func fontDialogTemplate(l uiLocale) []uint16 {
 		str(label)
 		data = append(data,0)
 	}
-	add(0x80,10,9,290,38,0xffff,0x82,l.text("win32.FontCheck.Notice"))
+	add(0x80,10,9,290,38,0xffff,0x82,l.text(uiMessage(prefix+"Notice")))
 	add(0x00a10844,10,49,290,99,fontListID,0x81,"")
-	add(0x12003,10,154,290,29,fontAckID,0x80,l.text("win32.FontCheck.Consent"))
+	add(0x12003,10,154,290,29,fontAckID,0x80,l.text(uiMessage(prefix+"Consent")))
 	add(0x10001,10,192,93,21,fontEditID,0x80,l.text("win32.FontCheck.Edit"))
 	add(0x10000,110,192,83,21,2,0x80,l.text("win32.FontCheck.Cancel"))
-	add(0x08010000,200,192,100,21,fontProceedID,0x80,l.text("win32.FontCheck.Proceed"))
+	add(0x08010000,200,192,100,21,fontProceedID,0x80,l.text(uiMessage(prefix+"Proceed")))
 	return data
 }
 
 func showFontDialog(owner uintptr, l uiLocale, report string, proc uintptr) fontDecision {
-	template := fontDialogTemplate(l)
+	return showFontDialogFor(owner,l,report,proc,false)
+}
+
+func showFontDialogFor(owner uintptr, l uiLocale, report string, proc uintptr,overview bool) fontDecision {
+	template := fontDialogTemplateFor(l,overview)
 	value := wideString(report)
 	result, _, _ := user32.NewProc("DialogBoxIndirectParamW").Call(0,
 		uintptr(unsafe.Pointer(&template[0])), owner, proc, uintptr(unsafe.Pointer(value)))

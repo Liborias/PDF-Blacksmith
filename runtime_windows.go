@@ -28,6 +28,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+	FamilyFaces []string `json:"family_faces,omitempty"`
 	FontScope string `json:"font_scope,omitempty"`
 	CancelFile string `json:"cancel_file,omitempty"`
  PrintPlan json.RawMessage `json:"print_plan,omitempty"`

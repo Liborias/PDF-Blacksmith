@@ -224,7 +224,10 @@ def plan(document, scope, *, editable=True, family_faces=None, sources=None):
     states = {r["status"] for r in entries}
     blockers = warnings - {"local_scan_incomplete"} if scope != "family" else warnings
     status = "blocked" if blockers or "blocked" in states else "confirm" if "confirm" in states else "ready"
-    return dict(scope=scope, editable=editable, status=status, entries=entries, warnings=sorted(warnings))
+    result = dict(scope=scope, editable=editable, status=status, entries=entries, warnings=sorted(warnings))
+    if scope == "family":
+        result["available_faces"] = sorted((available | names) - {""})
+    return result
 
 
 def bind_plan(result, digest):

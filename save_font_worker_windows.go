@@ -15,7 +15,8 @@ type subsetPlan struct {
 	Scope saveEmbedding
 	ID string `json:"plan_id"`
 	Status string
-	Entries []struct { Name, Status string; Reasons []string }
+	AvailableFaces []string `json:"available_faces"`
+	Entries []struct { Name, Status, Family string; Unused bool; Reasons []string }
 	Warnings []string
 }
 
@@ -62,7 +63,9 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 		}
 	}()
 	send, read := json.NewEncoder(in), json.NewDecoder(out)
-	if send.Encode(map[string]string{"action":"save_font_"+string(plan.Scope), "input":input, "output":output, "font_plan_id":plan.ID}) != nil { return failed }
+	payload := map[string]any{"action":"save_font_"+string(plan.Scope), "input":input, "output":output, "font_plan_id":plan.ID}
+	if plan.Scope==usedFamilies { payload["family_faces"]=plan.AvailableFaces }
+	if send.Encode(payload) != nil { return failed }
 	var reply subsetReply
 	if read.Decode(&reply) != nil { return failed }
 	decision := fontProceed
@@ -76,7 +79,7 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 			for _, item := range reply.Issues {
 				row := saveFontRow{Name:item.Name}
 				status := saveFontStatus{Status:"confirm", Reasons:item.Reasons}
-				if plan.Scope==usedFaces { row.Full=status } else { row.Subset=status }
+				if plan.Scope!=usedCharacters { row.Full=status } else { row.Subset=status }
 				rows = append(rows,row)
 			}
 			decision = ask(rows)
@@ -116,7 +119,7 @@ func (p *subsetPlan) blocked(l uiLocale) string {
 	return strings.Join(lines,"\n")
 }
 
-func prepareSubset(ctx context.Context, command subsetCommand, req request, dir string, l uiLocale, scope saveEmbedding, ask func([]saveFontRow) fontDecision) response {
+func prepareSubset(ctx context.Context, command subsetCommand, req request, dir string, l uiLocale, scope saveEmbedding, ask func([]saveFontRow,bool) fontDecision) response {
 	run := func(job request) response {
 		cmd, err := command(ctx)
 		if err != nil { return operationError(err.Error()) }
@@ -135,13 +138,35 @@ func prepareSubset(ctx context.Context, command subsetCommand, req request, dir 
 	if result.Status!="ok" { return result }
 	if result.View==nil { return failed }
 	plan := result.View.FontPlan
+	if scope==usedFamilies && plan!=nil && len(plan.AvailableFaces)>0 {
+		// Discovery alone never authorizes writing. Bind the exact list to a new plan.
+		result=run(request{Action:"save_font_plan",Input:source,FontScope:string(scope),FamilyFaces:plan.AvailableFaces})
+		if result.Status!="ok" { return result }
+		if result.View==nil { return failed }
+		plan=result.View.FontPlan
+	}
 	if plan==nil || !scope.writesCopy() || plan.Scope!=scope || plan.ID=="" || len(plan.Entries)==0 || (plan.Status!="ready" && plan.Status!="confirm") {
 		return operationError(plan.blocked(l))
+	}
+	if scope==usedFamilies {
+		if len(plan.AvailableFaces)==0 { return failed }
+		var rows []saveFontRow
+		for _,entry:=range plan.Entries {
+			status:=entry.Status
+			if status=="ready" { status="candidate" }
+			rows=append(rows,saveFontRow{Name:entry.Name,Family:entry.Family,Used:!entry.Unused,
+				Full:saveFontStatus{Status:status,Reasons:entry.Reasons}})
+		}
+		switch ask(rows,true) {
+		case fontProceed:
+		case fontEdit: return response{Status:"edit"}
+		default: return response{Status:"cancel"}
+		}
 	}
 	cmd, err := command(ctx,"--font-"+string(scope))
 	if err!=nil { return failed }
 	pending := filepath.Join(dir,"verified.pdf")
-	result = runSubsetWriter(cmd,source,pending,plan,ask)
+	result = runSubsetWriter(cmd,source,pending,plan,func(rows []saveFontRow) fontDecision { return ask(rows,false) })
 	if result.Status!="ok" { return result }
 	after, err := subsetHash(req.Input)
 	if err!=nil || before!=after { return failed }
