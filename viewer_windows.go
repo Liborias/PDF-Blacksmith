@@ -344,6 +344,7 @@ func emptyDocument() documentContent {
 }
 
 type documentView struct {
+	readingSelection readingSelection
  guideSelection layoutGuideSelection // transient reader-role selection
 	pageContextMask uint8
 	documentContent
@@ -630,6 +631,7 @@ func (v *documentView) resetDocumentForSwitch() {
 }
 
 func (v *documentView) resetDocumentState(updateList bool) {
+	v.readingSelection = readingSelection{}
 	if v.pageDrag.guardPrimary { v.endPageDrag() }
 	v.resetSearch()
 	v.app.clearTextSelection()
@@ -1087,7 +1089,7 @@ func (v *documentView) key(key uintptr) bool {
     if v.overview {
         return v.overviewKey(key)
     }
-    if v.canvasNudgeKey(key) {
+    if !v.app.readOnly && v.canvasNudgeKey(key) {
         return true
     }
     _, height := v.viewportSize()
@@ -1179,7 +1181,7 @@ func (v *documentView) pointer(msg uint32, param uintptr) bool {
 		if v.dragging {
 			v.dragging = false
 			user32.NewProc("ReleaseCapture").Call()
-			if !panning && !v.dragMoved && max(absTextDrag(x-v.dragStart.x), absTextDrag(y-v.dragStart.y)) <= int32(v.app.scale(3)) {
+			if !v.app.readOnly && !panning && !v.dragMoved && max(absTextDrag(x-v.dragStart.x), absTextDrag(y-v.dragStart.y)) <= int32(v.app.scale(3)) {
 				v.selectionClick(x, y, false)
 			}
 			return true
@@ -1898,6 +1900,7 @@ func (v *documentView) undo() {
 }
 
 func (v *documentView) command(id, notification int) bool {
+	if v.app.readOnly && !readerAllows(id) { return true }
 	if v.bookmarkCommand(id, notification) || v.searchCommand(id, notification) {
 		return true
 	}
@@ -2073,6 +2076,9 @@ func (v *documentView) paintCanvas(dc uintptr) {
 			v.paintLayoutGrid(dc, bounds, v.pageDimensions(number, v.box()))
 		}
 		v.paintSearchHighlights(dc, number, bounds)
+		if v.hasReadingSelection() && v.readingSelection.pick.source == number {
+			paintTextSelectionTint(dc, bounds, v.readingSelection.bounds, v.readingSelection.dim)
+		}
 		if !v.secondary {
 			v.app.paintTextSelection(dc, number, bounds)
 			v.app.paintObjectSelection(dc, number, bounds)

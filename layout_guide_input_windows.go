@@ -84,6 +84,7 @@ func (a *app) setGuideCursor()bool{
  return false
 }
 func (a *app) guidePointer(message uint32,param uintptr) bool {
+ if a.readOnly {return false}
  if message==0x0202&&a.layoutAids.guideClickRelease{a.layoutAids.guideClickRelease=false;return true}
  if a.guideGesture.view!=nil{
   g:=a.guideGesture

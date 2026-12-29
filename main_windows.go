@@ -106,6 +106,8 @@ type profileChoice struct {
 }
 
 type app struct {
+	readOnly, readerSelect bool
+	modeSwitch uintptr
 	home homeScreen
 	pan readerPan
 	fontPicker *fontPicker
@@ -546,7 +548,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			if wParam>>16&0xffff == 0 && a.tabCommand(int(wParam&0xffff), lParam) {
 				return 0
 			}
-			if wParam==idMagnet && lParam!=0 && lParam==a.headerControl(idMagnet) {
+			if !a.readOnly && wParam==idMagnet && lParam!=0 && lParam==a.headerControl(idMagnet) {
                 a.showMagnetMenu()
                 return 0
             }
@@ -679,7 +681,7 @@ func (a *app) drawControl(param uintptr) bool {
 	}
 	var item buttonDraw
 	copyDrawItem.Call(uintptr(unsafe.Pointer(&item)), param, unsafe.Sizeof(item))
-	return a.drawHome(&item) || a.drawGuideContextStrip(&item) || a.drawGuidePanel(&item) || a.drawExportProgress(&item) || a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
+	return a.drawWorkspaceMode(&item) || a.drawHome(&item) || a.drawGuideContextStrip(&item) || a.drawGuidePanel(&item) || a.drawExportProgress(&item) || a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
 		a.drawLayerRow(&item) || a.drawHistoryRow(&item) ||
 		(a.view != nil && (a.view.drawSearchRow(&item) || a.view.drawListRow(&item))) ||
 		(a.comparison.view != nil && a.comparison.view.drawListRow(&item))

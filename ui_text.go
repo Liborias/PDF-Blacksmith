@@ -79,6 +79,13 @@ const (
 	uiPageThumbnails       uiMessage = "ui.nahledy.stranek.b556f7214a"
 	uiRecentOpen           uiMessage = "ui.otevrit.a651bed120"
 	uiRecentOpenLocation   uiMessage = "win32.RecentOpenLocation"
+	uiModeRead uiMessage = "win32.ModeRead"
+	uiModeEdit uiMessage = "win32.ModeEdit"
+	uiModeReadHint uiMessage = "win32.ModeReadHint"
+	uiModeEditHint uiMessage = "win32.ModeEditHint"
+	uiReadPageNotes uiMessage = "win32.ReadPageNotes"
+	uiReadNoNotes uiMessage = "win32.ReadNoNotes"
+	uiReadNotesFailed uiMessage = "win32.ReadNotesFailed"
 	uiHomeStart uiMessage = "win32.HomeStart"
 	uiHomeOpen uiMessage = "win32.HomeOpen"
 	uiHomeRecent uiMessage = "win32.HomeRecent"
@@ -242,6 +249,13 @@ var win32Translations = map[uiMessage]uiTranslation{
 	uiBookmarkNameRequired: {Czech: "Zadejte název záložky.", English: "Enter a bookmark name."},
 	uiBookmarkTargetError: {Czech: "Zadejte cílovou stranu od 1 do %d.", English: "Enter a destination page from 1 to %d."},
 	uiRecentOpenLocation:   {Czech: "Otevřít umístění souboru", English: "Open file location"},
+	uiModeRead: {Czech: "Prohlížení", English: "Reading"},
+	uiModeEdit: {Czech: "Editace", English: "Editing"},
+	uiModeReadHint: {Czech: "Přepnout na prohlížení ve všech kartách", English: "Switch all tabs to reading mode"},
+	uiModeEditHint: {Czech: "Přepnout na plnou editaci ve všech kartách", English: "Switch all tabs to editing mode"},
+	uiReadPageNotes: {Czech: "Poznámky na této stránce", English: "Notes on this page"},
+	uiReadNoNotes: {Czech: "Na této stránce nejsou žádné textové poznámky.", English: "There are no text notes on this page."},
+	uiReadNotesFailed: {Czech: "Poznámky se nepodařilo načíst.", English: "Could not load notes."},
 	uiHomeStart: {Czech: "Úvodní obrazovka", English: "Home"},
 	uiHomeOpen: {Czech: "Otevřít soubor", English: "Open file"},
 	uiHomeRecent: {Czech: "Nedávné soubory", English: "Recent files"},

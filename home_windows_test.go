@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"bufio"
 	"encoding/json"
 	"os"
@@ -51,7 +52,7 @@ func TestWin32HomeScreen(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", dir)
 	t.Setenv("APPDATA", dir)
 	pdf := filepath.Join(dir, "Náhled.pdf")
-	if out, err := exec.Command("python", "-c", "import pikepdf,sys; p=pikepdf.new(); p.add_blank_page(page_size=(360,180)); p.add_blank_page(page_size=(180,360)); p.save(sys.argv[1])", pdf).CombinedOutput(); err != nil {
+	if out, err := exec.Command("python", "-c", "import pikepdf,sys; p=pikepdf.new(); p.add_blank_page(page_size=(360,180)); p.add_blank_page(page_size=(180,360)); p.pages[0].obj.Annots=pikepdf.Array([pikepdf.Dictionary(Subtype=pikepdf.Name.Text, Contents='note one'),pikepdf.Dictionary(Subtype=pikepdf.Name.Widget, Contents='form data')]); p.save(sys.argv[1])", pdf).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	cmd := exec.Command("python", "-B", "-X", "utf8", script, "--reader-stream")
@@ -66,6 +67,10 @@ func TestWin32HomeScreen(t *testing.T) {
 	preview := renderHomePreview(engine, 0, pdf)
 	if preview.image == nil || preview.image.width <= preview.image.height {
 		t.Fatal("expected the landscape first page")
+	}
+	for page, expected := range []string{"note one", ""} {
+		result := engine.run(request{Action:"reader_notes", Input:pdf, View:&viewRequest{Page:page+1}})
+		if result.Status != "ok" || result.Message != expected { t.Fatalf("notes on page %d: %+v",page+1,result) }
 	}
 	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
 	old := window
@@ -100,6 +105,18 @@ func TestWin32HomeScreen(t *testing.T) {
 	a.view.path = pdf
 	a.selectDocumentTab(tab)
 	if a.home.visible || a.activeTab != tab || a.view.path != pdf { t.Fatal("active tab not restored") }
+	if a.modeSwitch == 0 || a.readOnly { t.Fatal("expected full editing at startup") }
+	a.view.zoom, a.view.scrollX, a.view.scrollY = 1.75, 12, 100
+	a.view.draft = filepath.Join(dir, "unsaved.pdf")
+	for _, reading := range []bool{true,false} {
+		sendMessage.Call(a.window, wmCommand, idWorkspaceMode, a.modeSwitch)
+		if a.readOnly != reading || a.activeTab != tab || a.view.zoom != 1.75 || a.view.scrollX != 12 || a.view.scrollY != 100 || a.view.draft == "" {
+			t.Fatalf("switch failed or changed current document: mode %v, zoom %v, scroll %v %v",a.readOnly,a.view.zoom,a.view.scrollX,a.view.scrollY)
+		}
+		_, ids := a.toolNavigationLayout()
+		if slices.Contains(ids,idMergeTab) == reading { t.Fatal("wrong tool visibility") }
+	}
+	a.view.draft = ""
 	a.removeDocumentTab(tab)
 	if !a.home.visible || len(a.tabs) != 0 { t.Fatal("closing last tab did not restore home") }
 }

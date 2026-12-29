@@ -465,6 +465,7 @@ func (v *documentView) guardPageDrag() {
 // copy source/target, never an implicit reorder of a different document.
 func (v *documentView) canReorderThumbnails() bool {
 	a := v.app
+	if a.readOnly { return false }
 	return v == a.view && !v.secondary && a.activeTab != nil && v.ready() && !a.busy && !a.full &&
 		!v.dragging && !v.selection.active() && v.contentMove.pick.source == 0 &&
 		a.pan.owner == nil && a.guideGesture.view == nil && !a.objects.pressed &&

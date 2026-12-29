@@ -9,7 +9,7 @@ import (
 // Page editing context is deliberately limited to the primary thumbnail list
 // in the page tool. Comparison and text editing keep their own input paths.
 func (a *app) thumbnailContextReady(v *documentView) bool {
-	return v != nil && v == a.view && !v.secondary && a.activeTab != nil &&
+	return !a.readOnly && v != nil && v == a.view && !v.secondary && a.activeTab != nil &&
 		!a.full && !a.busy && !a.comparisonVisible() && a.mode == idPagesTab &&
 		v.ready() && !v.pageDrag.pressed && a.inlineCurrent() == nil
 }

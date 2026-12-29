@@ -882,6 +882,29 @@ def inspect_document(src, request, *, raster=False, reader=None):
     with source as pdf:
         if not len(pdf.pages):
             raise UserError("Vstupní PDF nemá žádné strany.")
+        if action == "reader_notes":
+            page = view.get("page")
+            if type(page) is not int or not 1 <= page <= len(pdf.pages):
+                raise UserError("Vyberte existující stranu PDF.")
+            notes = []
+            for item in pdf.pages[page - 1].obj.get("/Annots", []):
+                if not isinstance(item, pikepdf.Dictionary):
+                    continue
+                if str(item.get("/Subtype")) not in {
+                    "/Text", "/FreeText", "/Highlight", "/Underline", "/StrikeOut",
+                    "/Squiggly", "/Stamp", "/Ink", "/Line", "/Square", "/Circle",
+                    "/Polygon", "/PolyLine", "/Caret",
+                }:
+                    continue
+                if int(item.get("/F", 0)) & 35:  # invisible, hidden or no-view
+                    continue
+                body = item.get("/Contents")
+                if not isinstance(body, pikepdf.String) or not str(body).strip():
+                    continue
+                author = item.get("/T")
+                prefix = str(author).strip() if isinstance(author, pikepdf.String) else ""
+                notes.append((prefix + "\n" if prefix else "") + str(body).strip())
+            return "\n\n".join(notes).replace("\x00", "")
         if action == "describe":
             return {**describe(pdf), "bookmarks": describe_bookmarks(pdf)}
         if action in ("screen", "thumbnail") and raster:
@@ -2056,6 +2079,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None):
     operation = {"transform": transform, "sign": sign, "verify": verify,
                  "preview": inspect_document, "scan": inspect_document, "describe": inspect_document,
                  "screen": inspect_document, "thumbnail": inspect_document, "print_page": inspect_document,
+                 "reader_notes": inspect_document,
                  "edit_pages": save_page_edits, "save_document": save_document,
                  "split": split_document, "ocr": ocr_document, "insert_pages": insert_document_pages,
                  "insert_probe": inspect_insertion_colors,

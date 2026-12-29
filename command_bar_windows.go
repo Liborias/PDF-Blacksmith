@@ -152,6 +152,7 @@ func (a *app) updateThemeToggleCaption() {
 }
 
 func (a *app) localizeCommandBar() {
+	a.syncWorkspaceMode()
 	a.localizeHeaderSearch()
 	for _, control := range a.commandBar.controls {
 		if control.id == idHeaderPageCount {
@@ -171,6 +172,8 @@ func (a *app) localizeCommandBar() {
 }
 
 func (a *app) buildCommandBar() {
+	a.modeSwitch = a.button(a.uiText(uiModeEdit), idWorkspaceMode, 0, 0, 1, 0x04000000)
+	watchNavigationHover(a.modeSwitch)
 	for _, button := range headerButtons {
 		caption := a.commandBarCaption(button)
 		var handle uintptr
@@ -211,6 +214,7 @@ func (a *app) layoutCommandBar() {
 	menuWidth := 0
 	local := a.comparisonLocalAvailable()
 	hideLocal := func(id int) bool {
+		if a.readOnly && !readerAllows(id) { return true }
 		if a.comparisonVisible() && (id==idSearchTab || id==idToggleLayoutGrid || id==idToggleLayoutRulers || id==idToggleLayoutGuides) {return true}
 		if !local {return false}
 		for _,action:=range comparisonLocalActions {if id==action {return true}}
@@ -362,6 +366,7 @@ func (a *app) redrawCommandBarBand() {
 }
 
 func (a *app) updateCommandBar() {
+	a.syncWorkspaceMode()
 	a.syncGroupButtons()
 	a.syncGuideVisibilityButton()
 	v := a.view
@@ -461,6 +466,7 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 			active = a.commandBar.hand
 		case idHeaderPointer, idHeaderTextCursor:
 			active = a.pointToolActive(control.id)
+			if a.readOnly { active = !a.commandBar.hand && (control.id == idHeaderTextCursor && a.readerSelect || control.id == idHeaderPointer && !a.readerSelect) }
 		case idHeaderRectangle:
 			active = !a.commandBar.hand && a.commandBar.areaMode == textRectangle
 		case idHeaderLasso:
@@ -551,6 +557,7 @@ type headerMenuItem struct {
 }
 
 func (a *app) headerMenuCommand(id int, label string, enabled, checked bool) headerMenuItem {
+	if a.readOnly && !readerAllows(id) { enabled = false }
 	return headerMenuItem{popupItem{label: label, disabled: !enabled, checked: checked}, func() {
 		if !enabled { return }
 		switch id {
@@ -626,6 +633,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idToggleTools, a.uiText(uiTools), !a.busy, a.effectiveLeftDock().showsPrimary()), "")
 		add(run(idToggleDetails, a.uiText(uiProperties), !a.busy, a.effectiveRightDock().showsPrimary()), "")
 		sep()
+		if a.readOnly { break }
 		add(run(idLayoutAids, a.uiText(uiLayoutAids), ready, ready && a.detailsTab() == idLayoutAids && a.effectiveRightDock().showsPrimary()), "i-toggle_guides")
 		add(headerMenuItem{popupItem{label:a.uiText("win32.snap.expand"),magnetMenu:true,disabled:!ready||a.activeTab==nil||v.contentMove.pick.source!=0},func(){a.trackHeaderMenu(idHeaderView,true)}},"i-snap_magnet")
 		add(run(idToggleLayoutGrid, a.uiText(layoutGridCaptionKey(a.checked(a.layoutAids.grid))), ready, ready && a.checked(a.layoutAids.grid)), "i-toggle_grid")
@@ -633,10 +641,11 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		add(run(idToggleLayoutRulers, a.uiText(rulerCaption(rulers)), ready, ready && rulers), "i-toggle_rulers")
         add(run(idToggleLayoutGuides, a.uiText(guideVisibilityCaption(v)), ready, ready && !v.guides.hidden), "i-toggle_guides")
 	case idHeaderTools:
+		add(run(idPageNotes, a.uiText(uiReadPageNotes), ready, false), "")
 		// Keep the existing native tool list and its enabled-state rules.
 		// File and View already have their own header menus.
 		for _, tab := range workspaceTabs {
-			if tab.id == idFileTab || tab.id == idBrowseTab {
+			if tab.id == idFileTab || tab.id == idBrowseTab || a.readOnly && !readerAllows(tab.id) {
 				continue
 			}
 			if tab.id == idSplitTab {
@@ -654,7 +663,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 		} {
 			start := len(entries)
 			for _, id := range group {
-				if a.headerVisible(id) {
+				if a.headerVisible(id) || a.readOnly && !readerAllows(id) {
 					continue
 				}
 				for _, control := range a.commandBar.controls {
@@ -684,6 +693,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 			{docCut, docCopy, docPaste},
 			{docDelete, docSelectAll},
 		}
+		if a.readOnly { groups = [][]documentCommand{{docCopy,docSelectAll}}; v = a.focusedDocumentView() }
 		for index, group := range groups {
 			if index > 0 {
 				sep()
@@ -696,6 +706,7 @@ func (a *app) headerMenuEntries(id int) ([]headerMenuItem, []string) {
 				}, documentCommandIcon(action))
 			}
 		}
+		if a.readOnly { break }
 		sep()
 		add(run(idToggleHistoryPanel,a.uiText(uiHistoryPanelTitle),ready && !a.busy,a.selectedRightAuxiliary()==auxiliaryHistory),"i-history")
 	case idHeaderHelp:
@@ -854,6 +865,14 @@ func (a *app) canUseHeaderSelection() bool {
 }
 
 func (a *app) setHeaderSelection(id int) {
+	if a.readOnly {
+		if !a.canUseHeaderSelection() || !readerAllows(id) { return }
+		a.readerSelect = id == idHeaderTextCursor
+		a.setHandTool(id == idHeaderHand && !a.commandBar.hand)
+		setFocus.Call(a.window)
+		a.updateCommandBar()
+		return
+	}
 	if !a.canUseHeaderSelection() || a.pointToolActive(id) && (a.mode == idObjectsTab || a.mode == idTextTab && a.textTool.mode == textObject) {
 		return
 	}

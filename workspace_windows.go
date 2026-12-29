@@ -445,6 +445,7 @@ func (a *app) revealToolDocks(id int,source toolActivationSource) {
 }
 
 func (a *app) activateFrom(id int,source toolActivationSource) {
+	if a.readOnly && !readerAllows(id) { return }
 	if a.mode == idTextTab && id != idTextTab && a.saveInlineBeforeToolChange(func() { a.activateFrom(id,source) }) {
 		return
 	}
@@ -1001,6 +1002,9 @@ func (a *app) loadDocument(path, password string, info os.FileInfo) {
 }
 
 func (a *app) command(id, notification int) {
+	if notification == 0 && id == idWorkspaceMode { a.switchWorkspaceMode(); return }
+	if notification == 0 && id == idPageNotes { a.readPageNotes(); return }
+	if a.readOnly && !readerAllows(id) { return }
  if notification==0 && a.magnetCommand(id){return}
  if a.guideContextStripCommand(id,notification){return}
  if a.guidePanelCommand(id,notification){return}
@@ -1342,7 +1346,7 @@ func (a *app) updateActions() {
 		a.syncSearchAuxiliary()
 		a.layout()
 	}
-	setEnabled(a.detailButtons[idPagesTab], documentReady)
+	setEnabled(a.detailButtons[idPagesTab], documentReady && !a.readOnly)
 	a.updateRecentActions()
 	ready := !a.busy && documentReady
 	for _, tab := range a.tabs {
@@ -1441,6 +1445,12 @@ func (a *app) run(req request) bool {
 }
 
 func (a *app) beginJob(req request, status string) bool {
+	if a.readOnly {
+		switch req.Action {
+		case "text_edit", "object_edit", "ocr", "insert_pages", "merge", "split", "sign", "transform":
+			return false
+		}
+	}
 	if a.busy {
 		return false
 	}
@@ -1498,6 +1508,15 @@ func (a *app) finish(result response) {
 	}
 	a.busy = false
 	a.pending = request{}
+	if req.Action == "reader_notes" {
+		a.updateActions()
+		a.view.schedule()
+		a.reportStatus("")
+		if result.Status != "ok" { a.report(a.uiText(uiReadNotesFailed)); return }
+		if result.Message == "" { result.Message = a.uiText(uiReadNoNotes) }
+		notice(a.window, a.uiText(uiReadPageNotes)+"\r\n\r\n"+result.Message, 0x40)
+		return
+	}
 	if req.Action == "split_name_import" {
 		a.finishSplitNamesImport(result)
 		a.updateActions()
@@ -1806,11 +1825,17 @@ func (a *app) handleInput(msg *winMessage) bool {
 		}
 		return true
 	}
-	if a.magnetShortcut(msg){return true}
+	if !a.readOnly && a.magnetShortcut(msg){return true}
 	if a.guideInspectorEscape(msg){return true}
 	if a.footerPageInput(msg) { return true }
 	if msg.wParam==0x0d && a.comparisonSearchChanged(msg.window) {return true}
-	if a.layerOrderKey(msg) || a.groupKey(msg) || a.layerKey(msg) {
+	if !a.readOnly && (a.layerOrderKey(msg) || a.groupKey(msg) || a.layerKey(msg)) {
+		return true
+	}
+	if msg.wParam == 0x1b && a.readOnly && a.focusedDocumentView().hasReadingSelection() {
+		v := a.focusedDocumentView()
+		v.readingSelection = readingSelection{}
+		v.invalidateCanvas()
 		return true
 	}
 	if msg.wParam == 0x1b && a.escapeCanvas(msg.window) {
@@ -1844,8 +1869,8 @@ func (a *app) handleInput(msg *winMessage) bool {
 			return true
 		}
 	}
-	if a.guideCanvasDelete(msg){return true}
-	if a.objectKey(msg) || a.textKey(msg) || a.documentKey(msg) {
+	if !a.readOnly && a.guideCanvasDelete(msg){return true}
+	if !a.readOnly && (a.objectKey(msg) || a.textKey(msg)) || a.documentKey(msg) {
 		return true
 	}
 	if msg.wParam == 0x0d && a.mode == idTextTab && a.textTool.inline.visible && !a.busy {

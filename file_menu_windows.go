@@ -36,6 +36,7 @@ var fileOptions = []fileOption{
 }
 
 func (a *app) fileOptionEnabled(option int) bool {
+	if a.readOnly && !readerAllows(option) { return false }
 	if a.busy {
 		return false
 	}

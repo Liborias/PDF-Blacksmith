@@ -178,7 +178,7 @@ func (a *app) documentKey(msg *winMessage) bool {
 		return true
 	}
 	if ctrl&0x8000 == 0 {
-		if !inline && !a.busy && !a.full && a.view.ready() && !a.focusedDocumentView().overview {
+		if !a.readOnly && !inline && !a.busy && !a.full && a.view.ready() && !a.focusedDocumentView().overview {
 			if a.mode == idObjectsTab {
 				if id := map[uintptr]int{'V': idObjectPoint, 'M': idObjectRectangle, 'L': idObjectLasso}[msg.wParam]; id != 0 {
 					return a.objectCommand(id, 0)
@@ -231,7 +231,7 @@ func (a *app) documentMouseContext(msg *winMessage) bool {
 	if !contains(v.viewport, p.x, p.y) {
 		return false
 	}
-	if msg.wParam&3==0 && a.guideMouseContext(v,p) {return true}
+	if !a.readOnly && msg.wParam&3==0 && a.guideMouseContext(v,p) {return true}
 	if v == a.view && a.mode == idTextTab && a.inlineFrameAt(v.textAt(p.x, p.y)) >= 0 && !a.inlineDirty() && a.textGroupAction(false) == nil {
 		a.editFrameAt(v.textAt(p.x, p.y))
 		a.trackDocumentContext(v, p, a.inlineCurrent() != nil)
@@ -258,6 +258,7 @@ func (a *app) trackDocumentContext(v *documentView, pos point, editing bool) {
 	} else if v == a.view && a.mode == idObjectsTab {
 		groups[0] = []documentCommand{docUndo, docCopy, docPaste, docDuplicate, docDelete}
 	}
+	if a.readOnly { groups[0] = []documentCommand{docCopy,docSelectAll} }
 	var commands []documentCommand
 	var items []popupItem
 	var icons []string
@@ -279,12 +280,22 @@ func (a *app) trackDocumentContext(v *documentView, pos point, editing bool) {
 		}
 	}
 	user32.NewProc("ClientToScreen").Call(a.window, uintptr(unsafe.Pointer(&pos)))
+	if a.readOnly {
+		if index := a.trackPopupAt(pos, width, items, icons...); index >= 0 && index < len(commands) {
+			a.doDocumentCommand(v, commands[index], false)
+		}
+		return
+	}
 	if index := a.groupPopup(v, false, pos, width, items, icons...); index >= 0 {
 		a.doDocumentCommand(v, commands[index], editing)
 	}
 }
 
 func (a *app) canDocumentCommand(v *documentView, command documentCommand, editing bool) bool {
+	if a.readOnly {
+		if editing || !readerAllowsDocument(command) { return false }
+		if command == docCopy { return !a.busy && v.hasReadingSelection() }
+	}
 	if a.busy {
 		return false
 	}
@@ -338,6 +349,18 @@ func (a *app) canDocumentCommand(v *documentView, command documentCommand, editi
 func (a *app) doDocumentCommand(v *documentView, command documentCommand, editing bool) {
 	if !a.canDocumentCommand(v, command, editing) {
 		return
+	}
+	if a.readOnly {
+		switch command {
+		case docCopy:
+			a.copyClipboardText(v.readingSelection.value)
+			return
+		case docSelectAll:
+			if v.overview { v.selectAllOverviewPages(); return }
+			v.dispatchCanvasSelection(textSelection{source:v.order[v.page], mode:textRectangle, box:v.box(),
+				polygon:rectangleSelection(textPoint{}, textPoint{1,1})})
+			return
+		}
 	}
 	if !editing && v == a.view && a.mode == idObjectsTab {
 		if id := map[documentCommand]int{docCopy: idObjectCopy, docPaste: idObjectPaste,

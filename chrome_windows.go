@@ -49,6 +49,12 @@ func (a *app) headerHistoryBounds(index int) (rect, bool) {
 func (a *app) layoutDocumentTabs() {
 	d := a.scale
 	_, tabsLeft := headerHistoryLayout(a.headerBrand, headerHeight)
+	if a.modeSwitch != 0 {
+		r := a.workspaceModeBounds()
+		place(a.modeSwitch, int(r.left), int(r.top), int(r.right-r.left), int(r.bottom-r.top))
+		showControl(a.modeSwitch, !a.full && int(r.right) < a.windowButtonStart)
+		tabsLeft += 131
+	}
 	left, right := d(tabsLeft), a.windowButtonStart-d(4)
 	widths := make([]int, len(a.tabs))
 	names := make(map[string]int, len(a.tabs))
@@ -358,6 +364,7 @@ func (a *app) hitTest(hwnd, param uintptr) uintptr {
 		}
 	}
 	if y < a.scale(headerHeight) && x < a.windowButtonStart && !contains(a.tabBounds, pos.x, pos.y) {
+		if a.modeSwitch != 0 && !a.full && contains(a.workspaceModeBounds(), pos.x, pos.y) { return 1 }
 		for index := range a.historyButtons {
 			if bounds, show := a.headerHistoryBounds(index); show && contains(bounds, pos.x, pos.y) {
 				return 1

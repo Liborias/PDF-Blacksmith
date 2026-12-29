@@ -236,6 +236,7 @@ func (v *documentView) finishNativeText(job readerJob) {
 		pick, p.next = p.next, textSelection{}
 	}
 	if job.result.Status != "ok" || job.result.View == nil || job.result.View.TextPage == nil {
+		if v.app.readOnly { return }
             if pick.moved != nil {
                 v.cancelCanvasSelectionProbe()
                 return
@@ -263,6 +264,17 @@ func (v *documentView) finishNativeText(job readerJob) {
 
 func (a *app) matchTextSelection(v *documentView, model *textPage, pick textSelection) {
 	if pick.tool != a.mode || pick.generation != v.generation {
+		return
+	}
+	if a.readOnly {
+		glyphs, dim, rotation := v.nativeTextGeometry(model, pick)
+		if dim[0] <= 0 || dim[1] <= 0 { return }
+		if pick.region() {
+			v.setReadingSelection(pick, layoutText(glyphsInRegion(glyphs, dim, pick)), dim)
+		} else {
+			flow, _ := textAtPoint(model, glyphs, dim, rotation, pick)
+			v.setReadingSelection(pick, flow, dim)
+		}
 		return
 	}
     if pick.moved != nil {

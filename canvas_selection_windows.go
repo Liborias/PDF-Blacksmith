@@ -77,6 +77,13 @@ func (v *documentView) selectCanvasPoint(pick textSelection, paragraph bool) {
 
 func (v *documentView) dispatchCanvasSelection(pick textSelection) {
 	a := v.app
+	if a.readOnly {
+		if pick.source == 0 { return }
+		pick.tool, pick.generation = a.mode, v.generation
+		pick.combined, pick.automatic, pick.insertPoint = false, false, false
+		v.requestNativeText(pick)
+		return
+	}
 	position := a.selectionPagePosition(v, pick.source)
 	target := a.activeTab
 	if v.secondary {
@@ -187,6 +194,17 @@ func (v *documentView) canvasRegionMode() (int, bool) {
 
 func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 	a := v.app
+	if a.readOnly {
+		if v.selection.active() { return v.continueCanvasSelection(message,x,y) }
+		if !a.readerSelect || a.busy || !v.ready() || keyDown(0x20) ||
+			(message != 0x0201 && message != 0x0203) || !contains(v.viewport,x,y) { return false }
+		pick := v.textAt(x,y)
+		if pick.source == 0 { return false }
+		v.cancelCanvasSelectionProbe()
+		v.readingSelection = readingSelection{}
+		v.beginCanvasSelection(pick, point{x,y}, textRectangle, 0x0202)
+		return true
+	}
 	if !v.secondary && v.contentMove.settling && !a.busy &&
 		(message == 0x0201 || message == 0x0203 || message == 0x0207) {
 		v.cancelCanvasContentMove()

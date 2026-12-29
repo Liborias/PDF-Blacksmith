@@ -60,6 +60,11 @@ func (a *app) selectedRightAuxiliary() auxiliaryPanel {
 }
 
 func (a *app) visibleRightAuxiliary() auxiliaryPanel {
+	if a.readOnly {
+		panel := a.rightAux.panel
+		if a.comparisonVisible() { panel = a.comparison.right.visible(a.docksTemporarilyCollapsed,a.layoutAids.temporary) }
+		if panel == auxiliaryLayers || panel == auxiliaryHistory { return auxiliaryNone }
+	}
 	if a.full || a.effectiveRightDock().collapsed || !a.view.ready() {
 		return auxiliaryNone
 	}
@@ -263,7 +268,7 @@ func (a *app) layoutPropertiesSidebar() {
 		if viewOptionsVisible {
 			place(button, x+d(16)+index*(gridWidth+d(8)), top+d(39), gridWidth, d(30))
 		}
-		showControl(button, viewOptionsVisible)
+		showControl(button, viewOptionsVisible && (!a.readOnly || readerAllows(id)))
 		invalidate(button)
 	}
 	if detailsVisible {
@@ -310,6 +315,10 @@ func (a *app) layoutRail(rail rect, group uintptr, dock dockVisibility, auxiliar
 	invalidate(group)
 	y += d(36)
 	for index, handle := range auxiliary {
+		if a.readOnly && (handle == a.layers.toggle || handle == a.historyPanel.toggle) {
+			showControl(handle, false)
+			continue
+		}
 		show := visible && !dock.collapsed && auxiliaryAvailable
 		if show {
 			height := max(d(71), a.captionWidth(getText(handle), a.labelFont)+d(28))
@@ -559,7 +568,7 @@ func (a *app) auxiliaryEarIcon(handle uintptr) string {
 func (a *app) toolNavigationLayout() (toolNavigationPlan, []int) {
 	var ids, groups []int
 	for _, tab := range workspaceTabs {
-		if tab.needsPDF && !a.documentTools {
+		if a.readOnly && !readerAllows(tab.id) || tab.needsPDF && !a.documentTools {
 			continue
 		}
 		ids = append(ids,tab.id)

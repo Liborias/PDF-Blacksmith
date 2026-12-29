@@ -157,7 +157,7 @@ func (v *documentView) bookmarkHasChildren(index int) bool {
 
 func (v *documentView) updateBookmarkActions() {
 	panel := &v.bookmarkPanel
-	ready := v.ready() && !v.app.busy
+	ready := v.ready() && !v.app.busy && !v.app.readOnly
 	selected := panel.selected >= 0 && panel.selected < len(v.bookmarks)
 	editing := ready && (selected || panel.creating)
 	setEnabled(panel.add, ready)
@@ -398,6 +398,7 @@ func (v *documentView) editBookmark() {
 }
 
 func (v *documentView) bookmarkCommand(id, notification int) bool {
+	if v.app.readOnly && !readerAllows(id) { return true }
 	if id < idBookmarkList || id > idBookmarkUndo {
 		return false
 	}

@@ -118,6 +118,9 @@ func (a *app) selectDocumentTab(tab *documentTab) {
 		v.documentContent = tab.content
 		tab.content = documentContent{}
 		a.tool, a.mode = tab.tool, tab.mode
+		if a.readOnly && (!readerAllows(a.tool) || !readerAllows(a.mode)) {
+			a.tool, a.mode = idBrowseTab, idBrowseTab
+		}
 		chooseCombo(v.screenBox, tab.screenBox)
 		chooseCombo(v.proofBox, tab.proofBox)
 		chooseCombo(v.proof, tab.profile)
