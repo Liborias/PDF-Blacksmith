@@ -97,7 +97,9 @@ f.save(sys.argv[1])`
 		setText(q.edit, "Arial")
 		row := slices.Index(q.matches, slices.Index(p.fontKeys, face)) - q.bar.position
 		if row < 0 || row >= q.visible { t.Fatal("missing face", face, q.matches) }
+		t.Log("before", q.choice.index, q.choice.placeholder, e.visible, e.pristine, e.loading, a.busy, a.inlineStyle(), e.metric.runs)
 		sendMessage.Call(q.hwnd, 0x201, 0, uintptr(q.top+row*q.row+2)<<16)
+		t.Log("after", q.choice.index, q.choice.placeholder, e.visible, e.pristine, e.loading, a.busy, a.inlineStyle(), e.metric.runs, a.nativeInlineRuns(e.value()))
 		runs := a.inlineRuns(e.value())
 		if a.fontPicker != nil || len(runs) != 1 || runs[0].Font != face || e.value() != e.original {
 			t.Fatal("replacement", runs, a.inlineStyle())

@@ -364,6 +364,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		return
 	}
 	style := a.inlineStyle()
+	println("change",style.font)
 	var edited uintptr
 	var baselineShift float64
 	var horizontalScale float64
@@ -445,6 +446,7 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		e.metric.scaled = true
 		a.syncMetricScale()
 	}
+	println("patch",change.Font)
 	a.syncInlineControls(edited)
 	a.updateHistoryButtons()
 }
