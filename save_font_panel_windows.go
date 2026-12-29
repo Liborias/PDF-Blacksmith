@@ -86,7 +86,9 @@ func (r saveFontRow) title() string {
 func (report *saveFontReport) summary(l uiLocale) string {
 	lines := []string{l.text("win32.FontCheck.Scope")}
 	if len(report.Checks)>0 {
-		for _,entry:=range report.Checks {
+		used:=make([]saveFontRow,0,len(report.Fonts))
+		for _,row:=range report.Fonts { if row.Used {used=append(used,row)} }
+		for i,entry:=range report.Checks {
 			status:=saveFontStatus{Status:entry.Status,Reasons:entry.Reasons}
 			prefix:=""
 			switch entry.Status {
@@ -96,7 +98,17 @@ func (report *saveFontReport) summary(l uiLocale) string {
 			}
 			usage:=l.text("win32.FontCheck.Used")
 			if entry.Unused {usage=l.text("win32.Family.Unused")}
-			lines=append(lines,"",fontLabel(entry.Name)+" · "+usage,l.text("win32.FontCheck.Full")+" – "+prefix+status.label(l))
+			name:=fontLabel(entry.Name)
+			if entry.Family!="" { name=fontLabel(entry.Family)+" · "+name }
+			lines=append(lines,"",name+" · "+usage)
+			if !entry.Unused && i<len(used) && used[i].Name==entry.Name {
+				row:=used[i]
+				origin:=l.text("win32.FontCheck.External")
+				if row.Embedded {origin=l.text("win32.FontCheck.Embedded")}
+				if row.SubsetHint {origin=l.text("win32.FontCheck.SubsetHint")}
+				lines=append(lines,origin,l.text("win32.FontCheck.Subset")+" – "+row.Subset.label(l))
+			}
+			lines=append(lines,l.text("win32.FontCheck.Full")+" – "+prefix+status.label(l))
 		}
 		lines=append(lines,"",l.text("win32.Font.Advice"))
 	}

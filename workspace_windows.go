@@ -1035,6 +1035,10 @@ func (a *app) command(id, notification int) {
 		a.openChoice(choice)
 		return
 	}
+	if notification==1 && (id==idSaveOptions || id==idFontPolicy) {
+		if !a.busy {a.changeFontOptions()}
+		return
+	}
 	if a.exportColors.command(a, id, notification) || a.proofColors.command(a, id, notification) {
 		return
 	}
@@ -1125,8 +1129,6 @@ func (a *app) command(id, notification int) {
 		if notification==0 { a.clearRecentFiles() }
 	case idRecentMore:
 		a.toggleRecentFiles()
-	case idSaveOptions,idFontPolicy:
-		if notification==1 && !a.busy { a.changeFontOptions() }
 	case idSaveAsSubmit:
 		a.submitSaveAs()
 	case idSaveAsCancel:

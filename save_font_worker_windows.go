@@ -105,24 +105,11 @@ func (p *subsetPlan) blocked(l uiLocale) string {
 	if p == nil { return lines[0] }
 	for _, item := range append(p.Entries[:len(p.Entries):len(p.Entries)],p.Skipped...) {
 		if item.Status!="blocked" { continue }
-		reason := l.text("win32.Subset.Format")
-		for _, r := range item.Reasons {
-			switch r {
-			case "missing_face":
-				reason = l.text("win32.Font.Install")
-			case "unknown_identity","incomplete_face","ambiguous_face":
-				reason = l.text("win32.Options.NoFace")
-			case "version_mismatch","style_mismatch","outline_mismatch","metrics_mismatch","units_mismatch":
-				reason = l.text("win32.Options.Mismatch")
-			case "missing_reference","missing_glyph","missing_gid":
-				reason = l.text("win32.Subset.Missing")
-			case "pdf_width_mismatch","unicode_mismatch","name_mismatch","missing_unicode":
-				reason = l.text("win32.Subset.Mapping")
-			}
-		}
+		reason := (saveFontStatus{Status:"blocked",Reasons:item.Reasons}).label(l)
 		lines = append(lines,fontLabel(item.Name)+" – "+reason)
 	}
 	if len(p.Warnings)>0 { lines = append(lines,l.text("win32.FontCheck.Partial")) }
+	if p.Scope==usedFamilies || p.Scope==usedFaces {lines=append(lines,l.text("win32.Font.Advice"))}
 	return strings.Join(lines,"\n")
 }
 

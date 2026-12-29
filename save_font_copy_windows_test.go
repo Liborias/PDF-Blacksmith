@@ -56,7 +56,8 @@ func TestWin32SubsetCopy(t *testing.T) {
 	}
 	a.startSubsetCopy(func()string{return ""},command)
 	if a.busy || a.saveAs.job!=nil { t.Fatal("picker cancellation") }
-	for _,scope:=range []saveEmbedding{usedCharacters,usedFaces,usedFamilies} {
+	for test,scope:=range []saveEmbedding{usedCharacters,usedFaces,usedFamilies,usedFamilies} {
+	if test==3 { a.choices[a.saveAs.policy].selectIndex(1) }
 	a.saveAs.scope=scope
 	a.saveAs.refresh(a)
 	if getText(a.saveAs.summary)!=a.uiText(embeddingChoices[scope.index()].label) { t.Fatal("wrong summary") }

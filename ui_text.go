@@ -228,7 +228,7 @@ var win32Translations = map[uiMessage]uiTranslation{
 	"win32.Options.FamilyHelp": {Czech: "Po výběru cíle potvrďte seznam nalezených řezů včetně nepoužitých. Kopie může být výrazně větší. Licenční omezení potvrdíte zvlášť.", English: "After choosing a destination, review all detected faces, including unused ones. The copy may be much larger. License restrictions require separate confirmation."},
 	"win32.Family.Unused": {Czech: "nepoužitý řez", English: "unused face"},
 	"win32.Family.Title": {Czech: "Přehled řezů k vložení", English: "Review font faces"},
-	"win32.Family.Notice": {Czech: "Zkontrolujte vkládané a vynechané řezy. Nepoužité řezy se ukládají pro PDF Blacksmith. Seznam závisí na místních písmech.", English: "The copy includes detected faces of the families in use. Some faces may be missing locally. Unused faces are stored for editing in PDF Blacksmith."},
+	"win32.Family.Notice": {Czech: "Zkontrolujte vkládané a vynechané řezy. Nepoužité řezy se ukládají pro PDF Blacksmith. Seznam závisí na místních písmech.", English: "Review included and skipped faces. Unused faces are stored for PDF Blacksmith. The list depends on locally available fonts."},
 	"win32.Family.Consent": {Czech: "Potvrzuji seznam řezů k vložení do této kopie.", English: "I confirm the list of faces to embed in this copy."},
 	"win32.Family.Proceed": {Czech: "Pokračovat", English: "Continue"},
 	"win32.Options.Full": {Czech: "Celé použité řezy", English: "Full used font faces"},

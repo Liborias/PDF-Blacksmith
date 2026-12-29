@@ -9,7 +9,7 @@ func checkInlineOptions(t *testing.T,a *app) {
 	for i,choice:=range embeddingChoices {
 		a.choices[p.summary].selectIndex(i)
 		a.command(idSaveOptions,1)
-		if p.scope!=choice.scope { t.Fatal("wrong inline scope",p.scope) }
+		if p.scope!=choice.scope { t.Fatal("wrong inline scope",i,a.choices[p.summary].index,p.scope) }
 	}
 	p.setFamilyList(&saveFontReport{Checks:[]faceCheck{{Family:"Demo",Status:"ready"},{Family:"Second",Status:"confirm"}}})
 	a.choices[p.policy].selectIndex(2)
