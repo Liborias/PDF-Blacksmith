@@ -229,6 +229,21 @@ type app struct {
 
 var window *app
 
+func newWorkspaceApp(instance, dpi, displayDPI uintptr) *app {
+	preferences := loadInterfacePreferences()
+	return &app{
+		thumbnailScopes: make(map[uintptr]bool), instance: instance, dpi: int(dpi), displayDPI: int(displayDPI), tool: idFileTab, mode: idFileDetails,
+		panelItems: make(map[int][]panelItem), panelScroll: make(map[int]int),
+		scrollbars: make(map[uintptr]*panelScrollbar), scrollPanes: make(map[uintptr]*scrollPane),
+		toolButtons: make(map[int]uintptr), detailButtons: make(map[int]uintptr), results: make(chan response, 1),
+		options: make(map[uintptr]bool), checkedOptions: make(map[uintptr]bool),
+		panelLabels: make(map[uintptr]bool), panelButtons: make(map[uintptr]bool),
+		primaryButtons: make(map[uintptr]bool), readOnlyFields: make(map[uintptr]bool),
+		export: loadExportOptions(), uiLocale: preferences.Locale, uiTheme: preferences.Theme, measurementUnit: preferences.MeasurementUnit,
+		choices: make(map[uintptr]*choiceControl), choiceCommands: make(map[int]*choiceControl),
+	}
+}
+
 func main() {
 	runtime.LockOSThread()
 	instance, _, _ := kernel32.NewProc("GetModuleHandleW").Call(0)
@@ -246,18 +261,7 @@ func main() {
 	if screenWidth > 100 && screenHeight > 100 {
 		dpi = min(dpi, (screenWidth-24)*96/minimumWorkspaceWidth, (screenHeight-72)*96/550)
 	}
-	preferences := loadInterfacePreferences()
-	window = &app{
-		thumbnailScopes: make(map[uintptr]bool), instance: instance, dpi: int(dpi), displayDPI: int(displayDPI), tool: idFileTab, mode: idFileDetails,
-		panelItems: make(map[int][]panelItem), panelScroll: make(map[int]int),
-		scrollbars: make(map[uintptr]*panelScrollbar), scrollPanes: make(map[uintptr]*scrollPane),
-		toolButtons: make(map[int]uintptr), detailButtons: make(map[int]uintptr), results: make(chan response, 1),
-		options: make(map[uintptr]bool), checkedOptions: make(map[uintptr]bool),
-		panelLabels: make(map[uintptr]bool), panelButtons: make(map[uintptr]bool),
-		primaryButtons: make(map[uintptr]bool), readOnlyFields: make(map[uintptr]bool),
-		export: loadExportOptions(), uiLocale: preferences.Locale, uiTheme: preferences.Theme, measurementUnit: preferences.MeasurementUnit,
-		choices: make(map[uintptr]*choiceControl), choiceCommands: make(map[int]*choiceControl),
-	}
+	window = newWorkspaceApp(instance, dpi, displayDPI)
 	if !window.create() {
 		notice(0, "Okno aplikace PDF Blacksmith se nepodařilo vytvořit.", 0x10)
 		return
@@ -270,7 +274,11 @@ func main() {
 		for _,v:=range []*documentView{window.view,window.comparison.view} {if task:=v.search.task;task!=nil {<-task.done}}
 	}()
 	showWindow.Call(window.window, 3) // SW_SHOWMAXIMIZED retains the normal window placement.
-	setFocus.Call(window.toolButtons[idFileTab])
+	if window.home.visible {
+		setFocus.Call(window.home.actions[0])
+	} else {
+		setFocus.Call(window.toolButtons[idFileTab])
+	}
 	for _, path := range os.Args[1:] {
 		window.openDocument(path, "")
 	}

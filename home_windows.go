@@ -220,8 +220,10 @@ func (a *app) homeCommand(handle uintptr) bool {
 	if i := slices.Index(h.cards[:], handle); i >= 0 {
 		if !a.busy && i < len(h.paths) {
 			path := h.paths[i]
-			if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+			if h.images[i].missing {
 				notice(a.window, a.uiText(uiHomeMissing)+"\r\n"+path, 0x30)
+				h.stop()
+				a.layoutHome()
 			} else {
 				a.openDocument(path, "")
 			}
@@ -248,6 +250,11 @@ func (a *app) homeInput(msg *winMessage) bool {
 		return true
 	}
 	if msg.message != 0x0100 { return false }
+	// Preserve application shortcuts by first returning to the document.
+	if keyDown(0x11) && msg.wParam != 'O' {
+		if a.activeTab != nil { a.leaveHome() }
+		return false
+	}
 	switch msg.wParam {
 	case 0x1b:
 		if a.activeTab != nil { a.leaveHome() }
@@ -271,7 +278,9 @@ func (a *app) homeInput(msg *winMessage) bool {
 			return false
 		}
 	default:
-		if keyDown(0x11) && msg.wParam == 0x73 { return false }
+		if msg.window != h.back && !slices.Contains(h.actions[:], msg.window) && !slices.Contains(h.cards[:], msg.window) && msg.window != a.window {
+			return false
+		}
 	}
 	return true
 }
