@@ -1393,6 +1393,26 @@
       "externalSource": null,
       "renderer": "print_pictogram",
       "viewBox": "0 0 64 64"
+    },
+    {
+      "symbol": "i-favorite_pin",
+      "category": "Oblíbené",
+      "label": "Připnout do oblíbených",
+      "status": "STEP327_WIN32",
+      "source": "ui_icon_atlas.go",
+      "externalSource": null,
+      "renderer": "appendFavoritePins",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-favorite_pinned",
+      "category": "Oblíbené",
+      "label": "Odepnout z oblíbených",
+      "status": "STEP327_WIN32",
+      "source": "ui_icon_atlas.go",
+      "externalSource": null,
+      "renderer": "appendFavoritePins",
+      "viewBox": "0 0 24 24"
     }
   ],
   "known_missing_html_symbols": [

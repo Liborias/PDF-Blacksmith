@@ -261,3 +261,12 @@ Barva obou ikon: currentColor (bílá ve tmavém, kontrastní ink ve světlém r
 | `i-hand` | Dlaň pro posun dokumentu | [Autorem schválený tvar](rozhrani/ikony/hand_review.svg), SVG 24 × 24, tah 1,8, currentColor. Samostatná maska na konci atlasu Win32. |
 
 V horní liště mezi šipkou a obdélníkem. Zapnutá dlaň umožňuje posouvat pohled tažením levým tlačítkem. Další stisk dlaně nebo Esc vrací předchozí nástroj. Při nedostatku místa je příkaz v nabídce Nástroje. Registr JSON má po doplnění 169 položek.
+
+### 327 · Oblíbené soubory
+
+| Symbol | Akce | Vzhled |
+| --- | --- | --- |
+| `i-favorite_pin` | Připnout do oblíbených | Obrys špendlíku |
+| `i-favorite_pinned` | Odepnout z oblíbených | Vyplněná hlavička špendlíku |
+
+Na kartě dokumentu i v Nedávných vlevo od křížku. Stav označuje příslušnost k oblíbeným nezávisle na historii. Win32 používá masky z `appendFavoritePins` v `ui_icon_atlas.go` s mřížkou 24 × 24. Registr JSON má po doplnění 171 položek.
