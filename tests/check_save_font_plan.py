@@ -128,6 +128,38 @@ class SaveFontPlan(TestCase):
         self.assertEqual(missing["status"], "blocked")
         self.assertEqual(missing["entries"][-1]["reasons"], ["missing_face"])
 
+    def test_alternate_appearance(self):
+        D, N = pdf.Dictionary, pdf.Name
+        with pdf.open(self.path) as doc:
+            page = doc.pages[0]
+            font = page.Resources.Font.F
+            font.Widths = [500, 500]
+            def appearance(letter):
+                stream = doc.make_stream(b"BT /F 12 Tf ("+letter+b") Tj ET")
+                stream.Resources = D(Font=D(F=font))
+                stream.Subtype = N.Form
+                stream.BBox = [0, 0, 20, 20]
+                return stream
+            page.Annots = [D(Subtype=N.Stamp, Rect=[0, 0, 20, 20],
+                             AP=D(N=appearance(b"A"), D=appearance(b"B")))]
+            target = self.path.with_name("annotation.pdf")
+            doc.save(target)
+        self.path = target
+        result = self.check("subset")
+        self.assertEqual(result["status"], "ready", result)
+        self.assertEqual(result["entries"][0]["glyphs"], [0, 1, 2])
+
+    def test_unverified_resources(self):
+        with pdf.open(self.path) as doc:
+            doc.Root.AcroForm = pdf.Dictionary(Fields=[pdf.Dictionary(FT=pdf.Name.Tx)])
+            target = self.path.with_name("form.pdf")
+            doc.save(target)
+        self.path = target
+        result = self.check("subset")
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("dynamic_form_fields", result["warnings"])
+        self.assertEqual(self.check("preserve")["status"], "ready")
+
     def test_invalid_requests(self):
         for scope, args in [("other", {}), ("subset", dict(output=str(self.path))),
                             ("full", dict(family_faces=["Demo"])), ("family", dict(family_faces="Demo"))]:

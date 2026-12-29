@@ -110,6 +110,13 @@ def scan_fonts(document, on_show=None):
             warnings.add("incomplete_graph")
             return
         resources = obj.get("/Resources", inherited)
+        # A writer must not discard glyphs used outside the supported graph.
+        if on_show is not None:
+            if resources.get("/Pattern"):
+                warnings.add("unverified_pattern")
+            for _, state in resources.get("/ExtGState", pdf.Dictionary()).items():
+                if isinstance(state.get("/SMask"), pdf.Dictionary):
+                    warnings.add("unverified_soft_mask")
         fonts = resources.get("/Font", pdf.Dictionary())
         entries = {}
         for tag, font in fonts.items():
@@ -144,6 +151,8 @@ def scan_fonts(document, on_show=None):
             if form.get("/Subtype") == pdf.Name.Form and (tag in invoked or "/Resources" in obj):
                 scan(form, resources, page, active | {obj.objgen}, rendered and tag in invoked)
 
+    if on_show is not None and document.Root.get("/AcroForm", pdf.Dictionary()).get("/Fields"):
+        warnings.add("dynamic_form_fields")
     for number, page in enumerate(document.pages, 1):
         scan(page, pdf.Dictionary(), number, set())
         for annot in page.obj.get("/Annots", []):
@@ -152,7 +161,7 @@ def scan_fonts(document, on_show=None):
                 for state, appearance in states:
                     selected = not state or state == str(annot.get("/AS", ""))
                     scan(appearance, page.obj.get("/Resources", pdf.Dictionary()), number,
-                         set(), mode == "/N" and selected)
+                         set(), on_show is not None or (mode == "/N" and selected))
 
     return rows, warnings
 
