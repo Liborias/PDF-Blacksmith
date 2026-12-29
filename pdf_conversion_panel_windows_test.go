@@ -349,8 +349,11 @@ func checkSaveAsPanel(t *testing.T, a *app, dir string) {
 		if _, ok := p.convertedRequest(a); ok {
 			t.Fatal("preserve colors was sent to transform")
 		}
+		p.scope=usedFaces
 		c.mode.selectKey("k")
 		a.command(idSaveAsMode, 1)
+		p.refresh(a)
+		if p.scope!=keepEmbedding || getText(p.summary)!=a.uiText("win32.Options.Auto") { t.Fatal("font mode leaked into conversion") }
 		c.gray.selectKey("custom")
 		a.command(idSaveAsGray, 1)
 		if _, ok := p.convertedRequest(a); ok {

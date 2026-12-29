@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	idSaveSubset = 19421
+	idSaveOptions = 19421
 	wmSubsetQuestion = 0x8355
 )
 
@@ -21,6 +21,7 @@ type subsetQuestion struct {
 
 type subsetJob struct {
 	key saveFontKey
+	scope saveEmbedding
 	selection pendingExportProbe
 	original, target, dir string
 	parent os.FileInfo
@@ -31,7 +32,7 @@ type subsetJob struct {
 }
 
 func (a *app) subsetCurrent(job *subsetJob) bool {
-	if job.key!=a.currentFontKey() || job.key.mode!="" || !a.checked(a.saveAs.subset) ||
+	if job.key!=a.currentFontKey() || job.key.mode!="" || job.scope!=a.saveAs.scope || !job.scope.writesCopy() ||
 		job.serial!=a.saveAs.fonts.serial || !job.selection.matchesSaveAs(a,job.original,job.key.path) {
 		return false
 	}
@@ -42,18 +43,20 @@ func (a *app) subsetCurrent(job *subsetJob) bool {
 
 func (a *app) chooseSubsetCopy() {
 	base := a.view.path
+	suffix := "-subset.pdf"
+	if a.saveAs.scope==usedFaces { suffix="-full.pdf" }
 	a.startSubsetCopy(func() string {
-		return a.fileDialog(pdfFilter, strings.TrimSuffix(base,filepath.Ext(base))+"-subset.pdf","pdf",true)
+		return a.fileDialog(pdfFilter, strings.TrimSuffix(base,filepath.Ext(base))+suffix,"pdf",true)
 	},engineCommandContext)
 }
 
 func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
 	key := a.currentFontKey()
-	if a.busy || key.tab==nil || key.mode!="" || !a.checked(a.saveAs.subset) { return }
+	if a.busy || key.tab==nil || key.mode!="" || !a.saveAs.scope.writesCopy() || a.view.password!="" { return }
 	p := &a.saveAs
 	p.fonts.clear()
 	setText(p.report,"")
-	job := &subsetJob{key:key, original:a.view.path, serial:p.fonts.serial,
+	job := &subsetJob{key:key, scope:p.scope, original:a.view.path, serial:p.fonts.serial,
 		selection:pendingExportProbe{tab:a.activeTab,view:a.view,content:a.view.exportContentSnapshot()},
 		questions:make(chan subsetQuestion,1)}
 	job.target = pick()
@@ -76,7 +79,7 @@ func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
 	p.job = job
 	p.fonts.key = key
 	_,p.fonts.source = a.view.readSource()
-	if !a.beginJob(request{Action:"save_font_subset",Input:key.path,Output:job.target},a.uiText("win32.Subset.Running")) {
+	if !a.beginJob(request{Action:"save_font_"+string(job.scope),Input:key.path,Output:job.target},a.uiText("win32.Subset.Running")) {
 		p.job=nil
 		job.cancel()
 		os.RemoveAll(dir)
@@ -84,7 +87,7 @@ func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
 	}
 	hwnd := a.window
 	a.launchJob(func() response {
-		return prepareSubset(job.ctx,command,req,dir,key.locale,func(rows []saveFontRow) fontDecision {
+		return prepareSubset(job.ctx,command,req,dir,key.locale,job.scope,func(rows []saveFontRow) fontDecision {
 			q := subsetQuestion{rows,make(chan fontDecision,1)}
 			job.questions <- q
 			if ok,_,_ := postMessage.Call(hwnd,wmSubsetQuestion,job.serial,0); ok==0 { return fontCancel }
@@ -103,7 +106,7 @@ func (a *app) subsetQuestion(serial uintptr) {
 	case q:= <-job.questions:
 		decision := fontCancel
 		if job.ctx.Err()==nil && a.subsetCurrent(job) {
-			decision = a.confirmSaveFonts(q.rows,false)
+			decision = a.confirmSaveFonts(q.rows,job.scope==usedFaces)
 			if job.ctx.Err()!=nil || !a.subsetCurrent(job) { decision=fontCancel }
 		}
 		q.answer <- decision
@@ -139,8 +142,8 @@ func (a *app) finishSubsetCopy(result response) {
 	a.layoutPanel()
 	if a.detailsTab()==idSaveDocumentAs {
 		if result.Status=="edit" {
-			setFocus.Call(p.subset)
-			a.revealPropertyControl(p.subset)
+			setFocus.Call(p.options)
+			a.revealPropertyControl(p.options)
 		} else {
 			a.revealPropertyControl(p.report)
 		}

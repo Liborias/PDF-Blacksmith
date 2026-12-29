@@ -1114,13 +1114,8 @@ func (a *app) command(id, notification int) {
 		a.runFileOption(id)
 	case idRecentMore:
 		a.toggleRecentFiles()
-	case idSaveSubset:
-		p := &a.saveAs
-		if !a.busy && a.view.ready() && a.detailsTab()==idSaveDocumentAs && p.colors.mode.key()=="" && a.view.password=="" {
-			a.setChecked(p.subset, !a.checked(p.subset))
-			setText(p.report, "")
-			a.layoutPanel()
-		}
+	case idSaveOptions:
+		a.editSaveOptions(saveOptionsProc)
 	case idSaveFontCheck:
 		if notification == 0 { a.checkSaveFonts() }
 	case idSaveAsSubmit:
@@ -1527,7 +1522,7 @@ func (a *app) finish(result response) {
 	}
 	a.busy = false
 	a.pending = request{}
-	if req.Action == "save_font_subset" {
+	if req.Action == "save_font_subset" || req.Action == "save_font_full" {
 		a.finishSubsetCopy(result)
 		return
 	}

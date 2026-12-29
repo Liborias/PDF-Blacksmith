@@ -20,7 +20,8 @@ const (
 
 type saveAsPanel struct {
 	fonts saveFontPanel
-	subset uintptr
+	options, summary uintptr
+	scope saveEmbedding
 	job *subsetJob
 	colors                 pdfConversionPanel
 	submit, cancel, report uintptr
@@ -34,8 +35,9 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 		proof: idSaveAsProofDPI, raster: idSaveAsRaster, repair: idSaveAsRepairDPI,
 	}, true, catalog)
 	a.addingSection = 0
-	p.subset = a.uiButton("win32.Subset.Choice", idSaveSubset, 16, y, 298, bsAutoCheck)
-	y += 36
+	p.options = a.uiButton("win32.Options.Open", idSaveOptions, 16, y, 298, 0)
+	p.summary = a.readout(16, y+38, 298, 44)
+	y += 90
 	p.fonts.button = a.uiButton("win32.FontCheck.Check", idSaveFontCheck, 16, y, 298, 0)
 	p.fonts.report = a.readout(16, y+40, 298, 232)
 	y += 280
@@ -48,7 +50,7 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 // path. No custom path, raster consent or output mode crosses that boundary.
 func (p *saveAsPanel) reset(a *app) {
 	p.fonts.clear()
-	a.setChecked(p.subset, false)
+	p.scope = keepEmbedding
 	opts := a.export
 	opts.ColorMode = ""
 	p.colors.restore(a, opts)
@@ -62,12 +64,15 @@ func (p *saveAsPanel) refresh(a *app) {
 	state := p.colors.state(a)
 	p.colors.refresh(a, state)
 	caption, detail := uiSaveAs, uiMessage("win32.SaveAs.Working")
-	setEnabled(p.subset, !a.busy && a.view.ready() && state.key == "" && a.view.password == "")
+	setEnabled(p.options, !a.busy && a.view.ready())
+	if state.key != "" || a.view.password != "" { p.scope = keepEmbedding }
+	summary := a.uiText(embeddingChoices[p.scope.index()].label)
+	if state.key != "" { summary = a.uiText("win32.Options.Auto") }
+	if getText(p.summary) != summary { setText(p.summary, summary) }
 	if state.key != "" {
-		if a.checked(p.subset) { a.setChecked(p.subset, false) }
 		caption, detail = "win32.SaveAs.Copy", "win32.SaveAs.Converted"
-	} else if a.checked(p.subset) {
-		caption, detail = "win32.SaveAs.Copy", "win32.Subset.Help"
+	} else if p.scope.writesCopy() {
+		caption, detail = "win32.SaveAs.Copy", embeddingChoices[p.scope.index()].detail
 	}
 	if a.uiLabels[p.submit] != caption {
 		a.syncPropertyIconCaption(p.submit, caption)
@@ -124,7 +129,7 @@ func (a *app) submitSaveAs() {
 	}
 	p := &a.saveAs
 	if p.colors.mode.key() == "" {
-		if a.checked(p.subset) {
+		if p.scope.writesCopy() {
 			a.chooseSubsetCopy()
 			return
 		}
