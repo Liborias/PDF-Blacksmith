@@ -1,0 +1,148 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	idSaveSubset = 19421
+	wmSubsetQuestion = 0x8355
+)
+
+type subsetQuestion struct {
+	rows []saveFontRow
+	answer chan fontDecision
+}
+
+type subsetJob struct {
+	key saveFontKey
+	selection pendingExportProbe
+	original, target, dir string
+	parent os.FileInfo
+	serial uintptr
+	ctx context.Context
+	cancel context.CancelFunc
+	questions chan subsetQuestion
+}
+
+func (a *app) subsetCurrent(job *subsetJob) bool {
+	if job.key!=a.currentFontKey() || job.key.mode!="" || !a.checked(a.saveAs.subset) ||
+		job.serial!=a.saveAs.fonts.serial || !job.selection.matchesSaveAs(a,job.original,job.key.path) {
+		return false
+	}
+	_, err := os.Lstat(job.target)
+	parent, parentErr := os.Stat(filepath.Dir(job.target))
+	return os.IsNotExist(err) && parentErr==nil && os.SameFile(parent,job.parent) && a.safeSaveAsTarget(job.target)
+}
+
+func (a *app) chooseSubsetCopy() {
+	base := a.view.path
+	a.startSubsetCopy(func() string {
+		return a.fileDialog(pdfFilter, strings.TrimSuffix(base,filepath.Ext(base))+"-subset.pdf","pdf",true)
+	},engineCommandContext)
+}
+
+func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
+	key := a.currentFontKey()
+	if a.busy || key.tab==nil || key.mode!="" || !a.checked(a.saveAs.subset) { return }
+	p := &a.saveAs
+	p.fonts.clear()
+	setText(p.report,"")
+	job := &subsetJob{key:key, original:a.view.path, serial:p.fonts.serial,
+		selection:pendingExportProbe{tab:a.activeTab,view:a.view,content:a.view.exportContentSnapshot()},
+		questions:make(chan subsetQuestion,1)}
+	job.target = pick()
+	if job.target=="" { a.layoutPanel(); return }
+	job.parent,_ = os.Stat(filepath.Dir(job.target))
+	if job.parent==nil || !a.subsetCurrent(job) {
+		a.report(a.uiText("win32.Subset.Target"))
+		a.layoutPanel()
+		return
+	}
+	dir, err := os.MkdirTemp(filepath.Dir(job.target),".blacksmith-")
+	if err!=nil { a.report(a.uiText("win32.Subset.Error")); a.layoutPanel(); return }
+	job.dir = dir
+	req := request{Action:"save_document",Input:key.path}
+	if a.view.hasPageEdits() {
+		req.View = &viewRequest{}
+		a.view.includeEdits(&req)
+	}
+	job.ctx,job.cancel = context.WithTimeout(context.Background(),5*time.Minute)
+	p.job = job
+	p.fonts.key = key
+	_,p.fonts.source = a.view.readSource()
+	if !a.beginJob(request{Action:"save_font_subset",Input:key.path,Output:job.target},a.uiText("win32.Subset.Running")) {
+		p.job=nil
+		job.cancel()
+		os.RemoveAll(dir)
+		return
+	}
+	hwnd := a.window
+	a.launchJob(func() response {
+		return prepareSubset(job.ctx,command,req,dir,key.locale,func(rows []saveFontRow) fontDecision {
+			q := subsetQuestion{rows,make(chan fontDecision,1)}
+			job.questions <- q
+			if ok,_,_ := postMessage.Call(hwnd,wmSubsetQuestion,job.serial,0); ok==0 { return fontCancel }
+			select {
+			case answer := <-q.answer: return answer
+			case <-job.ctx.Done(): return fontCancel
+			}
+		})
+	})
+}
+
+func (a *app) subsetQuestion(serial uintptr) {
+	job := a.saveAs.job
+	if job==nil || job.serial!=serial { return }
+	select {
+	case q:= <-job.questions:
+		decision := fontCancel
+		if job.ctx.Err()==nil && a.subsetCurrent(job) {
+			decision = a.confirmSaveFonts(q.rows,false)
+			if job.ctx.Err()!=nil || !a.subsetCurrent(job) { decision=fontCancel }
+		}
+		q.answer <- decision
+	default:
+	}
+}
+
+func (a *app) finishSubsetCopy(result response) {
+	p := &a.saveAs
+	job := p.job
+	p.job = nil
+	if job==nil { a.updateActions(); return }
+	defer job.cancel()
+	defer os.RemoveAll(job.dir)
+	message := a.uiText("win32.Subset.Error")
+	switch {
+	case job.ctx.Err()==context.Canceled || result.Status=="cancel" || result.Status=="edit":
+		message = a.uiText("win32.Subset.Cancelled")
+	case job.ctx.Err()!=nil:
+	case result.Status=="ok":
+		// MoveFileW never replaces a file created after the picker closed.
+		if a.subsetCurrent(job) && syscall.MoveFile(wideString(filepath.Join(job.dir,"verified.pdf")),wideString(job.target))==nil {
+			message = a.uiText("win32.Subset.Done")+"\n"+job.target
+		}
+	case result.Status=="signed_pdf":
+		message = a.uiText("win32.SaveAs.Protected")
+	case result.Status=="error" && result.Message!="":
+		message = result.Message
+	}
+	p.fonts.clear()
+	a.updateActions()
+	a.report(message)
+	a.layoutPanel()
+	if a.detailsTab()==idSaveDocumentAs {
+		if result.Status=="edit" {
+			setFocus.Call(p.subset)
+			a.revealPropertyControl(p.subset)
+		} else {
+			a.revealPropertyControl(p.report)
+		}
+	}
+}

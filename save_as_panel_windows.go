@@ -20,6 +20,8 @@ const (
 
 type saveAsPanel struct {
 	fonts saveFontPanel
+	subset uintptr
+	job *subsetJob
 	colors                 pdfConversionPanel
 	submit, cancel, report uintptr
 }
@@ -32,6 +34,8 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 		proof: idSaveAsProofDPI, raster: idSaveAsRaster, repair: idSaveAsRepairDPI,
 	}, true, catalog)
 	a.addingSection = 0
+	p.subset = a.uiButton("win32.Subset.Choice", idSaveSubset, 16, y, 298, bsAutoCheck)
+	y += 36
 	p.fonts.button = a.uiButton("win32.FontCheck.Check", idSaveFontCheck, 16, y, 298, 0)
 	p.fonts.report = a.readout(16, y+40, 298, 232)
 	y += 280
@@ -44,6 +48,7 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 // path. No custom path, raster consent or output mode crosses that boundary.
 func (p *saveAsPanel) reset(a *app) {
 	p.fonts.clear()
+	a.setChecked(p.subset, false)
 	opts := a.export
 	opts.ColorMode = ""
 	p.colors.restore(a, opts)
@@ -57,15 +62,19 @@ func (p *saveAsPanel) refresh(a *app) {
 	state := p.colors.state(a)
 	p.colors.refresh(a, state)
 	caption, detail := uiSaveAs, uiMessage("win32.SaveAs.Working")
+	setEnabled(p.subset, !a.busy && a.view.ready() && state.key == "" && a.view.password == "")
 	if state.key != "" {
+		if a.checked(p.subset) { a.setChecked(p.subset, false) }
 		caption, detail = "win32.SaveAs.Copy", "win32.SaveAs.Converted"
+	} else if a.checked(p.subset) {
+		caption, detail = "win32.SaveAs.Copy", "win32.Subset.Help"
 	}
 	if a.uiLabels[p.submit] != caption {
 		a.syncPropertyIconCaption(p.submit, caption)
 	}
 	a.updatePropertyIconHelpItem(p.submit, "i-save_copy", detail)
 	setEnabled(p.submit, !a.busy && a.view.ready() && state.context.valid)
-	setEnabled(p.cancel, !a.busy)
+	setEnabled(p.cancel, !a.busy || p.job != nil)
 }
 
 func (a *app) showSaveAs() {
@@ -83,6 +92,7 @@ func (a *app) showSaveAs() {
 }
 
 func (a *app) cancelSaveAs() {
+	if job := a.saveAs.job; job != nil { job.cancel(); return }
 	if a.mode != idSaveDocumentAs || a.busy {
 		return
 	}
@@ -114,6 +124,10 @@ func (a *app) submitSaveAs() {
 	}
 	p := &a.saveAs
 	if p.colors.mode.key() == "" {
+		if a.checked(p.subset) {
+			a.chooseSubsetCopy()
+			return
+		}
 		a.saveDocument(true)
 		return
 	}

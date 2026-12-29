@@ -1,0 +1,82 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Run in its own test process because the Win32 workspace registers window classes.
+func TestWin32SubsetCopy(t *testing.T) {
+	engine := os.Getenv("BLACKSMITH_TEST_C5")
+	if engine=="" { t.Skip("requires the integrated Windows PDF runtime") }
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	dir := t.TempDir()
+	t.Setenv("LOCALAPPDATA",dir)
+	t.Setenv("APPDATA",dir)
+	instance,_,_ := kernel32.NewProc("GetModuleHandleW").Call(0)
+	old := window
+	defer func(){ window=old }()
+	a:=newWorkspaceApp(instance,96,96)
+	window=a
+	if !a.create() { t.Fatal("workspace") }
+	defer destroyWindow.Call(a.window)
+	a.leaveHome()
+	a.activeTab=&documentTab{}
+	tab:=a.activeTab
+	a.tabs=[]*documentTab{tab}
+	v:=a.view
+	v.path=filepath.Join(dir,"Originál.pdf")
+	v.draft=filepath.Join(dir,"Draft.pdf")
+	target:=filepath.Join(dir,"Kopie.pdf")
+	makePDF := "import sys; sys.path.insert(0,'tests'); from check_save_font_plan import SaveFontPlan; from pathlib import Path; s=SaveFontPlan(); s.path=Path(sys.argv[1]); s.fixture(); s.path=Path(sys.argv[2]); s.fixture(flags=2)"
+	if out,err:=exec.Command("python","-c",makePDF,v.path,v.draft).CombinedOutput();err!=nil { t.Fatal(err,string(out)) }
+	v.original,_=os.Stat(v.path)
+	v.draftInfo,_=os.Stat(v.draft)
+	v.order,v.rotations=[]int{1},[]int{90}
+	v.savedOrder,v.savedRotations=[]int{1},[]int{0}
+	a.mode,a.tool=idSaveDocumentAs,idFileTab
+	a.saveAs.reset(a)
+	a.saveAs.refresh(a)
+	if a.checked(a.saveAs.subset) { t.Fatal("subset by default") }
+	a.command(idSaveSubset,0)
+	if !a.checked(a.saveAs.subset) { t.Fatal("cannot select subsets") }
+	command:=func(ctx context.Context,args ...string)(*exec.Cmd,error){
+		return exec.CommandContext(ctx,"python",append([]string{engine},args...)...),nil
+	}
+	a.startSubsetCopy(func()string{return ""},command)
+	if a.busy || a.saveAs.job!=nil { t.Fatal("picker cancellation") }
+	for _,decision:=range []fontDecision{fontCancel,fontProceed} {
+		a.startSubsetCopy(func()string{return target},command)
+		j:=a.saveAs.job
+		if !a.busy || j==nil { t.Fatal("job not started",getText(a.saveAs.report)) }
+		select {
+		case q:= <-j.questions:
+			if len(q.rows)!=1 || q.rows[0].Name!="Demo-Bold" || !a.subsetCurrent(j) { t.Fatal("wrong confirmation",q.rows) }
+			q.answer<-decision
+		case result:= <-a.results: t.Fatal("no prompt",result)
+		case <-time.After(35*time.Second): t.Fatal("prompt timeout")
+		}
+		select {
+		case result:= <-a.results:
+			a.finish(result)
+			if a.busy || a.activeTab!=tab || a.view!=v || !v.changed() || !v.sourceUnchanged() || v.rotations[0]!=90 {
+				t.Fatal("document changed",result)
+			}
+			if decision==fontCancel {
+				if _,err:=os.Stat(target);!os.IsNotExist(err) || result.Status!="cancel" { t.Fatal(result,err) }
+			} else if result.Status!="ok" || !strings.Contains(getText(a.saveAs.report),target) { t.Fatal(result,getText(a.saveAs.report)) }
+		case <-time.After(35*time.Second): t.Fatal("writer timeout")
+		}
+	}
+	verify := "import pikepdf as p,sys,io; from fontTools.ttLib import TTFont; d=p.open(sys.argv[1]); x=d.pages[0]; assert x.obj.Rotate==90; f=TTFont(io.BytesIO(x.Resources.Font.F.FontDescriptor.FontFile2.read_bytes())); assert f['maxp'].numGlyphs==2 and f['OS/2'].fsType==2"
+	if out,err:=exec.Command("python","-c",verify,target).CombinedOutput();err!=nil { t.Fatal(err,string(out)) }
+	a.saveAs.reset(a)
+	if a.checked(a.saveAs.subset) { t.Fatal("subset persisted") }
+}

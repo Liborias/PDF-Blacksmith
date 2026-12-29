@@ -208,6 +208,17 @@ const (
 )
 
 var win32Translations = map[uiMessage]uiTranslation{
+	"win32.Subset.Choice": {Czech: "Použité znaky – uložit kopii", English: "Used characters – save a copy"},
+	"win32.Subset.Help": {Czech: "Do nové kopie vloží jen použité znaky podporovaných písem. Bez převodu barev. Původní dokument zůstane aktivní.", English: "Embed only used characters of supported fonts in a new copy without color conversion. Keep the original active."},
+	"win32.Subset.Running": {Czech: "Připravuji kopii a ověřuji písma…", English: "Preparing a copy and verifying fonts…"},
+	"win32.Subset.Blocked": {Czech: "Podmnožiny nelze bezpečně vytvořit. Pro běžné uložení zrušte volbu Použité znaky.", English: "Cannot create subsets safely. Clear Used characters to save normally."},
+	"win32.Subset.Format": {Czech: "nepodporovaný formát nebo kódování", English: "unsupported format or encoding"},
+	"win32.Subset.Missing": {Czech: "chybí vložený zdroj nebo znak", English: "missing embedded source or glyph"},
+	"win32.Subset.Mapping": {Czech: "nelze ověřit znaky nebo jejich šířky", English: "character mapping or widths could not be verified"},
+	"win32.Subset.Error": {Czech: "Kopii nelze ověřit nebo uložit. Zkontrolujte zdroj a cíl.", English: "Could not verify or save the copy. Check the source and destination."},
+	"win32.Subset.Target": {Czech: "Zvolte nový název PDF mimo pracovní složku aplikace. Existující soubor nelze přepsat.", English: "Choose a new PDF name outside the application workspace. Existing files cannot be overwritten."},
+	"win32.Subset.Done": {Czech: "Ověřená kopie byla uložena.", English: "Verified copy saved."},
+	"win32.Subset.Cancelled": {Czech: "Ukládání kopie bylo zrušeno.", English: "Saving the copy was cancelled."},
 	"win32.FontCheck.Check": {Czech: "Zkontrolovat písma", English: "Check fonts"},
 	"win32.FontCheck.Running": {Czech: "Kontroluji písma v PDF a hledám dostupné řezy…", English: "Checking PDF fonts and looking for local faces…"},
 	"win32.FontCheck.Error": {Czech: "Kontrola se nezdařila. Ověřte soubor a zkuste to znovu.", English: "Font check failed. Check the file and try again."},

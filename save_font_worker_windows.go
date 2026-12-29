@@ -1,0 +1,130 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+type subsetPlan struct {
+	ID string `json:"plan_id"`
+	Status string
+	Entries []struct { Name, Status string; Reasons []string }
+	Warnings []string
+}
+
+type subsetReply struct {
+	Status, Message, Ticket, Output string
+	PlanID string `json:"plan_id"`
+	Issues []struct { Name string; Reasons []string }
+}
+
+type subsetCommand func(context.Context, ...string) (*exec.Cmd, error)
+
+func subsetHash(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil { return "", err }
+	defer f.Close()
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	return string(h.Sum(nil)), err
+}
+
+// Each process handles one attempt. A negative answer is sent before waiting
+// for the final reply so the writer can clean up its private snapshot.
+func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask func([]saveFontRow) fontDecision) response {
+	failed := response{Status:"error"}
+	in, err := cmd.StdinPipe()
+	if err != nil { return failed }
+	defer in.Close()
+	out, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil { return failed }
+	defer func() {
+		if cmd.ProcessState == nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+		}
+	}()
+	send, read := json.NewEncoder(in), json.NewDecoder(out)
+	if send.Encode(map[string]string{"action":"save_font_subset", "input":input, "output":output, "font_plan_id":plan.ID}) != nil { return failed }
+	var reply subsetReply
+	if read.Decode(&reply) != nil { return failed }
+	decision := fontProceed
+	if reply.Status == "font_confirmation" {
+		decision = fontCancel
+		if plan.Status=="confirm" && reply.Ticket!="" && reply.PlanID==plan.ID && strings.EqualFold(reply.Output,output) && len(reply.Issues)>0 {
+			var rows []saveFontRow
+			for _, item := range reply.Issues {
+				rows = append(rows,saveFontRow{Name:item.Name,Subset:saveFontStatus{Status:"confirm", Reasons:item.Reasons}})
+			}
+			decision = ask(rows)
+		}
+		if send.Encode(map[string]any{"ticket":reply.Ticket,"plan_id":plan.ID,"confirm":decision==fontProceed}) != nil { return failed }
+		reply = subsetReply{}
+		if read.Decode(&reply) != nil { return failed }
+	} else if plan.Status=="confirm" && reply.Status=="ok" { return failed }
+	in.Close()
+	if cmd.Wait()!=nil { return failed }
+	if decision==fontEdit { return response{Status:"edit"} }
+	if decision!=fontProceed { return response{Status:"cancel"} }
+	return response{Status:reply.Status,Message:reply.Message}
+}
+
+func (p *subsetPlan) blocked(l uiLocale) string {
+	lines := []string{l.text("win32.Subset.Blocked")}
+	if p == nil { return lines[0] }
+	for _, item := range p.Entries {
+		if item.Status!="blocked" { continue }
+		reason := l.text("win32.Subset.Format")
+		for _, r := range item.Reasons {
+			switch r {
+			case "missing_reference","missing_glyph","missing_gid":
+				reason = l.text("win32.Subset.Missing")
+			case "pdf_width_mismatch","unicode_mismatch","name_mismatch","missing_unicode":
+				reason = l.text("win32.Subset.Mapping")
+			}
+		}
+		lines = append(lines,fontLabel(item.Name)+" – "+reason)
+	}
+	if len(p.Warnings)>0 { lines = append(lines,l.text("win32.FontCheck.Partial")) }
+	return strings.Join(lines,"\n")
+}
+
+func prepareSubset(ctx context.Context, command subsetCommand, req request, dir string, l uiLocale, ask func([]saveFontRow) fontDecision) response {
+	run := func(job request) response {
+		cmd, err := command(ctx)
+		if err != nil { return operationError(err.Error()) }
+		return executeEngineOperation(ctx, cmd, job, nil)
+	}
+	failed := operationError(l.text("win32.Subset.Error"))
+	before, err := subsetHash(req.Input)
+	if err != nil { return failed }
+	source := req.Input
+	if req.View != nil {
+		req.Output = filepath.Join(dir,"working.pdf")
+		if result := run(req); result.Status!="ok" { return result }
+		source = req.Output
+	}
+	result := run(request{Action:"save_font_plan",Input:source,FontScope:"subset"})
+	if result.Status!="ok" { return result }
+	if result.View==nil { return failed }
+	plan := result.View.FontPlan
+	if plan==nil || plan.ID=="" || len(plan.Entries)==0 || (plan.Status!="ready" && plan.Status!="confirm") {
+		return operationError(plan.blocked(l))
+	}
+	cmd, err := command(ctx,"--font-subset")
+	if err!=nil { return failed }
+	pending := filepath.Join(dir,"verified.pdf")
+	result = runSubsetWriter(cmd,source,pending,plan,ask)
+	if result.Status!="ok" { return result }
+	after, err := subsetHash(req.Input)
+	if err!=nil || before!=after { return failed }
+	info, err := os.Lstat(pending)
+	if err!=nil || !info.Mode().IsRegular() || info.Size()==0 { return failed }
+	return result
+}

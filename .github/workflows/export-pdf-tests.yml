@@ -264,6 +264,8 @@ jobs:
           $env:BLACKSMITH_TEST_C5 = (Resolve-Path ./engine.py).Path
           go test -count=1 -timeout 90s -v -run '^TestWin32(HomeScreen|SaveFontEngine)$' .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 -timeout 95s -v -run '^TestWin32SubsetCopy$' .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -count=1 -v -run '^TestPrintNUpPDFTargetWindow$' .
       - name: Verify PDF layer moves and visual stacking
         run: |

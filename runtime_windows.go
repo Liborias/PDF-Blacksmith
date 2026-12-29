@@ -28,6 +28,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+	FontScope string `json:"font_scope,omitempty"`
 	CancelFile string `json:"cancel_file,omitempty"`
  PrintPlan json.RawMessage `json:"print_plan,omitempty"`
 	SaveAsCopy bool `json:"save_as_copy,omitempty"`
@@ -114,6 +115,7 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+	FontPlan *subsetPlan `json:"font_plan,omitempty"`
 	FontInventory *saveFontReport `json:"font_inventory,omitempty"`
 	PrintPlanVersion json.RawMessage `json:"print_plan_version,omitempty"`
 	SaveAsCheck string `json:"save_as_check,omitempty"`

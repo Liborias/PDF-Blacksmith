@@ -586,6 +586,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmExportProgress:
 		a.receiveExportProgress(wParam)
 		return 0
+	case wmSubsetQuestion:
+		a.subsetQuestion(wParam)
+		return 0
 	case wmSaveFontReady:
 		a.receiveSaveFonts(wParam)
 		return 0

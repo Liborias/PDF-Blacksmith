@@ -1114,6 +1114,13 @@ func (a *app) command(id, notification int) {
 		a.runFileOption(id)
 	case idRecentMore:
 		a.toggleRecentFiles()
+	case idSaveSubset:
+		p := &a.saveAs
+		if !a.busy && a.view.ready() && a.detailsTab()==idSaveDocumentAs && p.colors.mode.key()=="" && a.view.password=="" {
+			a.setChecked(p.subset, !a.checked(p.subset))
+			setText(p.report, "")
+			a.layoutPanel()
+		}
 	case idSaveFontCheck:
 		if notification == 0 { a.checkSaveFonts() }
 	case idSaveAsSubmit:
@@ -1520,6 +1527,10 @@ func (a *app) finish(result response) {
 	}
 	a.busy = false
 	a.pending = request{}
+	if req.Action == "save_font_subset" {
+		a.finishSubsetCopy(result)
+		return
+	}
 	if req.Action == "reader_notes" {
 		a.updateActions()
 		a.view.schedule()
@@ -1980,7 +1991,7 @@ func (a *app) handleInput(msg *winMessage) bool {
 			setFocus.Call(a.window)
 			return true
 		}
-		if a.mode == idSaveDocumentAs && !a.busy {
+		if a.mode == idSaveDocumentAs && (!a.busy || a.saveAs.job != nil) {
 			a.cancelSaveAs()
 			return true
 		}
