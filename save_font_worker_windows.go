@@ -11,12 +11,16 @@ import (
 	"strings"
 )
 
+type faceCheck struct { Name, Status, Family string; Unused bool; Reasons []string }
+
 type subsetPlan struct {
+	Selection *[]string `json:"font_selection,omitempty"`
+	Skipped []faceCheck
 	Scope saveEmbedding
 	ID string `json:"plan_id"`
 	Status string
 	AvailableFaces []string `json:"available_faces"`
-	Entries []struct { Name, Status, Family string; Unused bool; Reasons []string }
+	Entries []faceCheck
 	Warnings []string
 }
 
@@ -64,6 +68,7 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 	}()
 	send, read := json.NewEncoder(in), json.NewDecoder(out)
 	payload := map[string]any{"action":"save_font_"+string(plan.Scope), "input":input, "output":output, "font_plan_id":plan.ID}
+	if plan.Selection!=nil { payload["font_selection"]=*plan.Selection }
 	if plan.Scope==usedFamilies { payload["family_faces"]=plan.AvailableFaces }
 	if send.Encode(payload) != nil { return failed }
 	var reply subsetReply
@@ -98,12 +103,14 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 func (p *subsetPlan) blocked(l uiLocale) string {
 	lines := []string{l.text("win32.Subset.Blocked")}
 	if p == nil { return lines[0] }
-	for _, item := range p.Entries {
+	for _, item := range append(p.Entries[:len(p.Entries):len(p.Entries)],p.Skipped...) {
 		if item.Status!="blocked" { continue }
 		reason := l.text("win32.Subset.Format")
 		for _, r := range item.Reasons {
 			switch r {
-			case "missing_face","unknown_identity","incomplete_face","ambiguous_face":
+			case "missing_face":
+				reason = l.text("win32.Font.Install")
+			case "unknown_identity","incomplete_face","ambiguous_face":
 				reason = l.text("win32.Options.NoFace")
 			case "version_mismatch","style_mismatch","outline_mismatch","metrics_mismatch","units_mismatch":
 				reason = l.text("win32.Options.Mismatch")
@@ -128,19 +135,21 @@ func prepareSubset(ctx context.Context, command subsetCommand, req request, dir 
 	failed := operationError(l.text("win32.Subset.Error"))
 	before, err := subsetHash(req.Input)
 	if err != nil { return failed }
+	selection:=req.FontSelection
+	req.FontSelection=nil
 	source := req.Input
 	if req.View != nil {
 		req.Output = filepath.Join(dir,"working.pdf")
 		if result := run(req); result.Status!="ok" { return result }
 		source = req.Output
 	}
-	result := run(request{Action:"save_font_plan",Input:source,FontScope:string(scope)})
+	result := run(request{Action:"save_font_plan",Input:source,FontSelection:selection,FontScope:string(scope)})
 	if result.Status!="ok" { return result }
 	if result.View==nil { return failed }
 	plan := result.View.FontPlan
 	if scope==usedFamilies && plan!=nil && len(plan.AvailableFaces)>0 {
 		// Discovery alone never authorizes writing. Bind the exact list to a new plan.
-		result=run(request{Action:"save_font_plan",Input:source,FontScope:string(scope),FamilyFaces:plan.AvailableFaces})
+		result=run(request{Action:"save_font_plan",Input:source,FontSelection:selection,FontScope:string(scope),FamilyFaces:plan.AvailableFaces})
 		if result.Status!="ok" { return result }
 		if result.View==nil { return failed }
 		plan=result.View.FontPlan
@@ -148,14 +157,17 @@ func prepareSubset(ctx context.Context, command subsetCommand, req request, dir 
 	if plan==nil || !scope.writesCopy() || plan.Scope!=scope || plan.ID=="" || len(plan.Entries)==0 || (plan.Status!="ready" && plan.Status!="confirm") {
 		return operationError(plan.blocked(l))
 	}
-	if scope==usedFamilies {
-		if len(plan.AvailableFaces)==0 { return failed }
+	if scope==usedFamilies || selection!=nil {
+		if scope==usedFamilies && len(plan.AvailableFaces)==0 { return failed }
 		var rows []saveFontRow
 		for _,entry:=range plan.Entries {
 			status:=entry.Status
-			if status=="ready" { status="candidate" }
+			if status=="ready" { status="verified" }
 			rows=append(rows,saveFontRow{Name:entry.Name,Family:entry.Family,Used:!entry.Unused,
 				Full:saveFontStatus{Status:status,Reasons:entry.Reasons}})
+		}
+		for _,entry:=range plan.Skipped {
+			rows=append(rows,saveFontRow{Name:entry.Name,Used:!entry.Unused,Full:saveFontStatus{Status:"skipped",Reasons:entry.Reasons}})
 		}
 		switch ask(rows,true) {
 		case fontProceed:

@@ -28,6 +28,7 @@ type saveFontRow struct {
 	Subset, Full saveFontStatus
 }
 type saveFontReport struct {
+	Checks []faceCheck
 	Fonts []saveFontRow
 	Warnings []string
 	Families map[string][]struct {
@@ -45,6 +46,19 @@ func fontLabel(value string) string {
 
 func (s saveFontStatus) label(l uiLocale) string {
 	switch s.Status {
+	case "verified": return l.text("win32.Font.Yes")
+	case "skipped": return l.text("win32.Font.Skipped")
+	case "blocked":
+		for _,reason:=range s.Reasons {
+			switch reason {
+			case "missing_face": return l.text("win32.Font.Install")
+			case "ambiguous_face","incomplete_face","unknown_identity": return l.text("win32.Options.NoFace")
+			case "version_mismatch","style_mismatch","outline_mismatch","metrics_mismatch","units_mismatch": return l.text("win32.Options.Mismatch")
+			case "missing_reference","missing_glyph","missing_gid": return l.text("win32.Subset.Missing")
+			case "pdf_width_mismatch","unicode_mismatch","name_mismatch","missing_unicode": return l.text("win32.Subset.Mapping")
+			}
+		}
+		return l.text("win32.Subset.Format")
 	case "candidate":
 		return l.text("win32.FontCheck.Candidate")
 	case "unavailable":
@@ -71,9 +85,25 @@ func (r saveFontRow) title() string {
 
 func (report *saveFontReport) summary(l uiLocale) string {
 	lines := []string{l.text("win32.FontCheck.Scope")}
+	if len(report.Checks)>0 {
+		for _,entry:=range report.Checks {
+			status:=saveFontStatus{Status:entry.Status,Reasons:entry.Reasons}
+			prefix:=""
+			switch entry.Status {
+			case "ready": status.Status="verified"
+			case "blocked": prefix=l.text("win32.Font.No")+" – "
+			case "confirm": prefix=l.text("win32.Font.Confirm")+" – "
+			}
+			usage:=l.text("win32.FontCheck.Used")
+			if entry.Unused {usage=l.text("win32.Family.Unused")}
+			lines=append(lines,"",fontLabel(entry.Name)+" · "+usage,l.text("win32.FontCheck.Full")+" – "+prefix+status.label(l))
+		}
+		lines=append(lines,"",l.text("win32.Font.Advice"))
+	}
 	if len(report.Warnings) > 0 { lines = append(lines, l.text("win32.FontCheck.Partial")) }
 	if len(report.Fonts) == 0 { lines = append(lines, l.text("win32.FontCheck.Empty")) }
 	for i, row := range report.Fonts {
+		if row.Used && len(report.Checks)>0 {continue}
 		usage := l.text("win32.FontCheck.Declared")
 		if row.Used { usage = l.text("win32.FontCheck.Used") }
 		origin := l.text("win32.FontCheck.External")
@@ -88,7 +118,7 @@ func (report *saveFontReport) summary(l uiLocale) string {
 	}
 	seen := map[string]bool{}
 	for _, row := range report.Fonts {
-		if seen[row.Family] || len(report.Families[row.Family]) == 0 { continue }
+		if len(report.Checks)>0 || seen[row.Family] || len(report.Families[row.Family]) == 0 { continue }
 		seen[row.Family] = true
 		lines = append(lines, "", l.text("win32.FontCheck.Local")+" · "+fontLabel(row.Family))
 		for _, entry := range report.Families[row.Family] {
@@ -172,7 +202,10 @@ func (a *app) receiveSaveFonts(serial uintptr) {
 	}
 	value := a.uiText("win32.FontCheck.Error")
 	if result.Status == "ok" && result.View != nil && result.View.FontInventory != nil && unchanged(p.key.path, p.source) {
+		a.saveAs.setFamilyList(result.View.FontInventory)
 		value = result.View.FontInventory.summary(a.uiLocale)
+	} else {
+		a.saveAs.setFamilyList(nil)
 	}
 	setText(p.report, value)
 	a.layoutPanel()

@@ -56,6 +56,8 @@ func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
 	key := a.currentFontKey()
 	if a.busy || key.tab==nil || key.mode!="" || !a.saveAs.scope.writesCopy() || a.view.password!="" { return }
 	p := &a.saveAs
+	selection,ok:=p.selection(a)
+	if !ok { a.report(a.uiText("win32.Font.Choose")); a.layoutPanel(); return }
 	p.fonts.clear()
 	setText(p.report,"")
 	job := &subsetJob{key:key, scope:p.scope, original:a.view.path, serial:p.fonts.serial,
@@ -72,7 +74,7 @@ func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
 	dir, err := os.MkdirTemp(filepath.Dir(job.target),".blacksmith-")
 	if err!=nil { a.report(a.uiText("win32.Subset.Error")); a.layoutPanel(); return }
 	job.dir = dir
-	req := request{Action:"save_document",Input:key.path}
+	req := request{Action:"save_document",Input:key.path,FontSelection:selection}
 	if a.view.hasPageEdits() {
 		req.View = &viewRequest{}
 		a.view.includeEdits(&req)

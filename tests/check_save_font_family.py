@@ -142,3 +142,41 @@ class FamilyCopy(TestCase):
         dispatch(dict(action="save_font_subset", input=str(self.target), output=str(self.edited),
                       font_plan_id=result["font_plan"]["plan_id"]))
         self.assertEqual(self.faces(self.edited), {})
+
+    def test_partial_and_nameless(self):
+        # Like a PDF producer which strips name and OS/2 and uses image tiles.
+        with pdf.open(self.path) as doc:
+            page = doc.pages[0]
+            font = page.Resources.Font.F
+            with TTFont(BytesIO(font.FontDescriptor.FontFile2.read_bytes())) as tt:
+                del tt["name"]
+                del tt["OS/2"]
+                data = BytesIO()
+                tt.save(data)
+                font.FontDescriptor.FontFile2 = doc.make_stream(data.getvalue())
+            tile = doc.make_stream(b"q Q")
+            tile.Type = pdf.Name.Pattern
+            tile.PatternType = 1
+            tile.PaintType = tile.TilingType = 1
+            tile.BBox = [0, 0, 1, 1]
+            tile.XStep = tile.YStep = 1
+            tile.Resources = pdf.Dictionary()
+            page.Resources.Pattern = pdf.Dictionary(P=tile)
+            other = pdf.Dictionary(font)
+            other.BaseFont = pdf.Name("/ABCDEF+Absent")
+            page.Resources.Font.G = doc.make_indirect(other)
+            page.Contents = doc.make_stream(b"BT /F 12 Tf (A) Tj /G 12 Tf (A) Tj ET")
+            doc.save(self.edited)
+        self.add("Italic")
+        for selection in ([], ["Demo"]):
+            args = dict(input=str(self.edited), family_faces=self.names, font_selection=selection)
+            plan = dispatch(dict(args, action="save_font_plan", font_scope="family"))["font_plan"]
+            self.assertEqual(plan["status"], "confirm", plan)
+            self.assertEqual([x["name"] for x in plan["skipped"]], ["Absent"])
+            self.assertEqual(plan["skipped"][0]["reasons"], ["missing_face"])
+            job = dict(args, action="save_font_family", output=str(self.target), font_plan_id=plan["plan_id"])
+            dispatch(job, font_confirm=lambda *_: True)
+            with pdf.open(self.target) as doc:
+                self.assertEqual(str(doc.pages[0].Resources.Font.G.BaseFont), "/ABCDEF+Absent")
+                self.assertEqual(len(doc.Root.PBFontFamilies.Faces), 2)
+            self.target.unlink()

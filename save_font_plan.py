@@ -158,6 +158,7 @@ def verify(row, font, codes, scope, candidates, editable, sources=None):
     if scope == "subset":
         result.update(source=identity, glyphs=dependencies(original, mapping))
     else:
+        name = name or row["name"]
         require(name and info["revision"] is not None, "unknown_identity")
         matches = candidates[name]
         require(matches, "missing_face")
@@ -177,7 +178,7 @@ def verify(row, font, codes, scope, candidates, editable, sources=None):
     return dict(result, status="confirm" if flags else "ready", reasons=sorted(set(flags)))
 
 
-def plan(document, scope, *, editable=True, family_faces=None, sources=None):
+def plan(document, scope, *, editable=True, family_faces=None, sources=None, selection=None):
     """family_faces is the explicit list reviewed by the user, never inferred completeness."""
     entries, warnings = [], set()
     catalog = defaultdict(list)
@@ -196,15 +197,31 @@ def plan(document, scope, *, editable=True, family_faces=None, sources=None):
             except Exception:
                 result.update(status="blocked", reasons=["unreadable_source"])
             entries.append(result)
+    skipped = []
+    if selection is not None:
+        require(scope in ("full", "family") and isinstance(selection, list) and len(selection) <= 4096
+                and all(isinstance(s, str) and 0 < len(s) <= 255 for s in selection), "invalid_selection")
+        # An explicit empty selection means all technically available faces.
+        keep = []
+        for entry in entries:
+            if entry["status"] == "blocked" or selection and entry["family"] not in selection:
+                skipped.append(entry)
+            else:
+                keep.append(entry)
+        entries = keep
+        if not entries or set(selection) - {e["family"] for e in entries}:
+            warnings.add("empty_selection")
     if scope == "family":
         families = {r["family"] for r in entries if r.get("family")}
         names = {r["name"] for r in entries}
         requested = set(family_faces or ())
         available = {name for name, faces in catalog.items()
                      if any(info["family"] in families for info, _, _ in faces)}
+        if selection is not None:
+            available -= {e["name"] for e in skipped}
         if not requested or available - requested or names - requested:
             warnings.add("review_family_faces")
-        for name in sorted(requested - names):
+        for name in sorted((requested | available) - names):
             result = dict(name=name, unused=True)
             try:
                 require(catalog[name], "missing_face")
@@ -220,11 +237,17 @@ def plan(document, scope, *, editable=True, family_faces=None, sources=None):
                 result.update(status="blocked", reasons=[str(exc)])
             except Exception:
                 result.update(status="blocked", reasons=["unreadable_source"])
-            entries.append(result)
+            if selection is not None and result["status"] == "blocked" and name in available:
+                skipped.append(result)
+                available.remove(name)
+            else:
+                entries.append(result)
     states = {r["status"] for r in entries}
-    blockers = warnings - {"local_scan_incomplete"} if scope != "family" else warnings
+    blockers = warnings - {"local_scan_incomplete"} if scope != "family" or selection is not None else warnings
     status = "blocked" if blockers or "blocked" in states else "confirm" if "confirm" in states else "ready"
     result = dict(scope=scope, editable=editable, status=status, entries=entries, warnings=sorted(warnings))
+    if selection is not None:
+        result.update(font_selection=selection, skipped=skipped)
     if scope == "family":
         result["available_faces"] = sorted((available | names) - {""})
     return result

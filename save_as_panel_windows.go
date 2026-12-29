@@ -20,7 +20,8 @@ const (
 
 type saveAsPanel struct {
 	fonts saveFontPanel
-	options, summary uintptr
+	options, summary, policy, families, familyHint uintptr
+	familyNames []string
 	scope saveEmbedding
 	job *subsetJob
 	colors                 pdfConversionPanel
@@ -35,12 +36,23 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 		proof: idSaveAsProofDPI, raster: idSaveAsRaster, repair: idSaveAsRepairDPI,
 	}, true, catalog)
 	a.addingSection = 0
-	p.options = a.uiButton("win32.Options.Open", idSaveOptions, 16, y, 298, 0)
-	p.summary = a.readout(16, y+38, 298, 44)
-	y += 90
-	p.fonts.button = a.uiButton("win32.FontCheck.Check", idSaveFontCheck, 16, y, 298, 0)
-	p.fonts.report = a.readout(16, y+40, 298, 232)
-	y += 280
+	options:=a.beginPropertySection("win32.Options.Open",y,"win32.Options.Help")
+	options.collapsed=true
+	a.updatePropertySectionCaption(options)
+	y+=30
+	p.summary=a.uiCombo(idSaveOptions,16,y,298,[]uiMessage{embeddingChoices[0].label,embeddingChoices[1].label,embeddingChoices[2].label,embeddingChoices[3].label})
+	p.options=options.header
+	p.policy=a.uiCombo(idFontPolicy,16,y+38,298,[]uiMessage{"win32.Font.All","win32.Font.Available","win32.Font.Selected"})
+	p.familyHint=a.uiLabel("win32.Font.Pick",16,y+78,298,false)
+	p.families=a.add("LISTBOX","",idFontFamilies,16,y+104,298,112,wsTabstop|0x00800000|0x00200000|0x109,0,a.normalFont)
+	y+=228
+	check:=a.beginPropertySection("win32.FontCheck.Check",y,"win32.FontCheck.Scope")
+	check.collapsed=true
+	a.updatePropertySectionCaption(check)
+	p.fonts.button=check.header
+	p.fonts.report=a.readout(16,y+30,298,250)
+	y+=292
+	a.addingSection=0
 	p.cancel = a.uiButton(uiCancel, idSaveAsCancel, 16, y, 298, 0)
 	p.report = a.readout(16, y+40, 298, 130)
 	p.reset(a)
@@ -51,6 +63,8 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 func (p *saveAsPanel) reset(a *app) {
 	p.fonts.clear()
 	p.scope = keepEmbedding
+	a.choices[p.policy].selectIndex(0)
+	p.setFamilyList(nil)
 	opts := a.export
 	opts.ColorMode = ""
 	p.colors.restore(a, opts)
@@ -66,9 +80,11 @@ func (p *saveAsPanel) refresh(a *app) {
 	caption, detail := uiSaveAs, uiMessage("win32.SaveAs.Working")
 	setEnabled(p.options, !a.busy && a.view.ready())
 	if state.key != "" || a.view.password != "" { p.scope = keepEmbedding }
-	summary := a.uiText(embeddingChoices[p.scope.index()].label)
-	if state.key != "" { summary = a.uiText("win32.Options.Auto") }
-	if getText(p.summary) != summary { setText(p.summary, summary) }
+	if a.choices[p.summary].index!=p.scope.index() { a.choices[p.summary].selectIndex(p.scope.index()) }
+	setEnabled(p.summary,!a.busy && state.key=="" && a.view.password=="")
+	setEnabled(p.policy,!a.busy)
+	setEnabled(p.families,!a.busy)
+	a.setTooltip(p.summary,a.uiText(embeddingChoices[p.scope.index()].detail))
 	if state.key != "" {
 		caption, detail = "win32.SaveAs.Copy", "win32.SaveAs.Converted"
 	} else if p.scope.writesCopy() {

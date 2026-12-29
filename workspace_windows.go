@@ -704,6 +704,12 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 		return item, true
 	}
 	if tab == idSaveDocumentAs {
+		s:=&a.saveAs
+		if item.handle==s.fonts.report && item.section>0 && a.propertySections[item.section-1].collapsed {return item,false}
+		if item.handle==s.policy || item.handle==s.families || item.handle==s.familyHint {
+			if s.scope!=usedFaces && s.scope!=usedFamilies {return item,false}
+			if item.handle!=s.policy && a.choices[s.policy].index!=2 {return item,false}
+		}
 		p := &a.saveAs.colors
 		return item, p.visible(item.handle, p.state(a).visible)
 	}
@@ -1119,10 +1125,8 @@ func (a *app) command(id, notification int) {
 		if notification==0 { a.clearRecentFiles() }
 	case idRecentMore:
 		a.toggleRecentFiles()
-	case idSaveOptions:
-		a.editSaveOptions(saveOptionsProc)
-	case idSaveFontCheck:
-		if notification == 0 { a.checkSaveFonts() }
+	case idSaveOptions,idFontPolicy:
+		if notification==1 && !a.busy { a.changeFontOptions() }
 	case idSaveAsSubmit:
 		a.submitSaveAs()
 	case idSaveAsCancel:

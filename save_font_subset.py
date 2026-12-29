@@ -96,7 +96,8 @@ def mapping_key(entry, field):
 def rewrite(document, report, sources):
     resources, warnings = collect(document)
     used = [e for e in report["entries"] if not e.get("unused")]
-    require(not warnings and len(resources) == len(used), "resources")
+    skipped = [e for e in report.get("skipped", []) if not e.get("unused")]
+    require(not warnings and len(resources) == len(used) + len(skipped), "resources")
     expected = Counter()
     streams = {}
     full = report["scope"] in ("full", "family")
@@ -110,7 +111,8 @@ def rewrite(document, report, sources):
             streams[key] = (stream, sha256(program).hexdigest())
         return streams[key]
 
-    for (row, font, codes), entry in zip(resources, used):
+    for entry in used:
+        row, font, codes = resources[entry["resource"]]
         require(row["name"] and row["name"] == entry["name"] and
                 list(font.objgen) == entry["objgen"] and
                 codes == {item["code"] for item in entry["mapping"]}, "mapping")
@@ -193,14 +195,14 @@ def compare_pages(source, pending):
                 right.close()
 
 
-def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *, scope="subset", family_faces=None):
+def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *, scope="subset", family_faces=None, selection=None):
     checksum = digest(snapshot)
     with pdf.open(snapshot) as document:
         require(not document.is_encrypted, "encrypted")
         prepare_edit(document, {})
         require(scope in ("subset", "full", "family"), "scope")
         sources = {}
-        report = bind_plan(plan(document, scope, sources=sources, family_faces=family_faces), checksum)
+        report = bind_plan(plan(document, scope, sources=sources, family_faces=family_faces, selection=selection), checksum)
         require(report["plan_id"] == plan_id, "stale")
         require(report["status"] in ("ready", "confirm") and report["entries"], "unsupported")
         if report["status"] == "confirm":
@@ -213,11 +215,18 @@ def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *
         actual = plan(saved, "subset")
         # For a full face the prohibition on subsetting is irrelevant. Use
         # this scan solely to reconstruct the saved mappings and program hashes.
-        require(actual["status"] != "blocked", "mapping")
+        ignored = {e["resource"]: e["name"] for e in report.get("skipped", []) if not e.get("unused")}
+        require(not actual["warnings"] and len(actual["entries"]) == len(ignored) +
+                sum(not e.get("unused") for e in report["entries"]), "mapping")
+        for entry in actual["entries"]:
+            if entry["resource"] in ignored:
+                require(entry["name"] == ignored[entry["resource"]], "preserved_face")
+            else:
+                require(entry["status"] != "blocked", "mapping")
         if scope == "subset":
             require(actual["status"] == report["status"], "status")
         programs = Counter((e["name"], e["embedded"]["sha256"],
-                            mapping_key(e, "embedded_gid")) for e in actual["entries"])
+                            mapping_key(e, "embedded_gid")) for e in actual["entries"] if e["resource"] not in ignored)
         require(programs == expected, "programs")
         reopened = {info["name"]: info["digest"] for info, _ in read_faces(saved)}
         require(reopened == catalog, "family_catalog")

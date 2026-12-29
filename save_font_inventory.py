@@ -112,8 +112,11 @@ def scan_fonts(document, on_show=None):
         resources = obj.get("/Resources", inherited)
         # A writer must not discard glyphs used outside the supported graph.
         if on_show is not None:
-            if resources.get("/Pattern"):
-                warnings.add("unverified_pattern")
+            for _, pattern in resources.get("/Pattern", pdf.Dictionary()).items():
+                if isinstance(pattern, pdf.Stream) and pattern.get("/PatternType") == 1 and "/Resources" in pattern:
+                    scan(pattern, resources, page, active | {obj.objgen})
+                elif pattern.get("/PatternType") != 2:
+                    warnings.add("unverified_pattern")
             for _, state in resources.get("/ExtGState", pdf.Dictionary()).items():
                 if isinstance(state.get("/SMask"), pdf.Dictionary):
                     warnings.add("unverified_soft_mask")

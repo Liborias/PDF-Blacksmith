@@ -63,7 +63,13 @@ func familyReport(l uiLocale, rows []saveFontRow) string {
 	for _,row:=range rows {
 		usage:=l.text("win32.Family.Unused")
 		if row.Used { usage=l.text("win32.FontCheck.Used") }
-		lines=append(lines,fontLabel(row.Family)+" · "+row.title()+" – "+usage+" – "+row.Full.label(l))
+		name:=row.title()
+		if row.Family!="" { name=fontLabel(row.Family)+" · "+name }
+		status:=row.Full.label(l)
+		if row.Full.Status=="skipped" && len(row.Full.Reasons)>0 {
+			status+=" – "+(saveFontStatus{Status:"blocked",Reasons:row.Full.Reasons}).label(l)
+		}
+		lines=append(lines,name+" – "+usage+" – "+status)
 	}
 	return strings.Join(lines,"\r\n")
 }

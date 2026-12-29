@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"syscall"
 	"time"
 )
 
@@ -29,7 +28,6 @@ func TestWin32SubsetCopy(t *testing.T) {
 	if !a.create() { t.Fatal("workspace") }
 	defer destroyWindow.Call(a.window)
 	a.leaveHome()
-	checkSaveOptionLayouts(t,a)
 	a.activeTab=&documentTab{}
 	tab:=a.activeTab
 	a.tabs=[]*documentTab{tab}
@@ -51,30 +49,7 @@ func TestWin32SubsetCopy(t *testing.T) {
 	a.saveAs.reset(a)
 	a.saveAs.refresh(a)
 	if a.saveAs.scope!=keepEmbedding { t.Fatal("subset by default") }
-	// Run real modal dialogs before the worker starts posting completion messages.
-	choose := func(start, pick, end uintptr, want saveEmbedding) {
-		t.Helper()
-		var initial,changed uintptr
-		proc:=syscall.NewCallback(func(h,m,w,l uintptr) uintptr {
-			if m==0x8357 {
-				initial=selectedEmbedding(h)
-				sendMessage.Call(optionControl(h,pick),0xf5,0,0)
-				changed=selectedEmbedding(h)
-				if end==0 { postMessage.Call(h,wmClose,0,0) } else { postMessage.Call(h,wmCommand,end,0) }
-				return 1
-			}
-			result:=saveOptionsMessage(h,m,w,l)
-			if m==0x110 { postMessage.Call(h,0x8357,0,0) }
-			return result
-		})
-		a.editSaveOptions(proc)
-		if initial!=start || changed!=pick || a.saveAs.scope!=want { t.Fatal(initial,changed,a.saveAs.scope,want) }
-	}
-	choose(optKeep,optFamily,1,usedFamilies)
-	choose(optFamily,optFull,1,usedFaces)
-	choose(optFull,optKeep,2,usedFaces)
-	choose(optFull,optSubset,0,usedFaces)
-	choose(optFull,optSubset,1,usedCharacters)
+	checkInlineOptions(t,a)
 	if _,err:=os.Stat(target); !os.IsNotExist(err) { t.Fatal("Apply wrote a file") }
 	command:=func(ctx context.Context,args ...string)(*exec.Cmd,error){
 		return exec.CommandContext(ctx,"python",append([]string{engine},args...)...),nil

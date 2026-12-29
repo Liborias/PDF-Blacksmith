@@ -2078,6 +2078,8 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
         from save_font_subset import Blocked, digest, write_copy
         allowed = {"action", "input", "output", "font_plan_id", "pdf_password"}
         faces = request.get("family_faces")
+        if scope in ("full", "family"):
+            allowed.add("font_selection")
         if scope == "family":
             allowed.add("family_faces")
             if (not isinstance(faces, list) or not 1 <= len(faces) <= 4096
@@ -2096,7 +2098,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
             shutil.copyfile(src, snapshot)
             try:
                 checksum = write_copy(snapshot, pending, request["font_plan_id"],
-                                      destination, font_confirm, prepare_edit, scope=scope, family_faces=faces)
+                                      destination, font_confirm, prepare_edit, scope=scope, family_faces=faces, selection=request.get("font_selection"))
             except Blocked as exc:
                 if str(exc) == "consent":
                     raise UserError("Vložení písem nebylo potvrzeno. Kopie nevznikla.") from exc
@@ -2125,7 +2127,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
         with src.open("rb") as stream:
             digest = file_digest(stream, "sha256").hexdigest()
         with open_pdf(src, request.get("pdf_password", "")) as document:
-            result = plan(document, scope, editable=editable, family_faces=faces)
+            result = plan(document, scope, editable=editable, family_faces=faces, selection=request.get("font_selection"))
         with src.open("rb") as stream:
             if digest != file_digest(stream, "sha256").hexdigest():
                 raise UserError("Dokument se během kontroly písem změnil.")
@@ -2136,7 +2138,12 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
         if request.get("output") or type(editable) is not bool:
             raise UserError("Kontrola písem nepřijímá výstupní soubor ani neplatný režim.")
         with open_pdf(src, request.get("pdf_password", "")) as document:
-            return {"font_inventory": inventory(document, editable=editable)}
+            from save_font_plan import plan
+            report = inventory(document, editable=editable)
+            check = plan(document, "family", editable=editable)
+            report["checks"] = check["entries"]
+            report["warnings"] = sorted(set(report["warnings"] + check["warnings"]) - {"review_family_faces"})
+            return {"font_inventory": report}
     if request["action"] == "page_inventory":
         from page_inventory import inspect_page
         page = request.get("view", {}).get("page", 1)

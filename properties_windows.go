@@ -58,6 +58,7 @@ func (a *app) propertySectionCommand(id int) bool {
 		a.hidePropertyHelp(false)
 		section.collapsed = !section.collapsed
 		a.updatePropertySectionCaption(section)
+		if section.header==a.saveAs.fonts.button && !section.collapsed { a.checkSaveFonts() }
 		a.layoutPanel()
 		a.revealFocusedControl()
 	}
