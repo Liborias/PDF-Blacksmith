@@ -143,7 +143,7 @@ def dependencies(tt, mapping):
     return sorted(ids)
 
 
-def verify(row, font, codes, scope, candidates, editable):
+def verify(row, font, codes, scope, candidates, editable, sources=None):
     require(not row.get("broken"), "invalid_code_length")
     require(code_size(font), "unsupported_encoding")
     face = font.DescendantFonts[0] if code_size(font) == 2 else font
@@ -170,11 +170,14 @@ def verify(row, font, codes, scope, candidates, editable):
         require(meta["glyphs"] >= info["glyphs"], "incomplete_face")
         compare(original, local, mapping)
         flags += restrictions(meta["version"], meta["flags"], subset=False, editable=editable)
+        if sources is not None:
+            # Keep filesystem locations private to the writing process.
+            sources[(source["sha256"], source["index"])] = same[0][1]
         result.update(source=source, family=meta["family"])
     return dict(result, status="confirm" if flags else "ready", reasons=sorted(set(flags)))
 
 
-def plan(document, scope, *, editable=True, family_faces=None):
+def plan(document, scope, *, editable=True, family_faces=None, sources=None):
     """family_faces is the explicit list reviewed by the user, never inferred completeness."""
     entries, warnings = [], set()
     catalog = defaultdict(list)
@@ -187,7 +190,7 @@ def plan(document, scope, *, editable=True, family_faces=None):
             result = dict(name=row["name"], pages=sorted(row["pages"]), resource=index,
                           objgen=list(font.objgen))
             try:
-                result.update(verify(row, font, codes, scope, catalog, editable))
+                result.update(verify(row, font, codes, scope, catalog, editable, sources))
             except Blocked as exc:
                 result.update(status="blocked", reasons=[str(exc)])
             except Exception:

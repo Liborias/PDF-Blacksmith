@@ -64,10 +64,40 @@ def reduced(data, glyphs):
     return result
 
 
-def rewrite(document, report):
+def complete_program(path, identity):
+    # Reopen only the local file selected by the fresh plan, never a request path.
+    with path.open("rb") as stream:
+        data = stream.read((64 << 20) + 1)
+    index = identity["index"]
+    tt, info, current = load_face(data, index)
+    require(current == identity, "source_changed")
+    if index < 0:
+        require(not data.startswith(b"ttcf"), "collection")
+        return data
+    # A TTC is a container, not a standalone PDF FontFile2. Extract one face
+    # without changing its glyph order or copying other family members.
+    tt.recalcTimestamp = False
+    buffer = BytesIO()
+    tt.save(buffer)
+    program = buffer.getvalue()
+    saved, meta, _ = load_face(program)
+    require(not program.startswith(b"ttcf") and meta == info and
+            saved.getBestCmap() == tt.getBestCmap() and
+            saved.getGlyphOrder() == tt.getGlyphOrder(), "collection")
+    return program
+
+
+def mapping_key(entry, field):
+    return tuple((item["code"], item["unicode"], item["width"], item[field])
+                 for item in entry["mapping"])
+
+
+def rewrite(document, report, sources):
     resources, warnings = collect(document)
     require(not warnings and len(resources) == len(report["entries"]), "resources")
     expected = Counter()
+    streams = {}
+    full = report["scope"] == "full"
     for (row, font, codes), entry in zip(resources, report["entries"]):
         require(row["name"] and row["name"] == entry["name"] and
                 list(font.objgen) == entry["objgen"] and
@@ -78,23 +108,46 @@ def rewrite(document, report):
         descriptor = pdf.Dictionary(face.FontDescriptor)
         data = descriptor.FontFile2.read_bytes()
         require(sha256(data).hexdigest() == entry["embedded"]["sha256"], "font_changed")
-        program = reduced(data, entry["glyphs"])
-        stream = document.make_stream(program)
-        stream.Length1 = len(program)
+        if full:
+            identity = entry["source"]
+            key = identity["sha256"], identity["index"]
+            if key not in streams:
+                program = complete_program(sources[key], identity)
+                stream = document.make_stream(program)
+                stream.Length1 = len(program)
+                streams[key] = (stream, sha256(program).hexdigest())
+            stream, program_hash = streams[key]
+            label = pdf.Name("/"+identity["name"])
+            for field in ("/CIDSet", "/CharSet"):
+                if field in descriptor:
+                    del descriptor[field]
+            if cid:
+                # The content still uses its original CIDs. Only their physical
+                # glyph indices change. ToUnicode and the PDF widths stay intact.
+                gids = bytearray(2*(max(codes)+1))
+                for pair in entry["mapping"]:
+                    offset = 2*pair["code"]
+                    gids[offset:offset+2] = pair["source_gid"].to_bytes(2, "big")
+                face.CIDToGIDMap = document.make_stream(bytes(gids))
+        else:
+            program = reduced(data, entry["glyphs"])
+            program_hash = sha256(program).hexdigest()
+            stream = document.make_stream(program)
+            stream.Length1 = len(program)
+            tag = "".join(chr(65+n % 26) for n in sha256(program).digest()[:6])
+            label = pdf.Name("/"+tag+"+"+row["name"])
         descriptor.FontFile2 = stream
-        if cid and "/CIDSet" in descriptor:
+        if not full and cid and "/CIDSet" in descriptor:
             mask = bytearray(max(codes)//8+1)
             for code in codes | {0}:
                 mask[code//8] |= 128 >> (code % 8)
             descriptor.CIDSet = document.make_stream(bytes(mask))
-        tag = "".join(chr(65+n % 26) for n in sha256(program).digest()[:6])
-        label = pdf.Name("/"+tag+"+"+row["name"])
         descriptor.FontName = label
         face.FontDescriptor = document.make_indirect(descriptor)
         font.BaseFont = face.BaseFont = label
         if cid:
             font.DescendantFonts = [document.make_indirect(face)]
-        expected[(row["name"], sha256(program).hexdigest(), tuple(sorted(codes)))] += 1
+        expected[(row["name"], program_hash, mapping_key(entry, "source_gid"))] += 1
     return expected
 
 
@@ -126,25 +179,33 @@ def compare_pages(source, pending):
                 right.close()
 
 
-def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit):
+def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *, scope="subset"):
     checksum = digest(snapshot)
     with pdf.open(snapshot) as document:
         require(not document.is_encrypted, "encrypted")
         prepare_edit(document, {})
-        report = bind_plan(plan(document, "subset"), checksum)
+        require(scope in ("subset", "full"), "scope")
+        sources = {}
+        report = bind_plan(plan(document, scope, sources=sources), checksum)
         require(report["plan_id"] == plan_id, "stale")
         require(report["status"] in ("ready", "confirm") and report["entries"], "unsupported")
         if report["status"] == "confirm":
             require(confirm is not None and confirm(report, destination) is True, "consent")
         require(digest(snapshot) == checksum, "stale")
-        expected = rewrite(document, report)
+        expected = rewrite(document, report, sources)
         document.save(pending)
     with pdf.open(pending) as saved:
         require(not saved.check_pdf_syntax(), "syntax")
         actual = plan(saved, "subset")
-        require(actual["status"] == report["status"], "status")
+        # For a full face the prohibition on subsetting is irrelevant. Use
+        # this scan solely to reconstruct the saved mappings and program hashes.
+        require(actual["status"] != "blocked", "mapping")
+        if scope == "subset":
+            require(actual["status"] == report["status"], "status")
         programs = Counter((e["name"], e["embedded"]["sha256"],
-                            tuple(m["code"] for m in e["mapping"])) for e in actual["entries"])
+                            mapping_key(e, "embedded_gid")) for e in actual["entries"])
         require(programs == expected, "programs")
     compare_pages(snapshot, pending)
+    for (expected_digest, _), path in sources.items():
+        require(digest(path) == expected_digest, "source_changed")
     return checksum

@@ -2066,30 +2066,33 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
-    if request["action"] == "save_font_subset":
+    if request["action"] in ("save_font_subset", "save_font_full"):
+        scope = "full" if request["action"] == "save_font_full" else "subset"
         from save_font_subset import Blocked, digest, write_copy
         allowed = {"action", "input", "output", "font_plan_id", "pdf_password"}
         if (set(request) - allowed or not request.get("output") or not request.get("font_plan_id")
                 or request.get("pdf_password")):
-            raise UserError("Pro podmnožiny vyberte nový soubor a ověřený plán nešifrovaného PDF.")
+            raise UserError("Pro vložení písem vyberte nový soubor a ověřený plán nešifrovaného PDF.")
         target = Path(request["output"])
         destination = target.resolve()
         if os.path.lexists(target) or destination == src.resolve():
-            raise UserError("Pro kopii s podmnožinami vyberte nový soubor PDF.")
+            raise UserError("Pro kopii s písmy vyberte nový soubor PDF.")
         with output_file(src, request) as pending:
             snapshot = pending.parent / "source.pdf"
             shutil.copyfile(src, snapshot)
             try:
                 checksum = write_copy(snapshot, pending, request["font_plan_id"],
-                                      destination, font_confirm, prepare_edit)
+                                      destination, font_confirm, prepare_edit, scope=scope)
             except Blocked as exc:
                 if str(exc) == "consent":
                     raise UserError("Vložení písem nebylo potvrzeno. Kopie nevznikla.") from exc
                 raise UserError("Plán nebo výsledek vložení písem nelze ověřit. Kopie nevznikla.") from exc
             except pikepdf.PasswordError as exc:
-                raise UserError("Uložení podmnožin šifrovaného PDF zatím není podporováno.") from exc
+                raise UserError("Vložení písem do šifrovaného PDF zatím není podporováno.") from exc
             if (digest(src) != checksum or target.resolve() != destination or os.path.lexists(target)):
                 raise UserError("Zdroj nebo cíl se změnil. Kopie nebyla uložena.")
+        if scope == "full":
+            return "Kopie PDF s celými použitými řezy byla uložena."
         return "Kopie PDF s podmnožinami písem byla uložena."
     if request["action"] == "save_font_plan":
         from hashlib import file_digest
@@ -2221,7 +2224,8 @@ def main():
     args = sys.argv[1:]
     raster = args == ["--reader-stream"]
     source, output = sys.stdin.buffer, sys.stdout.buffer
-    if args == ["--font-subset"]:
+    if args in (["--font-subset"], ["--font-full"]):
+        expected = "save_font_full" if args == ["--font-full"] else "save_font_subset"
         from save_font_subset import prompt
         from functools import partial
         line = source.readline()
@@ -2229,8 +2233,8 @@ def main():
             job = json.loads(line)
         except ValueError:
             job = None
-        if not isinstance(job, dict) or job.get("action") != "save_font_subset":
-            line = b'{"action":"save_font_subset","input":""}'
+        if not isinstance(job, dict) or job.get("action") != expected:
+            line = json.dumps({"action": expected, "input": ""}).encode("ascii")
         header, _ = respond(line, font_confirm=partial(prompt, source, output))
         output.write(header.encode("ascii") + b"\n")
         output.flush()
