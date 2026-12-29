@@ -1,9 +1,9 @@
 package main
 
 const (
-	idWorkspaceMode = 19400 + iota
-	idPageNotes
-	idWorkspaceEdit
+	idWorkspaceMode = 19400
+	idPageNotes = idDividerSnap + 1
+	idWorkspaceEdit = idPageNotes + 1
 )
 
 type readingSelection struct {

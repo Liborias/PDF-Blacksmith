@@ -40,7 +40,7 @@ func checkDocumentPicker(t *testing.T,a *app,path,engine,dir string) {
 		if face.Name=="Demo-Bold" && (len(face.Preview)>0 || a.activateCatalogFace(k)) { t.Fatal("restricted face loaded") }
 		if face.Name=="Demo-Italic" { key=k }
 	}
-	if key=="" || !a.activateCatalogFace(key) {t.Fatal("private font not loaded",key,getText(a.status))}
+	if key=="" || !a.activateCatalogFace(key) {t.Fatal("private font not loaded",key,len(c.faces[key].Preview),c.faces[key].Reasons,getText(a.status))}
 	choice:=a.choices[p.font]
 	_,matches:=fontMatches(a.pickerFaces(choice),nil,"Demo Italic")
 	if len(matches)!=1 || p.fontKeys[matches[0]]!=key || !strings.Contains(choice.names[matches[0]],"PDF") {t.Fatal("filter",matches)}
@@ -67,4 +67,12 @@ func checkDocumentPicker(t *testing.T,a *app,path,engine,dir string) {
 	if a.activateCatalogFace(key) {t.Fatal("stale registration")}
 	a.clearInlineFonts()
 	if len(c.faces)!=0 || len(p.inline.fontHandles)!=0 || len(p.fontKeys)!=len(p.fonts) { t.Fatal("catalog survived clear") }
+}
+
+func TestInlineIndependentToolbarIDs(t *testing.T) {
+	seen:=map[int]bool{}
+	for _,id:=range []int{idWorkspaceMode,idPageNotes,idWorkspaceEdit} {
+		if seen[id] || id>=idMagnet && id<=idDividerSnap {t.Fatal("command collision",id)}
+		seen[id]=true
+	}
 }
