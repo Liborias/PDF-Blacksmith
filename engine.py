@@ -2066,6 +2066,13 @@ def dispatch(request, *, raster=False, reader=None, progress=None):
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
+    if request["action"] == "save_font_inventory":
+        from save_font_inventory import inventory
+        editable = request.get("editable", True)
+        if request.get("output") or type(editable) is not bool:
+            raise UserError("Kontrola písem nepřijímá výstupní soubor ani neplatný režim.")
+        with open_pdf(src, request.get("pdf_password", "")) as document:
+            return {"font_inventory": inventory(document, editable=editable)}
     if request["action"] == "page_inventory":
         from page_inventory import inspect_page
         page = request.get("view", {}).get("page", 1)
