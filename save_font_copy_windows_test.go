@@ -84,3 +84,10 @@ func TestWin32SubsetCopy(t *testing.T) {
 	a.saveAs.reset(a)
 	if a.checked(a.saveAs.subset) { t.Fatal("subset persisted") }
 }
+
+func TestSaveFontTargetIdentity(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir,"verified.pdf")
+	if !sameSubsetOutput(path,path) || sameSubsetOutput(path,filepath.Join(dir,"other.pdf")) ||
+		sameSubsetOutput(path,filepath.Join(t.TempDir(),"verified.pdf")) { t.Fatal("wrong output identity") }
+}

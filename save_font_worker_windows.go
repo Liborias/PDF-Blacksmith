@@ -35,6 +35,16 @@ func subsetHash(path string) (string, error) {
 	return string(h.Sum(nil)), err
 }
 
+// Python resolves the directory to its long path. The Windows picker and
+// temporary directory may use an 8.3 alias of the same directory.
+func sameSubsetOutput(expected, actual string) bool {
+	if !filepath.IsAbs(actual) || filepath.Base(expected)!=filepath.Base(actual) { return false }
+	left, err := os.Stat(filepath.Dir(expected))
+	if err!=nil { return false }
+	right, err := os.Stat(filepath.Dir(actual))
+	return err==nil && os.SameFile(left,right)
+}
+
 // Each process handles one attempt. A negative answer is sent before waiting
 // for the final reply so the writer can clean up its private snapshot.
 func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask func([]saveFontRow) fontDecision) response {
@@ -55,9 +65,12 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 	var reply subsetReply
 	if read.Decode(&reply) != nil { return failed }
 	decision := fontProceed
+	validChallenge := true
 	if reply.Status == "font_confirmation" {
 		decision = fontCancel
-		if plan.Status=="confirm" && reply.Ticket!="" && reply.PlanID==plan.ID && strings.EqualFold(reply.Output,output) && len(reply.Issues)>0 {
+		validChallenge = false
+		if plan.Status=="confirm" && reply.Ticket!="" && reply.PlanID==plan.ID && sameSubsetOutput(output,reply.Output) && len(reply.Issues)>0 {
+			validChallenge = true
 			var rows []saveFontRow
 			for _, item := range reply.Issues {
 				rows = append(rows,saveFontRow{Name:item.Name,Subset:saveFontStatus{Status:"confirm", Reasons:item.Reasons}})
@@ -69,7 +82,7 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 		if read.Decode(&reply) != nil { return failed }
 	} else if plan.Status=="confirm" && reply.Status=="ok" { return failed }
 	in.Close()
-	if cmd.Wait()!=nil { return failed }
+	if cmd.Wait()!=nil || !validChallenge { return failed }
 	if decision==fontEdit { return response{Status:"edit"} }
 	if decision!=fontProceed { return response{Status:"cancel"} }
 	return response{Status:reply.Status,Message:reply.Message}
