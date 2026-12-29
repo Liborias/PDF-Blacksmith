@@ -81,6 +81,9 @@ func (p *saveAsPanel) refresh(a *app) {
 	setEnabled(p.options, !a.busy && a.view.ready())
 	if state.key != "" || a.view.password != "" { p.scope = keepEmbedding }
 	if a.choices[p.summary].index!=p.scope.index() { a.choices[p.summary].selectIndex(p.scope.index()) }
+	captionScope:=a.uiText(embeddingChoices[p.scope.index()].label)
+	if state.key!="" { captionScope=a.uiText("win32.Options.Auto") }
+	if getText(p.summary)!=captionScope {setText(p.summary,captionScope)}
 	setEnabled(p.summary,!a.busy && state.key=="" && a.view.password=="")
 	setEnabled(p.policy,!a.busy)
 	setEnabled(p.families,!a.busy)

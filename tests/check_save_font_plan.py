@@ -116,6 +116,24 @@ class SaveFontPlan(TestCase):
         self.fixture(cid=True, target="0042")
         self.assertEqual(self.check()["entries"][0]["reasons"], ["unicode_mismatch"])
 
+    def test_legacy_cid_ligature(self):
+        for text, slot in (("00660069", 0xF001), ("0066006C", 0xF002)):
+            self.fixture(cid=True, target=text)
+            out = self.path.with_name("ligature.pdf")
+            with pdf.open(self.path) as doc:
+                child = doc.pages[0].Resources.Font.F.DescendantFonts[0]
+                with TTFont(BytesIO(child.FontDescriptor.FontFile2.read_bytes())) as tt:
+                    for table in tt["cmap"].tables:
+                        if table.isUnicode():
+                            table.cmap[slot] = "A"
+                    data = BytesIO()
+                    tt.save(data)
+                    child.FontDescriptor.FontFile2 = doc.make_stream(data.getvalue())
+                doc.save(out)
+            report = dispatch(dict(action="save_font_plan", input=str(out), font_scope="subset"))["font_plan"]
+            self.assertEqual(report["status"], "ready", report)
+            self.assertEqual(report["entries"][0]["mapping"][0]["unicode"], slot)
+
     def test_family(self):
         self.add()
         self.add(style="Italic", flags=2)

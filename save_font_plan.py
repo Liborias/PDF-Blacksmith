@@ -96,9 +96,16 @@ def resolve(font, codes, tt):
             require(glyph, "missing_glyph")
             gid = tt.getGlyphID(glyph)
         else:
-            require(text and len(text) == 1, "missing_unicode")
+            require(text and (len(text) == 1 or text in ("fi", "fl")), "missing_unicode")
             require(gids is None or 2*code+2 <= len(gids), "missing_gid")
             gid = code if gids is None else int.from_bytes(gids[2*code:2*code+2], "big")
+            if len(text) > 1:
+                # A CID can represent a ligature. Keep ToUnicode intact and require
+                # its actual physical glyph, including legacy Myriad private codes.
+                slots = (0xFB01, 0xF001) if text == "fi" else (0xFB02, 0xF002)
+                slot = next((u for u in slots if u in cmap and tt.getGlyphID(cmap[u]) == gid), None)
+                require(slot is not None, "unicode_mismatch")
+                text = chr(slot)
             if ord(text) in cmap:
                 require(tt.getGlyphID(cmap[ord(text)]) == gid, "unicode_mismatch")
         require(0 < gid < tt["maxp"].numGlyphs, "missing_glyph")
