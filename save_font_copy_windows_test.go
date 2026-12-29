@@ -40,6 +40,10 @@ func TestWin32SubsetCopy(t *testing.T) {
 	v.original,_=os.Stat(v.path)
 	v.draftInfo,_=os.Stat(v.draft)
 	v.order,v.rotations=[]int{1},[]int{90}
+	v.sizes=[]map[string][2]float64{{"media":{612,792},"crop":{612,792}}}
+	v.geometry=decodeReaderGeometry(nil,v.sizes)
+	v.running=true // The test drives the save worker, not the independent screen reader.
+	a.documentTools=true
 	v.savedOrder,v.savedRotations=[]int{1},[]int{0}
 	a.mode,a.tool=idSaveDocumentAs,idFileTab
 	a.saveAs.reset(a)
