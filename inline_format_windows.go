@@ -364,7 +364,6 @@ func (a *app) changeInlineCharacters(mask uint32) {
 		return
 	}
 	style := a.inlineStyle()
-	println("change",style.font)
 	var edited uintptr
 	var baselineShift float64
 	var horizontalScale float64
@@ -442,11 +441,16 @@ func (a *app) changeInlineCharacters(mask uint32) {
 	sendMessage.Call(e.handle, 0x000b, 1, 0)
 	e.loading = false
 	e.metric.runs = patchInlineRuns(e.metric.runs, start, end, mask, change)
+	if mask == inlineFace && e.metric.runs != nil {
+		// The text itself hasn't changed. Until layout recomputes pristine,
+		// syncInlineControls would restore the original PDF face and make
+		// choosing it again look like a no-op.
+		e.pristine = false
+	}
 	if mask == inlineCharScale {
 		e.metric.scaled = true
 		a.syncMetricScale()
 	}
-	println("patch",change.Font)
 	a.syncInlineControls(edited)
 	a.updateHistoryButtons()
 }

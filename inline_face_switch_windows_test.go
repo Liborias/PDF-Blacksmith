@@ -90,21 +90,22 @@ f.save(sys.argv[1])`
 	a.layoutInlineEditor()
 	if !e.visible || !e.pristine { t.Fatal("source", e.visible, e.pristine, a.inlineStyle(), e.value(), e.fixedWidth, e.layoutPosted) }
 	if r := a.nativeInlineRuns(e.original); len(r) != 1 || r[0].Font != key { t.Fatal("initial face", r) }
-	for _, face := range []string{"Arial", key, "Arial"} {
+	for i, face := range []string{"Arial", key, "Arial", key, "Arial"} {
+		if i == 3 { selectInline(e.handle, 3, 3) }
 		t.Log("switch to", face)
 		if !a.showFontPicker(a.choices[p.font]) { t.Fatal("picker") }
 		q := a.fontPicker
 		setText(q.edit, "Arial")
 		row := slices.Index(q.matches, slices.Index(p.fontKeys, face)) - q.bar.position
 		if row < 0 || row >= q.visible { t.Fatal("missing face", face, q.matches) }
-		t.Log("before", q.choice.index, q.choice.placeholder, e.visible, e.pristine, e.loading, a.busy, a.inlineStyle(), e.metric.runs)
 		sendMessage.Call(q.hwnd, 0x201, 0, uintptr(q.top+row*q.row+2)<<16)
-		t.Log("after", q.choice.index, q.choice.placeholder, e.visible, e.pristine, e.loading, a.busy, a.inlineStyle(), e.metric.runs, a.nativeInlineRuns(e.value()))
 		runs := a.inlineRuns(e.value())
-		if a.fontPicker != nil || len(runs) != 1 || runs[0].Font != face || e.value() != e.original {
+		if a.fontPicker != nil || a.inlineStyle().font != face || len(runs) != 1 || runs[0].Font != face || e.value() != e.original {
 			t.Fatal("replacement", runs, a.inlineStyle())
 		}
-		if l, r := inlineSelection(e.handle); l != 0 || r != 6 { t.Fatal("selection", l, r) }
+		left, right := 0, 6
+		if i >= 3 { left, right = 3, 3 }
+		if l, r := inlineSelection(e.handle); l != left || r != right { t.Fatal("selection", l, r) }
 		if e.holdingMetric() { t.Fatal("editor stuck on old page until preview finishes") }
 		if native := a.nativeInlineRuns(e.original); len(native) != 1 || native[0].Font != face {
 			t.Fatal("native face", native)
