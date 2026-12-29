@@ -1868,6 +1868,7 @@ func (v *documentView) applyRotations(rotations []pageRotation) {
 }
 
 func (v *documentView) undo() {
+	if v.app.readOnly { return }
 	index := len(v.history) - 1
 	if index < 0 {
 		return

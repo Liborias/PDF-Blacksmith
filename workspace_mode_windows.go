@@ -33,7 +33,7 @@ func readerAllows(id int) bool {
 		idMagnet, idToggleLayoutGrid, idToggleLayoutGuides, idToggleLayoutRulers,
 		idReaderRotateLeft, idReaderRotateRight, idReaderMoveBack, idReaderMoveAhead,
 		idReaderMoveTo, idReaderDeletePages, idReaderUndo, idBookmarkNew, idBookmarkCurrent,
-		idBookmarkApply, idBookmarkUndo, idSplitRun, idSplitImport, idSign, idProofApply, idRun:
+		idBookmarkApply, idBookmarkUndo, idSplitRun, idSplitImport, idSign, idProofApply, idRun, idOCRRun, idOCRUndo, idObjectGroup, idObjectUngroup:
 		return false
 	}
 	return true

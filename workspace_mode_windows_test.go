@@ -15,7 +15,7 @@ func TestWorkspaceModeCommands(t *testing.T) {
 		a.activate(id)
 		if a.mode != idBrowseTab { t.Fatalf("activated %d",id) }
 	}
-	for _, id := range []int{idReaderDeletePages,idReaderRotateLeft,idReaderMoveBack,idHeaderUndo,idHeaderRedo,idBookmarkApply,idToggleLayers,idHeaderGroup} {
+	for _, id := range []int{idReaderDeletePages,idReaderRotateLeft,idReaderMoveBack,idHeaderUndo,idHeaderRedo,idBookmarkApply,idToggleLayers,idHeaderGroup,idOCRUndo,idOCRRun,idObjectGroup,idObjectUngroup} {
 		a.command(id,0)
 	}
 	if !slices.Equal(v.order,[]int{2,1}) || v.rotations[0]!=0 || v.rotations[1]!=0 || v.canReorderThumbnails() || a.thumbnailContextReady(v) {
@@ -35,6 +35,9 @@ func TestWorkspaceModeCommands(t *testing.T) {
 
 func TestWorkspaceModeSelection(t *testing.T) {
 	a := &app{readOnly:true}
+	old := window
+	window = a
+	defer func(){window = old}()
 	v := &documentView{app:a}
 	a.view = v
 	v.order = []int{1,2}
