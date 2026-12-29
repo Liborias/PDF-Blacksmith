@@ -185,7 +185,7 @@ func (a *app) setupWorkspace() bool {
 	a.windowButtons[1] = a.shellButton(uiMaximize, idMaximize, 36, 0)
 	a.windowButtons[2] = a.shellButton(uiClose, idCloseWindow, 36, 0)
 	a.tabList = a.shellButton(uiDocumentList, idListDocumentTabs, 26, 0)
-	a.status = a.add("STATIC", "", 0, 0, 0, 160, 22, 0x4000, 0, a.normalFont)
+	a.status = a.add("STATIC", "", 0, 0, 0, 160, 22, 0x4100, 0, a.normalFont)
 	a.focusHelp = a.add("STATIC", "", 0, 0, 0, 1, 22, 0x400c, 0, a.normalFont)
 	a.buildFooterInfo()
 	a.buildExportProgress()
@@ -1007,7 +1007,10 @@ func (a *app) loadDocument(path, password string, info os.FileInfo) {
 }
 
 func (a *app) command(id, notification int) {
-	if notification == 0 && id == idWorkspaceMode { a.switchWorkspaceMode(); return }
+	if notification==0 && (id==idWorkspaceMode || id==idWorkspaceEdit) {
+		if a.readOnly!=(id==idWorkspaceMode) { a.switchWorkspaceMode() }
+		return
+	}
 	if notification == 0 && id == idPageNotes { a.readPageNotes(); return }
 	if a.readOnly && !readerAllows(id) { return }
  if notification==0 && a.magnetCommand(id){return}
@@ -1112,6 +1115,8 @@ func (a *app) command(id, notification int) {
 		a.view.fitOverviewSelection()
 	case idOpen, idRecentFiles, idShowOutput, idSaveDocument, idSaveDocumentAs, idExportTab, idFileSign, idPrintDocument:
 		a.runFileOption(id)
+	case idRecentClearPanel:
+		if notification==0 { a.clearRecentFiles() }
 	case idRecentMore:
 		a.toggleRecentFiles()
 	case idSaveOptions:
@@ -1366,7 +1371,6 @@ func (a *app) updateActions() {
 	for _, tab := range a.tabs {
 		setEnabled(tab.button, !a.busy)
 		setEnabled(tab.close, !a.busy)
-		setEnabled(tab.pin, !a.busy)
 		invalidate(tab.button)
 	}
 	setEnabled(a.tabList, !a.busy)
@@ -1393,6 +1397,7 @@ func (a *app) updateActions() {
 }
 
 func (a *app) reportStatus(message string) {
+	if a.status!=0 && a.tooltipCaptions[a.status].label!=message { a.setTooltip(a.status,multiline(message)) }
 	setText(a.status, strings.SplitN(message, "\n", 2)[0])
 }
 

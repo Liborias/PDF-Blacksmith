@@ -172,7 +172,9 @@ func (a *app) localizeCommandBar() {
 }
 
 func (a *app) buildCommandBar() {
-	a.modeSwitch = a.button(a.uiText(uiModeEdit), idWorkspaceMode, 0, 0, 1, 0x04000000)
+	a.modeSwitch = a.button(a.uiText(uiModeRead), idWorkspaceMode, 0, 0, 1, 0x04000000)
+	a.editModeButton = a.button(a.uiText(uiModeEdit), idWorkspaceEdit, 0, 0, 1, 0x04000000)
+	watchNavigationHover(a.editModeButton)
 	watchNavigationHover(a.modeSwitch)
 	for _, button := range headerButtons {
 		caption := a.commandBarCaption(button)
@@ -210,7 +212,7 @@ func (a *app) buildCommandBar() {
 func (a *app) layoutCommandBar() {
 	d := a.scale
 	a.commandBar.separators = a.commandBar.separators[:0]
-	x := d(8)
+	x := d(42)
 	menuWidth := 0
 	local := a.comparisonLocalAvailable()
 	hideLocal := func(id int) bool {
@@ -237,10 +239,8 @@ func (a *app) layoutCommandBar() {
 	emergency := []int{idCompareOpen, idHeaderOverview, idHeaderActualSize, idHeaderFlow,
 		idHeaderThemeMode, idHeaderLasso, idHeaderRectangle, idHeaderHand, idReaderZoomOut, idReaderZoomIn,
 		idSearchTab, idHeaderTextCursor, idHeaderPointer}
-	// Keep Save and Home together even when optional icons overflow.
 	rightEdge := a.width - d(8)
-	saveX := rightEdge - 2*d(30) - d(4)
-	available := saveX-menuWidth-d(20)
+	available := rightEdge-menuWidth-d(54)
 	separatorWidth := d(5)
 	makePlan := func(space int, pages bool) headerToolbarPlan {
 		return reserveHeaderSeparators(space, separatorWidth, 5, func(budget int) headerToolbarPlan {
@@ -278,16 +278,16 @@ func (a *app) layoutCommandBar() {
 			plan.used += 2*pageArrow + pageCount + 3*plan.gap
 		}
 	}
-	iconStart := saveX - d(4) - plan.used
+	iconStart := rightEdge - d(4) - plan.used
 	showSearchEdit := false
 	lastGroup := 0
 	for _, control := range a.commandBar.controls {
 		if control.id == idHeaderHome || control.id == idHeaderSave {
-			left := saveX
 			if control.id == idHeaderHome {
-				left = rightEdge - d(30)
+				place(control.handle,d(8),d(4),d(48),d(headerHeight-8))
+			} else {
+				place(control.handle,d(8),d(headerHeight+4),d(30),d(30))
 			}
-			place(control.handle, left, d(headerHeight+4), d(30), d(30))
 			showControl(control.handle, !a.full)
 			invalidate(control.handle)
 			continue
@@ -323,7 +323,7 @@ func (a *app) layoutCommandBar() {
 		if separate {
 			x += separatorWidth
 		}
-		show := !a.full && x+width+d(2) <= saveX
+		show := !a.full && x+width+d(2) <= rightEdge
 		if show {
 			if separate {
 				// Center a thin line in the reserved slot, leaving both controls untouched.
@@ -342,7 +342,7 @@ func (a *app) layoutCommandBar() {
 		showControl(control.handle, show)
 		x += width + gap
 		if control.id == idSearchTab && plan.search > 0 {
-			showSearchEdit = show && x+plan.search+d(2) <= saveX
+			showSearchEdit = show && x+plan.search+d(2) <= rightEdge
 			if showSearchEdit {
 				place(a.commandBar.searchEdit, x, d(headerHeight+5), plan.search, d(28))
 				invalidate(a.commandBar.searchEdit)
@@ -430,6 +430,13 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 		}
 		body, ink := titleColor, textColor
 		hovered, disabled := a.navigationHot(item), item.state&4 != 0
+		if control.id == idHeaderHome {
+			if hovered { body=uiColors["hover"] }
+			fillColor(item.dc,item.bounds,body)
+			a.paintBrand(item.dc,item.bounds)
+			if item.state&16!=0 { a.drawFocus(item.dc,item.bounds) }
+			return true
+		}
 		if control.id == idHeaderPageCount {
 			if disabled { ink = mutedColor } else if hovered { body = uiColors["hover"] }
 			fillColor(item.dc, item.bounds, body)

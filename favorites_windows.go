@@ -90,17 +90,4 @@ func (a *app) toggleFavorite(path string) {
 	a.clearRecentPathTooltip()
 	invalidate(a.recent.list)
 	if a.home.visible { a.layoutHome() }
-	for _, tab := range a.tabs {
-		a.updateFavoriteButton(tab)
-		invalidate(tab.pin)
-	}
-}
-
-func (a *app) updateFavoriteButton(tab *documentTab) {
-	path := a.contentOf(tab).path
-	label := a.favoriteCaption(path)
-	if getText(tab.pin) != label {
-		setText(tab.pin, label)
-	}
-	a.setTooltip(tab.pin, label+" · "+filepath.Base(path))
 }

@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	idRecentClearPanel = 19425
 	recentFileLimit   = 100
 	recentFilePreview = 10
 	recentRowHeight   = 54
@@ -22,7 +23,7 @@ type recentPanel struct {
 	actionPressed              string
 	pinPressed                 bool
 	expanded                   bool
-	empty, heading, more, list uintptr
+	empty, heading, more, clear, list uintptr
 	pathFont                   uintptr
 }
 
@@ -150,12 +151,14 @@ func (a *app) buildRecentPanel() {
 		p.files = readRecentFiles(history)
 	}
 	a.buildFilePropertyIcons()
-	p.heading = a.uiLabel(uiRecentFiles, 16, 108, 145, true)
-	p.more = a.button("", idRecentMore, 169, 104, 145, 0)
+	p.heading = a.uiLabel(uiRecentFiles, 16, 108, 298, true)
+	p.more = a.button("", idRecentMore, 16, 173, 298, 0)
 	a.panelButtons[p.more] = true
-	p.empty = a.uiLabel(uiNoRecentPDFs, 16, 141, 298, false)
+	p.clear=a.uiButton(uiRecentClear,idRecentClearPanel,16,136,298,0)
+	a.panelButtons[p.clear]=true
+	p.empty = a.uiLabel(uiNoRecentPDFs, 16, 176, 298, false)
 	const listStyle = 0x0001 | 0x0010 | 0x0040 | 0x0100 // Notify, owner-drawn rows with strings.
-	p.list = a.add("LISTBOX", "", idRecentList, 16, 141, 298, 120, wsTabstop|listStyle, 0, a.normalFont)
+	p.list = a.add("LISTBOX", "", idRecentList, 16, 176, 298, 120, wsTabstop|listStyle, 0, a.normalFont)
 	a.bindUILabel(p.list, uiRecentPDFList)
 	sendMessage.Call(p.list, 0x01a0, 0, uintptr(a.scale(recentRowHeight))) // LB_SETITEMHEIGHT
 	a.addScrollPane(p.list, a.scale(recentRowHeight), true)
@@ -222,6 +225,7 @@ func (a *app) recentItemLayout(item panelItem) (panelItem, bool) {
 	case p.empty:
 		return item, len(p.files) == 0
 	case p.list:
+		if len(p.files)>recentFilePreview { item.y+=36 }
 		available := int(a.detailsArea.bottom-a.detailsArea.top)*96/a.dpi - item.y - 18
 		rows := min(p.visibleCount(), max(1, available/recentRowHeight))
 		item.height = rows * recentRowHeight
@@ -242,11 +246,14 @@ func (a *app) updateRecentActions() {
 	p := &a.recent
 	setEnabled(p.list, !a.busy)
 	setEnabled(p.more, !a.busy)
+	setEnabled(p.clear,!a.busy && len(p.files)>0)
+	a.setTooltip(p.clear,a.uiText(uiRecentClearQuestion))
 	label := uiShowMore
 	if p.expanded {
 		label = uiShowFewer
 	}
 	a.setUIMessage(p.more, label)
+	a.setTooltip(p.more,a.uiText(label))
 	a.syncFilePropertyIcons()
 }
 
@@ -439,19 +446,24 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 	path := p.selectedPath()
 	a.clearRecentPathTooltip()
 	user32.NewProc("ClientToScreen").Call(p.list, uintptr(unsafe.Pointer(&pos)))
+	a.filePathMenu(path,pos)
+	return true
+}
+
+func (a *app) filePathMenu(path string,pos point) {
+	if path=="" || a.busy { return }
 	options := []popupItem{
 		{label: a.uiText(uiRecentOpen)},
 		{label: a.uiText(uiRecentOpenLocation)},
 		{label: a.uiText(uiRecentCopyPath)},
-		{label: a.uiText(uiRecentRemove)},
-		{label: a.uiText(uiRecentClear)},
 		{label: a.favoriteCaption(path)},
 	}
+	if favoriteIndex(a.recent.files,path)>=0 { options=append(options,popupItem{label:a.uiText(uiRecentRemove)}) }
 	width := 238
 	for _, option := range options {
 		width = max(width, (a.captionWidth(option.label, a.normalFont)*96+a.dpi-1)/a.dpi+40)
 	}
-	switch a.trackPopupAt(pos, width, options, "i-open_document", "i-open_folder", "i-copy", "", "", a.favoriteIcon(path)) {
+	switch a.trackPopupAt(pos, width, options, "i-open_document", "i-open_folder", "i-copy", a.favoriteIcon(path), "") {
 	case 0:
 		a.openDocument(path, "")
 	case 1:
@@ -464,13 +476,10 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 	case 2:
 		a.copyClipboardText(path)
 	case 3:
-		a.removeRecentFiles(path, recentRemoveOne)
-	case 4:
-		a.clearRecentFiles()
-	case 5:
 		a.toggleFavorite(path)
+	case 4:
+		a.removeRecentFiles(path, recentRemoveOne)
 	}
-	return true
 }
 
 

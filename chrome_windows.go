@@ -49,13 +49,15 @@ func (a *app) headerHistoryBounds(index int) (rect, bool) {
 func (a *app) layoutDocumentTabs() {
 	d := a.scale
 	_, tabsLeft := headerHistoryLayout(a.headerBrand, headerHeight)
-	if a.modeSwitch != 0 {
-		r := a.workspaceModeBounds()
-		place(a.modeSwitch, int(r.left), int(r.top), int(r.right-r.left), int(r.bottom-r.top))
-		showControl(a.modeSwitch, !a.full && int(r.right) < a.windowButtonStart)
-		tabsLeft += 131
-	}
 	left, right := d(tabsLeft), a.windowButtonStart-d(4)
+	r:=a.workspaceModeBounds()
+	showModes:=!a.full && int(r.left)>left+d(8)
+	if showModes { right=int(r.left)-d(10) }
+	for i,h:=range []uintptr{a.modeSwitch,a.editModeButton} {
+		if h==0 {continue}
+		place(h,int(r.left)+i*d(99),int(r.top),d(95),int(r.bottom-r.top))
+		showControl(h,showModes)
+	}
 	widths := make([]int, len(a.tabs))
 	names := make(map[string]int, len(a.tabs))
 	for _, tab := range a.tabs {
@@ -74,9 +76,9 @@ func (a *app) layoutDocumentTabs() {
 			setText(tab.button, caption)
 		}
 		a.setTooltip(tab.button, path)
-		a.updateFavoriteButton(tab)
+		
 		a.setTooltip(tab.close, a.uiText(uiClose)+" · "+filepath.Base(path))
-		widths[index] = min(d(225), max(d(112), a.captionWidth(caption, a.normalFont)+d(101)))
+		widths[index] = min(d(225), max(d(112), a.captionWidth(caption, a.normalFont)+d(76)))
 		total += widths[index] + d(3)
 	}
 	showList := !a.full && (total > right-left || duplicates) && len(a.tabs) > 1
@@ -102,15 +104,12 @@ func (a *app) layoutDocumentTabs() {
 		width := min(widths[index], right-x)
 		show := !a.full && index >= first && width >= d(84)
 		if show {
-			place(tab.button, x, d(8), width-d(50), d(33))
-			place(tab.pin, x+width-d(50), d(8), d(50)-d(25), d(33))
+			place(tab.button, x, d(8), width-d(25), d(33))
 			place(tab.close, x+width-d(25), d(8), d(25), d(33))
 			x += width + d(3)
 		}
 		showControl(tab.button, show)
 		showControl(tab.close, show)
-		showControl(tab.pin, show)
-		invalidate(tab.pin)
 		invalidate(tab.button)
 		invalidate(tab.close)
 	}
@@ -130,14 +129,14 @@ func (a *app) drawDocumentTab(item *buttonDraw) bool {
 		a.arrow(item.dc, int(item.bounds.left+item.bounds.right)/2, int(item.bounds.top+item.bounds.bottom)/2, textColor)
 	} else if id == idSelectDocumentTab || id == idClosePDF {
 		for _, tab := range a.tabs {
-			if item.handle != tab.button && item.handle != tab.close && item.handle != tab.pin {
+			if item.handle != tab.button && item.handle != tab.close {
 				continue
 			}
 			body, foreground := uiColors["tabIdle"], mutedColor
 			if tab == a.activeTab {
 				body, foreground = uiColors["tabActive"], textColor
 			}
-			if a.navigationHot(item) || a.hoveredNavigation == tab.button || a.hoveredNavigation == tab.close || a.hoveredNavigation == tab.pin {
+			if a.navigationHot(item) || a.hoveredNavigation == tab.button || a.hoveredNavigation == tab.close {
 				body, foreground = uiColors["tabHover"], textColor
 			}
 			r := item.bounds
@@ -145,9 +144,7 @@ func (a *app) drawDocumentTab(item *buttonDraw) bool {
 			if tab == a.activeTab {
 				fillColor(item.dc, rect{r.left, r.top, r.right, r.top + int32(max(1,a.scale(2)))}, uiColors["accentStrong"])
 			}
-			if item.handle == tab.pin {
-				a.drawFavoritePin(item.dc, r, a.contentOf(tab).path, foreground, body)
-			} else if item.handle == tab.button {
+			if item.handle == tab.button {
 				d:=a.scale
 				dirty:=a.documentTabDirty(tab)
 				p:=documentTabLabelLayout(int(r.right-r.left),d(7),d(16),d(5),d(7),d(24),dirty)
@@ -364,6 +361,7 @@ func (a *app) hitTest(hwnd, param uintptr) uintptr {
 		}
 	}
 	if y < a.scale(headerHeight) && x < a.windowButtonStart && !contains(a.tabBounds, pos.x, pos.y) {
+		if !a.full && contains(a.area(8,4,56,headerHeight-4),pos.x,pos.y) { return 1 }
 		if a.modeSwitch != 0 && !a.full && contains(a.workspaceModeBounds(), pos.x, pos.y) { return 1 }
 		for index := range a.historyButtons {
 			if bounds, show := a.headerHistoryBounds(index); show && contains(bounds, pos.x, pos.y) {

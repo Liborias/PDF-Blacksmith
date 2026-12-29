@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"unsafe"
 )
 
 const (
@@ -23,7 +24,7 @@ type homeScreen struct {
 	visible bool
 	back uintptr
 	actions [5]uintptr
-	cards [homeCards]uintptr
+	cards, pins [homeCards]uintptr
 	page, capacity int
 	paths []string
 	images [homeCards]homePreview
@@ -44,6 +45,8 @@ func (a *app) buildHome() {
 	for i := range h.cards {
 		h.cards[i] = a.button("", idHomeSurface+10+i, 0, 0, 1, 0x04000000)
 		watchNavigationHover(h.cards[i])
+		h.pins[i]=a.button("",idHomeSurface+24+i,0,0,1,0x04000000)
+		watchNavigationHover(h.pins[i])
 	}
 	h.visible = len(a.tabs) == 0
 }
@@ -144,7 +147,7 @@ func (a *app) layoutHome() {
 		h.stop()
 		showControl(h.back, false)
 		for _, handle := range h.actions { showControl(handle, false) }
-		for _, handle := range h.cards { showControl(handle, false) }
+		for i, handle := range h.cards { showControl(handle, false); showControl(h.pins[i],false) }
 		return
 	}
 	top := d(workspaceTop)
@@ -182,6 +185,7 @@ func (a *app) layoutHome() {
 	cardHeight := min(d(240), (height-d(152)-(rows-1)*gap)/rows)
 	for i, handle := range h.cards {
 		if i >= len(h.paths) {
+			showControl(h.pins[i],false)
 			showControl(handle, false)
 			continue
 		}
@@ -190,6 +194,11 @@ func (a *app) layoutHome() {
 		a.setTooltip(handle, path)
 		setEnabled(handle, !a.busy)
 		raise(handle, left+(i%cols)*(cardWidth+gap), top+d(134)+(i/cols)*(cardHeight+gap), cardWidth, cardHeight)
+		pin:=h.pins[i]
+		setEnabled(pin,!a.busy)
+		setText(pin,a.favoriteCaption(path))
+		a.setTooltip(pin,a.favoriteCaption(path)+" · "+filepath.Base(path))
+		raise(pin,left+(i%cols)*(cardWidth+gap)+cardWidth-d(34),top+d(134)+(i/cols)*(cardHeight+gap)+d(5),d(28),d(28))
 	}
 }
 
@@ -215,6 +224,10 @@ func (a *app) homeCommand(handle uintptr) bool {
 		case 3: a.homePage(-1)
 		case 4: a.homePage(1)
 		}
+		return true
+	}
+	if i:=slices.Index(h.pins[:],handle); i>=0 {
+		if i<len(h.paths) { a.toggleFavorite(h.paths[i]) }
 		return true
 	}
 	if i := slices.Index(h.cards[:], handle); i >= 0 {
@@ -245,6 +258,17 @@ func (a *app) homeCommand(handle uintptr) bool {
 func (a *app) homeInput(msg *winMessage) bool {
 	h := &a.home
 	if !h.visible || a.fileMenu.open { return false }
+	if !a.busy && (msg.message==0x0205 || msg.message==0x0100 && (msg.wParam==0x5d || msg.wParam==0x79 && keyDown(0x10))) {
+		i:=slices.Index(h.cards[:],msg.window)
+		if i<0 { i=slices.Index(h.pins[:],msg.window) }
+		if i>=0 && i<len(h.paths) {
+			pos:=point{int32(a.scale(10)),int32(a.scale(20))}
+			if msg.message==0x0205 { pos=point{int32(int16(msg.lParam)),int32(int16(msg.lParam>>16))} }
+			user32.NewProc("ClientToScreen").Call(msg.window,uintptr(unsafe.Pointer(&pos)))
+			a.filePathMenu(h.paths[i],pos)
+			return true
+		}
+	}
 	if msg.message == 0x020a {
 		if int16(msg.wParam>>16) < 0 { a.homePage(1) } else { a.homePage(-1) }
 		return true
@@ -289,6 +313,14 @@ func (a *app) drawHome(item *buttonDraw) bool {
 	h, d := &a.home, a.scale
 	if !h.visible || item.handle == 0 { return false }
 	r, dc := item.bounds, item.dc
+	if i:=slices.Index(h.pins[:],item.handle); i>=0 {
+		body:=panelColor
+		if a.navigationHot(item) { body=uiColors["hover"] }
+		fillColor(dc,r,body)
+		if i<len(h.paths) { a.drawFavoritePin(dc,r,h.paths[i],selectionColor,body) }
+		if item.state&16!=0 { a.drawFocus(dc,r) }
+		return true
+	}
 	if item.handle == h.back {
 		fillColor(dc, r, panelColor)
 		left := int32((a.width-min(a.width-d(48),d(1080)))/2)

@@ -3,6 +3,7 @@ package main
 const (
 	idWorkspaceMode = 19400 + iota
 	idPageNotes
+	idWorkspaceEdit
 )
 
 type readingSelection struct {
@@ -49,42 +50,33 @@ func readerAllowsDocument(cmd documentCommand) bool {
 }
 
 func (a *app) workspaceModeBounds() rect {
-	buttons, _ := headerHistoryLayout(a.headerBrand, headerHeight)
-	left := buttons[1].right + 9
-	return a.area(left, 10, left+126, 40)
+	right:=int32(a.windowButtonStart-a.scale(22))
+	return rect{right-int32(a.scale(194)),int32(a.scale(10)),right,int32(a.scale(40))}
 }
 
 func (a *app) syncWorkspaceMode() {
-	if a.modeSwitch == 0 { return }
-	label, hint := uiModeEdit, uiModeReadHint
-	if a.readOnly { label, hint = uiModeRead, uiModeEditHint }
-	if getText(a.modeSwitch) != a.uiText(label) { setText(a.modeSwitch, a.uiText(label)) }
-	if a.tooltipCaptions[a.modeSwitch].label != a.uiText(hint) {
-		a.setTooltip(a.modeSwitch, a.uiText(hint))
+	for i,h:=range []uintptr{a.modeSwitch,a.editModeButton} {
+		if h==0 { continue }
+		label,hint:=uiModeRead,uiModeReadHint
+		if i==1 { label,hint=uiModeEdit,uiModeEditHint }
+		if getText(h)!=a.uiText(label) { setText(h,a.uiText(label)) }
+		if a.tooltipCaptions[h].label!=a.uiText(hint) { a.setTooltip(h,a.uiText(hint)) }
+		setEnabled(h,!a.busy)
+		invalidate(h)
 	}
-	setEnabled(a.modeSwitch, !a.busy)
-	invalidate(a.modeSwitch)
 }
 
 func (a *app) drawWorkspaceMode(item *buttonDraw) bool {
-	if a.modeSwitch == 0 || item.handle != a.modeSwitch { return false }
-	d, r := a.scale, item.bounds
-	body, ink := uiColors["tabIdle"], textColor
-	if a.navigationHot(item) { body = uiColors["hover"] }
-	if item.state&4 != 0 { ink = disabledColor }
-	fillColor(item.dc, r, titleColor)
-	rounded(item.dc, r, d(7), body, divider)
-	y := (r.top+r.bottom)/2
-	track := rect{int32(d(8)),y-int32(d(7)),int32(d(34)),y+int32(d(7))}
-	fill, left := mutedColor, d(10)
-	if !a.readOnly { fill, left = uiColors["accentStrong"], d(22) }
-	rounded(item.dc, track, d(14), fill, fill)
-	knob := rect{int32(left),y-int32(d(5)),int32(left+d(10)),y+int32(d(5))}
-	rounded(item.dc, knob, d(10), titleColor, titleColor)
-	label := r
-	label.left, label.right = int32(d(38)), r.right-int32(d(4))
-	drawText(item.dc, getText(item.handle), label, a.normalFont, ink, 1|0x8000)
-	if item.state&16 != 0 { a.drawFocus(item.dc,r) }
+	if item.handle==0 || item.handle!=a.modeSwitch && item.handle!=a.editModeButton { return false }
+	r:=item.bounds
+	body,ink,edge:=uiColors["tabIdle"],textColor,divider
+	if a.navigationHot(item) { body=uiColors["hover"] }
+	if (item.handle==a.modeSwitch)==a.readOnly { body,ink,edge=uiColors["selected"],selectionColor,selectionColor }
+	if item.state&4!=0 { ink=disabledColor }
+	fillColor(item.dc,r,titleColor)
+	rounded(item.dc,r,a.scale(6),body,edge)
+	drawText(item.dc,getText(item.handle),r,a.normalFont,ink,1|0x8000)
+	if item.state&16!=0 { a.drawFocus(item.dc,r) }
 	return true
 }
 

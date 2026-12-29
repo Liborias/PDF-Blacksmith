@@ -59,8 +59,8 @@ func (a *app) setNavigationHover(handle uintptr) {
 	}
 	// Title, pin and close share the tab hover state.
 	for _, tab := range a.tabs {
-		if previous == tab.button || previous == tab.close || handle == tab.button || handle == tab.close || handle == tab.pin || previous == tab.pin {
-			invalidate(tab.pin)
+		if previous == tab.button || previous == tab.close || handle == tab.button || handle == tab.close {
+			
 			invalidate(tab.button)
 			invalidate(tab.close)
 		}

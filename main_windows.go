@@ -107,7 +107,7 @@ type profileChoice struct {
 
 type app struct {
 	readOnly, readerSelect bool
-	modeSwitch uintptr
+	modeSwitch, editModeButton uintptr
 	home homeScreen
 	pan readerPan
 	fontPicker *fontPicker

@@ -91,8 +91,8 @@ func TestWin32HomeScreen(t *testing.T) {
 		moveWindow.Call(a.window, 0, 0, uintptr(width), 680, 1)
 		a.layout()
 		save, home := bounds(idHeaderSave), bounds(idHeaderHome)
-		if home.left-save.right != 4 || save.top != home.top || home.right-home.left != 30 {
-			t.Fatalf("Save %v and Home %v not adjacent", save, home)
+		if home.bottom>save.top || save.right>bounds(idHeaderFile).left || home.left!=save.left {
+			t.Fatalf("unexpected logo %v or save position %v",home,save)
 		}
 	}
 	a.homeCommand(a.home.actions[1])
@@ -109,7 +109,9 @@ func TestWin32HomeScreen(t *testing.T) {
 	a.view.zoom, a.view.scrollX, a.view.scrollY = 1.75, 12, 100
 	a.view.draft = filepath.Join(dir, "unsaved.pdf")
 	for _, reading := range []bool{true,false} {
-		sendMessage.Call(a.window, wmCommand, idWorkspaceMode, a.modeSwitch)
+		id,h:=idWorkspaceEdit,a.editModeButton
+		if reading { id,h=idWorkspaceMode,a.modeSwitch }
+		for range 2 { sendMessage.Call(a.window, wmCommand, uintptr(id), h) }
 		if a.readOnly != reading || a.activeTab != tab || a.view.zoom != 1.75 || a.view.scrollX != 12 || a.view.scrollY != 100 || a.view.draft == "" {
 			t.Fatalf("switch failed or changed current document: mode %v, zoom %v, scroll %v %v",a.readOnly,a.view.zoom,a.view.scrollX,a.view.scrollY)
 		}
