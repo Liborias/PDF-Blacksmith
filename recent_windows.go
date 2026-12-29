@@ -18,7 +18,9 @@ const (
 
 type recentPanel struct {
 	files                      []string
-	removePressed              string
+	favorites                  []string
+	actionPressed              string
+	pinPressed                 bool
 	expanded                   bool
 	empty, heading, more, list uintptr
 	pathFont                   uintptr
@@ -32,7 +34,11 @@ func (p *recentPanel) visibleCount() int {
 }
 
 func recentFilePaths(paths []string) []string {
-	files := make([]string, 0, recentFileLimit)
+	return cleanFilePaths(paths, recentFileLimit)
+}
+
+func cleanFilePaths(paths []string, limit int) []string {
+	files := make([]string, 0, len(paths))
 	for _, path := range paths {
 		if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
 			continue
@@ -42,7 +48,7 @@ func recentFilePaths(paths []string) []string {
 			continue
 		}
 		files = append(files, path)
-		if len(files) == recentFileLimit {
+		if limit > 0 && len(files) == limit {
 			break
 		}
 	}
@@ -73,7 +79,7 @@ func storeRecentFile(history, document string) ([]string, error) {
 	return updateRecentFiles(history, document, recentRemember)
 }
 
-func updateRecentFiles(history, document string, action recentAction) ([]string, error) {
+func withFileListLock(history string, update func() ([]string, error)) ([]string, error) {
 	if err := os.MkdirAll(filepath.Dir(history), 0700); err != nil {
 		return nil, err
 	}
@@ -89,6 +95,16 @@ func updateRecentFiles(history, document string, action recentAction) ([]string,
 		return nil, err
 	}
 	defer kernel32.NewProc("UnlockFileEx").Call(lock.Fd(), 0, 1, 0, uintptr(unsafe.Pointer(&offset)))
+	return update()
+}
+
+func updateRecentFiles(history, document string, action recentAction) ([]string, error) {
+	return withFileListLock(history, func() ([]string, error) {
+		return updateLockedRecentFiles(history, document, action)
+	})
+}
+
+func updateLockedRecentFiles(history, document string, action recentAction) ([]string, error) {
 	var files, updated []string
 	switch action {
 	case recentClearAll:
@@ -123,6 +139,9 @@ func updateRecentFiles(history, document string, action recentAction) ([]string,
 
 func (a *app) buildRecentPanel() {
 	p := &a.recent
+	if file, err := localAppFile(favoriteFileName); err == nil {
+		p.favorites, _ = readFavorites(file)
+	}
 	p.pathFont = a.font(13, 400)
 	if p.pathFont == 0 {
 		p.pathFont = a.normalFont
@@ -296,18 +315,31 @@ func (a *app) recentRemoveBounds(row rect) rect {
 	return rect{right-size, top, right, top+size}
 }
 
-func (a *app) recentRemoveTarget(param uintptr) string {
+func (a *app) recentPinBounds(row rect) rect {
+	r := a.recentRemoveBounds(row)
+	r.left, r.right = r.left-(r.right-r.left), r.left
+	return r
+}
+
+func (a *app) recentActionTarget(param uintptr) (string, bool) {
 	p := &a.recent
 	row, _, _ := sendMessage.Call(p.list, 0x01a9, 0, param)
 	if row >= uintptr(p.visibleCount()) {
-		return ""
+		return "", false
 	}
 	var bounds rect
 	ok, _, _ := sendMessage.Call(p.list, 0x0198, row, uintptr(unsafe.Pointer(&bounds)))
-	if ok == ^uintptr(0) || !contains(a.recentRemoveBounds(bounds), int32(int16(param)), int32(int16(param>>16))) {
-		return ""
+	x, y := int32(int16(param)), int32(int16(param>>16))
+	if ok == ^uintptr(0) {
+		return "", false
 	}
-	return p.files[row]
+	if contains(a.recentPinBounds(bounds), x, y) {
+		return p.files[row], true
+	}
+	if !contains(a.recentRemoveBounds(bounds), x, y) {
+		return "", false
+	}
+	return p.files[row], false
 }
 
 func (a *app) drawRecentRow(item *buttonDraw) bool {
@@ -326,7 +358,9 @@ func (a *app) drawRecentRow(item *buttonDraw) bool {
 	bounds.left += int32(a.scale(7))
 	remove := a.recentRemoveBounds(bounds)
 	drawText(item.dc, "×", remove, a.labelFont, color, 0x25) // centered, single line
-	bounds.right = remove.left - int32(a.scale(3))
+	pin := a.recentPinBounds(bounds)
+	a.drawFavoritePin(item.dc, pin, p.files[item.itemID], color, style.fill)
+	bounds.right = pin.left - int32(a.scale(3))
 	iconSize,textInset:=recentRowIcon(int(bounds.right-bounds.left),int(bounds.bottom-bounds.top),a.scale(28),a.scale(9),a.scale(36))
 	if iconSize>0 {
 		drawUIIcon(item.dc,"i-pdf_document",int(bounds.left),int(bounds.top)+(int(bounds.bottom-bounds.top)-iconSize)/2,iconSize,color,style.fill)
@@ -346,12 +380,19 @@ func (a *app) drawRecentRow(item *buttonDraw) bool {
 
 func (a *app) recentContextInput(msg *winMessage) bool {
 	p := &a.recent
-	if p.removePressed != "" && (msg.message == 0x0202 || msg.message == 0x0201 || msg.message == 0x0203 || msg.message == 0x0100 || msg.message == 0x0204) {
-		path := p.removePressed
-		p.removePressed = ""
+	if p.actionPressed != "" && (msg.message == 0x0202 || msg.message == 0x0201 || msg.message == 0x0203 || msg.message == 0x0100 || msg.message == 0x0204) {
+		path := p.actionPressed
+		p.actionPressed = ""
 		if msg.message == 0x0202 {
-			if msg.window == p.list && !a.busy && a.detailsTab() == idFileDetails && a.recentRemoveTarget(msg.lParam) == path {
-				a.removeRecentFiles(path, recentRemoveOne)
+			if msg.window == p.list && !a.busy && a.detailsTab() == idFileDetails {
+				target, pin := a.recentActionTarget(msg.lParam)
+				if target == path && pin == p.pinPressed {
+					if pin {
+						a.toggleFavorite(path)
+					} else {
+						a.removeRecentFiles(path, recentRemoveOne)
+					}
+				}
 			}
 			return true
 		}
@@ -362,13 +403,13 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 	var pos point
 	switch {
 	case msg.message == 0x0201 || msg.message == 0x0203:
-		path := a.recentRemoveTarget(msg.lParam)
+		path, pin := a.recentActionTarget(msg.lParam)
 		if path == "" {
 			return false
 		}
 		a.clearRecentPathTooltip()
 		if msg.message == 0x0201 {
-			p.removePressed = path
+			p.actionPressed, p.pinPressed = path, pin
 		}
 		return true
 	case msg.message == 0x0205: // WM_RBUTTONUP
@@ -404,12 +445,13 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 		{label: a.uiText(uiRecentCopyPath)},
 		{label: a.uiText(uiRecentRemove)},
 		{label: a.uiText(uiRecentClear)},
+		{label: a.favoriteCaption(path)},
 	}
 	width := 238
 	for _, option := range options {
 		width = max(width, (a.captionWidth(option.label, a.normalFont)*96+a.dpi-1)/a.dpi+40)
 	}
-	switch a.trackPopupAt(pos, width, options, "i-open_document", "i-open_folder", "i-copy", "", "") {
+	switch a.trackPopupAt(pos, width, options, "i-open_document", "i-open_folder", "i-copy", "", "", a.favoriteIcon(path)) {
 	case 0:
 		a.openDocument(path, "")
 	case 1:
@@ -425,6 +467,8 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 		a.removeRecentFiles(path, recentRemoveOne)
 	case 4:
 		a.clearRecentFiles()
+	case 5:
+		a.toggleFavorite(path)
 	}
 	return true
 }
@@ -458,6 +502,8 @@ func (a *app) recentPathHover(message uint32, wParam,lParam uintptr) {
 		caption:=filepath.Base(path)+"\r\n"+path
 		if contains(a.recentRemoveBounds(bounds), pos.x, pos.y) {
 			caption = a.uiText(uiRecentRemove)
+		} else if contains(a.recentPinBounds(bounds), pos.x, pos.y) {
+			caption = a.favoriteCaption(path)
 		}
 		if a.tooltipCaptions[p.list].label!=caption {
 			if a.tooltip!=0 { sendMessage.Call(a.tooltip,0x0400+28,0,0) } // TTM_POP

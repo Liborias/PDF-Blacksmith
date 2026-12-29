@@ -79,6 +79,9 @@ const (
 	uiPageThumbnails       uiMessage = "ui.nahledy.stranek.b556f7214a"
 	uiRecentOpen           uiMessage = "ui.otevrit.a651bed120"
 	uiRecentOpenLocation   uiMessage = "win32.RecentOpenLocation"
+	uiFavoritePin          uiMessage = "win32.FavoritePin"
+	uiFavoriteUnpin        uiMessage = "win32.FavoriteUnpin"
+	uiFavoriteFailed       uiMessage = "win32.FavoriteFailed"
 	uiRecentClear          uiMessage = "win32.RecentClear"
 	uiRecentClearQuestion  uiMessage = "win32.RecentClearQuestion"
 	uiRecentClearFailed    uiMessage = "win32.RecentClearFailed"
@@ -229,6 +232,9 @@ var win32Translations = map[uiMessage]uiTranslation{
 	uiBookmarkNameRequired: {Czech: "Zadejte název záložky.", English: "Enter a bookmark name."},
 	uiBookmarkTargetError: {Czech: "Zadejte cílovou stranu od 1 do %d.", English: "Enter a destination page from 1 to %d."},
 	uiRecentOpenLocation:   {Czech: "Otevřít umístění souboru", English: "Open file location"},
+	uiFavoritePin:          {Czech: "Připnout do oblíbených", English: "Pin to favorites"},
+	uiFavoriteUnpin:        {Czech: "Odepnout z oblíbených", English: "Unpin from favorites"},
+	uiFavoriteFailed:       {Czech: "Změnu oblíbených souborů se nepodařilo uložit.", English: "Could not save changes to favorites."},
 	uiRecentClear:          {Czech: "Vyčistit celý seznam", English: "Clear entire list"},
 	uiRecentClearQuestion:  {Czech: "Vyčistit celý seznam nedávných souborů včetně skrytých položek? Soubory na disku a otevřené karty zůstanou beze změny.", English: "Clear all recent files, including hidden entries? Files on disk and open tabs will remain unchanged."},
 	uiRecentClearFailed:    {Czech: "Seznam nedávných souborů se nepodařilo vyčistit.", English: "Could not clear the recent files list."},

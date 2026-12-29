@@ -68,8 +68,9 @@ func (a *app) layoutDocumentTabs() {
 			setText(tab.button, caption)
 		}
 		a.setTooltip(tab.button, path)
+		a.updateFavoriteButton(tab)
 		a.setTooltip(tab.close, a.uiText(uiClose)+" · "+filepath.Base(path))
-		widths[index] = min(d(225), max(d(112), a.captionWidth(caption, a.normalFont)+d(76)))
+		widths[index] = min(d(225), max(d(112), a.captionWidth(caption, a.normalFont)+d(101)))
 		total += widths[index] + d(3)
 	}
 	showList := !a.full && (total > right-left || duplicates) && len(a.tabs) > 1
@@ -95,12 +96,15 @@ func (a *app) layoutDocumentTabs() {
 		width := min(widths[index], right-x)
 		show := !a.full && index >= first && width >= d(84)
 		if show {
-			place(tab.button, x, d(8), width-d(25), d(33))
+			place(tab.button, x, d(8), width-d(50), d(33))
+			place(tab.pin, x+width-d(50), d(8), d(50)-d(25), d(33))
 			place(tab.close, x+width-d(25), d(8), d(25), d(33))
 			x += width + d(3)
 		}
 		showControl(tab.button, show)
 		showControl(tab.close, show)
+		showControl(tab.pin, show)
+		invalidate(tab.pin)
 		invalidate(tab.button)
 		invalidate(tab.close)
 	}
@@ -120,14 +124,14 @@ func (a *app) drawDocumentTab(item *buttonDraw) bool {
 		a.arrow(item.dc, int(item.bounds.left+item.bounds.right)/2, int(item.bounds.top+item.bounds.bottom)/2, textColor)
 	} else if id == idSelectDocumentTab || id == idClosePDF {
 		for _, tab := range a.tabs {
-			if item.handle != tab.button && item.handle != tab.close {
+			if item.handle != tab.button && item.handle != tab.close && item.handle != tab.pin {
 				continue
 			}
 			body, foreground := uiColors["tabIdle"], mutedColor
 			if tab == a.activeTab {
 				body, foreground = uiColors["tabActive"], textColor
 			}
-			if a.navigationHot(item) || a.hoveredNavigation == tab.button || a.hoveredNavigation == tab.close {
+			if a.navigationHot(item) || a.hoveredNavigation == tab.button || a.hoveredNavigation == tab.close || a.hoveredNavigation == tab.pin {
 				body, foreground = uiColors["tabHover"], textColor
 			}
 			r := item.bounds
@@ -135,7 +139,9 @@ func (a *app) drawDocumentTab(item *buttonDraw) bool {
 			if tab == a.activeTab {
 				fillColor(item.dc, rect{r.left, r.top, r.right, r.top + int32(max(1,a.scale(2)))}, uiColors["accentStrong"])
 			}
-			if item.handle == tab.button {
+			if item.handle == tab.pin {
+				a.drawFavoritePin(item.dc, r, a.contentOf(tab).path, foreground, body)
+			} else if item.handle == tab.button {
 				d:=a.scale
 				dirty:=a.documentTabDirty(tab)
 				p:=documentTabLabelLayout(int(r.right-r.left),d(7),d(16),d(5),d(7),d(24),dirty)

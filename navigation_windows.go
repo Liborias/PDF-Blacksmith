@@ -57,9 +57,10 @@ func (a *app) setNavigationHover(handle uintptr) {
 	if handle != 0 {
 		invalidate(handle)
 	}
-	// The title and close button are two windows but one visual tab.
+	// Title, pin and close share the tab hover state.
 	for _, tab := range a.tabs {
-		if previous == tab.button || previous == tab.close || handle == tab.button || handle == tab.close {
+		if previous == tab.button || previous == tab.close || handle == tab.button || handle == tab.close || handle == tab.pin || previous == tab.pin {
+			invalidate(tab.pin)
 			invalidate(tab.button)
 			invalidate(tab.close)
 		}

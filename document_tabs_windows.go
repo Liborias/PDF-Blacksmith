@@ -13,7 +13,7 @@ const (
 )
 
 type documentTab struct {
-	button, close                            uintptr
+	button, pin, close                            uintptr
 	content                                  documentContent
 	redo                                     []documentContent
 	tool, mode, screenBox, proofBox, profile int
@@ -169,9 +169,11 @@ func (a *app) addDocumentTab(path, password string, info os.FileInfo) {
 	content.path, content.password, content.original, content.describing = path, password, info, true
 	tab := &documentTab{content: content, tool: idFileTab, mode: idFileDetails, selection: -1, status: "Načítám dokument…", openViewPending: true}
 	tab.button = a.button(filepath.Base(path), idSelectDocumentTab, 0, 0, 1, 0x04000000)
+	tab.pin = a.button(a.favoriteCaption(path), idSelectDocumentTab, 0, 0, 1, 0x04000000)
 	tab.close = a.button(a.uiText(uiClose), idClosePDF, 0, 0, 1, 0x04000000)
 	watchNavigationHover(tab.button)
 	watchNavigationHover(tab.close)
+	watchNavigationHover(tab.pin)
 	a.tabs = append(a.tabs, tab)
 	a.selectDocumentTab(tab)
 }
@@ -210,6 +212,10 @@ func (a *app) tabCommand(id int, handle uintptr) bool {
 	for _, tab := range a.tabs {
 		if handle == tab.button {
 			a.selectDocumentTab(tab)
+			break
+		}
+		if handle == tab.pin && handle != 0 {
+			a.toggleFavorite(a.contentOf(tab).path)
 			break
 		}
 		if handle == tab.close {
@@ -334,6 +340,7 @@ func (a *app) removeDocumentTab(tab *documentTab) {
 	a.tabs = slices.Delete(a.tabs, index, index+1)
 	destroyWindow.Call(tab.button)
 	destroyWindow.Call(tab.close)
+	destroyWindow.Call(tab.pin)
 	if tab == a.activeTab {
 		a.activeTab = nil
 		if len(a.tabs) > 0 {

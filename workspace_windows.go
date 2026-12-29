@@ -1346,6 +1346,7 @@ func (a *app) updateActions() {
 	for _, tab := range a.tabs {
 		setEnabled(tab.button, !a.busy)
 		setEnabled(tab.close, !a.busy)
+		setEnabled(tab.pin, !a.busy)
 		invalidate(tab.button)
 	}
 	setEnabled(a.tabList, !a.busy)

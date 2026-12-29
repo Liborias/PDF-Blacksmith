@@ -317,6 +317,7 @@ func loadUIIconAtlas() uiIconAtlas {
  atlas.appendPDFDocument()
  atlas.appendRulerSymbol()
  atlas.appendGuideTrash()
+ atlas.appendFavoritePins()
  atlas.appendStrip(uiSnapMagnetIcon,[]string{"i-snap_magnet"})
 	atlas.appendStrip(uiWordSpaceIcon, []string{"i-word_spacing"})
 	atlas.appendStrip(uiParagraphSpacingIcon, []string{"i-paragraph_spacing"})
@@ -438,8 +439,25 @@ func (atlas *uiIconAtlas) appendRulerSymbol(){
 // The shared unlock symbol is already in the embedded atlas.
 func (atlas *uiIconAtlas) appendGuideTrash() {
  const name="i-guide_trash"
- if _,ok:=atlas.slots[name];ok{panic("duplicate UI icon: "+name)}
  lines:=[][4]float64{{4,7,20,7},{9,4,15,4},{15,4,16,7},{16,7,8,7},{8,7,9,4},{7,7,8,20},{8,20,16,20},{16,20,17,7},{10,10,10,17},{14,10,14,17}}
+ atlas.appendLineSymbol(name, lines)
+}
+
+func (atlas *uiIconAtlas) appendFavoritePins() {
+	lines := [][4]float64{
+		{7, 3, 17, 3}, {8, 3, 8, 10}, {16, 3, 16, 10},
+		{8, 10, 5, 14}, {16, 10, 19, 14}, {5, 14, 19, 14}, {12, 14, 12, 22},
+	}
+	atlas.appendLineSymbol("i-favorite_pin", lines)
+	for y := 4.; y < 14; y++ {
+		extra := max(0., y-10)*.75
+		lines = append(lines, [4]float64{8-extra, y, 16+extra, y})
+	}
+	atlas.appendLineSymbol("i-favorite_pinned", lines)
+}
+
+func (atlas *uiIconAtlas) appendLineSymbol(name string, lines [][4]float64) {
+ if _,ok:=atlas.slots[name];ok{panic("duplicate UI icon: "+name)}
  n,width:=atlas.tile,atlas.pixels.Bounds().Dx()
  combined:=image.NewRGBA(image.Rect(0,0,width+n,n))
  draw.Draw(combined,image.Rect(0,0,width,n),atlas.pixels,atlas.pixels.Bounds().Min,draw.Src)
