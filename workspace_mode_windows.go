@@ -23,11 +23,12 @@ func (v *documentView) setReadingSelection(pick textSelection, flow textFlow, di
 	v.invalidateCanvas()
 }
 
+// idLayerTree shares the numeric ID of idToggleLayoutRulers. Both are editor-only.
 func readerAllows(id int) bool {
 	switch id {
 	case idObjectsTab, idTextTab, idOCRTab, idProofTab, idSignTab, idFileSign,
 		idSplitTab, idMergeTab, idPageOrderTool, idPagesTab, idLayoutAids, idExportTab,
-		idToggleLayers, idLayerTree, idToggleHistoryPanel, idHistoryPanelUndo, idHistoryPanelRedo,
+		idToggleLayers, idToggleHistoryPanel, idHistoryPanelUndo, idHistoryPanelRedo,
 		idHeaderUndo, idHeaderRedo, idHeaderGroup, idHeaderUngroup, idHeaderLasso, idHeaderRectangle,
 		idMagnet, idToggleLayoutGrid, idToggleLayoutGuides, idToggleLayoutRulers,
 		idReaderRotateLeft, idReaderRotateRight, idReaderMoveBack, idReaderMoveAhead,
