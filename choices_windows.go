@@ -163,6 +163,7 @@ func (a *app) openChoice(choice *choiceControl) {
 
 func (a *app) applyChoice(choice *choiceControl, index int) {
 	if index >= 0 && (index != choice.index || choice.placeholder != "") {
+		if choice.notification==idTextFont && index<len(a.textTool.fontKeys) && !a.activateCatalogFace(a.textTool.fontKeys[index]) { return }
 		width := a.preferredSettingsWidth()
 		chooseCombo(choice.handle, index)
 		a.command(choice.notification, 1)

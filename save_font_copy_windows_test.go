@@ -35,7 +35,7 @@ func TestWin32SubsetCopy(t *testing.T) {
 	v.path=filepath.Join(dir,"Originál.pdf")
 	v.draft=filepath.Join(dir,"Draft.pdf")
 	target:=filepath.Join(dir,"Kopie.pdf")
-	makePDF := "import sys; sys.path.insert(0,'tests'); from check_save_font_plan import SaveFontPlan; from pathlib import Path; s=SaveFontPlan(); s.path=Path(sys.argv[1]); s.fixture(); s.path=Path(sys.argv[2]); s.fixture(flags=2); import os; f=Path(os.environ['LOCALAPPDATA'])/'Microsoft'/'Windows'/'Fonts'; f.mkdir(parents=True,exist_ok=True); from check_save_font_plan import program; (f/'Demo-Bold.ttf').write_bytes(program(flags=2)); (f/'Demo-Italic.ttf').write_bytes(program(style='Italic'))"
+	makePDF := "import sys; sys.path.insert(0,'tests'); from check_save_font_plan import SaveFontPlan; from pathlib import Path; s=SaveFontPlan(); s.path=Path(sys.argv[1]); s.fixture(); s.path=Path(sys.argv[2]); s.fixture(flags=2); import os; f=Path(os.environ['LOCALAPPDATA'])/'Microsoft'/'Windows'/'Fonts'; f.mkdir(parents=True,exist_ok=True); from check_save_font_plan import program; (f/'Demo-Bold.ttf').write_bytes(program(flags=2)); import io; from fontTools.ttLib import TTFont; italic=TTFont(io.BytesIO(program(style='Italic'))); [table.cmap.update({32:'B'}) for table in italic['cmap'].tables if table.isUnicode()]; italic.save(f/'Demo-Italic.ttf')"
 	if out,err:=exec.Command("python","-c",makePDF,v.path,v.draft).CombinedOutput();err!=nil { t.Fatal(err,string(out)) }
 	v.original,_=os.Stat(v.path)
 	v.draftInfo,_=os.Stat(v.draft)
@@ -102,6 +102,7 @@ func TestWin32SubsetCopy(t *testing.T) {
 	count:="2"
 	if scope!=usedCharacters { count="3" }
 	if out,err:=exec.Command("python","-c",verify,target,count).CombinedOutput();err!=nil { t.Fatal(err,string(out)) }
+	if test==3 { checkDocumentPicker(t,a,target,engine,dir) }
 	if err:=os.Remove(target);err!=nil { t.Fatal(err) }
 	}
 	a.saveAs.reset(a)

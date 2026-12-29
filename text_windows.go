@@ -54,6 +54,7 @@ type textRangeResume struct {
 }
 
 type textPanel struct {
+	catalog inlineCatalog
 	font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
 	baselineShift                                     uintptr
@@ -675,7 +676,10 @@ func (a *app) inlineBlockRequest(frame *inlineTextFrame, style inlineTextStyle) 
 		a.preserveInlineGeometry(frame, &block)
 		block.Selection = a.inlineGlyphSelection(frame)
 	}
-	return &textEditRequest{Font: style.font, Size: style.size, Insert: frame.newBounds != nil,
+	// RichEdit's face field is limited to 31 UTF-16 units. Resolve our
+	// private screen names only at the PDF boundary, never in editor history.
+	for i:=range block.Runs { block.Runs[i].Font=p.catalog.pdfName(block.Runs[i].Font) }
+	return &textEditRequest{Font: p.catalog.pdfName(style.font), Size: style.size, Insert: frame.newBounds != nil,
 		Bold: style.bold, Italic: style.italic, Underline: style.underline, Block: block}
 }
 

@@ -71,3 +71,32 @@ def editing_program(document, family):
     if info["reasons"]:
         raise TextError("Oprávnění z uložení nelze použít pro další vložení tohoto řezu.")
     return data
+
+
+def picker_faces(document, previews=False):
+    """Supply private screen fonts only for unrestricted catalog entries."""
+    from base64 import b64encode
+    from fontTools.fontBuilder import FontBuilder
+    remaining = 32 << 20
+    results = []
+    for info, data in read_faces(document):
+        results.append(info)
+        if not previews or info["reasons"] or len(data) > remaining:
+            continue
+        try:
+            # Do not let an installed face with the same name win GDI matching.
+            key = info["alias"][:31]
+            with TTFont(BytesIO(data), recalcTimestamp=False) as tt:
+                if "DSIG" in tt:
+                    del tt["DSIG"]
+                FontBuilder(font=tt).setupNameTable(dict(familyName=key, styleName="Regular",
+                    uniqueFontIdentifier=key, fullName=key, psName=key, version="Version 1.0"))
+                buf = BytesIO()
+                tt.save(buf)
+            if buf.tell() <= remaining:
+                remaining -= buf.tell()
+                info["preview"] = b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            # An unusable preview must never trigger a system-font substitution.
+            continue
+    return results

@@ -2067,10 +2067,10 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
     if request["action"] == "document_font_faces":
-        from document_fonts import read_faces
+        from document_fonts import picker_faces
         with open_pdf(src, request.get("pdf_password", "")) as document:
             try:
-                return {"document_fonts": [info for info, _ in read_faces(document)]}
+                return {"document_fonts": picker_faces(document, request.get("font_previews") is True)}
             except Exception as exc:
                 raise UserError("Katalog písem dokumentu nelze ověřit.") from exc
     if request["action"] in ("save_font_subset", "save_font_full", "save_font_family"):

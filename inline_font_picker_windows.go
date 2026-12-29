@@ -74,6 +74,7 @@ func (a *app) showFontPicker(c *choiceControl) bool {
 	sendMessage.Call(p.edit, wmSetFont, a.normalFont, 1)
 	sendMessage.Call(p.edit, 0x1501, 1, uintptr(unsafe.Pointer(wideString(a.uiText("win32.font.filter")))))
 	p.filter(a, "")
+	a.requestInlineCatalog(c)
 	user32.NewProc("SetWindowPos").Call(p.hwnd, 0, 0, 0, 0, 0, 0x43)
 	setFocus.Call(p.edit)
 	return true
@@ -81,6 +82,16 @@ func (a *app) showFontPicker(c *choiceControl) bool {
 
 func (p *fontPicker) filter(a *app, q string) {
 	p.recent, p.matches = fontMatches(p.faces, a.recentFonts, q)
+	catalog:=&a.textTool.catalog
+	if len(catalog.faces)>0 {
+		slices.SortStableFunc(p.matches,func(i,j int) int {
+			_,left:=catalog.faces[p.faces[i].key]
+			_,right:=catalog.faces[p.faces[j].key]
+			if left==right { return 0 }
+			if left { return -1 }
+			return 1
+		})
+	}
 	d := a.scale
 	p.recent = p.recent[:min(len(p.recent), max(0, (p.height-d(94))/p.row-1))]
 	p.top = d(44)
@@ -95,7 +106,11 @@ func (p *fontPicker) filter(a *app, q string) {
 	p.hotRecent = -1
 	p.wheel = 0
 	place(p.bar.handle, p.width-d(18), p.top, d(16), p.visible*p.row)
-	p.bar.update(len(p.matches), p.visible, p.active-p.visible/2, true)
+	start:=p.active-p.visible/2
+	if len(catalog.faces)>0 && q=="" && p.choice.index>=0 && p.choice.index<len(p.faces) {
+		if _,ok:=catalog.faces[p.faces[p.choice.index].key]; !ok { start=0; p.active=0 }
+	}
+	p.bar.update(len(p.matches), p.visible, start, true)
 	invalidate(p.hwnd)
 }
 
@@ -112,8 +127,8 @@ func (a *app) closeFontPicker(index int) {
 	if index < 0 || index >= len(p.faces) || a.busy || !slices.Equal(p.faces, a.pickerFaces(p.choice)) {
 		return
 	}
-	a.recentFonts = rememberFont(a.recentFonts, p.faces[index])
 	a.applyChoice(p.choice, index)
+	if p.choice.index==index { a.recentFonts = rememberFont(a.recentFonts,p.faces[index]) }
 	a.focusInlineEditor()
 }
 
@@ -261,6 +276,9 @@ func (p *fontPicker) paint(a *app, dc uintptr) {
 		if i == p.active {
 			fillColor(dc, box(d(6), y, p.width-d(26), p.row), uiColors["hover"])
 		}
-		label(y, p.faces[p.matches[i]].label, textColor)
+		face:=p.faces[p.matches[i]]
+		ink:=textColor
+		if f,ok:=a.textTool.catalog.faces[face.key];ok && len(f.Preview)==0 { ink=mutedColor }
+		label(y,face.label,ink)
 	}
 }

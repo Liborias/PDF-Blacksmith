@@ -13,7 +13,9 @@ type documentFont struct {
 
 func (a *app) clearInlineFonts() {
 	p, e := &a.textTool, &a.textTool.inline
-	if len(e.fontHandles) == 0 {
+	hadCatalog:=len(p.catalog.faces)>0
+	p.catalog.stop()
+	if len(e.fontHandles) == 0 && !hadCatalog {
 		return
 	}
 	e.loading = true
@@ -68,10 +70,11 @@ func (a *app) updateInlineFontChoices() {
 	p.fontKeys = append(keys, p.fonts...)
 	labels := slices.Clone(p.fontKeys)
 	for index := range keys {
-		labels[index] = p.fontNames[keys[index]] + " (z PDF)"
+		labels[index] = p.fontNames[keys[index]] + " ("+a.uiText("win32.font.page")+")"
 	}
 	choice := a.choices[p.font]
 	choice.names, choice.index, choice.placeholder = labels, 0, ""
+	a.appendCatalogChoices(choice)
 	setText(p.font, labels[0])
 	invalidate(p.font)
 }
