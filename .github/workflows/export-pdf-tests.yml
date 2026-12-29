@@ -227,7 +227,7 @@ jobs:
       - name: Install pinned PDF dependencies
         run: |
           set -euo pipefail
-          python -m pip install --only-binary=:all: "$(grep '^pikepdf==' requirements-win.txt | tr -d '\r')" "$(grep '^pillow==' requirements-win.txt | tr -d '\r')" "$(grep '^pypdfium2==' requirements-win.txt | tr -d '\r')"
+          python -m pip install --only-binary=:all: "$(grep '^fonttools==' requirements-win.txt | tr -d '\r')" "$(grep '^pikepdf==' requirements-win.txt | tr -d '\r')" "$(grep '^pillow==' requirements-win.txt | tr -d '\r')" "$(grep '^pypdfium2==' requirements-win.txt | tr -d '\r')"
           python -c "import sys, pikepdf; print(sys.version); print('pikepdf:', pikepdf.__version__)"
       - name: Extract the same pinned Ghostscript as the review build
         shell: pwsh
