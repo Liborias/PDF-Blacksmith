@@ -869,6 +869,36 @@ def check_layer_move(work):
     art, start, end = tree(split)
     move(split,"partial-text",[start],art,1,reject=True)
     move(split,"partial-text-end",[end],art,1,reject=True)
+    # The front two rows share one text matrix. Cross them as a unit.
+    for count in (1, 2):
+        label = f"front-{count}"
+        path = work/f"{label}.pdf"
+        ref = work/f"{label}-expected.pdf"
+        shapes = b"".join(paints[:count])
+        text = b"BT /F 18 Tf 15 24 Td (A) Tj (BC) Tj ET "
+        with Pdf.open(mixed) as pdf:
+            page = pdf.pages[0]
+            page.Contents = pdf.make_stream(shapes + text)
+            pdf.save(path)
+            page.Contents = pdf.make_stream(b"q " + text + b"Q " + shapes)
+            pdf.save(ref)
+        if count == 2:
+            path = group(path, label, tree(path)[:2])
+        obj, first, last = tree(path)
+        move(path, label+"-inside", [obj], first, -1, reject=True)
+        move(path, label+"-locked", [obj], last, -1, [first["text"]], True)
+        for step in (0, 2):
+            name = f"{label}-{step}"
+            front = move(path, name, [obj], last, -1, step=step)
+            assert [r["kind"] for r in tree(front)] == ["text", "text", obj["kind"]]
+            identical(ref, front)
+            top = tree(front)[-1]
+            back = move(front, name+"-back", [top], top, 0, step=-2)
+            identical(path, back)
+            bottom = tree(back)[0]
+            again = move(back, name+"-again", [bottom], bottom, 0, step=2)
+            identical(ref, again)
+
     keyed = move(pair,"key-text",[txt],txt,0,step=-1)
     assert [r["kind"] for r in tree(keyed)] == ["text", "object_group"]
     combined = move(pair,"text-in",[txt],ab,0)

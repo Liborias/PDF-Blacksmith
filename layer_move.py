@@ -34,9 +34,10 @@ class Paint:
     first: int
     end: int
     kind: str
+    fixed_shows: tuple = ()
 
 
-def paints(page, ops, resources):
+def paints(page, ops, resources, *, include_fixed=False):
     result = list(draws(page, ops, resources=resources))
     # A row referencing a single show must not separate glyphs that share
     # a text cursor. Only a complete, self-contained BT..ET can travel.
@@ -48,10 +49,16 @@ def paints(page, ops, resources):
         elif name == "ET" and begin is not None:
             names = [str(x.operator) for x in ops[begin:i+1]]
             shows = [j for j, n in enumerate(names) if n in ("Tj", "TJ")]
-            if (len(shows) == 1 and set(names) <= TEXT and "Tf" in names[:shows[0]]
+            if (shows and set(names) <= TEXT
                     and not any(n == "Tr" and int(ops[begin+j].operands[0]) >= 4
                                 for j, n in enumerate(names))):
-                result.append(Paint(begin+shows[0]+1, begin, i+1, "text"))
+                if len(shows) == 1 and "Tf" in names[:shows[0]]:
+                    result.append(Paint(begin+shows[0]+1, begin, i+1, "text"))
+                elif include_fixed:
+                    # An indivisible text object still occupies a stacking position.
+                    # Its last show is the upper edge in the front-to-back tree.
+                    tokens = tuple(begin+j+1 for j in shows)
+                    result.append(Paint(tokens[-1], begin, i+1, "text", tokens))
             begin = None
     return sorted(result, key=lambda x: x.first)
 
@@ -268,6 +275,16 @@ def import_contents(resources, form):
     return ops
 
 
+def drop_boundary(items, target, edge):
+    # Only the two outside edges of an indivisible text object are valid.
+    for item in items:
+        if isinstance(item, Paint) and target in item.fixed_shows:
+            if edge and target == item.fixed_shows[-1 if edge < 0 else 0]:
+                return item.token
+            raise ObjectError(UNSAFE)
+    return target
+
+
 def move_layers(document, page, ops, edit, view):
     source = path_tokens(edit.get("order_group_path", ""))
     dest = path_tokens(edit.get("drop_parent", ""))
@@ -310,9 +327,11 @@ def move_layers(document, page, ops, edit, view):
     # Work in the smallest common parent. Only the affected paint interval
     # is rewritten. Each intervening paint keeps its own graphics state.
     required = {source[0]} if source else set(tokens)
+    items = paints(page, ops, resources, include_fixed=True)
+    if edge and not dest:
+        target = drop_boundary(items, target, edge)
     if dest or edge:
         required.add(dest[0] if dest else target)
-    items = paints(page, ops, resources)
     # Both occurrences of a linked fill must travel together. Reordering
     # explicitly places them adjacent at the requested destination.
     paired = {}
@@ -350,7 +369,7 @@ def move_layers(document, page, ops, edit, view):
                 raise ObjectError(INVALID)
             seen.add(form.objgen)
             inner = import_contents(resources, form)
-            members = paints(page, inner, resources)
+            members = paints(page, inner, resources, include_fixed=True)
             if not members:
                 raise ObjectError(UNSAFE)
             state = slot.state.copy()
@@ -371,7 +390,11 @@ def move_layers(document, page, ops, edit, view):
 
     src, _ = descend(source)
     dst, destination = descend(dest)
+    if edge and dest:
+        target = drop_boundary((s.paint for s in dst), target, edge)
     chosen = set(tokens)
+    if any(isinstance(s.paint, Paint) and s.paint.fixed_shows and s.paint.token in chosen for s in src):
+        raise ObjectError(UNSAFE)
     back_slots = {}
     if paired:
         by_token = {s.paint.token: s for s in src}

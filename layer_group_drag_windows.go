@@ -300,6 +300,14 @@ func (a *app) layerDropAt(rows []layerTreeRow, location uintptr) (layerGroupDrop
 	}
 	y := int32(int16(location >> 16))
 	band := (bounds.bottom - bounds.top) / 4
+	// Both sides of the divider above the first content row mean "in front".
+	if row.id == "art" && y >= bounds.bottom-band && index+1 < len(a.layers.rows) {
+		next := a.layers.rows[index+1]
+		if next.depth == 1 && a.validLayerDrop(rows, next, -1) {
+			return layerGroupDrop{next.id, -1}, next
+		}
+		return layerGroupDrop{}, layerTreeRow{}
+	}
 	edge := 0
 	if row.item != nil && row.item.Kind != "object_group" {
 		edge = 1

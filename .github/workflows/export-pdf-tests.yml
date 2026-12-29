@@ -3,6 +3,9 @@ on:
   push:
     branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-prepress-tac, integration/exe-pdf-output, integration/exe-text-groups, integration/exe-text-fixes, integration/exe-text-viewport, integration/exe-magnet]
     paths:
+      - 'layer_move.py'
+      - 'layer*go'
+      - 'tests/check_objects.py'
       - '.github/workflows/export-pdf-tests.yml'
       - 'export_inventory.py'
       - 'export_note_filter.py'
@@ -219,7 +222,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(WorkspaceMode|Home|Favorite|RecentRemove|Overview|PageMove|PlacePages|DropPosition|StepPages|InvalidPageSelections|SplitSelectionModes|ExportProgress|Print|MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|ComparisonDocumentLabels|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutGrid|LayoutRuler|LayoutGuides|ReaderPageGeometry|ProofTone|ProofTAC)' ./...
+          go test -run 'Test(LayerOrder|GroupShortcutLayerOrder|WorkspaceMode|Home|Favorite|RecentRemove|Overview|PageMove|PlacePages|DropPosition|StepPages|InvalidPageSelections|SplitSelectionModes|ExportProgress|Print|MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|ComparisonDocumentLabels|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutGrid|LayoutRuler|LayoutGuides|ReaderPageGeometry|ProofTone|ProofTAC)' ./...
           go test -count=1 -timeout 60s -v -run '^TestWin32PanelPaint$' .
       - name: Install pinned PDF dependencies
         run: |
@@ -254,6 +257,17 @@ jobs:
           go test -count=1 -timeout 90s -v -run '^TestWin32HomeScreen$' .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -count=1 -v -run '^TestPrintNUpPDFTargetWindow$' .
+      - name: Verify PDF layer moves and visual stacking
+        run: |
+          python - <<'PY'
+          import sys
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          sys.path.insert(0, 'tests')
+          from check_objects import check_layer_move
+          with TemporaryDirectory() as work:
+              check_layer_move(Path(work))
+          PY
       - name: Run real PDF integration tests (no skips)
         run: |
           python - <<'PY'
