@@ -79,10 +79,14 @@ f.save(sys.argv[1])`
 	setText(p.leading, "1.2")
 	setText(p.width, "124")
 	a.loadInlineFrameText(e.original, e.sourceRuns)
+	a.setInlineCharacters(0, 6, e.sourceRuns[0], inlineBaseMask|inlineExtraMask, true)
+	sendMessage.Call(e.handle, 0x00cd, 0, 0) // EM_EMPTYUNDOBUFFER
+	sendMessage.Call(e.handle, 0x00b9, 0, 0) // EM_SETMODIFY
 	selectInline(e.handle, 0, 6)
-	e.loading = false
+	e.loading, e.pristine = false, true
 	a.layoutInlineEditor()
-	if !e.visible || !e.pristine { t.Fatal("source", e.visible, e.pristine, a.inlineStyle()) }
+	if !e.visible || !e.pristine { t.Fatal("source", e.visible, e.pristine, a.inlineStyle(), e.value(), e.fixedWidth, e.layoutPosted) }
+	if r := a.nativeInlineRuns(e.original); len(r) != 1 || r[0].Font != key { t.Fatal("initial face", r) }
 	for _, face := range []string{"Arial", key, "Arial"} {
 		t.Log("switch to", face)
 		if !a.showFontPicker(a.choices[p.font]) { t.Fatal("picker") }
@@ -95,6 +99,7 @@ f.save(sys.argv[1])`
 		if a.fontPicker != nil || len(runs) != 1 || runs[0].Font != face || e.value() != e.original {
 			t.Fatal("replacement", runs, a.inlineStyle())
 		}
+		if l, r := inlineSelection(e.handle); l != 0 || r != 6 { t.Fatal("selection", l, r) }
 		if e.holdingMetric() { t.Fatal("editor stuck on old page until preview finishes") }
 	}
 }
