@@ -79,6 +79,9 @@ const (
 	uiPageThumbnails       uiMessage = "ui.nahledy.stranek.b556f7214a"
 	uiRecentOpen           uiMessage = "ui.otevrit.a651bed120"
 	uiRecentOpenLocation   uiMessage = "win32.RecentOpenLocation"
+	uiRecentClear          uiMessage = "win32.RecentClear"
+	uiRecentClearQuestion  uiMessage = "win32.RecentClearQuestion"
+	uiRecentClearFailed    uiMessage = "win32.RecentClearFailed"
 	uiRecentRemove         uiMessage = "win32.RecentRemove"
 	uiRecentRemoveFailed   uiMessage = "win32.RecentRemoveFailed"
 	uiRecentCopyPath       uiMessage = "win32.RecentCopyPath"
@@ -226,6 +229,9 @@ var win32Translations = map[uiMessage]uiTranslation{
 	uiBookmarkNameRequired: {Czech: "Zadejte název záložky.", English: "Enter a bookmark name."},
 	uiBookmarkTargetError: {Czech: "Zadejte cílovou stranu od 1 do %d.", English: "Enter a destination page from 1 to %d."},
 	uiRecentOpenLocation:   {Czech: "Otevřít umístění souboru", English: "Open file location"},
+	uiRecentClear:          {Czech: "Vyčistit celý seznam", English: "Clear entire list"},
+	uiRecentClearQuestion:  {Czech: "Vyčistit celý seznam nedávných souborů včetně skrytých položek? Soubory na disku a otevřené karty zůstanou beze změny.", English: "Clear all recent files, including hidden entries? Files on disk and open tabs will remain unchanged."},
+	uiRecentClearFailed:    {Czech: "Seznam nedávných souborů se nepodařilo vyčistit.", English: "Could not clear the recent files list."},
 	uiRecentRemove:         {Czech: "Odebrat z nedávných", English: "Remove from recent files"},
 	uiRecentRemoveFailed:   {Czech: "Položku se nepodařilo odebrat z nedávných souborů.", English: "Could not remove the item from recent files."},
 	uiRecentCopyPath:       {Czech: "Kopírovat cestu", English: "Copy path"},

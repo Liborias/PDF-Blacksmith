@@ -33,7 +33,7 @@ func TestRecentRemove(t *testing.T) {
 	}
 	remove := func(path string) {
 		t.Helper()
-		if err := p.removePath(history, path); err != nil {
+		if err := p.applyRemoval(history, path, recentRemoveOne); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -78,7 +78,41 @@ func TestRecentRemoveWriteFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(history, 0600)
-	if p.removePath(history, path) == nil || !slices.Equal(p.files, []string{path}) || !slices.Equal(readRecentFiles(history), p.files) {
+	if p.applyRemoval(history, "", recentClearAll) == nil || !slices.Equal(p.files, []string{path}) || !slices.Equal(readRecentFiles(history), p.files) {
+		t.Fatal("failed clear must preserve the panel and history")
+	}
+	if p.applyRemoval(history, path, recentRemoveOne) == nil || !slices.Equal(p.files, []string{path}) || !slices.Equal(readRecentFiles(history), p.files) {
 		t.Fatal("failed write must preserve the panel and history")
+	}
+}
+
+func TestRecentRemoveAll(t *testing.T) {
+	dir := t.TempDir()
+	history := filepath.Join(dir, "recent-files.json")
+	var paths []string
+	for i := 0; i < recentFilePreview+3; i++ {
+		paths = append(paths, filepath.Join(dir, fmt.Sprintf("%d.pdf", i)))
+	}
+	last := paths[len(paths)-1]
+	if err := os.WriteFile(last, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, expanded := range []bool{false, true} {
+		if err := saveLocalJSON(history, paths); err != nil {
+			t.Fatal(err)
+		}
+		p := recentPanel{files: slices.Clone(paths), expanded: expanded}
+		if err := p.applyRemoval(history, "", recentClearAll); err != nil {
+			t.Fatal(err)
+		}
+		if p.expanded || p.visibleCount() != 0 || len(p.files) != 0 || len(readRecentFiles(history)) != 0 {
+			t.Fatal("clear must reset both views and persisted history")
+		}
+		if data, err := os.ReadFile(last); err != nil || string(data) != "keep" {
+			t.Fatal("hidden document changed", err)
+		}
+		if files, err := storeRecentFile(history, last); err != nil || !slices.Equal(files, []string{last}) {
+			t.Fatal("unexpected history after reopening", files, err)
+		}
 	}
 }

@@ -61,11 +61,19 @@ func readRecentFiles(path string) []string {
 	return recentFilePaths(files)
 }
 
+type recentAction int
+
+const (
+	recentRemember recentAction = iota
+	recentRemoveOne
+	recentClearAll
+)
+
 func storeRecentFile(history, document string) ([]string, error) {
-	return updateRecentFiles(history, document, false)
+	return updateRecentFiles(history, document, recentRemember)
 }
 
-func updateRecentFiles(history, document string, remove bool) ([]string, error) {
+func updateRecentFiles(history, document string, action recentAction) ([]string, error) {
 	if err := os.MkdirAll(filepath.Dir(history), 0700); err != nil {
 		return nil, err
 	}
@@ -82,7 +90,12 @@ func updateRecentFiles(history, document string, remove bool) ([]string, error) 
 	}
 	defer kernel32.NewProc("UnlockFileEx").Call(lock.Fd(), 0, 1, 0, uintptr(unsafe.Pointer(&offset)))
 	var files, updated []string
-	if remove {
+	switch action {
+	case recentClearAll:
+		// Always replace the history, even when the displayed list was truncated.
+		empty := []string{}
+		return empty, saveLocalJSON(history, empty)
+	case recentRemoveOne:
 		data, err := os.ReadFile(history)
 		if err != nil {
 			return nil, err
@@ -96,7 +109,7 @@ func updateRecentFiles(history, document string, remove bool) ([]string, error) 
 			return files, nil
 		}
 		updated = slices.Delete(slices.Clone(files), index, index+1)
-	} else {
+	default:
 		files = readRecentFiles(history)
 		updated = recentFilePaths(append([]string{document}, files...))
 	}
@@ -226,8 +239,8 @@ func (a *app) openRecentFile() {
 	}
 }
 
-func (p *recentPanel) removePath(history, path string) error {
-	files, err := updateRecentFiles(history, path, true)
+func (p *recentPanel) applyRemoval(history, path string, action recentAction) error {
+	files, err := updateRecentFiles(history, path, action)
 	if err != nil {
 		return err
 	}
@@ -238,14 +251,30 @@ func (p *recentPanel) removePath(history, path string) error {
 	return nil
 }
 
-func (a *app) removeRecentFile(path string) {
+func (a *app) clearRecentFiles() {
+	if a.busy || len(a.recent.files) == 0 {
+		return
+	}
+	answer, _, _ := user32.NewProc("MessageBoxW").Call(a.window,
+		uintptr(unsafe.Pointer(wideString(a.uiText(uiRecentClearQuestion)))),
+		uintptr(unsafe.Pointer(wideString(a.uiText(uiRecentClear)))), 0x124) // Yes/No, default No
+	if answer == 6 { // IDYES
+		a.removeRecentFiles("", recentClearAll)
+	}
+}
+
+func (a *app) removeRecentFiles(path string, action recentAction) {
 	p := &a.recent
 	index := slices.Index(p.files, path)
-	if index < 0 || a.busy {
+	if (action == recentRemoveOne && index < 0) || a.busy {
 		return
 	}
 	history, err := localAppFile("recent-files.json")
-	if err != nil || p.removePath(history, path) != nil {
+	if err != nil || p.applyRemoval(history, path, action) != nil {
+		if action == recentClearAll {
+			a.reportStatus(a.uiText(uiRecentClearFailed))
+			return
+		}
 		a.reportStatus(a.uiText(uiRecentRemoveFailed))
 		return
 	}
@@ -322,7 +351,7 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 		p.removePressed = ""
 		if msg.message == 0x0202 {
 			if msg.window == p.list && !a.busy && a.detailsTab() == idFileDetails && a.recentRemoveTarget(msg.lParam) == path {
-				a.removeRecentFile(path)
+				a.removeRecentFiles(path, recentRemoveOne)
 			}
 			return true
 		}
@@ -369,8 +398,18 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 	path := p.selectedPath()
 	a.clearRecentPathTooltip()
 	user32.NewProc("ClientToScreen").Call(p.list, uintptr(unsafe.Pointer(&pos)))
-	options := []popupItem{{label: a.uiText(uiRecentOpen)}, {label: a.uiText(uiRecentOpenLocation)}, {label: a.uiText(uiRecentCopyPath)}, {label: a.uiText(uiRecentRemove)}}
-	switch a.trackPopupAt(pos, max(238, (max(a.captionWidth(a.uiText(uiRecentOpenLocation), a.normalFont), a.captionWidth(a.uiText(uiRecentRemove), a.normalFont))*96+a.dpi-1)/a.dpi+40), options, "i-open_document", "i-open_folder", "i-copy", "") {
+	options := []popupItem{
+		{label: a.uiText(uiRecentOpen)},
+		{label: a.uiText(uiRecentOpenLocation)},
+		{label: a.uiText(uiRecentCopyPath)},
+		{label: a.uiText(uiRecentRemove)},
+		{label: a.uiText(uiRecentClear)},
+	}
+	width := 238
+	for _, option := range options {
+		width = max(width, (a.captionWidth(option.label, a.normalFont)*96+a.dpi-1)/a.dpi+40)
+	}
+	switch a.trackPopupAt(pos, width, options, "i-open_document", "i-open_folder", "i-copy", "", "") {
 	case 0:
 		a.openDocument(path, "")
 	case 1:
@@ -383,7 +422,9 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 	case 2:
 		a.copyClipboardText(path)
 	case 3:
-		a.removeRecentFile(path)
+		a.removeRecentFiles(path, recentRemoveOne)
+	case 4:
+		a.clearRecentFiles()
 	}
 	return true
 }
