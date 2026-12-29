@@ -2037,7 +2037,7 @@ def guarded_export(src, request, *, progress=None):
     return result
 
 
-def dispatch(request, *, raster=False, reader=None, progress=None):
+def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=None):
     if request.get("action") == "print_pdf":
         from print_pdf_plan import validate_request
         validate_request(request)
@@ -2066,6 +2066,31 @@ def dispatch(request, *, raster=False, reader=None, progress=None):
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
+    if request["action"] == "save_font_subset":
+        from save_font_subset import Blocked, digest, write_copy
+        allowed = {"action", "input", "output", "font_plan_id", "pdf_password"}
+        if (set(request) - allowed or not request.get("output") or not request.get("font_plan_id")
+                or request.get("pdf_password")):
+            raise UserError("Pro podmnožiny vyberte nový soubor a ověřený plán nešifrovaného PDF.")
+        target = Path(request["output"])
+        destination = target.resolve()
+        if os.path.lexists(target) or destination == src.resolve():
+            raise UserError("Pro kopii s podmnožinami vyberte nový soubor PDF.")
+        with output_file(src, request) as pending:
+            snapshot = pending.parent / "source.pdf"
+            shutil.copyfile(src, snapshot)
+            try:
+                checksum = write_copy(snapshot, pending, request["font_plan_id"],
+                                      destination, font_confirm, prepare_edit)
+            except Blocked as exc:
+                if str(exc) == "consent":
+                    raise UserError("Vložení písem nebylo potvrzeno. Kopie nevznikla.") from exc
+                raise UserError("Plán nebo výsledek vložení písem nelze ověřit. Kopie nevznikla.") from exc
+            except pikepdf.PasswordError as exc:
+                raise UserError("Uložení podmnožin šifrovaného PDF zatím není podporováno.") from exc
+            if (digest(src) != checksum or target.resolve() != destination or os.path.lexists(target)):
+                raise UserError("Zdroj nebo cíl se změnil. Kopie nebyla uložena.")
+        return "Kopie PDF s podmnožinami písem byla uložena."
     if request["action"] == "save_font_plan":
         from hashlib import file_digest
         from save_font_plan import plan, bind_plan
@@ -2131,10 +2156,11 @@ def dispatch(request, *, raster=False, reader=None, progress=None):
     return operation(src, request)
 
 
-def respond(payload, *, raster=False, reader=None, progress=None):
+def respond(payload, *, raster=False, reader=None, progress=None, font_confirm=None):
     pixels = ()
     try:
-        result = dispatch(json.loads(payload), raster=raster, reader=reader, progress=progress)
+        options = {"font_confirm": font_confirm} if font_confirm is not None else {}
+        result = dispatch(json.loads(payload), raster=raster, reader=reader, progress=progress, **options)
         if raster and isinstance(result, dict):
             if (frame := result.pop("raster", None)) is not None:
                 pixels = (frame,)
@@ -2195,6 +2221,20 @@ def main():
     args = sys.argv[1:]
     raster = args == ["--reader-stream"]
     source, output = sys.stdin.buffer, sys.stdout.buffer
+    if args == ["--font-subset"]:
+        from save_font_subset import prompt
+        from functools import partial
+        line = source.readline()
+        try:
+            job = json.loads(line)
+        except ValueError:
+            job = None
+        if not isinstance(job, dict) or job.get("action") != "save_font_subset":
+            line = b'{"action":"save_font_subset","input":""}'
+        header, _ = respond(line, font_confirm=partial(prompt, source, output))
+        output.write(header.encode("ascii") + b"\n")
+        output.flush()
+        return
     if args == ["--search"]:
         for result in search_responses(source.read()):
             output.write(json.dumps(result, ensure_ascii=True).encode("ascii") + b"\n")
