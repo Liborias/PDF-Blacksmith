@@ -79,6 +79,8 @@ const (
 	uiPageThumbnails       uiMessage = "ui.nahledy.stranek.b556f7214a"
 	uiRecentOpen           uiMessage = "ui.otevrit.a651bed120"
 	uiRecentOpenLocation   uiMessage = "win32.RecentOpenLocation"
+	uiRecentRemove         uiMessage = "win32.RecentRemove"
+	uiRecentRemoveFailed   uiMessage = "win32.RecentRemoveFailed"
 	uiRecentCopyPath       uiMessage = "win32.RecentCopyPath"
 	uiRecentLocationFailed uiMessage = "win32.RecentLocationFailed"
 	uiThumbnailWheelHint   uiMessage = "win32.ThumbnailWheelHint"
@@ -224,6 +226,8 @@ var win32Translations = map[uiMessage]uiTranslation{
 	uiBookmarkNameRequired: {Czech: "Zadejte název záložky.", English: "Enter a bookmark name."},
 	uiBookmarkTargetError: {Czech: "Zadejte cílovou stranu od 1 do %d.", English: "Enter a destination page from 1 to %d."},
 	uiRecentOpenLocation:   {Czech: "Otevřít umístění souboru", English: "Open file location"},
+	uiRecentRemove:         {Czech: "Odebrat z nedávných", English: "Remove from recent files"},
+	uiRecentRemoveFailed:   {Czech: "Položku se nepodařilo odebrat z nedávných souborů.", English: "Could not remove the item from recent files."},
 	uiRecentCopyPath:       {Czech: "Kopírovat cestu", English: "Copy path"},
 	uiRecentLocationFailed: {Czech: "Umístění souboru se nepodařilo otevřít.", English: "Could not open the file location."},
 	uiThumbnailWheelHint:   {Czech: "Ctrl + kolečko", English: "Ctrl + mouse wheel"},

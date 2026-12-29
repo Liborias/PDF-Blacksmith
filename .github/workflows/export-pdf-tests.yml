@@ -84,6 +84,7 @@ on:
       - 'layout_ruler_strips_test.go'
       - 'layout_ruler_reservation_windows.go'
       - 'document_tabs_windows.go'
+      - 'recent*.go'
       - 'page_overview*.go'
       - 'layout_guide_geometry.go'
       - 'layout_guide_geometry_test.go'
@@ -212,7 +213,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(Overview|PageMove|PlacePages|DropPosition|StepPages|InvalidPageSelections|SplitSelectionModes|ExportProgress|Print|MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|ComparisonDocumentLabels|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutGrid|LayoutRuler|LayoutGuides|ReaderPageGeometry|ProofTone|ProofTAC)' ./...
+          go test -run 'Test(RecentRemove|Overview|PageMove|PlacePages|DropPosition|StepPages|InvalidPageSelections|SplitSelectionModes|ExportProgress|Print|MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|ComparisonDocumentLabels|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutGrid|LayoutRuler|LayoutGuides|ReaderPageGeometry|ProofTone|ProofTAC)' ./...
       - name: Install pinned PDF dependencies
         run: |
           set -euo pipefail

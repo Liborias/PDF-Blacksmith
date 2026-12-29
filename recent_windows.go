@@ -18,6 +18,7 @@ const (
 
 type recentPanel struct {
 	files                      []string
+	removePressed              string
 	expanded                   bool
 	empty, heading, more, list uintptr
 	pathFont                   uintptr
@@ -61,6 +62,10 @@ func readRecentFiles(path string) []string {
 }
 
 func storeRecentFile(history, document string) ([]string, error) {
+	return updateRecentFiles(history, document, false)
+}
+
+func updateRecentFiles(history, document string, remove bool) ([]string, error) {
 	if err := os.MkdirAll(filepath.Dir(history), 0700); err != nil {
 		return nil, err
 	}
@@ -76,8 +81,25 @@ func storeRecentFile(history, document string) ([]string, error) {
 		return nil, err
 	}
 	defer kernel32.NewProc("UnlockFileEx").Call(lock.Fd(), 0, 1, 0, uintptr(unsafe.Pointer(&offset)))
-	files := readRecentFiles(history)
-	updated := recentFilePaths(append([]string{document}, files...))
+	var files, updated []string
+	if remove {
+		data, err := os.ReadFile(history)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(data, &files); err != nil {
+			return nil, err
+		}
+		files = recentFilePaths(files)
+		index := slices.IndexFunc(files, func(path string) bool { return strings.EqualFold(path, document) })
+		if index < 0 {
+			return files, nil
+		}
+		updated = slices.Delete(slices.Clone(files), index, index+1)
+	} else {
+		files = readRecentFiles(history)
+		updated = recentFilePaths(append([]string{document}, files...))
+	}
 	if !slices.Equal(files, updated) {
 		if err := saveLocalJSON(history, updated); err != nil {
 			return nil, err
@@ -204,6 +226,61 @@ func (a *app) openRecentFile() {
 	}
 }
 
+func (p *recentPanel) removePath(history, path string) error {
+	files, err := updateRecentFiles(history, path, true)
+	if err != nil {
+		return err
+	}
+	p.files = files
+	if len(files) <= recentFilePreview {
+		p.expanded = false
+	}
+	return nil
+}
+
+func (a *app) removeRecentFile(path string) {
+	p := &a.recent
+	index := slices.Index(p.files, path)
+	if index < 0 || a.busy {
+		return
+	}
+	history, err := localAppFile("recent-files.json")
+	if err != nil || p.removePath(history, path) != nil {
+		a.reportStatus(a.uiText(uiRecentRemoveFailed))
+		return
+	}
+	top, _, _ := sendMessage.Call(p.list, 0x018e, 0, 0) // LB_GETTOPINDEX
+	a.clearRecentPathTooltip()
+	a.refreshRecentPanel()
+	a.layoutPanel()
+	if n := p.visibleCount(); n > 0 {
+		sendMessage.Call(p.list, 0x0197, min(top, uintptr(n-1)), 0) // LB_SETTOPINDEX
+		sendMessage.Call(p.list, 0x0186, uintptr(min(index, n-1)), 0)
+		a.scrollPanes[p.list].syncScrollbar()
+	}
+}
+
+func (a *app) recentRemoveBounds(row rect) rect {
+	size := int32(a.scale(26))
+	top := row.top + (row.bottom-row.top-size)/2
+	right := row.right - int32(a.scale(4))
+	return rect{right-size, top, right, top+size}
+}
+
+func (a *app) recentRemoveTarget(param uintptr) string {
+	p := &a.recent
+	row, _, _ := sendMessage.Call(p.list, 0x01a9, 0, param)
+	if row >= uintptr(p.visibleCount()) {
+		return ""
+	}
+	var bounds rect
+	ok, _, _ := sendMessage.Call(p.list, 0x0198, row, uintptr(unsafe.Pointer(&bounds)))
+	if ok == ^uintptr(0) || !contains(a.recentRemoveBounds(bounds), int32(int16(param)), int32(int16(param>>16))) {
+		return ""
+	}
+	return p.files[row]
+}
+
 func (a *app) drawRecentRow(item *buttonDraw) bool {
 	p := &a.recent
 	if item.controlType != 2 || item.handle != p.list {
@@ -218,7 +295,9 @@ func (a *app) drawRecentRow(item *buttonDraw) bool {
 	style:=a.paintNavigation(item.dc,bounds,panelColor,item.state&4!=0,selected,false)
 	color:=style.ink
 	bounds.left += int32(a.scale(7))
-	bounds.right -= int32(a.scale(6))
+	remove := a.recentRemoveBounds(bounds)
+	drawText(item.dc, "×", remove, a.labelFont, color, 0x25) // centered, single line
+	bounds.right = remove.left - int32(a.scale(3))
 	iconSize,textInset:=recentRowIcon(int(bounds.right-bounds.left),int(bounds.bottom-bounds.top),a.scale(28),a.scale(9),a.scale(36))
 	if iconSize>0 {
 		drawUIIcon(item.dc,"i-pdf_document",int(bounds.left),int(bounds.top)+(int(bounds.bottom-bounds.top)-iconSize)/2,iconSize,color,style.fill)
@@ -238,11 +317,31 @@ func (a *app) drawRecentRow(item *buttonDraw) bool {
 
 func (a *app) recentContextInput(msg *winMessage) bool {
 	p := &a.recent
+	if p.removePressed != "" && (msg.message == 0x0202 || msg.message == 0x0201 || msg.message == 0x0203 || msg.message == 0x0100 || msg.message == 0x0204) {
+		path := p.removePressed
+		p.removePressed = ""
+		if msg.message == 0x0202 {
+			if msg.window == p.list && !a.busy && a.detailsTab() == idFileDetails && a.recentRemoveTarget(msg.lParam) == path {
+				a.removeRecentFile(path)
+			}
+			return true
+		}
+	}
 	if msg.window != p.list || a.detailsTab() != idFileDetails || a.busy {
 		return false
 	}
 	var pos point
 	switch {
+	case msg.message == 0x0201 || msg.message == 0x0203:
+		path := a.recentRemoveTarget(msg.lParam)
+		if path == "" {
+			return false
+		}
+		a.clearRecentPathTooltip()
+		if msg.message == 0x0201 {
+			p.removePressed = path
+		}
+		return true
 	case msg.message == 0x0205: // WM_RBUTTONUP
 		pos = point{int32(int16(msg.lParam)), int32(int16(msg.lParam >> 16))}
 		row, _, _ := sendMessage.Call(p.list, 0x01a9, 0, msg.lParam) // LB_ITEMFROMPOINT
@@ -270,8 +369,8 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 	path := p.selectedPath()
 	a.clearRecentPathTooltip()
 	user32.NewProc("ClientToScreen").Call(p.list, uintptr(unsafe.Pointer(&pos)))
-	options := []popupItem{{label: a.uiText(uiRecentOpen)}, {label: a.uiText(uiRecentOpenLocation)}, {label: a.uiText(uiRecentCopyPath)}}
-	switch a.trackPopupAt(pos, max(238, (a.captionWidth(a.uiText(uiRecentOpenLocation), a.normalFont)*96+a.dpi-1)/a.dpi+40), options, "i-open_document", "i-open_folder", "i-copy") {
+	options := []popupItem{{label: a.uiText(uiRecentOpen)}, {label: a.uiText(uiRecentOpenLocation)}, {label: a.uiText(uiRecentCopyPath)}, {label: a.uiText(uiRecentRemove)}}
+	switch a.trackPopupAt(pos, max(238, (max(a.captionWidth(a.uiText(uiRecentOpenLocation), a.normalFont), a.captionWidth(a.uiText(uiRecentRemove), a.normalFont))*96+a.dpi-1)/a.dpi+40), options, "i-open_document", "i-open_folder", "i-copy", "") {
 	case 0:
 		a.openDocument(path, "")
 	case 1:
@@ -283,6 +382,8 @@ func (a *app) recentContextInput(msg *winMessage) bool {
 		}
 	case 2:
 		a.copyClipboardText(path)
+	case 3:
+		a.removeRecentFile(path)
 	}
 	return true
 }
@@ -314,6 +415,9 @@ func (a *app) recentPathHover(message uint32, wParam,lParam uintptr) {
 		if !trackMouseLeave(p.list) { return }
 		path:=p.files[row]
 		caption:=filepath.Base(path)+"\r\n"+path
+		if contains(a.recentRemoveBounds(bounds), pos.x, pos.y) {
+			caption = a.uiText(uiRecentRemove)
+		}
 		if a.tooltipCaptions[p.list].label!=caption {
 			if a.tooltip!=0 { sendMessage.Call(a.tooltip,0x0400+28,0,0) } // TTM_POP
 			a.setTooltip(p.list,caption)
