@@ -89,6 +89,7 @@ func (a *app) toggleFavorite(path string) {
 	}
 	a.clearRecentPathTooltip()
 	invalidate(a.recent.list)
+	if a.home.visible { a.layoutHome() }
 	for _, tab := range a.tabs {
 		a.updateFavoriteButton(tab)
 		invalidate(tab.pin)

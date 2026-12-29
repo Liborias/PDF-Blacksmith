@@ -1413,6 +1413,16 @@
       "externalSource": null,
       "renderer": "appendFavoritePins",
       "viewBox": "0 0 24 24"
+    },
+    {
+      "symbol": "i-home",
+      "category": "Soubor",
+      "label": "Úvodní obrazovka",
+      "status": "STEP328_WIN32",
+      "source": "ui_icon_atlas.go",
+      "externalSource": null,
+      "renderer": "appendLineSymbol",
+      "viewBox": "0 0 24 24"
     }
   ],
   "known_missing_html_symbols": [

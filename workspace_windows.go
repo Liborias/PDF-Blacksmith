@@ -263,6 +263,7 @@ func (a *app) setupWorkspace() bool {
 	if !a.buildComparison(className) {
 		return false
 	}
+	a.buildHome()
 	a.layout()
 	a.updateActions()
 	return true
@@ -585,6 +586,7 @@ func (a *app) layout() {
 	a.layoutSidebars()
 	a.refreshTemporaryDocksButton()
 	a.view.resize(active)
+	a.layoutHome()
 	a.raiseHeaderMenuSurface()
 	invalidate(a.window)
 }

@@ -388,6 +388,7 @@ func (a *app) chooseFileMenuOption(option int) {
 func (a *app) chooseFileMenuOptionFrom(option int,source toolActivationSource) {
 	if !a.fileOptionEnabled(option) { return }
 	if a.saveInlineBefore(func(){ a.chooseFileMenuOptionFrom(option,source) }) { return }
+	if option != idOpen && a.home.visible { a.leaveHome() }
 	if a.tool!=idFileTab { a.activate(idFileTab) }
 	a.runFileOptionFrom(option,source)
 }

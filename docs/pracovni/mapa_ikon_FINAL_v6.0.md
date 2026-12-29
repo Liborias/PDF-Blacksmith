@@ -270,3 +270,7 @@ V horní liště mezi šipkou a obdélníkem. Zapnutá dlaň umožňuje posouvat
 | `i-favorite_pinned` | Odepnout z oblíbených | Vyplněná hlavička špendlíku |
 
 Na kartě dokumentu i v Nedávných vlevo od křížku. Stav označuje příslušnost k oblíbeným nezávisle na historii. Win32 používá masky z `appendFavoritePins` v `ui_icon_atlas.go` s mřížkou 24 × 24. Registr JSON má po doplnění 171 položek.
+
+### 328 · Úvodní obrazovka
+
+Na pravém konci druhé lišty pod logem je zcela vpravo domeček `i-home` a těsně vlevo od něj disketa `i-save`. Toto umístění nahrazuje starší návrh přesunu diskety před Soubor. Domeček zachovává otevřené dokumenty. Návrat kliknutím na kartu nebo Esc.

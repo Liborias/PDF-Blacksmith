@@ -79,6 +79,16 @@ const (
 	uiPageThumbnails       uiMessage = "ui.nahledy.stranek.b556f7214a"
 	uiRecentOpen           uiMessage = "ui.otevrit.a651bed120"
 	uiRecentOpenLocation   uiMessage = "win32.RecentOpenLocation"
+	uiHomeStart uiMessage = "win32.HomeStart"
+	uiHomeOpen uiMessage = "win32.HomeOpen"
+	uiHomeRecent uiMessage = "win32.HomeRecent"
+	uiHomeImport uiMessage = "win32.HomeImport"
+	uiHomeFavorites uiMessage = "win32.HomeFavorites"
+	uiHomeEmpty uiMessage = "win32.HomeEmpty"
+	uiHomeMissing uiMessage = "win32.HomeMissing"
+	uiHomeFailed uiMessage = "win32.HomeFailed"
+	uiHomePrevious uiMessage = "win32.HomePrevious"
+	uiHomeNext uiMessage = "win32.HomeNext"
 	uiFavoritePin          uiMessage = "win32.FavoritePin"
 	uiFavoriteUnpin        uiMessage = "win32.FavoriteUnpin"
 	uiFavoriteFailed       uiMessage = "win32.FavoriteFailed"
@@ -232,6 +242,16 @@ var win32Translations = map[uiMessage]uiTranslation{
 	uiBookmarkNameRequired: {Czech: "Zadejte název záložky.", English: "Enter a bookmark name."},
 	uiBookmarkTargetError: {Czech: "Zadejte cílovou stranu od 1 do %d.", English: "Enter a destination page from 1 to %d."},
 	uiRecentOpenLocation:   {Czech: "Otevřít umístění souboru", English: "Open file location"},
+	uiHomeStart: {Czech: "Úvodní obrazovka", English: "Home"},
+	uiHomeOpen: {Czech: "Otevřít soubor", English: "Open file"},
+	uiHomeRecent: {Czech: "Nedávné soubory", English: "Recent files"},
+	uiHomeImport: {Czech: "Importovat", English: "Import"},
+	uiHomeFavorites: {Czech: "Oblíbené", English: "Favorites"},
+	uiHomeEmpty: {Czech: "Připni PDF špendlíkem na kartě dokumentu nebo v Nedávných.", English: "Pin a PDF from its document tab or from Recent files."},
+	uiHomeMissing: {Czech: "Soubor není dostupný", English: "File unavailable"},
+	uiHomeFailed: {Czech: "Náhled není dostupný", English: "Preview unavailable"},
+	uiHomePrevious: {Czech: "Předchozí oblíbené", English: "Previous favorites"},
+	uiHomeNext: {Czech: "Další oblíbené", English: "More favorites"},
 	uiFavoritePin:          {Czech: "Připnout do oblíbených", English: "Pin to favorites"},
 	uiFavoriteUnpin:        {Czech: "Odepnout z oblíbených", English: "Unpin from favorites"},
 	uiFavoriteFailed:       {Czech: "Změnu oblíbených souborů se nepodařilo uložit.", English: "Could not save changes to favorites."},

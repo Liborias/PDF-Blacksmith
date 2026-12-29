@@ -38,6 +38,7 @@ const (
 	idHeaderTextCursor
 	idHeaderGroup
 	idHeaderUngroup
+	idHeaderHome
 )
 
 type commandBarButton struct {
@@ -98,10 +99,11 @@ var headerButtons = []commandBarButton{
 	{id: idHeaderNextPage, label: uiNextPage, symbol: "i-page_next"},
 	{id: idCompareOpen, label: uiSideBySide, symbol: "i-side_by_side"},
 	{id: idHeaderCollapseDocks, label: uiCollapseBothDocks, symbol: "i-collapse_both_docks"},
-	{id: idHeaderSave, label: uiSave, symbol: "i-save", shortcut: "Ctrl+S"},
 	{id: idHeaderThemeMode, label: uiSwitchToLight, symbol: themeToggleIcon},
 	{id: idHeaderSettings, label: uiSettings, symbol: "i-nav_settings"},
 	{id: idHeaderHelpIcon, label: uiHelp, symbol: "?"},
+	{id: idHeaderSave, label: uiSave, symbol: "i-save", shortcut: "Ctrl+S"},
+	{id: idHeaderHome, label: uiHomeStart, symbol: "i-home"},
 }
 
 func (a *app) commandBarCaption(button commandBarButton) string {
@@ -216,7 +218,7 @@ func (a *app) layoutCommandBar() {
 	}
 	var icons []int
 	for _, control := range a.commandBar.controls {
-		if hideLocal(control.id) || control.id == idHeaderUndo || control.id == idHeaderRedo || control.id == idHeaderZoomPercent || isHeaderPageNavigation(control.id) {
+		if control.id == idHeaderHome || control.id == idHeaderSave || hideLocal(control.id) || control.id == idHeaderUndo || control.id == idHeaderRedo || control.id == idHeaderZoomPercent || isHeaderPageNavigation(control.id) {
 			continue
 		}
 		if control.menu {
@@ -230,8 +232,11 @@ func (a *app) layoutCommandBar() {
 	optional := []int{idHeaderHelpIcon, idHeaderSettings, idHeaderGroup, idHeaderUngroup, idHeaderCollapseDocks, idHeaderFitWidth, idHeaderFitPage, idToggleLayoutRulers, idToggleLayoutGrid, idToggleLayoutGuides, idMagnet}
 	emergency := []int{idCompareOpen, idHeaderOverview, idHeaderActualSize, idHeaderFlow,
 		idHeaderThemeMode, idHeaderLasso, idHeaderRectangle, idHeaderHand, idReaderZoomOut, idReaderZoomIn,
-		idSearchTab, idHeaderSave, idHeaderTextCursor, idHeaderPointer}
-	available := a.width-menuWidth-d(28)
+		idSearchTab, idHeaderTextCursor, idHeaderPointer}
+	// Keep Save and Home together even when optional icons overflow.
+	rightEdge := a.width - d(8)
+	saveX := rightEdge - 2*d(30) - d(4)
+	available := saveX-menuWidth-d(20)
 	separatorWidth := d(5)
 	makePlan := func(space int, pages bool) headerToolbarPlan {
 		return reserveHeaderSeparators(space, separatorWidth, 5, func(budget int) headerToolbarPlan {
@@ -247,7 +252,7 @@ func (a *app) layoutCommandBar() {
 			var groups []int
 			for _, control := range a.commandBar.controls {
 				group := headerToolbarGroup(control.id)
-				if hideLocal(control.id) || group == 0 || plan.hidden[control.id] ||
+				if control.id == idHeaderHome || control.id == idHeaderSave || hideLocal(control.id) || group == 0 || plan.hidden[control.id] ||
 					control.id == idHeaderZoomPercent && plan.zoom == 0 ||
 					isHeaderPageNavigation(control.id) && !pages {
 					continue
@@ -269,10 +274,20 @@ func (a *app) layoutCommandBar() {
 			plan.used += 2*pageArrow + pageCount + 3*plan.gap
 		}
 	}
-	iconStart := a.width - d(8) - plan.used
+	iconStart := saveX - d(4) - plan.used
 	showSearchEdit := false
 	lastGroup := 0
 	for _, control := range a.commandBar.controls {
+		if control.id == idHeaderHome || control.id == idHeaderSave {
+			left := saveX
+			if control.id == idHeaderHome {
+				left = rightEdge - d(30)
+			}
+			place(control.handle, left, d(headerHeight+4), d(30), d(30))
+			showControl(control.handle, !a.full)
+			invalidate(control.handle)
+			continue
+		}
 		if control.id == idHeaderUndo || control.id == idHeaderRedo {
 			bounds, show := a.headerHistoryBounds(control.id - idHeaderUndo)
 			if show {
@@ -304,7 +319,7 @@ func (a *app) layoutCommandBar() {
 		if separate {
 			x += separatorWidth
 		}
-		show := !a.full && x+width+d(8) <= a.width
+		show := !a.full && x+width+d(2) <= saveX
 		if show {
 			if separate {
 				// Center a thin line in the reserved slot, leaving both controls untouched.
@@ -323,7 +338,7 @@ func (a *app) layoutCommandBar() {
 		showControl(control.handle, show)
 		x += width + gap
 		if control.id == idSearchTab && plan.search > 0 {
-			showSearchEdit = show && x+plan.search+d(8) <= a.width
+			showSearchEdit = show && x+plan.search+d(2) <= saveX
 			if showSearchEdit {
 				place(a.commandBar.searchEdit, x, d(headerHeight+5), plan.search, d(28))
 				invalidate(a.commandBar.searchEdit)
@@ -368,7 +383,7 @@ func (a *app) updateCommandBar() {
 	a.syncViewPropertyIcons()
 	for _, control := range a.commandBar.controls {
 		switch control.id {
-		case idHeaderCollapseDocks:
+		case idHeaderHome, idHeaderCollapseDocks:
 			setEnabled(control.handle, !a.busy)
 		case idHeaderSave:
 			setEnabled(control.handle, a.canDocumentCommand(v, docSave, false))
@@ -437,7 +452,7 @@ func (a *app) drawCommandBarButton(item *buttonDraw) bool {
 			}
 			return true
 		}
-		active := control.id == a.commandBar.openMenu ||
+		active := control.id == idHeaderHome && a.home.visible || control.id == a.commandBar.openMenu ||
 			control.id == idHeaderFile && a.fileMenu.open && a.fileMenu.anchor == control.handle ||
 			a.viewHover.open && a.viewHover.anchor == control.handle
 		symbol := control.symbol
@@ -775,6 +790,8 @@ func (a *app) commandBarCommand(id, notification int) bool {
 		return false
 	}
 	switch id {
+	case idHeaderHome:
+		a.showHome()
 	case idHeaderGroup:
 		return a.objectCommand(idObjectGroup, 0)
 	case idHeaderUngroup:

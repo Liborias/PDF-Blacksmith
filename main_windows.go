@@ -106,6 +106,7 @@ type profileChoice struct {
 }
 
 type app struct {
+	home homeScreen
 	pan readerPan
 	fontPicker *fontPicker
 	recentFonts []fontIdentity
@@ -278,6 +279,9 @@ func main() {
 		result, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(result) <= 0 {
 			break
+		}
+		if window.homeInput(&msg) {
+			continue
 		}
 		if window.routeFontPicker(&msg) || window.readerPanInput(&msg) {
 			continue
@@ -514,8 +518,14 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		if a.drawControl(lParam) {
 			return 1
 		}
+	case wmHomePreview:
+		a.receiveHomePreview(wParam)
+		return 0
 	case wmCommand:
 		if a.view != nil {
+			if a.home.visible && wParam>>16 == 0 && a.homeCommand(lParam) {
+				return 0
+			}
 			if wParam>>16&0xffff == 0x0300 { // EN_CHANGE
 				if a.searchInputChanged(lParam) {
 					return 0
@@ -636,6 +646,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		a.closeWindow()
 		return 0
 	case wmDestroy:
+		a.home.stop()
 		a.cancelPageDrag()
 		a.cancelCanvasSelections()
 		a.cancelObjectGesture()
@@ -660,7 +671,7 @@ func (a *app) drawControl(param uintptr) bool {
 	}
 	var item buttonDraw
 	copyDrawItem.Call(uintptr(unsafe.Pointer(&item)), param, unsafe.Sizeof(item))
-	return a.drawGuideContextStrip(&item) || a.drawGuidePanel(&item) || a.drawExportProgress(&item) || a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
+	return a.drawHome(&item) || a.drawGuideContextStrip(&item) || a.drawGuidePanel(&item) || a.drawExportProgress(&item) || a.drawPopup(&item) || a.drawInlineViewButton(&item) || a.drawInlineFileButton(&item) || a.drawFileMenuButton(&item) || a.drawButton(&item) || a.drawMergeRow(&item) || a.drawRecentRow(&item) ||
 		a.drawLayerRow(&item) || a.drawHistoryRow(&item) ||
 		(a.view != nil && (a.view.drawSearchRow(&item) || a.view.drawListRow(&item))) ||
 		(a.comparison.view != nil && a.comparison.view.drawListRow(&item))

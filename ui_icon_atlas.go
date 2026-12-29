@@ -318,6 +318,10 @@ func loadUIIconAtlas() uiIconAtlas {
  atlas.appendRulerSymbol()
  atlas.appendGuideTrash()
  atlas.appendFavoritePins()
+ atlas.appendLineSymbol("i-home", [][4]float64{
+  {2,11,12,2},{12,2,22,11},{5,9,5,21},{5,21,10,21},{10,21,10,14},
+  {10,14,14,14},{14,14,14,21},{14,21,19,21},{19,21,19,9},
+ })
  atlas.appendStrip(uiSnapMagnetIcon,[]string{"i-snap_magnet"})
 	atlas.appendStrip(uiWordSpaceIcon, []string{"i-word_spacing"})
 	atlas.appendStrip(uiParagraphSpacingIcon, []string{"i-paragraph_spacing"})

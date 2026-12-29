@@ -77,6 +77,9 @@ func (a *app) storeActiveTab() {
 }
 
 func (a *app) selectDocumentTab(tab *documentTab) {
+	if !a.busy && tab != nil && a.home.visible {
+		a.leaveHome()
+	}
 	if a.busy || tab == a.activeTab {
 		return
 	}
@@ -346,6 +349,8 @@ func (a *app) removeDocumentTab(tab *documentTab) {
 		if len(a.tabs) > 0 {
 			a.selectDocumentTab(a.tabs[min(index, len(a.tabs)-1)])
 		} else {
+			a.home.visible = a.home.back != 0
+			a.full = false
 			a.view.resetDocument()
 			a.clearDocumentControls()
 			a.tool, a.mode = idFileTab, idFileDetails
