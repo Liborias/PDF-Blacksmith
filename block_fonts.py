@@ -11,6 +11,7 @@ from fontTools.ttLib import TTFont, TTLibError
 from fontTools.unicodedata import ot_tags_from_script, script
 import pikepdf as pdf
 
+from save_font_inventory import restrictions
 from text_edit import FAMILIES, TextError, instruction
 
 
@@ -114,8 +115,7 @@ def block_face(family, style, folder, font_data=None):
         if "glyf" not in font:
             raise TextError("Pro úpravu zvolte písmo s křivkami TrueType.")
         os2 = font.get("OS/2")
-        permissions = os2.fsType if os2 is not None else 0
-        if permissions & 0x202 or permissions & 4 and not permissions & 8:
+        if os2 is not None and restrictions(os2.version, os2.fsType, subset=False, editable=True):
             raise TextError("Toto písmo má omezené vložení do PDF. Vyberte jiné písmo.")
         units = font["head"].unitsPerEm
         cmap = {chr(code): glyph for code, glyph in (font.getBestCmap() or {}).items() if glyph != ".notdef"}

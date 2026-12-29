@@ -10,6 +10,8 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.ttLib import TTFont, TTLibError
 import pikepdf as pdf
 
+from save_font_inventory import restrictions
+
 
 def unicode_codes(font):
     stream = font.get("/ToUnicode")
@@ -66,7 +68,8 @@ def complete_subset(tt, cmap, ps_name, family, bold, italic, wanted, load):
             src = TTFont(BytesIO(load(candidate, bold, italic)))
             if "glyf" not in src or src["name"].getDebugName(6) != ps_name:
                 continue
-            if "OS/2" not in src or src["OS/2"].fsType & 0x306:
+            if "OS/2" not in src or restrictions(src["OS/2"].version, src["OS/2"].fsType,
+                                                    subset=True, editable=True):
                 continue
             source = src.getBestCmap() or {}
             metrics = src["hmtx"].metrics
@@ -102,7 +105,7 @@ def complete_subset(tt, cmap, ps_name, family, bold, italic, wanted, load):
             continue
 
 
-def embedded_truetype(font, codes, stretch=1., *, screen=False, extra=""):
+def embedded_truetype(font, codes, stretch=1., *, screen=False, extra="", bake=True):
     """Return an SFNT with a real Unicode map and a family private to this process."""
     try:
         descendant = font.DescendantFonts[0]
@@ -113,7 +116,8 @@ def embedded_truetype(font, codes, stretch=1., *, screen=False, extra=""):
         if len(data) > 1 << 20 or not codes:
             return None
         tt = TTFont(BytesIO(data))
-        if "glyf" not in tt or "OS/2" in tt and tt["OS/2"].fsType & 0x202:
+        if "glyf" not in tt or "OS/2" in tt and restrictions(
+                tt["OS/2"].version, tt["OS/2"].fsType, subset=False, editable=True):
             return None
         glyphs = tt.getGlyphOrder()
         mapping = descendant.get("/CIDToGIDMap")
@@ -172,6 +176,10 @@ def embedded_truetype(font, codes, stretch=1., *, screen=False, extra=""):
                              fsSelection=(32 if bold else 0) | int(italic) or 64)
         if "post" not in tt:
             builder.setupPost(keepGlyphNames=False, italicAngle=-12 if italic else 0)
+        # A face-only edit retains the original PDF matrix for every span.
+        # Keep the display alias above but do not stretch these outlines twice.
+        if not bake:
+            stretch = 1.
         if stretch != 1. or (screen and reopened):
             glyf = tt["glyf"]
             for name in glyphs:

@@ -80,6 +80,51 @@ class SaveFontPlan(TestCase):
     def check(self, scope="full", **kw):
         return dispatch(dict(action="save_font_plan", input=str(self.path), font_scope=scope, **kw))["font_plan"]
 
+    def test_face_change_keeps_columns_and_legacy_rights(self):
+        from block_fonts import block_face
+        from text_block import replace_block
+        from text_edit import describe_text, TextError
+
+        def face(version, flags):
+            font = TTFont(BytesIO(program(flags=flags)))
+            font["OS/2"].version = version
+            for table in font["cmap"].tables:
+                if table.isUnicode():
+                    table.cmap[32] = "B"
+            stream = BytesIO()
+            font.save(stream)
+            return stream.getvalue()
+
+        for version, flags in [(1, 2), (1, 4), (3, 14), (3, 512)]:
+            with self.assertRaises(TextError):
+                block_face("Demo", {}, ".", face(version, flags))
+        data = face(1, 14)
+        with pdf.open(self.path) as doc:
+            page = doc.pages[0]
+            page.Contents = doc.make_stream(b"q .73 0 .12 1 57 700 cm BT /F 6.49 Tf [(A) -5000 (A)] TJ ET Q")
+            src = describe_text(page)["objects"][0]
+            a, b = [g["origin"] for g in src["glyphs"]]
+            block = dict(text="AA", width=180, height=100, align="left", rotation=0,
+                         leading=1.2, tracking=0, baseline_offset=6, origin=[a[0]+.72,a[1]+6],
+                         geometry_stretch=.73, geometry_shear=.12, original_lines=[[0,6]],
+                         source_steps=[[b[0]-a[0]]],
+                         selection=[dict(token=src["block_token"], glyphs=[0,1])],
+                         runs=[dict(start=0,end=2,font="Demo",size=6.49,tracking=0,bold=True,color=0)])
+            with patch("text_block.editing_program", return_value=data):
+                replace_block(doc,page,dict(size=6.49,block=block),".")
+            result = self.path.with_name("swapped.pdf")
+            doc.save(result)
+        with pdf.open(result) as doc:
+            dst = next(r for r in describe_text(doc.pages[0])["objects"] if r["block"])
+            self.assertTrue(dst["bold"])
+            self.assertAlmostEqual(dst["size"], 6.49, places=4)
+            self.assertEqual(len(dst["glyphs"]), 2)
+            for x, y in zip(dst["geometry"], (.73, .12)):
+                self.assertAlmostEqual(x, y, places=4)
+            for g, expected in zip(dst["glyphs"], (a,b)):
+                for x, y in zip(g["origin"], expected):
+                    self.assertAlmostEqual(x, y, places=3)
+
     def test_subset(self):
         before = self.path.read_bytes()
         result = self.check("subset")

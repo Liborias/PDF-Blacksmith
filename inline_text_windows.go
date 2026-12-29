@@ -479,7 +479,7 @@ func (a *app) preserveInlineGeometry(frame *inlineTextFrame, block *textBlockEdi
 	}
     if geometry := run.Geometry; geometry != nil {
         stretch := geometry[0]
-        if len(block.Runs) != 0 && run.Face != "" && block.Runs[0].Font == run.Face && run.FaceStretch > 0 {
+        if block.SourceSteps == nil && len(block.Runs) != 0 && run.Face != "" && block.Runs[0].Font == run.Face && run.FaceStretch > 0 {
             stretch /= run.FaceStretch
         }
         if math.Abs(stretch-1) > .0001 {

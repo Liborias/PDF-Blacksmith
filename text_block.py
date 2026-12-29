@@ -246,6 +246,19 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
         numeric(offset[0], -20000, 20000, "Textový blok obsahuje neplatné umístění řádku.")
         numeric(offset[1], 0, 20000, "Textový blok obsahuje neplatné umístění řádku.")
 
+    # PDF TJ adjustments carry kerning and, in tables, entire column gaps.
+    # A pure face swap can replay the advances measured in page points.
+    steps = block.get("source_steps")
+    if steps is not None:
+        error = "Neplatné původní pozice znaků."
+        if not original or alignment != "left" or not isinstance(steps, list) or len(steps) != len(lines):
+            raise TextError(error)
+        for offsets, (line, *_) in zip(steps, lines):
+            if not isinstance(offsets, list) or len(offsets) != max(0, len(line)-1):
+                raise TextError(error)
+            for delta in offsets:
+                numeric(delta, -20000, 20000, error)
+
     matrix = compose((*orientation_matrix(angle), 0, 0), (stretch, 0, shear, 1, 0, 0))[:4]
     marked = pdf.Dictionary(PBTextBlock=group, PBWidth=round(width*1000), PBFirstX=round(origin[0]*1000),
                             PBFirstY=round(origin[1]*1000), PBAngle=round(angle)%360,
@@ -337,6 +350,11 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
                 advances = [glyph[2]+expansion for glyph, expansion in zip(chars, added)]
                 adjustments = {i: (style.word_spacing+expansion)/factor
                                for i, (char, expansion) in enumerate(zip(piece, added)) if char == " "}
+                if steps is not None:
+                    for i in range(min(len(chars), len(steps[row])-start)):
+                        target = steps[row][start+i]/stretch
+                        adjustments[i] = adjustments.get(i, 0.) + (target-advances[i])/factor
+                        advances[i] = target
                 length = sum(advances)
                 visible = min(len(chars), max(0, painted-start))
                 result.extend((instruction("BDC", pdf.Name.Span, row_mark), instruction("q"), *paint))
@@ -495,7 +513,7 @@ def remove_glyphs(entry, step, advances, chosen):
     return instruction("TJ", pdf.Array(output))
 
 
-def strip_selection(document, page, selected, *, palette=None, embedded=None, requested=(), group_target=None, extra=""):
+def strip_selection(document, page, selected, *, palette=None, embedded=None, requested=(), group_target=None, extra="", bake=True):
     from embedded_fonts import embedded_truetype, unicode_codes
     from text_edit import source_objects, source_stretch, text_tree
 
@@ -518,7 +536,7 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
             key = source.objgen, source_stretch(run["matrix"], run.get("horizontal_scale", 100))
             if key not in examined:
                 examined.add(key)
-                if face := embedded_truetype(source, unicode_codes(source), key[1], extra=extra):
+                if face := embedded_truetype(source, unicode_codes(source), key[1], extra=extra, bake=bake):
                     alias, _, data = face
                     if alias in requested:
                         embedded[alias] = data
@@ -569,6 +587,7 @@ def replace_block(document, page, edits, font_dir):
     target = {}
     original, color, group = strip_selection(document, page, block.get("selection"), palette=palette,
                                              embedded=embedded, requested=requested, group_target=target,
+                                             bake=block.get("source_steps") is None,
                                              extra=block.get("text", "") if isinstance(block.get("text"), str) else "")
     if group > 2**31 - 1:
         raise TextError("Na stránce nelze vytvořit další editovatelný blok.")

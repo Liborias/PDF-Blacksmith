@@ -677,11 +677,13 @@ func (a *app) inlineBlockRequest(frame *inlineTextFrame, style inlineTextStyle) 
 	}
 	// A new point or paragraph frame has no source glyphs. Keep its page axes.
 	if frame.newBounds == nil {
+		a.anchorFaceChange(&block)
 		a.preserveInlineGeometry(frame, &block)
 		block.Selection = a.inlineGlyphSelection(frame)
 	}
 	// RichEdit's face field is limited to 31 UTF-16 units. Resolve our
 	// private screen names only at the PDF boundary, never in editor history.
+	block.Runs = slices.Clone(block.Runs)
 	for i:=range block.Runs { block.Runs[i].Font=p.catalog.pdfName(block.Runs[i].Font) }
 	return &textEditRequest{Font: p.catalog.pdfName(style.font), Size: style.size, Insert: frame.newBounds != nil,
 		Bold: style.bold, Italic: style.italic, Underline: style.underline, Block: block}

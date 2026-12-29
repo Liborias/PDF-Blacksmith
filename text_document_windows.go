@@ -133,6 +133,7 @@ type textBlockEdit struct {
     GeometryStretch float64   `json:"geometry_stretch,omitempty"`
     GeometryShear float64     `json:"geometry_shear,omitempty"`
 	Runs      []inlineTextRun  `json:"runs,omitempty"`
+	SourceSteps [][]float64 `json:"source_steps,omitempty"`
 	Lines     []textPoint      `json:"original_lines,omitempty"`
 	Wrap      bool             `json:"wrap,omitempty"`
 	Selection []glyphSelection `json:"selection"`
