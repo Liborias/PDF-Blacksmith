@@ -61,3 +61,4 @@ Joint Windows x64 review 297–298, source 3af372f5c163d9b81ba6e9d54eae4136e12be
 319 2026-12-28. Approved joint Windows x64 review build. UI 7be44ece3fce655d1ea0527f693f94ec0a6a0129 (317, 318 text), layers 7f228a0bbc5220387a92446f0f65a77e189f3ef1 (318 layers), Codex d14982a9d6f27b772bde5df316a90334acab8a72 included. Verify both regression suites, bundled PDF runtime, split and separations. No release.
 
 342 2026-12-29. User requested Windows x64 review after step 341. Unified chatgpt/ui-review a1efc7ad359ce47bf0c4d4e86462143679b8d3a0 includes Codex 519d7b2247005f08f701398ce6d3928a14ace3b1. Steps 326–341. Verify bundled modules, 203 PDF tests, native split and separations. No release.
+342 retry after stalled package installation. Same product tree and Windows verification.
