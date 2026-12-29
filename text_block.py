@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 import pikepdf as pdf
 
+from document_fonts import editing_program
 from block_fonts import embed_face, embed_glyphs, encoded_fragment, fonts_for_block, small_cap_glyphs
 from text_edit import (SCRIPT_SCALE, STRIKE, UNDERLINE, TextError, code_size, compose, instruction, orientation_matrix, show_items,
                        strike_fragment, strike_marks)
@@ -206,7 +207,7 @@ def rich_block_commands(document, page, block, content, folder, size, width, hei
     for key, variants in style_keys.items():
         family, bold, italic = key
         faces, assigned, _ = fonts_for_block(dict(font=family, bold=bold, italic=italic),
-                                             "".join(char for char, _ in variants), folder, embedded.get(family))
+                                             "".join(char for char, _ in variants), folder, embedded.get(family) or editing_program(document, family))
         references, glyphs = {}, {}
         for index, face in enumerate(faces):
             used = sorted((char, caps) for char, caps in variants if assigned.get(char) == index)
@@ -397,7 +398,8 @@ def block_commands(document, page, block, style, folder, color, group, palette=N
         return rich_block_commands(document, page, block, content, folder, size, width, height,
                                    line_spacing, alignment, origin, angle, color, group, palette or {}, embedded or {})
 
-    faces, assigned, advances = fonts_for_block(style, content, folder)
+    faces, assigned, advances = fonts_for_block(style, content, folder,
+                                                editing_program(document, style.get("font")))
     ascent = numeric(block.get("baseline_offset", faces[0].ascent*size), 0, 1200,
                      "Vyberte platné umístění textového bloku.")
     lines = list(wrap_block(content, advances, size, width, tracking))

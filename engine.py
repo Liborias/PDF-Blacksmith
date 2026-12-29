@@ -2066,10 +2066,24 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
-    if request["action"] in ("save_font_subset", "save_font_full"):
-        scope = "full" if request["action"] == "save_font_full" else "subset"
+    if request["action"] == "document_font_faces":
+        from document_fonts import read_faces
+        with open_pdf(src, request.get("pdf_password", "")) as document:
+            try:
+                return {"document_fonts": [info for info, _ in read_faces(document)]}
+            except Exception as exc:
+                raise UserError("Katalog písem dokumentu nelze ověřit.") from exc
+    if request["action"] in ("save_font_subset", "save_font_full", "save_font_family"):
+        scope = request["action"].removeprefix("save_font_")
         from save_font_subset import Blocked, digest, write_copy
         allowed = {"action", "input", "output", "font_plan_id", "pdf_password"}
+        faces = request.get("family_faces")
+        if scope == "family":
+            allowed.add("family_faces")
+            if (not isinstance(faces, list) or not 1 <= len(faces) <= 4096
+                    or any(not isinstance(s, str) or not s or len(s) > 255 for s in faces)
+                    or len(set(faces)) != len(faces)):
+                raise UserError("Potvrďte přesný seznam řezů pro vložení.")
         if (set(request) - allowed or not request.get("output") or not request.get("font_plan_id")
                 or request.get("pdf_password")):
             raise UserError("Pro vložení písem vyberte nový soubor a ověřený plán nešifrovaného PDF.")
@@ -2082,7 +2096,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
             shutil.copyfile(src, snapshot)
             try:
                 checksum = write_copy(snapshot, pending, request["font_plan_id"],
-                                      destination, font_confirm, prepare_edit, scope=scope)
+                                      destination, font_confirm, prepare_edit, scope=scope, family_faces=faces)
             except Blocked as exc:
                 if str(exc) == "consent":
                     raise UserError("Vložení písem nebylo potvrzeno. Kopie nevznikla.") from exc
@@ -2091,6 +2105,8 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
                 raise UserError("Vložení písem do šifrovaného PDF zatím není podporováno.") from exc
             if (digest(src) != checksum or target.resolve() != destination or os.path.lexists(target)):
                 raise UserError("Zdroj nebo cíl se změnil. Kopie nebyla uložena.")
+        if scope == "family":
+            return "Kopie PDF s vybranými rodinami písem byla uložena."
         if scope == "full":
             return "Kopie PDF s celými použitými řezy byla uložena."
         return "Kopie PDF s podmnožinami písem byla uložena."
@@ -2224,8 +2240,8 @@ def main():
     args = sys.argv[1:]
     raster = args == ["--reader-stream"]
     source, output = sys.stdin.buffer, sys.stdout.buffer
-    if args in (["--font-subset"], ["--font-full"]):
-        expected = "save_font_full" if args == ["--font-full"] else "save_font_subset"
+    if args in (["--font-subset"], ["--font-full"], ["--font-family"]):
+        expected = "save_font_" + args[0].removeprefix("--font-")
         from save_font_subset import prompt
         from functools import partial
         line = source.readline()

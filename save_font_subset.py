@@ -10,6 +10,7 @@ from fontTools import subset
 import pikepdf as pdf
 from pypdfium2 import PdfDocument
 
+from document_fonts import read_faces, replace_catalog
 from save_font_plan import Blocked, bind_plan, collect, load_face, outline, plan, require
 
 
@@ -21,7 +22,7 @@ def digest(path):
 def prompt(source, output, report, destination):
     """One challenge per process. Never accept a saved flag in a job or PDF."""
     ticket = secrets.token_hex(24)
-    issues = [dict(name=e["name"], reasons=e["reasons"], pages=e["pages"])
+    issues = [dict(name=e["name"], reasons=e["reasons"], pages=e.get("pages", []), unused=e.get("unused", False))
               for e in report["entries"] if e["status"] == "confirm"]
     message = dict(status="font_confirmation", ticket=ticket, plan_id=report["plan_id"],
                    output=str(destination), issues=issues)
@@ -94,11 +95,22 @@ def mapping_key(entry, field):
 
 def rewrite(document, report, sources):
     resources, warnings = collect(document)
-    require(not warnings and len(resources) == len(report["entries"]), "resources")
+    used = [e for e in report["entries"] if not e.get("unused")]
+    require(not warnings and len(resources) == len(used), "resources")
     expected = Counter()
     streams = {}
-    full = report["scope"] == "full"
-    for (row, font, codes), entry in zip(resources, report["entries"]):
+    full = report["scope"] in ("full", "family")
+
+    def complete_stream(identity):
+        key = identity["sha256"], identity["index"]
+        if key not in streams:
+            program = complete_program(sources[key], identity)
+            stream = document.make_stream(program)
+            stream.Length1 = len(program)
+            streams[key] = (stream, sha256(program).hexdigest())
+        return streams[key]
+
+    for (row, font, codes), entry in zip(resources, used):
         require(row["name"] and row["name"] == entry["name"] and
                 list(font.objgen) == entry["objgen"] and
                 codes == {item["code"] for item in entry["mapping"]}, "mapping")
@@ -110,13 +122,7 @@ def rewrite(document, report, sources):
         require(sha256(data).hexdigest() == entry["embedded"]["sha256"], "font_changed")
         if full:
             identity = entry["source"]
-            key = identity["sha256"], identity["index"]
-            if key not in streams:
-                program = complete_program(sources[key], identity)
-                stream = document.make_stream(program)
-                stream.Length1 = len(program)
-                streams[key] = (stream, sha256(program).hexdigest())
-            stream, program_hash = streams[key]
+            stream, program_hash = complete_stream(identity)
             label = pdf.Name("/"+identity["name"])
             for field in ("/CIDSet", "/CharSet"):
                 if field in descriptor:
@@ -148,7 +154,15 @@ def rewrite(document, report, sources):
         if cid:
             font.DescendantFonts = [document.make_indirect(face)]
         expected[(row["name"], program_hash, mapping_key(entry, "source_gid"))] += 1
-    return expected
+    catalog = {}
+    if report["scope"] == "family":
+        for entry in report["entries"]:
+            item = complete_stream(entry["source"])
+            name = entry["name"]
+            require(name not in catalog or catalog[name][1] == item[1], "ambiguous_face")
+            catalog[name] = item
+    replace_catalog(document, catalog)
+    return expected, {name: item[1] for name, item in catalog.items()}
 
 
 def page_signature(page):
@@ -179,20 +193,20 @@ def compare_pages(source, pending):
                 right.close()
 
 
-def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *, scope="subset"):
+def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *, scope="subset", family_faces=None):
     checksum = digest(snapshot)
     with pdf.open(snapshot) as document:
         require(not document.is_encrypted, "encrypted")
         prepare_edit(document, {})
-        require(scope in ("subset", "full"), "scope")
+        require(scope in ("subset", "full", "family"), "scope")
         sources = {}
-        report = bind_plan(plan(document, scope, sources=sources), checksum)
+        report = bind_plan(plan(document, scope, sources=sources, family_faces=family_faces), checksum)
         require(report["plan_id"] == plan_id, "stale")
         require(report["status"] in ("ready", "confirm") and report["entries"], "unsupported")
         if report["status"] == "confirm":
             require(confirm is not None and confirm(report, destination) is True, "consent")
         require(digest(snapshot) == checksum, "stale")
-        expected = rewrite(document, report, sources)
+        expected, catalog = rewrite(document, report, sources)
         document.save(pending)
     with pdf.open(pending) as saved:
         require(not saved.check_pdf_syntax(), "syntax")
@@ -205,6 +219,8 @@ def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *
         programs = Counter((e["name"], e["embedded"]["sha256"],
                             mapping_key(e, "embedded_gid")) for e in actual["entries"])
         require(programs == expected, "programs")
+        reopened = {info["name"]: info["digest"] for info, _ in read_faces(saved)}
+        require(reopened == catalog, "family_catalog")
     compare_pages(snapshot, pending)
     for (expected_digest, _), path in sources.items():
         require(digest(path) == expected_digest, "source_changed")

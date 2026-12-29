@@ -212,6 +212,8 @@ def plan(document, scope, *, editable=True, family_faces=None, sources=None):
                 _, info, identity = physical(catalog[name][0])
                 require(info["family"] in families, "unrelated_family")
                 flags = restrictions(info["version"], info["flags"], subset=False, editable=editable)
+                if sources is not None:
+                    sources[(identity["sha256"], identity["index"])] = catalog[name][0][1]
                 result.update(source=identity, family=info["family"], reasons=flags,
                               status="confirm" if flags else "ready")
             except Blocked as exc:
