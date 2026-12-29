@@ -32,6 +32,8 @@ on:
       - 'tests/check_export_target_probe.py'
       - 'tests/check_page_geometry.py'
       - 'engine.py'
+      - 'save_font*.go'
+      - 'save_as_panel_windows.go'
       - 'save_font_inventory.py'
       - 'tests/check_save_font_inventory.py'
       - 'pages_windows.go'
@@ -224,7 +226,7 @@ jobs:
       - name: Compile Windows UI (placeholder runtime, no EXE delivery)
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          go test -run 'Test(LayerOrder|GroupShortcutLayerOrder|WorkspaceMode|Home|Favorite|RecentRemove|Overview|PageMove|PlacePages|DropPosition|StepPages|InvalidPageSelections|SplitSelectionModes|ExportProgress|Print|MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|ComparisonDocumentLabels|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutGrid|LayoutRuler|LayoutGuides|ReaderPageGeometry|ProofTone|ProofTAC)' ./...
+          go test -run 'Test(SaveFont|LayerOrder|GroupShortcutLayerOrder|WorkspaceMode|Home|Favorite|RecentRemove|Overview|PageMove|PlacePages|DropPosition|StepPages|InvalidPageSelections|SplitSelectionModes|ExportProgress|Print|MeasurementUnits|InterfacePreferences|HeaderToolbar|HeaderPageNavigation|HeaderGroupTransitions|ReserveHeaderSeparators|HeaderBandDamage|UICatalog|ExportNoteLocalization|ExportContextHelpLocalization|ComparisonDocumentLabels|LayoutContextHelpLocalization|UIIconAtlas|UISnapMagnetIconAvailable|LayoutGrid|LayoutRuler|LayoutGuides|ReaderPageGeometry|ProofTone|ProofTAC)' ./...
           go test -count=1 -timeout 60s -v -run '^TestWin32PanelPaint$' .
       - name: Install pinned PDF dependencies
         run: |
@@ -256,7 +258,7 @@ jobs:
           $gsRoot = Split-Path (Split-Path $env:BLACKSMITH_TEST_GS -Parent) -Parent
           Copy-Item -Recurse $gsRoot ./ghostscript
           $env:BLACKSMITH_TEST_C5 = (Resolve-Path ./engine.py).Path
-          go test -count=1 -timeout 90s -v -run '^TestWin32HomeScreen$' .
+          go test -count=1 -timeout 90s -v -run '^TestWin32(HomeScreen|SaveFontEngine)$' .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -count=1 -v -run '^TestPrintNUpPDFTargetWindow$' .
       - name: Verify PDF layer moves and visual stacking

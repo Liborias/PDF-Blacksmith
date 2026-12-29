@@ -725,6 +725,7 @@ func (a *app) layoutPanel() {
 		return
 	}
 	active := a.detailsTab()
+	if active != idSaveDocumentAs && a.saveAs.fonts.key.tab != nil { a.saveAs.fonts.clear() }
 	a.refreshPDFPanel(active)
 	items := a.visiblePropertyItems(active)
 	placed := make(map[uintptr]panelItem, len(items))
@@ -1025,7 +1026,12 @@ func (a *app) command(id, notification int) {
 		a.openChoice(choice)
 		return
 	}
-	if a.exportColors.command(a, id, notification) || a.proofColors.command(a, id, notification) || a.saveAs.colors.command(a, id, notification) {
+	if a.exportColors.command(a, id, notification) || a.proofColors.command(a, id, notification) {
+		return
+	}
+	if a.saveAs.colors.command(a, id, notification) {
+		a.saveAs.fonts.clear()
+		a.layoutPanel()
 		return
 	}
 	if a.commandBarCommand(id, notification) {
@@ -1108,6 +1114,8 @@ func (a *app) command(id, notification int) {
 		a.runFileOption(id)
 	case idRecentMore:
 		a.toggleRecentFiles()
+	case idSaveFontCheck:
+		if notification == 0 { a.checkSaveFonts() }
 	case idSaveAsSubmit:
 		a.submitSaveAs()
 	case idSaveAsCancel:

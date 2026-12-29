@@ -19,6 +19,7 @@ const (
 )
 
 type saveAsPanel struct {
+	fonts saveFontPanel
 	colors                 pdfConversionPanel
 	submit, cancel, report uintptr
 }
@@ -31,6 +32,9 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 		proof: idSaveAsProofDPI, raster: idSaveAsRaster, repair: idSaveAsRepairDPI,
 	}, true, catalog)
 	a.addingSection = 0
+	p.fonts.button = a.uiButton("win32.FontCheck.Check", idSaveFontCheck, 16, y, 298, 0)
+	p.fonts.report = a.readout(16, y+40, 298, 232)
+	y += 280
 	p.cancel = a.uiButton(uiCancel, idSaveAsCancel, 16, y, 298, 0)
 	p.report = a.readout(16, y+40, 298, 130)
 	p.reset(a)
@@ -39,6 +43,7 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 // A new invocation or document always starts on the ordinary working-save
 // path. No custom path, raster consent or output mode crosses that boundary.
 func (p *saveAsPanel) reset(a *app) {
+	p.fonts.clear()
 	opts := a.export
 	opts.ColorMode = ""
 	p.colors.restore(a, opts)
@@ -48,6 +53,7 @@ func (p *saveAsPanel) reset(a *app) {
 }
 
 func (p *saveAsPanel) refresh(a *app) {
+	p.fonts.refresh(a)
 	state := p.colors.state(a)
 	p.colors.refresh(a, state)
 	caption, detail := uiSaveAs, uiMessage("win32.SaveAs.Working")

@@ -586,6 +586,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmExportProgress:
 		a.receiveExportProgress(wParam)
 		return 0
+	case wmSaveFontReady:
+		a.receiveSaveFonts(wParam)
+		return 0
 	case wmJobFinished:
 		a.finish(<-a.results)
 		return 0
@@ -656,6 +659,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		a.closeWindow()
 		return 0
 	case wmDestroy:
+		a.saveAs.fonts.clear()
 		a.home.stop()
 		a.cancelPageDrag()
 		a.cancelCanvasSelections()
