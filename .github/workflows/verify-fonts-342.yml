@@ -1,0 +1,35 @@
+name: Verify 342 separation exports on Windows
+on:
+  push:
+    branches: [integration/exe-fonts-342]
+    paths: ['.github/workflows/verify-fonts-342.yml', 'tests/check_review_exe_windows.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52547209860
+          name: PDFBlacksmith-review-52547209860
+          path: review-output
+      - name: Verify unchanged EXE and exercise all three conversions
+        run: |
+          echo '98f3a46d77d5f39ebd955739d63058ea2737e8ea99cee07ff091dfca5dd2334c  review-output/PDFBlacksmith-review-a23d77ced49c.exe' | sha256sum -c -
+          python tests/check_review_exe_windows.py unpack review-output a23d77ced49cd0d807f711f5a5ec361c9341ad47 52547209860
+          ./verified-runtime/python.exe -B tests/check_review_exe_windows.py separation review-output/PDFBlacksmith-review-a23d77ced49c.exe
