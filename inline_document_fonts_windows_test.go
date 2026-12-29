@@ -43,7 +43,7 @@ func checkDocumentPicker(t *testing.T,a *app,path,engine,dir string) {
 	if key=="" || !a.activateCatalogFace(key) {t.Fatal("private font not loaded",key,len(c.faces[key].Preview),c.faces[key].Reasons,getText(a.status))}
 	choice:=a.choices[p.font]
 	_,matches:=fontMatches(a.pickerFaces(choice),nil,"Demo Italic")
-	if len(matches)!=1 || p.fontKeys[matches[0]]!=key || !strings.Contains(choice.names[matches[0]],"PDF") {t.Fatal("filter",matches)}
+	if len(matches)!=1 || p.fontKeys[matches[0]]!=key || !strings.Contains(choice.names[matches[0]],"PDF") {t.Fatal("filter",matches,key,p.fontKeys[len(p.fontKeys)-2:],choice.names[len(choice.names)-2:])}
 	h:=newTestRichEdit(t)
 	prev:=p.inline.handle
 	p.inline.handle=h

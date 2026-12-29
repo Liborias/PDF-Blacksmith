@@ -106,6 +106,11 @@ func (a *app) receiveInlineCatalog(serial uintptr) {
 
 func (a *app) appendCatalogChoices(choice *choiceControl) {
 	p:=&a.textTool
+	if len(p.catalog.keys)==0 {return}
+	// The initial combo labels and keys share the installed-font slice.
+	// Detach before appending different values into its spare capacity.
+	p.fontKeys=slices.Clip(p.fontKeys)
+	choice.names=slices.Clip(choice.names)
 	for _,key:= range p.catalog.keys {
 		f:=p.catalog.faces[key]
 		label:=fontLabel(strings.TrimSpace(f.Family+" "+f.Face))

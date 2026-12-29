@@ -102,7 +102,14 @@ func TestWin32SubsetCopy(t *testing.T) {
 	count:="2"
 	if scope!=usedCharacters { count="3" }
 	if out,err:=exec.Command("python","-c",verify,target,count).CombinedOutput();err!=nil { t.Fatal(err,string(out)) }
-	if test==3 { checkDocumentPicker(t,a,target,engine,dir) }
+	if test==3 {
+		// Exercise the shared backing array used by the initial font combo.
+		p:=&a.textTool
+		names:=make([]string,len(p.fonts),len(p.fonts)+8)
+		copy(names,p.fonts)
+		p.fonts,p.fontKeys,a.choices[p.font].names=names,names,names
+		checkDocumentPicker(t,a,target,engine,dir)
+	}
 	if err:=os.Remove(target);err!=nil { t.Fatal(err) }
 	}
 	a.saveAs.reset(a)
