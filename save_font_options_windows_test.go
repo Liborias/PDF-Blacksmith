@@ -21,6 +21,7 @@ func checkSaveOptionLayouts(t *testing.T, a *app) {
 			var height int32
 			proc:=syscall.NewCallback(func(h,m,w,l uintptr) uintptr {
 				if m==0x8358 {
+					showWindow.Call(h,5)
 					var client,footer,detail rect
 					getClientRect.Call(h,uintptr(unsafe.Pointer(&client)))
 					height=client.bottom
@@ -33,7 +34,8 @@ func checkSaveOptionLayouts(t *testing.T, a *app) {
 					details=detail.bottom<=footer.top && footer.bottom<=height && detail.right<=client.right
 					sendMessage.Call(h,wmCommand,optHeader,0)
 					getClientRect.Call(h,uintptr(unsafe.Pointer(&client)))
-					folded=client.bottom<height
+					get(1,&footer)
+					folded=client.bottom<height && footer.bottom<=client.bottom
 					sendMessage.Call(h,wmCommand,optHeader,0)
 					getClientRect.Call(h,uintptr(unsafe.Pointer(&client)))
 					restored=client.bottom==height

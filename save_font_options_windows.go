@@ -179,8 +179,9 @@ func saveOptionsMessage(h,msg,wp,lp uintptr) uintptr {
 		if wp>>16!=0 { return 0 }
 		switch wp {
 		case optHeader:
-			visible,_,_:=user32.NewProc("IsWindowVisible").Call(optionControl(h,optDetail))
-			a.expandSaveFonts(h,visible==0)
+			// IsWindowVisible also considers the parent during modal startup.
+			style,_,_:=user32.NewProc("GetWindowLongW").Call(optionControl(h,optDetail),^uintptr(15))
+			a.expandSaveFonts(h,style&0x10000000==0)
 		case optKeep,optSubset,optFull:
 			a.updateEmbedding(h,wp)
 		case 1:
