@@ -615,7 +615,7 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 	if tab==idTextTab {
 		p:=&a.textTool
 		if item.handle==a.propertyIconHelpLabel(p.copy) {return item,p.actionMask!=0}
-		if placed,visible,matched:=contextActionItem(item,[]uintptr{p.copy,p.undo,p.ocr},p.actionMask,16,40);matched {return placed,visible}
+		if placed,visible,matched:=contextActionItem(item,[]uintptr{p.copy,p.ocr},p.actionMask,16,40);matched {return placed,visible}
 	}
 	if tab==idOCRTab {
 		if item.handle==a.ocr.undo {return item,a.ocr.undoVisible}
@@ -705,6 +705,12 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 	}
 	if tab == idSaveDocumentAs {
 		s:=&a.saveAs
+		if s.faces.contains(item.handle) {return item,len(s.faces.names)>0}
+		if len(s.faces.names)>0 {
+			switch item.handle {
+			case s.fontLabel,s.summary,s.policy,s.families,s.familyHint: return item,false
+			}
+		}
 		if item.handle==s.fonts.report && item.section>0 && a.propertySections[item.section-1].collapsed {return item,false}
 		if item.handle==s.policy || item.handle==s.families || item.handle==s.familyHint {
 			if s.scope!=usedFaces && s.scope!=usedFamilies {return item,false}
@@ -1035,6 +1041,7 @@ func (a *app) command(id, notification int) {
 		a.openChoice(choice)
 		return
 	}
+	if a.mode==idSaveDocumentAs && a.saveAs.faceCommand(a,id,notification) {return}
 	if notification==1 && id==idSaveVariant {
 		if !a.busy {
 			a.saveAs.refreshVariant(a,a.saveAs.colors.mode.key()!="")

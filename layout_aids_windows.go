@@ -88,7 +88,7 @@ func (a *app) refreshLayoutGridMeasurementHelp() {
 func (v *documentView) layoutGridVisible() bool {
  tab:=v.app.activeTab
  if v.secondary {tab=v.app.comparison.tab}
- return tab!=nil && tab.gridVisible
+ return !v.app.readOnly && tab!=nil && tab.gridVisible
 }
 func (a *app) syncActiveGridState() {
  if a.layoutAids.grid==0 {return}
@@ -172,6 +172,7 @@ func (a *app) dismissLayoutAids() bool {
 }
 
 func (v *documentView) paintLayoutGrid(dc uintptr, page rect, size pageSize) {
+	if v.app.readOnly { return }
 	visible := rect{
 		max(page.left, v.viewport.left), max(page.top, v.viewport.top),
 		min(page.right, v.viewport.right), min(page.bottom, v.viewport.bottom),

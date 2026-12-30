@@ -14,6 +14,7 @@ import (
 type faceCheck struct { Name, Status, Family string; Unused bool; Reasons []string }
 
 type subsetPlan struct {
+	Modes map[string]saveEmbedding `json:"font_modes,omitempty"`
 	Selection *[]string `json:"font_selection,omitempty"`
 	Skipped []faceCheck
 	Scope saveEmbedding
@@ -68,6 +69,7 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 	}()
 	send, read := json.NewEncoder(in), json.NewDecoder(out)
 	payload := map[string]any{"action":"save_font_"+string(plan.Scope), "input":input, "output":output, "font_plan_id":plan.ID}
+	if plan.Modes!=nil { payload["font_modes"]=plan.Modes }
 	if plan.Selection!=nil { payload["font_selection"]=*plan.Selection }
 	if plan.Scope==usedFamilies { payload["family_faces"]=plan.AvailableFaces }
 	if send.Encode(payload) != nil { return failed }
@@ -84,7 +86,7 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 			for _, item := range reply.Issues {
 				row := saveFontRow{Name:item.Name}
 				status := saveFontStatus{Status:"confirm", Reasons:item.Reasons}
-				if plan.Scope!=usedCharacters { row.Full=status } else { row.Subset=status }
+				if plan.Scope!=usedCharacters && plan.Modes[item.Name]!=usedCharacters { row.Full=status } else { row.Subset=status }
 				rows = append(rows,row)
 			}
 			decision = ask(rows)
@@ -122,6 +124,8 @@ func prepareSubset(ctx context.Context, command subsetCommand, req request, dir 
 	failed := operationError(l.text("win32.Subset.Error"))
 	before, err := subsetHash(req.Input)
 	if err != nil { return failed }
+	modes:=req.FontModes
+	req.FontModes=nil
 	selection:=req.FontSelection
 	req.FontSelection=nil
 	source := req.Input
@@ -130,13 +134,13 @@ func prepareSubset(ctx context.Context, command subsetCommand, req request, dir 
 		if result := run(req); result.Status!="ok" { return result }
 		source = req.Output
 	}
-	result := run(request{Action:"save_font_plan",Input:source,FontSelection:selection,FontScope:string(scope)})
+	result := run(request{Action:"save_font_plan",Input:source,FontModes:modes,FontSelection:selection,FontScope:string(scope)})
 	if result.Status!="ok" { return result }
 	if result.View==nil { return failed }
 	plan := result.View.FontPlan
 	if scope==usedFamilies && plan!=nil && len(plan.AvailableFaces)>0 {
 		// Discovery alone never authorizes writing. Bind the exact list to a new plan.
-		result=run(request{Action:"save_font_plan",Input:source,FontSelection:selection,FontScope:string(scope),FamilyFaces:plan.AvailableFaces})
+		result=run(request{Action:"save_font_plan",Input:source,FontModes:modes,FontSelection:selection,FontScope:string(scope),FamilyFaces:plan.AvailableFaces})
 		if result.Status!="ok" { return result }
 		if result.View==nil { return failed }
 		plan=result.View.FontPlan

@@ -173,7 +173,7 @@ func (a *app) layoutHome() {
 		if getText(handle) != label { setText(handle, label) }
 		setEnabled(handle, !a.busy && i != 2 && (i != 3 || start > 0) && (i != 4 || end < len(a.recent.favorites)))
 		if i < 3 {
-			raise(handle, left+i*(actionWidth+gap), top+d(26), actionWidth, d(44))
+			raise(handle, (a.width-3*actionWidth-2*gap)/2+i*(actionWidth+gap), top+d(26), actionWidth, d(44))
 		} else if len(a.recent.favorites) > h.capacity {
 			a.setTooltip(handle, label)
 			raise(handle, left+width-d(36)*(5-i), top+d(90), d(32), d(32))
@@ -193,12 +193,14 @@ func (a *app) layoutHome() {
 		if getText(handle) != path { setText(handle, path) }
 		a.setTooltip(handle, path)
 		setEnabled(handle, !a.busy)
-		raise(handle, left+(i%cols)*(cardWidth+gap), top+d(134)+(i/cols)*(cardHeight+gap), cardWidth, cardHeight)
+		rowCount:=min(cols,len(h.paths)-(i/cols)*cols)
+		rowLeft:=(a.width-rowCount*cardWidth-(rowCount-1)*gap)/2
+		raise(handle, rowLeft+(i%cols)*(cardWidth+gap), top+d(134)+(i/cols)*(cardHeight+gap), cardWidth, cardHeight)
 		pin:=h.pins[i]
 		setEnabled(pin,!a.busy)
 		setText(pin,a.favoriteCaption(path))
 		a.setTooltip(pin,a.favoriteCaption(path)+" · "+filepath.Base(path))
-		raise(pin,left+(i%cols)*(cardWidth+gap)+cardWidth-d(34),top+d(134)+(i/cols)*(cardHeight+gap)+d(5),d(28),d(28))
+		raise(pin,rowLeft+(i%cols)*(cardWidth+gap)+cardWidth-d(34),top+d(134)+(i/cols)*(cardHeight+gap)+d(5),d(28),d(28))
 	}
 }
 
@@ -328,9 +330,9 @@ func (a *app) drawHome(item *buttonDraw) bool {
 		if len(a.recent.favorites) > h.capacity && h.capacity > 0 {
 			label += fmt.Sprintf("   %d / %d", h.page+1, 1+(len(a.recent.favorites)-1)/h.capacity)
 		}
-		drawText(dc, label, rect{left,int32(d(90)),r.right-left,int32(d(122))}, a.titleFont, textColor, 0)
+		drawText(dc, label, rect{left,int32(d(90)),r.right-left,int32(d(122))}, a.titleFont, textColor, 1)
 		if len(a.recent.favorites) == 0 {
-			drawText(dc, a.uiText(uiHomeEmpty), rect{left,int32(d(134)),r.right-left,int32(d(168))}, a.normalFont, mutedColor, 0x8000)
+			drawText(dc, a.uiText(uiHomeEmpty), rect{left,int32(d(134)),r.right-left,int32(d(168))}, a.normalFont, mutedColor, 1|0x8000)
 		}
 		return true
 	}

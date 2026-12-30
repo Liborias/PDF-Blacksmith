@@ -52,7 +52,7 @@ func (v *documentView) invalidateRestoredGuides(page int) {
 }
 
 func (v *documentView) guidePaintLines() []layoutGuideOverlayLine{
- if !nativeGuideOverlayReady{return nil}
+ if v.app.readOnly||!nativeGuideOverlayReady{return nil}
  b:=v.viewport
  canvas:=searchRect{float64(b.left),float64(b.top),float64(b.right),float64(b.bottom)}
  pages:=v.visibleGuidePages()
@@ -76,6 +76,7 @@ func (v *documentView) guidePaintLines() []layoutGuideOverlayLine{
  return lines
 }
 func (v *documentView) paintLayoutGuides(dc uintptr){
+ if v.app.readOnly{return}
  b:=v.viewport
  lines:=v.guidePaintLines()
  if g:=v.app.guideGesture;g.view==v&&g.hasPreview&&v.app.guideOwnerValid(g){

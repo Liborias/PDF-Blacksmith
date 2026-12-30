@@ -187,7 +187,7 @@ func (a *app) checkSaveFonts() {
 	p.cancel, p.done = cancel, done
 	setText(p.report, a.uiText("win32.FontCheck.Running"))
 	a.layoutPanel()
-	a.revealPropertyControl(p.report)
+	a.revealPropertyControl(p.button)
 	req := request{Action:"save_font_inventory", Input:key.path, PDFPassword:key.view.password}
 	hwnd, serial, info := a.window, p.serial, p.source
 	go func() {
@@ -215,10 +215,12 @@ func (a *app) receiveSaveFonts(serial uintptr) {
 	value := a.uiText("win32.FontCheck.Error")
 	if result.Status == "ok" && result.View != nil && result.View.FontInventory != nil && unchanged(p.key.path, p.source) {
 		a.saveAs.setFamilyList(result.View.FontInventory)
+		a.saveAs.populateFaces(a,result.View.FontInventory)
 		value = result.View.FontInventory.summary(a.uiLocale)
 	} else {
 		a.saveAs.setFamilyList(nil)
 	}
 	setText(p.report, value)
 	a.layoutPanel()
+	a.revealPropertyControl(p.button)
 }

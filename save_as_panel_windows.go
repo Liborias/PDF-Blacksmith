@@ -21,6 +21,8 @@ const (
 type saveAsPanel struct {
 	variant, variantHint uintptr
 	fonts saveFontPanel
+	faces faceEmbeddingPanel
+	fontLabel uintptr
 	options, summary, policy, families, familyHint uintptr
 	familyNames []string
 	scope saveEmbedding
@@ -44,7 +46,7 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 	a.uiLabel("win32.Variant.Title",16,y,298,false)
 	p.variant=a.uiCombo(idSaveVariant,16,y+23,298,[]uiMessage{"win32.Variant.Standard","win32.Variant.Extended"})
 	p.variantHint=a.readout(16,y+61,298,100)
-	a.uiLabel("win32.Variant.Fonts",16,y+169,298,false)
+	p.fontLabel=a.uiLabel("win32.Variant.Fonts",16,y+169,298,false)
 	y+=192
 	p.summary=a.uiCombo(idSaveOptions,16,y,298,[]uiMessage{embeddingChoices[0].label,embeddingChoices[1].label,embeddingChoices[2].label,embeddingChoices[3].label})
 	p.options=options.header
@@ -52,12 +54,13 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 	p.familyHint=a.uiLabel("win32.Font.Pick",16,y+78,298,false)
 	p.families=a.add("LISTBOX","",idFontFamilies,16,y+104,298,112,wsTabstop|0x00800000|0x00200000|0x109,0,a.normalFont)
 	y+=228
-	check:=a.beginPropertySection("win32.FontCheck.Check",y,"win32.FontCheck.Scope")
-	check.collapsed=true
+	check:=a.beginPropertySection("win32.FontCheck.Panel",y,"win32.FontCheck.Scope")
+	check.collapsed=false
 	a.updatePropertySectionCaption(check)
-	p.fonts.button=check.header
-	p.fonts.report=a.readout(16,y+30,298,250)
-	y+=292
+	p.fonts.button=a.uiButton("win32.FontCheck.Check",idSaveFontCheck,16,y+30,298,0)
+	p.faces.build(a,y+68)
+	p.fonts.report=a.readout(16,y+336,298,250)
+	y+=598
 	a.addingSection=0
 	p.cancel = a.uiButton(uiCancel, idSaveAsCancel, 16, y, 298, 0)
 	p.report = a.readout(16, y+40, 298, 130)
@@ -68,6 +71,7 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 // path. No custom path, raster consent or output mode crosses that boundary.
 func (p *saveAsPanel) reset(a *app) {
 	p.fonts.clear()
+	p.faces.reset()
 	p.scope = keepEmbedding
 	a.choices[p.variant].selectIndex(0)
 	a.choices[p.policy].selectIndex(0)
@@ -82,6 +86,7 @@ func (p *saveAsPanel) reset(a *app) {
 
 func (p *saveAsPanel) refresh(a *app) {
 	p.fonts.refresh(a)
+	p.refreshFaces(a)
 	state := p.colors.state(a)
 	p.colors.refresh(a, state)
 	p.refreshVariant(a,state.key!="")
@@ -105,7 +110,7 @@ func (p *saveAsPanel) refresh(a *app) {
 		a.syncPropertyIconCaption(p.submit, caption)
 	}
 	a.updatePropertyIconHelpItem(p.submit, "i-save_copy", detail)
-	setEnabled(p.submit, !a.busy && a.view.ready() && state.context.valid)
+	setEnabled(p.submit, !a.busy && p.fonts.done==nil && a.view.ready() && state.context.valid)
 	setEnabled(p.cancel, !a.busy || p.job != nil)
 }
 
@@ -155,6 +160,7 @@ func (a *app) submitSaveAs() {
 		return
 	}
 	p := &a.saveAs
+	if p.fonts.done!=nil {return}
 	if p.colors.mode.key() == "" {
 		if p.scope.writesCopy() {
 			a.chooseSubsetCopy()

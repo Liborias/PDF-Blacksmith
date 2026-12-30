@@ -185,20 +185,31 @@ def verify(row, font, codes, scope, candidates, editable, sources=None):
     return dict(result, status="confirm" if flags else "ready", reasons=sorted(set(flags)))
 
 
-def plan(document, scope, *, editable=True, family_faces=None, sources=None, selection=None):
+def plan(document, scope, *, editable=True, family_faces=None, sources=None, selection=None, modes=None):
     """family_faces is the explicit list reviewed by the user, never inferred completeness."""
     entries, warnings = [], set()
     catalog = defaultdict(list)
+    if modes is not None:
+        require(selection is None and isinstance(modes, dict) and 0 < len(modes) <= 4096
+                and all(isinstance(k, str) and 0 < len(k) <= 255 and v in ("subset", "full", "family")
+                        for k, v in modes.items()), "invalid_selection")
+        require(scope == ("family" if "family" in modes.values() else
+                          "full" if "full" in modes.values() else "subset"), "invalid_scope")
     if scope != "preserve":
         used, warnings = collect(document)
+        if modes is not None:
+            require(set(modes) == {row["name"] for row, _, _ in used}, "stale_selection")
         if scope in ("full", "family") and used:
             for candidate in local_fonts(warnings, sources=True):
                 catalog[candidate[0]["postscript"]].append(candidate)
         for index, (row, font, codes) in enumerate(used):
             result = dict(name=row["name"], pages=sorted(row["pages"]), resource=index,
                           objgen=list(font.objgen))
+            choice = scope if modes is None else modes[row["name"]]
+            if modes is not None:
+                result["mode"] = choice
             try:
-                result.update(verify(row, font, codes, scope, catalog, editable, sources))
+                result.update(verify(row, font, codes, choice, catalog, editable, sources))
             except Blocked as exc:
                 result.update(status="blocked", reasons=[str(exc)])
             except Exception:
@@ -219,8 +230,9 @@ def plan(document, scope, *, editable=True, family_faces=None, sources=None, sel
         if not entries or set(selection) - {e["family"] for e in entries}:
             warnings.add("empty_selection")
     if scope == "family":
-        families = {r["family"] for r in entries if r.get("family")}
-        names = {r["name"] for r in entries}
+        family_entries = [r for r in entries if r.get("mode", scope) == "family"]
+        families = {r["family"] for r in family_entries if r.get("family")}
+        names = {r["name"] for r in family_entries}
         requested = set(family_faces or ())
         available = {name for name, faces in catalog.items()
                      if any(info["family"] in families for info, _, _ in faces)}
@@ -250,9 +262,11 @@ def plan(document, scope, *, editable=True, family_faces=None, sources=None, sel
             else:
                 entries.append(result)
     states = {r["status"] for r in entries}
-    blockers = warnings - {"local_scan_incomplete"} if scope != "family" or selection is not None else warnings
+    blockers = warnings - {"local_scan_incomplete"} if scope != "family" or selection is not None or modes is not None else warnings
     status = "blocked" if blockers or "blocked" in states else "confirm" if "confirm" in states else "ready"
     result = dict(scope=scope, editable=editable, status=status, entries=entries, warnings=sorted(warnings))
+    if modes is not None:
+        result["font_modes"] = modes
     if selection is not None:
         result.update(font_selection=selection, skipped=skipped)
     if scope == "family":

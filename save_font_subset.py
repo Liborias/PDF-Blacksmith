@@ -100,7 +100,6 @@ def rewrite(document, report, sources):
     require(not warnings and len(resources) == len(used) + len(skipped), "resources")
     expected = Counter()
     streams = {}
-    full = report["scope"] in ("full", "family")
 
     def complete_stream(identity):
         key = identity["sha256"], identity["index"]
@@ -112,6 +111,7 @@ def rewrite(document, report, sources):
         return streams[key]
 
     for entry in used:
+        full = entry.get("mode", report["scope"]) in ("full", "family")
         row, font, codes = resources[entry["resource"]]
         require(row["name"] and row["name"] == entry["name"] and
                 list(font.objgen) == entry["objgen"] and
@@ -159,6 +159,8 @@ def rewrite(document, report, sources):
     catalog = {}
     if report["scope"] == "family":
         for entry in report["entries"]:
+            if entry.get("mode", "family") != "family":
+                continue
             item = complete_stream(entry["source"])
             name = entry["name"]
             require(name not in catalog or catalog[name][1] == item[1], "ambiguous_face")
@@ -195,14 +197,14 @@ def compare_pages(source, pending):
                 right.close()
 
 
-def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *, scope="subset", family_faces=None, selection=None):
+def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *, scope="subset", family_faces=None, selection=None, modes=None):
     checksum = digest(snapshot)
     with pdf.open(snapshot) as document:
         require(not document.is_encrypted, "encrypted")
         prepare_edit(document, {})
         require(scope in ("subset", "full", "family"), "scope")
         sources = {}
-        report = bind_plan(plan(document, scope, sources=sources, family_faces=family_faces, selection=selection), checksum)
+        report = bind_plan(plan(document, scope, sources=sources, family_faces=family_faces, selection=selection, modes=modes), checksum)
         require(report["plan_id"] == plan_id, "stale")
         require(report["status"] in ("ready", "confirm") and report["entries"], "unsupported")
         if report["status"] == "confirm":

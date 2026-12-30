@@ -75,7 +75,7 @@ func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
 	dir, err := os.MkdirTemp(filepath.Dir(job.target),".blacksmith-")
 	if err!=nil { a.report(a.uiText("win32.Subset.Error")); a.layoutPanel(); return }
 	job.dir = dir
-	req := request{Action:"save_document",Input:key.path,FontSelection:selection}
+	req := request{Action:"save_document",Input:key.path,FontSelection:selection,FontModes:p.faces.snapshot()}
 	if job.extended { req.GuideData=a.view.guideSnapshot() }
 	if a.view.hasPageEdits() {
 		req.View = &viewRequest{}
@@ -152,8 +152,10 @@ func (a *app) finishSubsetCopy(result response) {
 	a.layoutPanel()
 	if a.detailsTab()==idSaveDocumentAs {
 		if result.Status=="edit" {
-			setFocus.Call(p.options)
-			a.revealPropertyControl(p.options)
+			anchor:=p.options
+			if len(p.faces.names)>0 {anchor=p.faces.list}
+			setFocus.Call(anchor)
+			a.revealPropertyControl(anchor)
 		} else {
 			a.revealPropertyControl(p.report)
 		}

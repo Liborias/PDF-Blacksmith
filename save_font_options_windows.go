@@ -68,7 +68,7 @@ func (p *saveAsPanel) setFamilyList(report *saveFontReport) {
 
 // nil is strict, a non-nil empty list requests all available faces.
 func (p *saveAsPanel) selection(a *app) (*[]string,bool) {
-	if p.scope!=usedFamilies && p.scope!=usedFaces {return nil,true}
+	if len(p.faces.names)>0 || p.scope!=usedFamilies && p.scope!=usedFaces {return nil,true}
 	names:=[]string{}
 	switch a.choices[p.policy].index {
 	case 1: return &names,true

@@ -132,7 +132,7 @@ func (a *app) guidePointer(message uint32,param uintptr) bool {
   }
   return false
  }
- if !nativeGuideInputReady||!nativeGuideOverlayReady||message!=0x0201||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.popup!=nil||a.comparisonWheelBlocked()||keyDown(0x20){return false}
+ if a.readOnly||!nativeGuideInputReady||!nativeGuideOverlayReady||message!=0x0201||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.popup!=nil||a.comparisonWheelBlocked()||keyDown(0x20){return false}
  if capture,_,_:=user32.NewProc("GetCapture").Call();capture!=0{return false}
  x,y:=int32(int16(param)),int32(int16(param>>16))
  cursor:=textPoint{float64(x),float64(y)}
@@ -198,7 +198,7 @@ func (a *app) guideContextReady(v *documentView)bool{
  return capture==0
 }
 func (a *app) guideContextReaderValid(v *documentView)bool{
- if !nativeGuideOverlayReady||!nativeGuideInputReady||v==nil||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.comparisonWheelBlocked()||a.guideGesture.view!=nil||a.popup!=nil||!v.ready()||v.overview||v.rulerTab()==nil||v.guides.hidden{return false}
+ if a.readOnly||!nativeGuideOverlayReady||!nativeGuideInputReady||v==nil||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.comparisonWheelBlocked()||a.guideGesture.view!=nil||a.popup!=nil||!v.ready()||v.overview||v.rulerTab()==nil||v.guides.hidden{return false}
  return v==a.view||(a.comparisonVisible()&&v==a.comparison.view)
 }
 func (a *app) guideMouseContext(v *documentView,pos point)bool{
@@ -431,7 +431,7 @@ func (a *app) trackGuideContextFallback(s guideContextStripSession){
  }
 }
 func (a *app) guideCanvasDelete(msg *winMessage)bool{
- if !nativeGuideOverlayReady||!nativeGuideInputReady||msg.window!=a.window||msg.message!=0x0100||msg.wParam!=0x2e||
+ if a.readOnly||!nativeGuideOverlayReady||!nativeGuideInputReady||msg.window!=a.window||msg.message!=0x0100||msg.wParam!=0x2e||
   keyDown(0x11)||keyDown(0x12)||keyDown(0x10)||a.busy||a.fileDialogActive||a.inlineDirty()||a.inlineCurrent()!=nil||a.guideGesture.view!=nil||!a.guideInspectorValid(){return false}
  v:=a.view
  if a.comparisonVisible()&&a.comparison.canvasFocused{return false}

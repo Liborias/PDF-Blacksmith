@@ -92,11 +92,13 @@ func (a *app) switchWorkspaceMode() {
 	a.hideFileMenu(false)
 	a.hideViewHover()
 	a.inlineFileOpen, a.inlineViewOpen = false, false
+	a.dismissLayoutAids()
 	a.readOnly = !a.readOnly
 	a.readerSelect = a.readOnly
 	for _, v := range []*documentView{a.view, a.comparison.view} {
 		if v != nil {
 			v.readingSelection = readingSelection{}
+			if v.ready() && v.rulerReservationChanged() { v.resize(v.readerArea) }
 			v.invalidateCanvas()
 		}
 	}

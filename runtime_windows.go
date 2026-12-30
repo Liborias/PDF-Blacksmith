@@ -34,6 +34,7 @@ type request struct {
 	SwapTarget string `json:"swap_target,omitempty"`
 	SwapOrder []int `json:"swap_order,omitempty"`
 	FontPreviews bool `json:"font_previews,omitempty"`
+	FontModes map[string]saveEmbedding `json:"font_modes,omitempty"`
 	FontSelection *[]string `json:"font_selection,omitempty"`
 	FamilyFaces []string `json:"family_faces,omitempty"`
 	FontScope string `json:"font_scope,omitempty"`

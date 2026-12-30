@@ -140,6 +140,9 @@ func (a *app) closeFontPicker(index int) {
 		delete(a.scrollbars, p.bar.handle)
 	}
 	destroyWindow.Call(p.hwnd)
+	// Invalidate the exposed controls in one deferred, erase-free pass.
+	// An immediate erase while RichEdit reflows can leave white child rectangles.
+	user32.NewProc("RedrawWindow").Call(a.window,0,0,menuRedrawFlags &^ 0x0100)
 	if index < 0 || index >= len(p.faces) || a.busy || !slices.Equal(p.faces, a.pickerFaces(p.choice)) {
 		return
 	}

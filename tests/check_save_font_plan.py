@@ -80,6 +80,31 @@ class SaveFontPlan(TestCase):
     def check(self, scope="full", **kw):
         return dispatch(dict(action="save_font_plan", input=str(self.path), font_scope=scope, **kw))["font_plan"]
 
+    def test_independent_embedding_choices(self):
+        self.add()
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            other = pdf.Dictionary(page.Resources.Font.F)
+            other.BaseFont = pdf.Name("/ABCDEF+Demo-Italic")
+            other.FontDescriptor = pdf.Dictionary(FontFile2=doc.make_stream(program(style="Italic")))
+            page.Resources.Font.I = doc.make_indirect(other)
+            page.Contents = doc.make_stream(b"BT /F 12 Tf (A) Tj /I 12 Tf (A) Tj ET")
+            doc.save(self.path)
+        choices = {"Demo-Bold": "full", "Demo-Italic": "subset"}
+        report = self.check("full", font_modes=choices)
+        self.assertEqual(report["status"], "ready")
+        target = self.path.with_name("mixed.pdf")
+        req = dict(action="save_font_full", input=str(self.path), output=str(target),
+                   font_plan_id=report["plan_id"], font_modes=choices)
+        with self.assertRaises(UserError):
+            dispatch(dict(req, font_modes=dict.fromkeys(choices, "full")))
+        self.assertFalse(target.exists())
+        dispatch(req)
+        with pdf.open(target) as saved:
+            resources = saved.pages[0].Resources.Font
+            self.assertEqual(str(resources.F.BaseFont), "/Demo-Bold")
+            self.assertRegex(str(resources.I.BaseFont), r"^/[A-Z]{6}\+Demo-Italic$")
+
     def test_face_change_keeps_columns_and_legacy_rights(self):
         from block_fonts import block_face
         from text_block import replace_block

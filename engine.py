@@ -2252,7 +2252,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     if request["action"] in ("save_font_subset", "save_font_full", "save_font_family"):
         scope = request["action"].removeprefix("save_font_")
         from save_font_subset import Blocked, digest, write_copy
-        allowed = {"action", "input", "output", "font_plan_id", "pdf_password"}
+        allowed = {"action", "input", "output", "font_plan_id", "pdf_password", "font_modes"}
         faces = request.get("family_faces")
         if scope in ("full", "family"):
             allowed.add("font_selection")
@@ -2274,7 +2274,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
             shutil.copyfile(src, snapshot)
             try:
                 checksum = write_copy(snapshot, pending, request["font_plan_id"],
-                                      destination, font_confirm, prepare_edit, scope=scope, family_faces=faces, selection=request.get("font_selection"))
+                                      destination, font_confirm, prepare_edit, scope=scope, family_faces=faces, selection=request.get("font_selection"), modes=request.get("font_modes"))
             except Blocked as exc:
                 if str(exc) == "consent":
                     raise UserError("Vložení písem nebylo potvrzeno. Kopie nevznikla.") from exc
@@ -2303,7 +2303,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
         with src.open("rb") as stream:
             digest = file_digest(stream, "sha256").hexdigest()
         with open_pdf(src, request.get("pdf_password", "")) as document:
-            result = plan(document, scope, editable=editable, family_faces=faces, selection=request.get("font_selection"))
+            result = plan(document, scope, editable=editable, family_faces=faces, selection=request.get("font_selection"), modes=request.get("font_modes"))
         with src.open("rb") as stream:
             if digest != file_digest(stream, "sha256").hexdigest():
                 raise UserError("Dokument se během kontroly písem změnil.")

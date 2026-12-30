@@ -5,6 +5,24 @@ import "testing"
 func checkInlineOptions(t *testing.T,a *app) {
 	t.Helper()
 	p:=&a.saveAs
+	p.fonts.key=a.currentFontKey()
+	p.populateFaces(a,&saveFontReport{Checks:[]faceCheck{
+		{Name:"Demo",Status:"ready"},{Name:"Missing",Status:"blocked",Reasons:[]string{"missing_face"}},
+	}})
+	p.refresh(a)
+	if p.scope!=usedCharacters || !a.checked(p.faces.radios[0]) {t.Fatal("default per-face mode")}
+	a.command(idFaceScope+1,0)
+	snap:=p.faces.snapshot()
+	if p.scope!=usedFaces || snap["Demo"]!=usedFaces || snap["Missing"]!=usedCharacters { t.Fatal("mixed scope",snap) }
+	a.command(idFaceScope+2,0)
+	if p.scope!=usedFamilies || snap["Demo"]!=usedFaces {t.Fatal("frozen per-face selection")}
+	sendMessage.Call(p.faces.list,0x186,1,0)
+	a.command(idFaceList,1)
+	a.command(idFaceScope+1,0)
+	if !a.checked(p.faces.radios[0]) || p.faces.modes["Missing"]!=usedCharacters {t.Fatal("missing font")}
+	a.command(idFaceReset,0)
+	if p.scope!=keepEmbedding || len(p.faces.names)!=0 {t.Fatal("reset")}
+	p.fonts.clear()
 	a.revealPropertyControl(p.variant)
 	if p.extended(a) || getText(p.variantHint)!=a.uiText("win32.Variant.StandardHelp") { t.Fatal("standard default") }
 	a.choices[p.variant].selectIndex(1)

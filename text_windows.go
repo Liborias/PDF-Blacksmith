@@ -7,6 +7,8 @@ import (
 	"unsafe"
 )
 
+const idPanelReplaceFace = 19571
+
 const (
 	idTextTab = 280 + iota
 	_
@@ -65,7 +67,7 @@ type textPanel struct {
 	inkButton, strike uintptr
 	superscript, subscript, smallCaps                 uintptr
 	actionMask uint8
-	regular, bold, italic, underline, copy, undo, ocr uintptr
+	regular, bold, italic, underline, copy, replaceFace, ocr uintptr
 	modes                                             [5]uintptr
 	alignments                                        [4]uintptr
 	typography                                        [6]uintptr
@@ -200,39 +202,40 @@ func (a *app) buildTextPanel() {
 	a.addPropertyIconHelpRow(563, uiIconHelpTextMetricsDefault, metricHelp)
 	a.addingSection = 0
 	p.copy = a.uiTextIconButton(uiCopyText, idTextCopy, 16, 611, 34)
-	p.undo = a.uiTextIconButton(uiUndoTextEdit, idTextUndo, 56, 611, 34)
 	p.ocr = a.uiTextIconButton(uiOCRSelection, idTextOCR, 96, 611, 34)
 	a.addPropertyIconHelpRow(649, uiIconHelpTextActionsDefault, []propertyIconHelpItem{
 		{p.copy, "i-copy", uiIconHelpTextCopy},
-		{p.undo, "i-undo", uiIconHelpTextUndo},
 		{p.ocr, "", uiIconHelpTextOCR},
 	})
-	p.report = a.readout(16, 701, 298, 82)
-	a.beginPropertySection(uiTextAdvancedTypography, 800, uiTextAdvancedScope)
-	p.smallCaps = a.uiTextIconButton(uiTextSmallCaps, idTextSmallCaps, 16, 828, 32)
-	p.superscript = a.uiTextIconButton(uiTextSuperscript, idTextSuperscript, 52, 828, 32)
-	p.subscript = a.uiTextIconButton(uiTextSubscript, idTextSubscript, 88, 828, 32)
-	baselineHelp := a.uiTextIconButton(uiTextBaselineShift, idTextBaselineHelp, 16, 916, 23)
-	a.uiLabel(uiTextBaselineShift, 45, 916, 160, false)
-	p.baselineShift = a.edit(218, 911, 90, false)
+	a.beginPropertySection("win32.swap.panel", 701, "win32.swap.help")
+	p.replaceFace = a.uiButton("win32.FontCheck.Check", idPanelReplaceFace, 16, 731, 298, 0)
+	a.addingSection = 0
+	p.report = a.readout(16, 781, 298, 82)
+	a.beginPropertySection(uiTextAdvancedTypography, 880, uiTextAdvancedScope)
+	p.smallCaps = a.uiTextIconButton(uiTextSmallCaps, idTextSmallCaps, 16, 908, 32)
+	p.superscript = a.uiTextIconButton(uiTextSuperscript, idTextSuperscript, 52, 908, 32)
+	p.subscript = a.uiTextIconButton(uiTextSubscript, idTextSubscript, 88, 908, 32)
+	baselineHelp := a.uiTextIconButton(uiTextBaselineShift, idTextBaselineHelp, 16, 996, 23)
+	a.uiLabel(uiTextBaselineShift, 45, 996, 160, false)
+	p.baselineShift = a.edit(218, 991, 90, false)
 	a.bindUIHelp(p.baselineShift, uiTextBaselineShiftHelp)
 	a.bindUIHelp(baselineHelp, uiTextBaselineShiftHelp)
 	watchNavigationHover(baselineHelp)
-	charScaleHelp := a.uiTextIconButton(uiTextCharScale, idTextCharScaleHelp, 16, 952, 23)
-	a.uiLabel(uiTextCharScale, 45, 952, 160, false)
-	p.charScale = a.edit(218, 947, 64, false)
-	p.charScalePresets = a.uiTextIconButton(uiTextCharScalePresets, idTextCharScalePresets, 285, 947, 23)
+	charScaleHelp := a.uiTextIconButton(uiTextCharScale, idTextCharScaleHelp, 16, 1032, 23)
+	a.uiLabel(uiTextCharScale, 45, 1032, 160, false)
+	p.charScale = a.edit(218, 1027, 64, false)
+	p.charScalePresets = a.uiTextIconButton(uiTextCharScalePresets, idTextCharScalePresets, 285, 1027, 23)
 	a.bindUIHelp(p.charScale, uiTextCharScaleHelp)
 	a.bindUIHelp(charScaleHelp, uiTextCharScaleHelp)
 	watchNavigationHover(charScaleHelp)
 	watchNavigationHover(p.charScalePresets)
-	wordSpaceHelp := a.uiTextIconButton(uiTextWordSpace, idTextWordSpaceHelp, 16, 988, 23)
-	a.uiLabel(uiTextWordSpace, 45, 988, 170, false)
-	p.wordSpace = a.edit(218, 983, 90, false)
+	wordSpaceHelp := a.uiTextIconButton(uiTextWordSpace, idTextWordSpaceHelp, 16, 1068, 23)
+	a.uiLabel(uiTextWordSpace, 45, 1068, 170, false)
+	p.wordSpace = a.edit(218, 1063, 90, false)
 	a.bindUIHelp(p.wordSpace, uiTextWordSpaceHelp)
 	a.bindUIHelp(wordSpaceHelp, uiTextWordSpaceHelp)
 	watchNavigationHover(wordSpaceHelp)
-	a.addPropertyIconHelpRow(866, uiTextAdvancedScope, []propertyIconHelpItem{
+	a.addPropertyIconHelpRow(946, uiTextAdvancedScope, []propertyIconHelpItem{
 		{p.smallCaps, "", uiTextSmallCapsHelp},
 		{p.superscript, "", uiTextSuperscriptHelp},
 		{p.subscript, "", uiTextSubscriptHelp},
@@ -244,13 +247,13 @@ func (a *app) buildTextPanel() {
 		{wordSpaceHelp, "i-word_spacing", uiTextWordSpaceHelp},
 		{p.wordSpace, "", uiTextWordSpaceHelp},
 	})
-	a.beginPropertySection(uiTextParagraphAdvanced, 1026, uiTextParagraphSpacingHelp)
+	a.beginPropertySection(uiTextParagraphAdvanced, 1106, uiTextParagraphSpacingHelp)
 	var paragraphHelp []propertyIconHelpItem
 	labels := [...]uiMessage{uiTextParagraphBefore, uiTextParagraphAfter, uiTextParagraphLeft,
 		uiTextParagraphRight, uiTextParagraphFirst}
 	icons := [...]string{"i-paragraph_spacing", "i-paragraph_spacing", "i-indent_increase", "i-indent_decrease", "i-paragraph"}
 	for i, label := range labels {
-		y := 1058 + i*36
+		y := 1138 + i*36
 		if i > paragraphLeft { y += 36 }
 		help := uiTextParagraphSpacingHelp
 		if i >= paragraphLeft {
@@ -268,7 +271,7 @@ func (a *app) buildTextPanel() {
 			propertyIconHelpItem{field, "", help})
 	}
 	for i, label := range [...]uiMessage{uiTextIndentLess, uiTextIndentMore} {
-		button := a.uiTextIconButton(label, idTextIndentLess+i, 16+i*36, 1161, 32)
+		button := a.uiTextIconButton(label, idTextIndentLess+i, 16+i*36, 1241, 32)
 		p.indentSteps[i] = button
 		icon := "i-indent_decrease"
 		if i == 1 {
@@ -278,9 +281,9 @@ func (a *app) buildTextPanel() {
 		a.bindUIHelp(button, label)
 		paragraphHelp = append(paragraphHelp, propertyIconHelpItem{button, icon, label})
 	}
-	a.addPropertyIconHelpRow(1276, uiTextParagraphSpacingHelp, paragraphHelp)
+	a.addPropertyIconHelpRow(1356, uiTextParagraphSpacingHelp, paragraphHelp)
 	// All typography controls share the existing owner-draw hover state.
-	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.undo, p.ocr} {
+	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.replaceFace, p.ocr} {
 		watchNavigationHover(handle)
 	}
 	for _, handle := range p.alignments {
@@ -381,9 +384,9 @@ func (a *app) updateTextActions() {
 		!a.checked(p.bold) && !a.checked(p.italic))
 	setEnabled(p.copy, hasText)
 	setEnabled(p.ocr, valid && p.model != nil && p.pick.mode != textFrame && !hasText && p.pick.region())
-	setEnabled(p.undo, ready && a.canDocumentCommand(a.view, docUndo, false))
+	setEnabled(p.replaceFace, ready && !a.readOnly && a.activeTab!=nil)
 	if !a.busy {
-		mask:=contextActionMask([]uintptr{p.copy,p.undo,p.ocr})
+		mask:=contextActionMask([]uintptr{p.copy,p.ocr})
 		if mask!=p.actionMask {
 			p.actionMask=mask
 			if a.detailsTab()==idTextTab {a.layoutPanel()}
@@ -479,8 +482,12 @@ func (a *app) textCommand(id, notification int) bool {
 			a.setInlineScriptChecks(script)
 		case idTextCopy:
 			a.copyTextSelection()
-		case idTextUndo:
-			a.doDocumentCommand(a.view, docUndo, false)
+		case idPanelReplaceFace:
+			if !a.busy && !a.readOnly && a.view.ready() {
+				if a.inlineDirty() { notice(a.window,a.uiText("win32.swap.dirty"),0x30); return true }
+				if a.showFontPicker(a.choices[a.textTool.font]) { a.toggleFaceCheck() }
+				return true
+			}
 		case idTextOCR:
 			a.startTextOCR()
 		default:
