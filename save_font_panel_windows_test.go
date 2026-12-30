@@ -118,3 +118,22 @@ func TestSaveFontPreviewDialog(t *testing.T) {
  sample.Before=nil
  if (&swapPreview{Page:1,Samples:[]swapSample{sample}}).valid(){t.Fatal("accepted truncated image")}
 }
+
+func TestSaveFontRedactionDialog(t *testing.T) {
+ owner:=newTestRichEdit(t)
+ s:=&redactionReport{Width:400,Height:100,Image:make([]byte,400*100*4),Count:9,Bands:2,Verified:true,Extra:true}
+ painted:=false
+ callback:=syscall.NewCallback(func(h,m,w,p uintptr)uintptr{
+  result:=redactionMessage(h,m,w,p)
+  if m==0x2b && w==redactionImage {painted=result==1}
+  if m==0x110{
+   user32.NewProc("ShowWindow").Call(h,5)
+   user32.NewProc("RedrawWindow").Call(h,0,0,0x181)
+   postMessage.Call(h,wmClose,0,0)
+  }
+  return result
+ })
+ if !s.show(owner,uiCzech,callback)||!painted||activeRedaction!=nil {t.Fatal("redaction preview")}
+ s.Image=nil
+ if s.show(owner,uiCzech,callback){t.Fatal("accepted truncated image")}
+}

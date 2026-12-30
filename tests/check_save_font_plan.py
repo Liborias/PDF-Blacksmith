@@ -118,6 +118,42 @@ class SaveFontPlan(TestCase):
             self.assertEqual(report["ready"], i == 0)
             self.assertEqual(report["height_mismatch"], i == 1)
 
+    def test_redaction_preview(self):
+        from base64 import b64decode
+        from text_edit import describe_text
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.Contents = doc.make_stream(b"BT /F 12 Tf 40 700 Td (AAA) Tj 0 -18 Td (AAA) Tj ET")
+            doc.save(self.path)
+        with pdf.open(self.path) as doc:
+            first, second = describe_text(doc.pages[0])["objects"]
+        original = self.path.read_bytes()
+        selection = [dict(token=first["block_token"], glyphs=[0, 2]),
+                     dict(token=second["block_token"], glyphs=[0, 1])]
+        req = dict(action="text_redaction_preview", input=str(self.path), view=dict(page=1),
+                   text_selection=selection)
+        for angle in (0, 90, 180, 270):
+            req["view"]["rotation"] = angle
+            result = dispatch(req)["redaction"]
+            self.assertTrue(result["verified"])
+            self.assertEqual((result["bands"], result["count"]), (3, 4))
+            pixels = b64decode(result["image"])
+            self.assertEqual(len(pixels), result["width"]*result["height"]*4)
+            self.assertIn(bytes(40), pixels)
+        for bad in ([], selection*2, [dict(token=first["block_token"], glyphs=[3])]):
+            with self.assertRaises(UserError):
+                dispatch(dict(req, text_selection=bad))
+        with self.assertRaises(UserError):
+            dispatch(dict(req, output=str(self.path)))
+        self.assertEqual(original, self.path.read_bytes())
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            doc.Root.Perms = pdf.Dictionary()
+            doc.Root.StructTreeRoot = pdf.Dictionary()
+            doc.save(self.path)
+        result = dispatch(req)["redaction"]
+        self.assertTrue(result["protected"] and result["extra"])
+        self.assertFalse(result["verified"])
+
     def test_independent_embedding_choices(self):
         self.add()
         with pdf.open(self.path, allow_overwriting_input=True) as doc:

@@ -2221,6 +2221,16 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
+    if request["action"] == "text_redaction_preview":
+        from text_block import redaction_preview, TextError
+        if any(request.get(k) for k in ("output", "output_dir", "replace_source", "overwrite")):
+            raise UserError("Náhled nepovoluje zápis do souboru.")
+        with open_pdf(src, request.get("pdf_password", "")) as doc:
+            try:
+                signed = bool(list(signature_fields(doc)) or "/Perms" in doc.Root)
+                return {"redaction": redaction_preview(doc, src, request, signed)}
+            except (TextError, ValueError, TypeError, AttributeError, IndexError, KeyError) as exc:
+                raise UserError("Náhled nelze připravit. Vyberte znovu původní text.") from exc
     if request["action"] == "text_edit" and any(k.startswith("swap_") for k in request):
         return swap_document_face(src, request)
     if request["action"] == "font_replacement_check":

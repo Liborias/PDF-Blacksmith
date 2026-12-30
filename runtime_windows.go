@@ -130,6 +130,7 @@ type plateInfo struct {
 
 type viewResponse struct {
 	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
+	Redaction *redactionReport `json:"redaction,omitempty"`
 	Swap *fontSwapReport `json:"swap,omitempty"`
 	DocumentFonts []catalogFace `json:"document_fonts,omitempty"`
 	FontPlan *subsetPlan `json:"font_plan,omitempty"`

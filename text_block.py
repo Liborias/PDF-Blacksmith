@@ -619,3 +619,156 @@ def insert_block(document, page, edits, font_dir):
     page.contents_add(b"q\n", prepend=True)
     page.contents_add(b"Q\n" + pdf.unparse_content_stream(commands) + b"\n")
     return group
+
+
+def _redaction_inventory(page):
+    """Count visible code points at their original PDF coordinates, including duplicates."""
+    from collections import Counter
+    from contextlib import closing
+    from ctypes import byref, c_double
+    from pypdfium2 import raw
+
+    result = Counter()
+    with closing(page.get_textpage()) as text:
+        for i in range(text.count_chars()):
+            if raw.FPDFText_IsGenerated(text, i) == 1:
+                continue
+            char = chr(raw.FPDFText_GetUnicode(text, i))
+            if char.isspace():
+                continue
+            x, y = c_double(), c_double()
+            if not raw.FPDFText_GetCharOrigin(text, i, byref(x), byref(y)):
+                raise TextError("Nelze ověřit polohu znaku.")
+            result[char, round(x.value, 2), round(y.value, 2)] += 1
+    return result
+
+
+def _redaction_image(doc, page, bands, angle):
+    from base64 import b64encode
+    from ctypes import byref, c_int
+    import pypdfium2 as pdfium
+    from reader_render import paint_screen
+
+    width, height = page.get_size()
+    if angle % 180:
+        width, height = height, width
+    if not (0 < width <= 100000 and 0 < height <= 100000):
+        raise TextError("Neplatná velikost stránky.")
+
+    def project(scale):
+        size = max(1, round(width*scale)), max(1, round(height*scale))
+
+        def point(x, y):
+            u, v = c_int(), c_int()
+            if not pdfium.raw.FPDF_PageToDevice(page, 0, 0, *size, angle//90, x, y, byref(u), byref(v)):
+                raise TextError("Nelze určit polohu výběru.")
+            return u.value, v.value
+
+        boxes = []
+        for left, bottom, right, top in bands:
+            x, y = point(left, bottom)
+            u, v = point(right, top)
+            boxes.append((min(x, u), min(y, v), max(x, u), max(y, v)))
+        return size, boxes
+
+    _, boxes = project(10)
+    left, bottom, right, top = zip(*boxes)
+    scale = min(12, 13600/(max(right)-min(left)+480), 7600/(max(top)-min(bottom)+360))
+    size, boxes = project(scale)
+    left, bottom, right, top = zip(*boxes)
+    x, y = min(left)-round(24*scale), min(bottom)-round(18*scale)
+    w, h = max(right)-x+round(24*scale), max(top)-y+round(18*scale)
+    if not (1 <= w <= 1400 and 1 <= h <= 800):
+        raise TextError("Výběr nelze zobrazit.")
+    data = bytearray(paint_screen(pdfium, doc, page, (x, y, w, h), size, angle))
+    for l, b, r, t in boxes:
+        start, end = max(0, l-x-1), min(w, r-x+1)
+        for row in range(max(0, b-y-1), min(h, t-y+1)):
+            data[4*(row*w+start):4*(row*w+end)] = bytes(4*(end-start))
+    return dict(width=w, height=h, image=b64encode(data).decode("ascii"))
+
+
+def redaction_preview(document, src, request, signed):
+    """Caller owns a disposable document. Never publish or return its trial rewrite."""
+    from collections import Counter
+    from contextlib import closing
+    from io import BytesIO
+    import pypdfium2 as pdfium
+    from text_edit import source_objects, text_tree
+
+    view = request.get("view", {})
+    number, angle = view.get("page"), view.get("rotation", 0)
+    selection = request.get("text_selection")
+    invalid = "Vyberte znovu původní text na jedné stránce."
+    if (type(number) is not int or not 1 <= number <= len(document.pages) or
+            type(angle) is not int or angle not in (0, 90, 180, 270) or
+            not isinstance(selection, list) or not 1 <= len(selection) <= 4000):
+        raise TextError(invalid)
+    page = document.pages[number-1]
+    _, sources = text_tree(page)
+    runs = source_objects(page, sources)
+    indexed = {r["block_token"]: r for r in runs if r["block_token"]}
+    selected = {}
+    count = 0
+    for part in selection:
+        token, indices = part.get("token"), part.get("glyphs")
+        if (type(token) is not int or token not in indexed or token in selected or
+                not isinstance(indices, list) or not indices or
+                any(type(i) is not int or not 0 <= i < len(indexed[token]["glyphs"]) for i in indices)):
+            raise TextError(invalid)
+        count += len(indices)
+        selected[token] = set(indices)
+        if count > 8000 or len(selected[token]) != len(indices):
+            raise TextError(invalid)
+
+    bands, removed = [], Counter()
+    angled = False
+    for run in runs:
+        chosen = selected.get(run["block_token"])
+        if not chosen:
+            continue
+        a, b = run["matrix"][:2]
+        horizontal = abs(b) < 1e-5 and a > 0
+        angled |= not horizontal
+        em = run["size"]
+        previous = None
+        for i in sorted(chosen):
+            g = run["glyphs"][i]
+            x, y = g["origin"]
+            l, bottom, r, top = g["bounds"]
+            if not g["text"].isspace():
+                removed[g["text"], round(x, 2), round(y, 2)] += 1
+            if horizontal:
+                bottom, top = min(bottom, y-.22*em), max(top, y+.88*em)
+                if (previous is not None and i == previous+1 and abs(y-baseline) < .15*em and
+                        bands[-1][0] <= l <= bands[-1][2]+.45*em):
+                    old = bands.pop()
+                    l, bottom, r, top = old[0], min(bottom, old[1]), max(r, old[2]), max(top, old[3])
+            bands.append((l, bottom, r, top))
+            previous, baseline = i, y
+    if not removed:
+        raise TextError(invalid)
+    root = document.Root
+    protected = signed or document.is_encrypted
+    extra = (any(key in root for key in ("/StructTreeRoot", "/AcroForm", "/Names", "/AF", "/OCProperties"))
+             or bool(page.obj.get("/Annots")) or b"/ActualText" in pdf.unparse_content_stream(pdf.parse_content_stream(page)))
+    complex_source = angled or any(not sources[token][-1] for token in selected)
+    verified = False
+    with closing(pdfium.PdfDocument(src, password=request.get("pdf_password") or None)) as original, \
+            closing(original[number-1]) as before:
+        image = _redaction_image(original, before, bands, angle)
+        if not protected and not complex_source:
+            try:
+                inventory = _redaction_inventory(before)
+                ops, _, _ = strip_selection(document, page, selection)
+                page.obj.Contents = document.make_stream(pdf.unparse_content_stream(ops))
+                buf = BytesIO()
+                document.save(buf)
+                with closing(pdfium.PdfDocument(buf.getvalue())) as trial, closing(trial[number-1]) as after:
+                    actual = _redaction_inventory(after)
+                    verified = (removed <= inventory and actual == inventory-removed and not (actual & removed))
+            except Exception:
+                # A failed rewrite or independent extraction must never imply success.
+                verified = False
+    return dict(**image, count=count, bands=len(bands), verified=verified,
+                protected=protected, extra=extra, complex=complex_source)

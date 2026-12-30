@@ -1552,6 +1552,17 @@ func (a *app) finish(result response) {
 		a.finishSubsetCopy(result)
 		return
 	}
+	if req.Action == "text_redaction_preview" {
+		a.updateActions()
+		a.view.schedule()
+		a.reportStatus("")
+		path, _ := a.view.readSource()
+		if result.Status != "ok" || result.View == nil || path != req.Input || !a.view.sourceUnchanged() ||
+			!result.View.Redaction.show(a.window, a.uiLocale, redactionCallback) {
+			notice(a.window, a.uiText("win32.redact.invalid"), 0x30)
+		}
+		return
+	}
 	if req.Action == "reader_notes" {
 		a.updateActions()
 		a.view.schedule()

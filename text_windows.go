@@ -67,7 +67,7 @@ type textPanel struct {
 	inkButton, strike uintptr
 	superscript, subscript, smallCaps                 uintptr
 	actionMask uint8
-	regular, bold, italic, underline, copy, replaceFace, swapPriority, ocr uintptr
+	regular, bold, italic, underline, copy, replaceFace, redact, swapPriority, ocr uintptr
 	modes                                             [5]uintptr
 	alignments                                        [4]uintptr
 	typography                                        [6]uintptr
@@ -211,33 +211,36 @@ func (a *app) buildTextPanel() {
 	p.swapPriority=a.uiCombo(19580,16,731,298,[]uiMessage{"win32.swap.width","win32.swap.height","win32.swap.exact","win32.swap.az"})
 	a.bindUIHelp(p.swapPriority,"win32.swap.help")
 	p.replaceFace = a.uiButton("win32.FontCheck.Check", idPanelReplaceFace, 16, 767, 298, 0)
+	a.beginPropertySection("win32.redact.title", 817, "win32.redact.help")
+	p.redact = a.uiButton("win32.redact.preview", idRedactionPreview, 16, 847, 298, 0)
+	a.bindUIHelp(p.redact, "win32.redact.help")
 	a.addingSection = 0
-	p.report = a.readout(16, 817, 298, 82)
-	a.beginPropertySection(uiTextAdvancedTypography, 916, uiTextAdvancedScope)
-	p.smallCaps = a.uiTextIconButton(uiTextSmallCaps, idTextSmallCaps, 16, 944, 32)
-	p.superscript = a.uiTextIconButton(uiTextSuperscript, idTextSuperscript, 52, 944, 32)
-	p.subscript = a.uiTextIconButton(uiTextSubscript, idTextSubscript, 88, 944, 32)
-	baselineHelp := a.uiTextIconButton(uiTextBaselineShift, idTextBaselineHelp, 16, 1032, 23)
-	a.uiLabel(uiTextBaselineShift, 45, 1032, 160, false)
-	p.baselineShift = a.edit(218, 1027, 90, false)
+	p.report = a.readout(16, 897, 298, 82)
+	a.beginPropertySection(uiTextAdvancedTypography, 996, uiTextAdvancedScope)
+	p.smallCaps = a.uiTextIconButton(uiTextSmallCaps, idTextSmallCaps, 16, 1024, 32)
+	p.superscript = a.uiTextIconButton(uiTextSuperscript, idTextSuperscript, 52, 1024, 32)
+	p.subscript = a.uiTextIconButton(uiTextSubscript, idTextSubscript, 88, 1024, 32)
+	baselineHelp := a.uiTextIconButton(uiTextBaselineShift, idTextBaselineHelp, 16, 1112, 23)
+	a.uiLabel(uiTextBaselineShift, 45, 1112, 160, false)
+	p.baselineShift = a.edit(218, 1107, 90, false)
 	a.bindUIHelp(p.baselineShift, uiTextBaselineShiftHelp)
 	a.bindUIHelp(baselineHelp, uiTextBaselineShiftHelp)
 	watchNavigationHover(baselineHelp)
-	charScaleHelp := a.uiTextIconButton(uiTextCharScale, idTextCharScaleHelp, 16, 1068, 23)
-	a.uiLabel(uiTextCharScale, 45, 1068, 160, false)
-	p.charScale = a.edit(218, 1063, 64, false)
-	p.charScalePresets = a.uiTextIconButton(uiTextCharScalePresets, idTextCharScalePresets, 285, 1063, 23)
+	charScaleHelp := a.uiTextIconButton(uiTextCharScale, idTextCharScaleHelp, 16, 1148, 23)
+	a.uiLabel(uiTextCharScale, 45, 1148, 160, false)
+	p.charScale = a.edit(218, 1143, 64, false)
+	p.charScalePresets = a.uiTextIconButton(uiTextCharScalePresets, idTextCharScalePresets, 285, 1143, 23)
 	a.bindUIHelp(p.charScale, uiTextCharScaleHelp)
 	a.bindUIHelp(charScaleHelp, uiTextCharScaleHelp)
 	watchNavigationHover(charScaleHelp)
 	watchNavigationHover(p.charScalePresets)
-	wordSpaceHelp := a.uiTextIconButton(uiTextWordSpace, idTextWordSpaceHelp, 16, 1104, 23)
-	a.uiLabel(uiTextWordSpace, 45, 1104, 170, false)
-	p.wordSpace = a.edit(218, 1099, 90, false)
+	wordSpaceHelp := a.uiTextIconButton(uiTextWordSpace, idTextWordSpaceHelp, 16, 1184, 23)
+	a.uiLabel(uiTextWordSpace, 45, 1184, 170, false)
+	p.wordSpace = a.edit(218, 1179, 90, false)
 	a.bindUIHelp(p.wordSpace, uiTextWordSpaceHelp)
 	a.bindUIHelp(wordSpaceHelp, uiTextWordSpaceHelp)
 	watchNavigationHover(wordSpaceHelp)
-	a.addPropertyIconHelpRow(982, uiTextAdvancedScope, []propertyIconHelpItem{
+	a.addPropertyIconHelpRow(1062, uiTextAdvancedScope, []propertyIconHelpItem{
 		{p.smallCaps, "", uiTextSmallCapsHelp},
 		{p.superscript, "", uiTextSuperscriptHelp},
 		{p.subscript, "", uiTextSubscriptHelp},
@@ -249,13 +252,13 @@ func (a *app) buildTextPanel() {
 		{wordSpaceHelp, "i-word_spacing", uiTextWordSpaceHelp},
 		{p.wordSpace, "", uiTextWordSpaceHelp},
 	})
-	a.beginPropertySection(uiTextParagraphAdvanced, 1142, uiTextParagraphSpacingHelp)
+	a.beginPropertySection(uiTextParagraphAdvanced, 1222, uiTextParagraphSpacingHelp)
 	var paragraphHelp []propertyIconHelpItem
 	labels := [...]uiMessage{uiTextParagraphBefore, uiTextParagraphAfter, uiTextParagraphLeft,
 		uiTextParagraphRight, uiTextParagraphFirst}
 	icons := [...]string{"i-paragraph_spacing", "i-paragraph_spacing", "i-indent_increase", "i-indent_decrease", "i-paragraph"}
 	for i, label := range labels {
-		y := 1174 + i*36
+		y := 1254 + i*36
 		if i > paragraphLeft { y += 36 }
 		help := uiTextParagraphSpacingHelp
 		if i >= paragraphLeft {
@@ -273,7 +276,7 @@ func (a *app) buildTextPanel() {
 			propertyIconHelpItem{field, "", help})
 	}
 	for i, label := range [...]uiMessage{uiTextIndentLess, uiTextIndentMore} {
-		button := a.uiTextIconButton(label, idTextIndentLess+i, 16+i*36, 1277, 32)
+		button := a.uiTextIconButton(label, idTextIndentLess+i, 16+i*36, 1357, 32)
 		p.indentSteps[i] = button
 		icon := "i-indent_decrease"
 		if i == 1 {
@@ -283,9 +286,9 @@ func (a *app) buildTextPanel() {
 		a.bindUIHelp(button, label)
 		paragraphHelp = append(paragraphHelp, propertyIconHelpItem{button, icon, label})
 	}
-	a.addPropertyIconHelpRow(1392, uiTextParagraphSpacingHelp, paragraphHelp)
+	a.addPropertyIconHelpRow(1472, uiTextParagraphSpacingHelp, paragraphHelp)
 	// All typography controls share the existing owner-draw hover state.
-	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.replaceFace, p.ocr} {
+	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.replaceFace, p.redact, p.ocr} {
 		watchNavigationHover(handle)
 	}
 	for _, handle := range p.alignments {
@@ -387,6 +390,7 @@ func (a *app) updateTextActions() {
 	setEnabled(p.copy, hasText)
 	setEnabled(p.ocr, valid && p.model != nil && p.pick.mode != textFrame && !hasText && p.pick.region())
 	setEnabled(p.swapPriority, ready && !a.readOnly && a.activeTab!=nil)
+	setEnabled(p.redact, hasText && p.model != nil && !a.readOnly)
 	setEnabled(p.replaceFace, ready && !a.readOnly && a.activeTab!=nil)
 	if !a.busy {
 		mask:=contextActionMask([]uintptr{p.copy,p.ocr})
@@ -485,6 +489,9 @@ func (a *app) textCommand(id, notification int) bool {
 			a.setInlineScriptChecks(script)
 		case idTextCopy:
 			a.copyTextSelection()
+		case idRedactionPreview:
+			a.previewRedaction()
+			return true
 		case idPanelReplaceFace:
 			if !a.busy && !a.readOnly && a.view.ready() {
 				if a.inlineDirty() { notice(a.window,a.uiText("win32.swap.dirty"),0x30); return true }
