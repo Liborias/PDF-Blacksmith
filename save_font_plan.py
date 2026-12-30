@@ -265,3 +265,78 @@ def bind_plan(result, digest):
     payload = json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False)
     result["plan_id"] = sha256(payload.encode()).hexdigest()
     return result
+
+
+def replacement_check(document, source="", target="", order=None):
+    """Page content only. No font or PDF objects are modified by this check."""
+    if order is not None:
+        require(isinstance(order, list) and 0 < len(order) <= 100000 and
+                all(type(n) is int and 1 <= n <= len(document.pages) for n in order), "invalid_pages")
+    sources, decoders, chars = {}, {}, set()
+    unknown = False
+
+    def occurrence(row, font, value, page):
+        nonlocal unknown
+        parts = [bytes(x) for x in (value if isinstance(value, pdf.Array) else [value])
+                 if isinstance(x, pdf.String) and len(bytes(x))]
+        if not parts:
+            return
+        name = row["name"]
+        require(name and len(name) <= 255, "invalid_face")
+        item = sources.setdefault(name, dict(name=name, count=0, pages=set()))
+        item["count"] += 1
+        item["pages"].add(page)
+        if name != source:
+            return
+        step = code_size(font)
+        if not step:
+            unknown = True
+            return
+        if id(row) not in decoders:
+            decoders[id(row)] = unicode_codes(font)
+        mapping = decoders[id(row)]
+        win = step == 1 and font.get("/Encoding") == pdf.Name.WinAnsiEncoding and "/ToUnicode" not in font
+        for data in parts:
+            if len(data) % step:
+                unknown = True
+                continue
+            for i in range(0, len(data), step):
+                code = data[i:i+step]
+                text = code.decode("cp1252", "replace") if win else mapping.get(int.from_bytes(code, "big"))
+                if not text or "\ufffd" in text or not text.isprintable() and text != "\xa0":
+                    unknown = True
+                else:
+                    chars.add(text)
+
+    _, warnings = scan_fonts(document, occurrence=occurrence, order=order)
+    for item in sources.values():
+        item["pages"] = sorted(item["pages"])
+    targets = {}
+    local_warnings = set()
+    for candidate in local_fonts(local_warnings, sources=True):
+        info, path, index = candidate
+        if not info["postscript"] or not info["truetype"]:
+            continue
+        key = sha256(str((str(path), index, info["postscript"])).encode()).hexdigest()
+        targets[key] = candidate
+    incomplete = bool(warnings - {"unreadable_or_unsupported_font"})
+    if not source and not target:
+        labels = [dict(key=k, name=f"{m['family']} · {m['face']} ({m['postscript']})",
+                       file=path.name) for k, (m, path, _) in targets.items()]
+        return dict(sources=sorted(sources.values(), key=lambda item: item["name"].casefold()),
+                    targets=sorted(labels, key=lambda item: item["name"].casefold()),
+                    incomplete=incomplete, partial=bool(local_warnings))
+    require(source in sources and target in targets, "stale_selection")
+    tt, info, identity = physical(targets[target])
+    cmap = tt.getBestCmap() or {}
+
+    def supported(value):
+        # One encoded PDF character needs one actual glyph, even for ligatures.
+        slots = [ord(value)] if len(value) == 1 else {"fi": [0xfb01], "fl": [0xfb02]}.get(value, [])
+        return any(slot in cmap and 0 < tt.getGlyphID(cmap[slot]) < info["glyphs"] for slot in slots)
+
+    missing = sorted(x for x in chars if not supported(x))
+    reasons = restrictions(info["version"], info["flags"], subset=False, editable=True)
+    return dict(selected=sources[source], required=len(chars), missing=missing, unknown=unknown,
+                incomplete=incomplete, reasons=reasons, digest=identity["sha256"],
+                ready=bool(chars) and not (missing or unknown or incomplete or reasons))

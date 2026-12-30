@@ -98,7 +98,7 @@ func (a *app) receiveInlineCatalog(serial uintptr) {
 	if len(c.keys)==0 { return }
 	choice:=a.choices[p.font]
 	a.appendCatalogChoices(choice)
-	if picker:=a.fontPicker;picker!=nil && picker.choice==choice {
+	if picker:=a.fontPicker;picker!=nil && picker.swap==nil && picker.choice==choice {
 		picker.faces=a.pickerFaces(choice)
 		picker.filter(a,getText(picker.edit))
 	}

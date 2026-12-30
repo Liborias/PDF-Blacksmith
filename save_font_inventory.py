@@ -98,11 +98,11 @@ def describe(font, warnings):
                 embedded=bool(key), original=info, used=False, pages=set())
 
 
-def scan_fonts(document, on_show=None):
+def scan_fonts(document, on_show=None, *, occurrence=None, order=None):
     rows, warnings = {}, set()
     budget = 10000
 
-    def scan(stream, inherited, page, active, rendered=True):
+    def scan(stream, inherited, page, active, rendered=True, pattern=False):
         nonlocal budget
         obj = stream.obj if isinstance(stream, pdf.Page) else stream
         budget -= 1
@@ -140,24 +140,49 @@ def scan_fonts(document, on_show=None):
                     current = stack.pop()
                 elif op == "Do":
                     invoked.add(str(args[0]))
+                    if occurrence is not None:
+                        form = resources.get("/XObject", pdf.Dictionary()).get(str(args[0]))
+                        if form is None:
+                            warnings.add("unresolved_form")
+                        elif form.get("/Subtype") == pdf.Name.Form:
+                            scan(form, resources, page, active | {obj.objgen}, pattern=pattern)
+                elif occurrence is not None and op == "gs":
+                    state = resources.get("/ExtGState", pdf.Dictionary()).get(str(args[0]))
+                    if state is None or "/Font" in state or isinstance(state.get("/SMask"), pdf.Dictionary):
+                        warnings.add("unverified_state")
+                elif occurrence is not None and op in ("scn", "SCN") and any(isinstance(v, pdf.Name) for v in args):
+                    tile = resources.get("/Pattern", pdf.Dictionary()).get(str(args[-1]))
+                    if isinstance(tile, pdf.Stream) and tile.get("/PatternType") == 1:
+                        scan(tile, resources, page, active | {obj.objgen}, pattern=True)
+                    elif tile is None or tile.get("/PatternType") != 2:
+                        warnings.add("unverified_pattern")
                 elif rendered and op in ("Tj", "TJ", "'", '"'):
-                    if current is None:
+                    if pattern:
+                        warnings.add("unverified_pattern")
+                    elif current is None:
                         warnings.add("unresolved_text")
                     else:
                         row, font = current
                         row["used"] = True
                         if on_show is not None:
                             on_show(row, font, args[-1])
+                        if occurrence is not None:
+                            occurrence(row, font, args[-1], page)
         except Exception:
             warnings.add("incomplete_content")
+        if occurrence is not None:
+            return
         for tag, form in resources.get("/XObject", pdf.Dictionary()).items():
             if form.get("/Subtype") == pdf.Name.Form and (tag in invoked or "/Resources" in obj):
                 scan(form, resources, page, active | {obj.objgen}, rendered and tag in invoked)
 
     if on_show is not None and document.Root.get("/AcroForm", pdf.Dictionary()).get("/Fields"):
         warnings.add("dynamic_form_fields")
-    for number, page in enumerate(document.pages, 1):
+    pages = document.pages if order is None else (document.pages[i-1] for i in order)
+    for number, page in enumerate(pages, 1):
         scan(page, pdf.Dictionary(), number, set())
+        if occurrence is not None:
+            continue
         for annot in page.obj.get("/Annots", []):
             for mode, value in annot.get("/AP", pdf.Dictionary()).items():
                 states = [("", value)] if isinstance(value, pdf.Stream) else value.items()

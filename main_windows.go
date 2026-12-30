@@ -589,6 +589,9 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmSubsetQuestion:
 		a.subsetQuestion(wParam)
 		return 0
+	case wmFaceCheck:
+		a.receiveFaceCheck(wParam)
+		return 0
 	case wmInlineCatalog:
 		a.receiveInlineCatalog(wParam)
 		return 0

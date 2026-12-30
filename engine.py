@@ -2066,6 +2066,18 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
+    if request["action"] == "font_replacement_check":
+        from save_font_plan import replacement_check
+        source, target = request.get("swap_source", ""), request.get("swap_target", "")
+        if (request.get("output") or request.get("output_dir") or
+                not isinstance(source, str) or not isinstance(target, str) or
+                len(source) > 255 or len(target) > 64 or bool(source) != bool(target)):
+            raise UserError("Neplatná kontrola náhrady písma.")
+        with open_pdf(src, request.get("pdf_password", "")) as document:
+            try:
+                return {"swap": replacement_check(document, source, target, request.get("swap_order"))}
+            except Exception as exc:
+                raise UserError("Náhradu písma se nepodařilo ověřit.") from exc
     if request["action"] == "document_font_faces":
         from document_fonts import picker_faces
         with open_pdf(src, request.get("pdf_password", "")) as document:

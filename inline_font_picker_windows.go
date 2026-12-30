@@ -11,6 +11,8 @@ var fontPickerCallback uintptr
 func init() { fontPickerCallback = syscall.NewCallback(fontPickerProc) }
 
 type fontPicker struct {
+	swap *faceCheckSession
+	footer int
 	hwnd, edit                                      uintptr
 	choice                                          *choiceControl
 	faces                                           []fontIdentity
@@ -73,6 +75,9 @@ func (a *app) showFontPicker(c *choiceControl) bool {
 	}
 	sendMessage.Call(p.edit, wmSetFont, a.normalFont, 1)
 	sendMessage.Call(p.edit, 0x1501, 1, uintptr(unsafe.Pointer(wideString(a.uiText("win32.font.filter")))))
+	if c.handle == a.textTool.font && a.activeTab != nil && a.view != nil && h >= d(170) {
+		p.footer = d(34)
+	}
 	p.filter(a, "")
 	a.requestInlineCatalog(c)
 	user32.NewProc("SetWindowPos").Call(p.hwnd, 0, 0, 0, 0, 0, 0x43)
@@ -83,7 +88,7 @@ func (a *app) showFontPicker(c *choiceControl) bool {
 func (p *fontPicker) filter(a *app, q string) {
 	p.recent, p.matches = fontMatches(p.faces, a.recentFonts, q)
 	catalog:=&a.textTool.catalog
-	if len(catalog.faces)>0 {
+	if p.swap==nil && len(catalog.faces)>0 {
 		slices.SortStableFunc(p.matches,func(i,j int) int {
 			_,left:=catalog.faces[p.faces[i].key]
 			_,right:=catalog.faces[p.faces[j].key]
@@ -93,21 +98,25 @@ func (p *fontPicker) filter(a *app, q string) {
 		})
 	}
 	d := a.scale
-	p.recent = p.recent[:min(len(p.recent), max(0, (p.height-d(94))/p.row-1))]
+	p.recent = p.recent[:min(len(p.recent), max(0, (p.height-p.footer-d(94))/p.row-1))]
 	p.top = d(44)
+	if p.swap != nil {
+		p.recent = nil
+		p.top += p.row
+	}
 	if len(p.recent) > 0 {
 		p.top += d(26) + len(p.recent)*p.row
 	}
-	p.visible = max(1, (p.height-p.top-d(4))/p.row)
+	p.visible = max(1, (p.height-p.footer-p.top-d(4))/p.row)
 	p.active = 0
-	if q == "" && p.choice.placeholder == "" {
+	if p.swap==nil && q == "" && p.choice.placeholder == "" {
 		p.active = max(0, slices.Index(p.matches, p.choice.index))
 	}
 	p.hotRecent = -1
 	p.wheel = 0
 	place(p.bar.handle, p.width-d(18), p.top, d(16), p.visible*p.row)
 	start:=p.active-p.visible/2
-	if len(catalog.faces)>0 && q=="" && p.choice.index>=0 && p.choice.index<len(p.faces) {
+	if p.swap==nil && len(catalog.faces)>0 && q=="" && p.choice.index>=0 && p.choice.index<len(p.faces) {
 		if _,ok:=catalog.faces[p.faces[p.choice.index].key]; !ok { start=0; p.active=0 }
 	}
 	p.bar.update(len(p.matches), p.visible, start, true)
@@ -118,6 +127,13 @@ func (a *app) closeFontPicker(index int) {
 	p := a.fontPicker
 	if p == nil {
 		return
+	}
+	if p.swap != nil {
+		if index >= 0 {
+			a.selectFaceCheck(index)
+			return
+		}
+		p.swap.stop()
 	}
 	a.fontPicker = nil
 	if p.bar != nil {
@@ -154,6 +170,10 @@ func (a *app) routeFontPicker(m *winMessage) bool {
 			return false
 		}
 		if m.message == 0x100 {
+			if m.wParam == 'R' && keyDown(0x11) && p.footer != 0 {
+				a.toggleFaceCheck()
+				return true
+			}
 			switch m.wParam {
 			case 27, 9:
 				a.closeFontPicker(-1)
@@ -230,6 +250,10 @@ func fontPickerProc(hwnd uintptr, msg uint32, w, l, id, ref uintptr) uintptr {
 			return 0
 		case 0x201:
 			y := int(int16(l >> 16))
+			if p.footer != 0 && y >= p.height-p.footer {
+				a.toggleFaceCheck()
+				return 0
+			}
 			if y >= p.top {
 				row := (y - p.top) / p.row
 				i := p.bar.position + row
@@ -268,7 +292,17 @@ func (p *fontPicker) paint(a *app, dc uintptr) {
 		}
 		fillColor(dc, box(d(8), p.top-d(2), p.width-d(16), 1), divider)
 	}
-	if len(p.matches) == 0 {
+	if p.footer != 0 {
+		y := p.height-p.footer
+		fillColor(dc, box(d(8), y, p.width-d(16), 1), divider)
+		key := uiMessage("win32.swap.start")
+		if p.swap != nil {
+			key = "win32.swap.back"
+			label(d(43), p.swap.title(a), textColor)
+		}
+		label(y+d(4), a.uiText(key), textColor)
+	}
+	if len(p.matches) == 0 && (p.swap == nil || p.swap.done == nil) {
 		label(p.top, a.uiText("win32.font.empty"), mutedColor)
 	}
 	for i := p.bar.position; i < min(len(p.matches), p.bar.position+p.visible); i++ {

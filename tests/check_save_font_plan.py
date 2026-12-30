@@ -125,6 +125,46 @@ class SaveFontPlan(TestCase):
                 for x, y in zip(g["origin"], expected):
                     self.assertAlmostEqual(x, y, places=3)
 
+    def test_face_replacement_preflight(self):
+        self.add()
+        self.add(missing=True)
+        self.add(flags=2)
+        req = dict(action="font_replacement_check", input=str(self.path))
+        before = self.path.read_bytes()
+        choices = dispatch(req)["swap"]
+        self.assertEqual(choices["sources"], [dict(name="Demo-Bold", count=1, pages=[1])])
+        keys = {x["file"]: x["key"] for x in choices["targets"]}
+        self.assertEqual(len(keys), 3)
+        def check(i):
+            return dispatch(dict(req, swap_source="Demo-Bold", swap_target=keys[f"local-{i}.ttf"]))["swap"]
+        self.assertTrue(check(0)["ready"])
+        self.assertEqual(check(1)["missing"], ["A"])
+        self.assertFalse(check(1)["ready"])
+        self.assertEqual(check(2)["reasons"], ["restricted"])
+        self.assertFalse(check(2)["ready"])
+        with self.assertRaises(UserError):
+            dispatch(dict(req, output=str(self.path)))
+        self.assertEqual(self.path.read_bytes(), before)
+        self.fixture(cid=True, target="FFFD")
+        self.assertTrue(check(0)["unknown"])
+        self.assertFalse(check(0)["ready"])
+
+    def test_face_replacement_form_occurrences(self):
+        from save_font_plan import replacement_check
+        with pdf.open(self.path) as doc:
+            page = doc.pages[0]
+            form = doc.make_stream(page.Contents.read_bytes())
+            form.Subtype = pdf.Name.Form
+            form.BBox = [0,0,100,100]
+            form.Resources = page.Resources
+            page.Resources = pdf.Dictionary(XObject=pdf.Dictionary(X=form))
+            page.Contents = doc.make_stream(b"/X Do /X Do")
+            unused = doc.add_blank_page()
+            unused.Resources = form.Resources
+            report = replacement_check(doc, order=[2,1,1])
+            self.assertFalse(report["incomplete"])
+            self.assertEqual(report["sources"], [dict(name="Demo-Bold", count=4, pages=[2,3])])
+
     def test_subset(self):
         before = self.path.read_bytes()
         result = self.check("subset")

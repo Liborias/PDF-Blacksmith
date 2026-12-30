@@ -28,6 +28,9 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+	SwapSource string `json:"swap_source,omitempty"`
+	SwapTarget string `json:"swap_target,omitempty"`
+	SwapOrder []int `json:"swap_order,omitempty"`
 	FontPreviews bool `json:"font_previews,omitempty"`
 	FontSelection *[]string `json:"font_selection,omitempty"`
 	FamilyFaces []string `json:"family_faces,omitempty"`
@@ -118,6 +121,7 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+	Swap *faceCheck `json:"swap,omitempty"`
 	DocumentFonts []catalogFace `json:"document_fonts,omitempty"`
 	FontPlan *subsetPlan `json:"font_plan,omitempty"`
 	FontInventory *saveFontReport `json:"font_inventory,omitempty"`

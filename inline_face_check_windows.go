@@ -1,0 +1,214 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const wmFaceCheck = 0x835c
+
+// Assigned on the UI thread, including across popup destruction and reuse.
+var nextFaceCheck uintptr
+
+type faceUsage struct {
+	Name string
+	Count int
+	Pages []int
+}
+
+type faceTarget struct { Key, Name, File string }
+
+type faceCheck struct {
+	Sources []faceUsage
+	Targets []faceTarget
+	Selected faceUsage
+	Required int
+	Reasons, Missing []string
+	Unknown, Incomplete, Partial, Ready bool
+}
+
+type faceCheckSession struct {
+	tab *documentTab
+	path string
+	file os.FileInfo
+	generation int
+	order []int
+	list *faceCheck
+	source, target string
+	cancel context.CancelFunc
+	done chan response
+	serial uintptr
+}
+
+func (s *faceCheckSession) stop() {
+	if s.cancel != nil { s.cancel() }
+	s.done, s.cancel = nil, nil
+}
+
+func (s *faceCheckSession) current(a *app) bool {
+	if a.busy || a.activeTab != s.tab || a.view == nil || a.view.generation != s.generation ||
+		!slices.Equal(s.order,a.view.order) || a.inlineDirty() { return false }
+	path,_ := a.view.readSource()
+	return path == s.path && unchanged(path,s.file)
+}
+
+func (s *faceCheckSession) title(a *app) string {
+	if s.done != nil { return a.uiText("win32.swap.wait") }
+	if s.source != "" { return fmt.Sprintf(a.uiText("win32.swap.target"),s.source) }
+	return a.uiText("win32.swap.source")
+}
+
+func (p *fontPicker) resetCheckRows(a *app) {
+	p.faces = nil
+	if s := p.swap; s == nil {
+		p.faces = a.pickerFaces(p.choice)
+	} else if s.list != nil {
+		if s.source == "" {
+			for _, row := range s.list.Sources {
+				p.faces = append(p.faces,fontIdentity{row.Name,row.Name+" · "+row.summary(a.uiLocale)})
+			}
+		} else {
+			counts := map[string]int{}
+			for _, row := range s.list.Targets { counts[row.Name]++ }
+			for _, row := range s.list.Targets {
+				name := row.Name
+				if counts[name] > 1 { name = row.File+" · "+name }
+				p.faces = append(p.faces,fontIdentity{row.Key,name})
+			}
+		}
+	}
+	setText(p.edit,"")
+	p.filter(a,"")
+	setFocus.Call(p.edit)
+}
+
+func (a *app) toggleFaceCheck() {
+	p := a.fontPicker
+	if p == nil || p.footer == 0 { return }
+	if s := p.swap; s != nil {
+		s.stop()
+		if s.source != "" {
+			s.source,s.target = "",""
+		} else {
+			p.swap = nil
+		}
+		p.resetCheckRows(a)
+		return
+	}
+	if a.inlineDirty() { notice(a.window,a.uiText("win32.swap.dirty"),0x30); return }
+	if a.view == nil || a.activeTab == nil || a.busy { return }
+	path,file := a.view.readSource()
+	if path == "" || file == nil || len(a.view.order)==0 {
+		notice(a.window,a.uiText("win32.swap.invalid"),0x30)
+		return
+	}
+	p.swap = &faceCheckSession{tab:a.activeTab,path:path,file:file,generation:a.view.generation,
+		order:slices.Clone(a.view.order)}
+	p.swap.start(a)
+	p.resetCheckRows(a)
+}
+
+func (s *faceCheckSession) start(a *app) {
+	nextFaceCheck++
+	s.serial = nextFaceCheck
+	ctx,cancel := context.WithTimeout(context.Background(),90*time.Second)
+	s.cancel,s.done = cancel,make(chan response,1)
+	done,serial,hwnd := s.done,s.serial,a.window
+	req := request{Action:"font_replacement_check",Input:s.path,PDFPassword:a.view.password,
+		SwapSource:s.source,SwapTarget:s.target,SwapOrder:s.order}
+	go func(){
+		defer cancel()
+		done <- runOperationContext(ctx,req)
+		postMessage.Call(hwnd,wmFaceCheck,serial,0)
+	}()
+}
+
+func (a *app) selectFaceCheck(index int) {
+	p := a.fontPicker
+	s := p.swap
+	if s.done!=nil || s.list==nil || index<0 || index>=len(p.faces) { return }
+	if !s.current(a) {
+		a.closeFontPicker(-1)
+		notice(a.window,a.uiText("win32.swap.invalid"),0x30)
+		return
+	}
+	if s.source=="" {
+		s.source = p.faces[index].key
+		p.resetCheckRows(a)
+	} else {
+		s.target = p.faces[index].key
+		s.start(a)
+		invalidate(p.hwnd)
+	}
+}
+
+func (a *app) receiveFaceCheck(serial uintptr) {
+	p := a.fontPicker
+	if p==nil || p.swap==nil || p.swap.serial!=serial || p.swap.done==nil { return }
+	s := p.swap
+	var result response
+	select {
+	case result = <-s.done:
+	default: return
+	}
+	s.stop()
+	if !s.current(a) || result.Status!="ok" || result.View==nil || result.View.Swap==nil {
+		a.closeFontPicker(-1)
+		notice(a.window,a.uiText("win32.swap.invalid"),0x30)
+		return
+	}
+	r := result.View.Swap
+	if s.list == nil {
+		s.list = r
+		p.resetCheckRows(a)
+		var warnings []string
+		if r.Incomplete { warnings=append(warnings,a.uiText("win32.swap.incomplete")) }
+		if r.Partial { warnings=append(warnings,a.uiText("win32.swap.partial")) }
+		if len(warnings)>0 { a.reportStatus(strings.Join(warnings," ")) }
+		return
+	}
+	invalidate(p.hwnd)
+	for _, f := range p.faces {
+		if f.key==s.target && r.Selected.Name==s.source {
+			flags := uintptr(0x30)
+			if r.Ready { flags=0x40 }
+			notice(a.window,r.report(a.uiLocale,f.label),flags)
+			return
+		}
+	}
+	notice(a.window,a.uiText("win32.swap.invalid"),0x30)
+}
+
+func (u faceUsage) summary(l uiLocale) string {
+	var spans []string
+	for i:=0; i<len(u.Pages); {
+		first := u.Pages[i]
+		i++
+		for i<len(u.Pages) && u.Pages[i]==u.Pages[i-1]+1 { i++ }
+		part := strconv.Itoa(first)
+		if last:=u.Pages[i-1]; last!=first { part+="–"+strconv.Itoa(last) }
+		spans=append(spans,part)
+	}
+	return fmt.Sprintf(l.text("win32.swap.count"),u.Count,strings.Join(spans,", "))
+}
+
+func (r *faceCheck) report(l uiLocale, target string) string {
+	lines:=[]string{r.Selected.Name+" → "+target,r.Selected.summary(l),
+		fmt.Sprintf(l.text("win32.swap.required"),r.Required),""}
+	if len(r.Missing)>0 {
+		var glyphs []string
+		for _,v:=range r.Missing[:min(32,len(r.Missing))] { glyphs=append(glyphs,strconv.QuoteToGraphic(v)) }
+		if len(r.Missing)>32 { glyphs=append(glyphs,"…") }
+		lines=append(lines,fmt.Sprintf("%s (%d)  %s",l.text("win32.swap.missing"),len(r.Missing),strings.Join(glyphs," ")))
+	}
+	if r.Unknown { lines=append(lines,l.text("win32.swap.unknown")) }
+	if r.Incomplete { lines=append(lines,l.text("win32.swap.incomplete")) }
+	if len(r.Reasons)>0 { lines=append(lines,(saveFontStatus{Status:"blocked",Reasons:r.Reasons}).label(l)) }
+	if r.Ready { lines=append(lines,l.text("win32.swap.ready")) } else { lines=append(lines,l.text("win32.swap.failed")) }
+	return strings.Join(append(lines,"",l.text("win32.swap.note")),"\r\n")
+}
