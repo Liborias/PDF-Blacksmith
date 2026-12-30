@@ -96,7 +96,7 @@ func swapPreviewMessage(hwnd, msg, wp, lp uintptr) uintptr {
 			pixels = s.After
 		}
 		r := item.bounds
-		fillColor(item.dc, r, 0xffffff)
+		fillColor(item.dc, r, paletteColor{255, 255, 255})
 		w, h := int(r.right-r.left), int(r.bottom-r.top)-5
 		w = min(w, h*s.Width/s.Height)
 		h = w * s.Height / s.Width
@@ -109,7 +109,7 @@ func swapPreviewMessage(hwnd, msg, wp, lp uintptr) uintptr {
 		if wp == swapResult {
 			for _, offset := range s.Marks {
 				cx := int32(x + offset*w/s.Width)
-				fillColor(item.dc, rect{cx - 2, r.bottom - 5, cx + 3, r.bottom}, 0x3025c6)
+				fillColor(item.dc, rect{cx - 2, r.bottom - 5, cx + 3, r.bottom}, paletteColor{198, 37, 48})
 			}
 		}
 		return 1

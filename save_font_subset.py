@@ -391,17 +391,18 @@ def preview_lines(before, after, source, target):
             continue
         if not all(isfinite(x) for x in (*a, *b, angle)):
             continue
-        vertical = round(angle*2/3.14159265359)%2
+        direction = round(angle*2/3.14159265359)%4
+        vertical = direction%2
         if line:
             prev, _, _, axis = line[-1]
             k = 1-vertical
             height = max(a[k+2]-a[k], prev[k+2]-prev[k], 1)
             gap = max(a[vertical]-prev[vertical+2], prev[vertical]-a[vertical+2])
-            if vertical!=axis or abs((a[k]+a[k+2])-(prev[k]+prev[k+2]))>1.3*height or gap>2*height:
+            if direction!=axis or abs((a[k]+a[k+2])-(prev[k]+prev[k+2]))>1.3*height or gap>2*height:
                 line = []
         if not line:
             lines.append(line)
-        line.append((a, b, name==source and replacement==target, vertical))
+        line.append((a, b, name==source and replacement==target, direction))
     for line in lines:
         affected = [i for i,g in enumerate(line) if g[2]]
         if not affected:
@@ -441,16 +442,15 @@ def swap_preview(src, document, data, report, request):
             closing(original[number-1]) as before, closing(edited[number-1]) as after:
         width, height = before.get_size()
         require((width,height)==after.get_size() and 0<width<100000 and 0<height<100000, "geometry")
-        if rotation%180:
-            width, height = height, width
-        def screen(x,y):
+        def screen(x,y,turn):
+            w,h = (height,width) if turn%180 else (width,height)
             u,v = c_int(),c_int()
-            require(raw.FPDF_PageToDevice(before,0,0,round(width*10),round(height*10),rotation//90,
+            require(raw.FPDF_PageToDevice(before,0,0,round(w*10),round(h*10),turn//90,
                                           x,y,byref(u),byref(v)), "position")
             return u.value/10,v.value/10
-        def bounds(box):
-            x,y = screen(*box[:2])
-            u,v = screen(*box[2:])
+        def bounds(box, turn=rotation):
+            x,y = screen(*box[:2],turn)
+            u,v = screen(*box[2:],turn)
             return min(x,u),min(y,v),max(x,u),max(y,v)
         candidates = []
         for line, affected, hits in preview_lines(before, after, request["swap_source"], data["identity"]["name"]):
@@ -459,7 +459,8 @@ def swap_preview(src, document, data, report, request):
                 if anchor is None:
                     return 0
                 x,y,u,v = boxes[i]
-                return ((x+u)/2-anchor[0]*width)**2 + ((y+v)/2-anchor[1]*height)**2
+                w,h = (height,width) if rotation%180 else (width,height)
+                return ((x+u)/2-anchor[0]*w)**2 + ((y+v)/2-anchor[1]*h)**2
             nearest = min(affected,key=distance)
             candidates.append((distance(nearest),line,boxes,affected,hits,nearest))
         require(candidates,"preview_empty")
@@ -469,32 +470,27 @@ def swap_preview(src, document, data, report, request):
         for candidate in candidates[:5]:
             _,line,boxes,affected,hits,nearest = candidate
             focus = nearest if candidate is closest else hits[0] if hits else affected[len(affected)//2]
-            x,y,u,v = boxes[focus]
-            vertical = bool(line[focus][3]) != bool((rotation+before.get_rotation())%180)
-            w,h = (148,1200) if vertical else (1200,148)
+            # Locate the click in the displayed orientation, then read the
+            # compared line upright regardless of the workspace rotation.
+            angle = (-90*line[focus][3]-before.get_rotation())%360
+            full_w, full_h = (height,width) if angle%180 else (width,height)
+            w,h = 1200,148
+            boxes = [bounds(g[0],angle) for g in line]
             left,top = min(b[0] for b in boxes),min(b[1] for b in boxes)
             right,bottom = max(b[2] for b in boxes),max(b[3] for b in boxes)
-            scale = min(16, 86/max(1,right-left if vertical else bottom-top))
-            if (bottom-top if vertical else right-left)*scale < 1450:
-                scale = min(scale,1120/max(1,bottom-top if vertical else right-left))
+            scale = min(16, 86/max(1,bottom-top))
+            if (right-left)*scale < 1450:
+                scale = min(scale,1120/max(1,right-left))
                 cx,cy = (left+right)/2,(top+bottom)/2
             else:
+                x,y,u,v = boxes[focus]
                 cx,cy = (x+u)/2,(y+v)/2
-            angle = rotation
-            full_w, full_h = width, height
-            if vertical:
-                # The same quarter turn is applied to both samples.
-                cx,cy = height-cy,cx
-                full_w, full_h = height,width
-                w,h = h,w
-                angle = (rotation+90)%360
             rect = (round(cx*scale-w/2),round(cy*scale-h/2),w,h)
             size = max(1,round(full_w*scale)),max(1,round(full_h*scale))
             marks = []
             for i in hits:
-                a,b = (bounds(line[j][1]) for j in (i-1,i))
-                pos = (height-(max(a[1],b[1])+min(a[3],b[3]))/2 if vertical else
-                       (max(a[0],b[0])+min(a[2],b[2]))/2)
+                a,b = (bounds(line[j][1],angle) for j in (i-1,i))
+                pos = (max(a[0],b[0])+min(a[2],b[2]))/2
                 offset = round(pos*scale)-rect[0]
                 if 0 <= offset < w:
                     marks.append(offset)

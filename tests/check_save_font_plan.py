@@ -254,6 +254,9 @@ class SaveFontPlan(TestCase):
         self.assertEqual(result["plan_id"],req["swap_plan_id"])
         self.assertEqual(result["preview"]["page"],1)
         sample = result["preview"]["samples"][0]
+        for rotation in (90, 180, 270):
+            rotated = dispatch(dict(view, swap_rotation=rotation))["swap"]
+            self.assertEqual(rotated["preview"]["samples"][0]==sample, True)
         for field in ("before","after"):
             self.assertEqual(len(b64decode(sample[field])),1200*148*4)
         self.assertEqual(original,self.path.read_bytes())
