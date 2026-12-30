@@ -35,10 +35,14 @@ func (a *app) pickerFaces(c *choiceControl) []fontIdentity {
 
 // Keep the filter inside the main window so the inline editor retains its selection.
 func (a *app) showFontPicker(c *choiceControl) bool {
+	return a.showFontPickerAt(c,c.handle)
+}
+
+func (a *app) showFontPickerAt(c *choiceControl, origin uintptr) bool {
 	a.closeFontPicker(-1)
 	var bounds, anchor rect
 	getClientRect.Call(a.window, uintptr(unsafe.Pointer(&bounds)))
-	if ok, _, _ := user32.NewProc("GetWindowRect").Call(c.handle, uintptr(unsafe.Pointer(&anchor))); ok == 0 {
+	if ok, _, _ := user32.NewProc("GetWindowRect").Call(origin, uintptr(unsafe.Pointer(&anchor))); ok == 0 {
 		return false
 	}
 	user32.NewProc("MapWindowPoints").Call(0, a.window, uintptr(unsafe.Pointer(&anchor)), 2)
@@ -79,7 +83,7 @@ func (a *app) showFontPicker(c *choiceControl) bool {
 		p.footer = d(34)
 	}
 	p.filter(a, "")
-	a.requestInlineCatalog(c)
+	if origin==c.handle {a.requestInlineCatalog(c)}
 	user32.NewProc("SetWindowPos").Call(p.hwnd, 0, 0, 0, 0, 0, 0x43)
 	setFocus.Call(p.edit)
 	return true

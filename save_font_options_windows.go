@@ -43,7 +43,7 @@ func (a *app) changeFontOptions() {
 	setText(p.report,"")
 	if (p.scope==usedFamilies || p.scope==usedFaces) && a.choices[p.policy].index==2 {
 		a.revealPropertyControl(p.fonts.report)
-		if p.fonts.done==nil { a.checkSaveFonts() }
+		if p.fonts.done==nil { a.checkSaveFonts(); p.fonts.globalScan=true }
 	}
 	a.layoutPanel()
 }

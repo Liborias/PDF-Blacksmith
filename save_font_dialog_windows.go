@@ -58,12 +58,19 @@ func fontDialogMessage(hwnd, msg, wp, lp uintptr) uintptr {
 
 // Standard Win32 DLGTEMPLATE in dialog units. Keep the report scrollable
 // and separate from the fixed warning and acknowledgement.
+func (row saveFontRow) modeTitle(l uiLocale) string {
+	for i,s:=range faceScopes {
+		if row.Mode==s {return row.title()+" · "+l.text(faceLabels[i])}
+	}
+	return row.title()
+}
+
 func familyReport(l uiLocale, rows []saveFontRow) string {
 	var lines []string
 	for _,row:=range rows {
 		usage:=l.text("win32.Family.Unused")
 		if row.Used { usage=l.text("win32.FontCheck.Used") }
-		name:=row.title()
+		name:=row.modeTitle(l)
 		if row.Family!="" { name=fontLabel(row.Family)+" · "+name }
 		status:=row.Full.label(l)
 		if row.Full.Status=="skipped" && len(row.Full.Reasons)>0 {
@@ -128,7 +135,7 @@ func decideFontEmbedding(l uiLocale, selected []saveFontRow, full bool, ask func
 		switch status.Status {
 		case "candidate", "unchanged":
 		case "confirm":
-			lines = append(lines, row.title()+" – "+status.label(l))
+			lines = append(lines, row.modeTitle(l)+" – "+status.label(l))
 		default: return fontEdit
 		}
 	}

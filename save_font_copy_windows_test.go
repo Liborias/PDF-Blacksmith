@@ -57,6 +57,13 @@ func TestWin32SubsetCopy(t *testing.T) {
 	a.startSubsetCopy(func()string{return ""},command)
 	if a.busy || a.saveAs.job!=nil { t.Fatal("picker cancellation") }
 	for test,scope:=range []saveEmbedding{usedCharacters,usedFaces,usedFamilies,usedFamilies} {
+	if test==1 {
+		a.saveAs.fonts.key=a.currentFontKey()
+		a.saveAs.populateFaces(a,&saveFontReport{Checks:[]faceCheck{{Name:"Demo-Bold",Status:"confirm"}}})
+		a.command(idFaceScope+1,0)
+		if a.saveAs.scope!=usedFaces {t.Fatal("face selection")}
+	}
+	if test==2 {a.command(idFaceReset,0)}
 	if test==3 {
 		a.choices[a.saveAs.policy].selectIndex(1)
 		a.choices[a.saveAs.variant].selectIndex(1)
@@ -156,7 +163,13 @@ func checkSwapPicker(t *testing.T, a *app, path, engine string) {
 	place(a.window,0,0,1200,820)
 	choice:=a.choices[a.textTool.font]
 	before:=choice.index
-	if !a.showFontPicker(choice) { t.Fatal("open picker") }
+	oldMode,oldTool:=a.mode,a.tool
+	a.mode,a.tool=idTextTab,idTextTab
+	a.updateTextActions()
+	a.command(idPanelReplaceFace,0)
+	if a.fontPicker==nil || a.fontPicker.swap==nil { t.Fatal("panel replacement without inline selection") }
+	a.fontPicker.swap.stop()
+	a.mode,a.tool=oldMode,oldTool
 	defer a.closeFontPicker(-1)
 	p:=a.fontPicker
 	src,file:=a.view.readSource()

@@ -13,6 +13,10 @@ func checkInlineOptions(t *testing.T,a *app) {
 	if p.scope!=usedCharacters || !a.checked(p.faces.radios[0]) {t.Fatal("default per-face mode")}
 	a.command(idFaceScope+1,0)
 	snap:=p.faces.snapshot()
+	if decideFontEmbedding(a.uiLocale,[]saveFontRow{
+		{Name:"Demo",Mode:usedFaces,Full:saveFontStatus{Status:"confirm",Reasons:[]string{"restricted"}}},
+		{Name:"Other",Mode:usedCharacters,Full:saveFontStatus{Status:"confirm",Reasons:[]string{"unknown"}}},
+	},true,func(report string)fontDecision{return fontProceed})!=fontProceed {t.Fatal("mixed confirmation")}
 	if p.scope!=usedFaces || snap["Demo"]!=usedFaces || snap["Missing"]!=usedCharacters { t.Fatal("mixed scope",snap) }
 	a.command(idFaceScope+2,0)
 	if p.scope!=usedFamilies || snap["Demo"]!=usedFaces {t.Fatal("frozen per-face selection")}

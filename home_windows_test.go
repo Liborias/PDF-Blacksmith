@@ -90,6 +90,9 @@ func TestWin32HomeScreen(t *testing.T) {
 	for _, width := range []int{900, 1480} {
 		moveWindow.Call(a.window, 0, 0, uintptr(width), 680, 1)
 		a.layout()
+		for _,h:=range []uintptr{a.modeSwitch,a.editModeButton} {
+			if style,_,_:=user32.NewProc("GetWindowLongW").Call(h,^uintptr(15)); style&wsVisible!=0 {t.Fatal("document mode visible on home")}
+		}
 		save, home := bounds(idHeaderSave), bounds(idHeaderHome)
 		if home.bottom>save.top || save.right>bounds(idHeaderFile).left || home.left!=save.left {
 			t.Fatalf("unexpected logo %v or save position %v",home,save)
@@ -108,6 +111,7 @@ func TestWin32HomeScreen(t *testing.T) {
 	if a.modeSwitch == 0 || a.readOnly { t.Fatal("expected full editing at startup") }
 	a.view.zoom, a.view.scrollX, a.view.scrollY = 1.75, 12, 100
 	a.view.draft = filepath.Join(dir, "unsaved.pdf")
+	tab.gridVisible=true
 	for _, reading := range []bool{true,false} {
 		id,h:=idWorkspaceEdit,a.editModeButton
 		if reading { id,h=idWorkspaceMode,a.modeSwitch }
@@ -115,6 +119,7 @@ func TestWin32HomeScreen(t *testing.T) {
 		if a.readOnly != reading || a.activeTab != tab || a.view.zoom != 1.75 || a.view.scrollX != 12 || a.view.scrollY != 100 || a.view.draft == "" {
 			t.Fatalf("switch failed or changed current document: mode %v, zoom %v, scroll %v %v",a.readOnly,a.view.zoom,a.view.scrollX,a.view.scrollY)
 		}
+		if a.view.layoutGridVisible()==reading || !tab.gridVisible {t.Fatal("grid visibility or stored preference")}
 		_, ids := a.toolNavigationLayout()
 		if slices.Contains(ids,idMergeTab) == reading { t.Fatal("wrong tool visibility") }
 	}

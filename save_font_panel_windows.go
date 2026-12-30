@@ -21,6 +21,7 @@ type saveFontStatus struct {
 
 type saveFontFace struct { Face, Postscript string }
 type saveFontRow struct {
+	Mode saveEmbedding
 	Name, Family string
 	Original, Local *saveFontFace
 	Embedded, Used, Ambiguous bool
@@ -150,6 +151,7 @@ type saveFontKey struct {
 
 type saveFontPanel struct {
 	button, report uintptr
+	globalScan bool
 	key saveFontKey
 	serial uintptr
 	cancel context.CancelFunc
@@ -166,6 +168,7 @@ func (a *app) currentFontKey() saveFontKey {
 func (p *saveFontPanel) clear() {
 	if p.cancel != nil { p.cancel() }
 	p.serial++
+	p.globalScan=false
 	p.cancel, p.done, p.source, p.key = nil, nil, nil, saveFontKey{}
 	if p.report != 0 { setText(p.report, "") }
 }
@@ -215,7 +218,7 @@ func (a *app) receiveSaveFonts(serial uintptr) {
 	value := a.uiText("win32.FontCheck.Error")
 	if result.Status == "ok" && result.View != nil && result.View.FontInventory != nil && unchanged(p.key.path, p.source) {
 		a.saveAs.setFamilyList(result.View.FontInventory)
-		a.saveAs.populateFaces(a,result.View.FontInventory)
+		if !p.globalScan {a.saveAs.populateFaces(a,result.View.FontInventory)}
 		value = result.View.FontInventory.summary(a.uiLocale)
 	} else {
 		a.saveAs.setFamilyList(nil)

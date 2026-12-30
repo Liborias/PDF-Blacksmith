@@ -485,7 +485,7 @@ func (a *app) textCommand(id, notification int) bool {
 		case idPanelReplaceFace:
 			if !a.busy && !a.readOnly && a.view.ready() {
 				if a.inlineDirty() { notice(a.window,a.uiText("win32.swap.dirty"),0x30); return true }
-				if a.showFontPicker(a.choices[a.textTool.font]) { a.toggleFaceCheck() }
+				if a.showFontPickerAt(a.choices[p.font],p.replaceFace) { a.toggleFaceCheck() }
 				return true
 			}
 		case idTextOCR:

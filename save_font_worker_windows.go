@@ -28,7 +28,7 @@ type subsetPlan struct {
 type subsetReply struct {
 	Status, Message, Ticket, Output string
 	PlanID string `json:"plan_id"`
-	Issues []struct { Name string; Reasons []string }
+	Issues []struct { Name string; Reasons []string; Unused bool }
 }
 
 type subsetCommand func(context.Context, ...string) (*exec.Cmd, error)
@@ -84,9 +84,10 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 			validChallenge = true
 			var rows []saveFontRow
 			for _, item := range reply.Issues {
-				row := saveFontRow{Name:item.Name}
+				row := saveFontRow{Name:item.Name,Mode:plan.Modes[item.Name]}
+				if item.Unused {row.Mode=usedFamilies}
 				status := saveFontStatus{Status:"confirm", Reasons:item.Reasons}
-				if plan.Scope!=usedCharacters && plan.Modes[item.Name]!=usedCharacters { row.Full=status } else { row.Subset=status }
+				if plan.Scope!=usedCharacters { row.Full=status } else { row.Subset=status }
 				rows = append(rows,row)
 			}
 			decision = ask(rows)
@@ -154,7 +155,9 @@ func prepareSubset(ctx context.Context, command subsetCommand, req request, dir 
 		for _,entry:=range plan.Entries {
 			status:=entry.Status
 			if status=="ready" { status="verified" }
-			rows=append(rows,saveFontRow{Name:entry.Name,Family:entry.Family,Used:!entry.Unused,
+			mode:=plan.Modes[entry.Name]
+			if entry.Unused {mode=usedFamilies}
+			rows=append(rows,saveFontRow{Name:entry.Name,Family:entry.Family,Used:!entry.Unused,Mode:mode,
 				Full:saveFontStatus{Status:status,Reasons:entry.Reasons}})
 		}
 		for _,entry:=range plan.Skipped {
