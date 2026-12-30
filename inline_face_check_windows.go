@@ -23,7 +23,7 @@ type faceUsage struct {
 
 type faceTarget struct { Key, Name, File string }
 
-type faceCheck struct {
+type fontSwapReport struct {
 	Sources []faceUsage
 	Targets []faceTarget
 	Selected faceUsage
@@ -38,7 +38,7 @@ type faceCheckSession struct {
 	file os.FileInfo
 	generation int
 	order []int
-	list *faceCheck
+	list *fontSwapReport
 	source, target string
 	cancel context.CancelFunc
 	done chan response
@@ -197,7 +197,7 @@ func (u faceUsage) summary(l uiLocale) string {
 	return fmt.Sprintf(l.text("win32.swap.count"),u.Count,strings.Join(spans,", "))
 }
 
-func (r *faceCheck) report(l uiLocale, target string) string {
+func (r *fontSwapReport) report(l uiLocale, target string) string {
 	lines:=[]string{r.Selected.Name+" → "+target,r.Selected.summary(l),
 		fmt.Sprintf(l.text("win32.swap.required"),r.Required),""}
 	if len(r.Missing)>0 {

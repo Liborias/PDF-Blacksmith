@@ -121,7 +121,7 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
-	Swap *faceCheck `json:"swap,omitempty"`
+	Swap *fontSwapReport `json:"swap,omitempty"`
 	DocumentFonts []catalogFace `json:"document_fonts,omitempty"`
 	FontPlan *subsetPlan `json:"font_plan,omitempty"`
 	FontInventory *saveFontReport `json:"font_inventory,omitempty"`

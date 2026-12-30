@@ -6,7 +6,7 @@ import (
 )
 
 func TestInlineFaceCheckSummary(t *testing.T) {
-	r := faceCheck{Selected:faceUsage{"Demo-Bold",4,[]int{1,2,3,7}},Missing:[]string{"ř","?"},Required:15}
+	r := fontSwapReport{Selected:faceUsage{"Demo-Bold",4,[]int{1,2,3,7}},Missing:[]string{"ř","?"},Required:15}
 	for _, l := range []uiLocale{uiCzech,uiEnglish} {
 		s := r.report(l,"Demo Regular")
 		for _, v := range []string{"1–3, 7","Demo-Bold","Demo Regular","ř","?",l.text("win32.swap.failed")} {

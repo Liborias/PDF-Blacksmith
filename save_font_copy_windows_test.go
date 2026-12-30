@@ -108,6 +108,7 @@ func TestWin32SubsetCopy(t *testing.T) {
 		names:=make([]string,len(p.fonts),len(p.fonts)+8)
 		copy(names,p.fonts)
 		p.fonts,p.fontKeys,a.choices[p.font].names=names,names,names
+		checkSwapPicker(t,a,target,engine)
 		checkDocumentPicker(t,a,target,engine,dir)
 	}
 	if err:=os.Remove(target);err!=nil { t.Fatal(err) }
@@ -121,4 +122,43 @@ func TestSaveFontTargetIdentity(t *testing.T) {
 	path := filepath.Join(dir,"verified.pdf")
 	if !sameSubsetOutput(path,path) || sameSubsetOutput(path,filepath.Join(dir,"other.pdf")) ||
 		sameSubsetOutput(path,filepath.Join(t.TempDir(),"verified.pdf")) { t.Fatal("wrong output identity") }
+}
+
+// Feed real engine responses through the native picker without accepting a change.
+func checkSwapPicker(t *testing.T, a *app, path, engine string) {
+	t.Helper()
+	ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second)
+	defer cancel()
+	req:=request{Action:"font_replacement_check",Input:path,SwapOrder:[]int{1}}
+	run:=func() response {
+		r:=executeEngineOperation(ctx,exec.CommandContext(ctx,"python",engine),req,nil)
+		if r.Status!="ok" || r.View==nil || r.View.Swap==nil { t.Fatal("check",r) }
+		return r
+	}
+	r:=run()
+	if len(r.View.Swap.Sources)!=1 || r.View.Swap.Sources[0].Name!="Demo-Bold" { t.Fatal(r.View.Swap.Sources) }
+	place(a.window,0,0,1200,820)
+	choice:=a.choices[a.textTool.font]
+	before:=choice.index
+	if !a.showFontPicker(choice) { t.Fatal("open picker") }
+	defer a.closeFontPicker(-1)
+	p:=a.fontPicker
+	src,file:=a.view.readSource()
+	s:=&faceCheckSession{tab:a.activeTab,path:src,file:file,generation:a.view.generation,
+		order:a.view.order,serial:789,done:make(chan response,1)}
+	p.swap=s
+	if p.footer==0 || !s.current(a) { t.Fatal("picker context") }
+	s.done<-r
+	a.receiveFaceCheck(s.serial)
+	setText(p.edit,"Demo-Bold")
+	if len(p.matches)!=1 { t.Fatal(p.matches) }
+	sendMessage.Call(p.hwnd,0x201,0,uintptr(p.top+2)<<16)
+	if s.source!="Demo-Bold" { t.Fatal("selection",s.source) }
+	setText(p.edit,"Demo-Italic")
+	if len(p.matches)!=1 { t.Fatal("replacement",p.matches) }
+	req.SwapSource,req.SwapTarget=s.source,p.faces[p.matches[0]].key
+	report:=run().View.Swap
+	if !report.Ready || report.Required!=1 || report.Selected.Count!=1 { t.Fatalf("%+v",report) }
+	sendMessage.Call(p.hwnd,0x201,0,uintptr(p.height-5)<<16)
+	if s.source!="" || choice.index!=before { t.Fatal("changed inline face") }
 }
