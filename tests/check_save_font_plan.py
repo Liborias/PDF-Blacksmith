@@ -239,6 +239,56 @@ class SaveFontPlan(TestCase):
             with self.assertRaisesRegex(TextError, "/Panel → Nepodporovaná průhlednost"):
                 _redaction_content(page)
 
+    def test_redaction_image_placement(self):
+        from text_block import _image_hits_selection, _redaction_content, TextError
+        from text_edit import describe_text
+        D, N = pdf.Dictionary, pdf.Name
+        # The corner of the axis-aligned bounds is outside the actual diamond.
+        self.assertFalse(_image_hits_selection((10, 10, -10, 10, 10, 0), [(0, 0, 2, 2)]))
+        self.assertTrue(_image_hits_selection((10, 10, -10, 10, 10, 0), [(9, 9, 11, 11)]))
+        self.assertTrue(_image_hits_selection((-10, 0, 0, 10, 10, 0), [(2, 3, 5, 6)]))
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.MediaBox = [0, 0, 130, 100]
+            image = doc.make_stream(b"\xff\x00\x00\x00\x00\xff", Subtype=N.Image,
+                                    Width=2, Height=1, BitsPerComponent=8, ColorSpace=N.DeviceRGB)
+            image.SMask = doc.make_stream(b"\xff\x60", Subtype=N.Image, Width=2, Height=1,
+                                          BitsPerComponent=8, ColorSpace=N.DeviceGray)
+            image.Metadata = doc.make_stream(b"unused image metadata")
+            panel = doc.make_stream(b"q 20 0 0 14 0 0 cm /Pic Do Q")
+            panel.Subtype, panel.BBox, panel.Matrix = N.Form, [0, 0, 20, 14], [1, 0, 0, 1, 8, 0]
+            panel.Resources = D(XObject=D(Pic=image))
+            page.Resources.XObject = D(Panel=panel)
+            content = (b"BT /F 12 Tf 10 40 Td (AAAA) Tj ET "
+                       b"q 1 0 0 1 80 50 cm /Panel Do Q q 1 0 0 1 0 38 cm /Panel Do Q")
+            page.Contents = doc.make_stream(content)
+            doc.save(self.path)
+        with pdf.open(self.path) as doc:
+            token = describe_text(doc.pages[0])["objects"][0]["block_token"]
+        req = dict(input=str(self.path), action="text_redaction_preview", view=dict(page=1),
+                   text_selection=[dict(token=token, glyphs=[0, 1])])
+        report = dispatch(req)["redaction"]
+        self.assertIn("Strana 1 – /Panel → /Pic → Obrázek zasahuje", report["blocked"])
+        self.assertNotIn("plan", report)
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            doc.pages[0].Contents = doc.make_stream(content.replace(b"0 38 cm", b"0 10 cm"))
+            doc.save(self.path)
+        report = dispatch(req)["redaction"]
+        self.assertFalse(report["blocked"])
+        dest = self.path.with_name("image-copy.pdf")
+        dispatch(dict(req, action="text_redaction_copy", output=str(dest),
+                      redaction_confirmed=True, redaction_plan=report["plan"]))
+        with pdf.open(dest) as doc:
+            page = doc.pages[0]
+            image = page.Resources.XObject.Panel.Resources.XObject.Pic
+            self.assertEqual(image.read_bytes(), b"\xff\x00\x00\x00\x00\xff")
+            self.assertEqual(image.SMask.read_bytes(), b"\xff\x60")
+            self.assertNotIn("/Metadata", image)
+            self.assertEqual(describe_text(page)["objects"][0]["text"].strip(), "AA")
+            image.SMask.Width = 1
+            with self.assertRaisesRegex(TextError, "Maska neodpovídá"):
+                _redaction_content(page)
+
     def test_redaction_copy(self):
         from text_edit import describe_text
         import pypdfium2 as pdfium

@@ -782,7 +782,7 @@ def redaction_preview(document, src, request, signed, *, copy=None):
     if verified:
         try:
             order = request["view"].get("order", list(range(1, len(document.pages)+1)))
-            repeated = _check_redaction_pages(buf.getvalue(), document, fragments, order)
+            repeated = _check_redaction_pages(buf.getvalue(), document, fragments, order, number, bands)
             for run in runs:
                 chosen = selected.get(run["block_token"], ())
                 for i, g in enumerate(run["glyphs"]):
@@ -858,12 +858,102 @@ def _check_font_graph(obj, seen, key="", depth=0):
         _check_font_graph(value, seen, name, depth+1)
 
 
-def _redaction_form(form, document, out, parents, budget):
+def _image_hits_selection(matrix, bands):
+    # The PDF image occupies the transformed unit square. Test both sets of
+    # edge normals so a rotated image's empty bounding-box corners stay clear.
+    a, b, c, d, x, y = matrix
+    if not all(map(isfinite, matrix)) or abs(a*d-b*c) < 1e-10:
+        raise TextError("Neplatná transformace obrázku.")
+    for left, bottom, right, top in bands:
+        for u, v in ((1, 0), (0, 1), (-b, a), (-d, c)):
+            origin = u*x+v*y
+            p, q = u*a+v*b, u*c+v*d
+            lo = origin+min(0, p)+min(0, q)
+            hi = origin+max(0, p)+max(0, q)
+            if (hi < min(u*left, u*right)+min(v*bottom, v*top)
+                    or lo > max(u*left, u*right)+max(v*bottom, v*top)):
+                break
+        else:
+            return True
+    return False
+
+
+def _image_space(space, out):
+    channels = {"/DeviceGray": 1, "/DeviceRGB": 3, "/DeviceCMYK": 4}
+    if isinstance(space, pdf.Name) and str(space) in channels:
+        return channels[str(space)], pdf.Name(str(space))
+    if isinstance(space, pdf.Array) and len(space) == 2 and space[0] == pdf.Name.ICCBased:
+        profile = space[1]
+        if (isinstance(profile, pdf.Stream) and set(profile.keys()) <= {"/N", "/Length", "/Filter"}
+                and profile.get("/N") in (1, 3, 4)):
+            data = profile.read_bytes()
+            n = int(profile.N)
+            if (len(data) >= 128 and int.from_bytes(data[:4], "big") == len(data)
+                    and data[16:20] == {1: b"GRAY", 3: b"RGB ", 4: b"CMYK"}[n] and data[36:40] == b"acsp"):
+                return n, pdf.Array([pdf.Name.ICCBased, out.make_stream(data, N=n)]) if out is not None else None
+    if isinstance(space, pdf.Array) and len(space) == 4 and space[0] == pdf.Name.Indexed:
+        base, high, table = space[1:]
+        if (isinstance(base, pdf.Name) and str(base) in channels and type(high) is int
+                and 0 <= high <= 255 and isinstance(table, (pdf.Stream, pdf.String))):
+            data = table.read_bytes() if isinstance(table, pdf.Stream) else bytes(table)
+            if len(data) == (high+1)*channels[str(base)]:
+                return 1, pdf.Array([pdf.Name.Indexed, pdf.Name(str(base)), high, pdf.String(data)])
+    raise TextError("Nepodporovaný barevný prostor obrázku.")
+
+
+def _redaction_bitmap(obj, out, mask_size=None):
+    """Rebuild the image from its samples, not the original object graph."""
+    allowed = {"/Type", "/Subtype", "/Length", "/Width", "/Height", "/BitsPerComponent",
+               "/Filter", "/ColorSpace", "/SMask", "/Interpolate", "/Metadata", "/Name"}
+    if not isinstance(obj, pdf.Stream) or obj.get("/Subtype") != pdf.Name.Image or set(obj.keys()) - allowed:
+        raise TextError("Obrázek obsahuje nepodporované vlastnosti nebo masku.")
+    w, h, bits = (obj.get(k) for k in ("/Width", "/Height", "/BitsPerComponent"))
+    if (any(type(n) is not int for n in (w, h, bits)) or min(w, h) <= 0 or w*h > 25000000
+            or bits not in (1, 2, 4, 8) or type(obj.get("/Interpolate", False)) is not bool):
+        raise TextError("Obrázek má neplatné rozměry nebo barevnou hloubku.")
+    if mask_size and ((w, h) != mask_size or obj.ColorSpace != pdf.Name.DeviceGray
+                      or bits != 8 or "/SMask" in obj):
+        raise TextError("Maska neodpovídá obrázku.")
+    channels, space = _image_space(obj.ColorSpace, out)
+    encoding = obj.get("/Filter")
+    if encoding == pdf.Name.DCTDecode and not mask_size:
+        from io import BytesIO
+        from PIL import Image
+        data = obj.read_raw_bytes()
+        with Image.open(BytesIO(data)) as jpeg:
+            if (jpeg.format != "JPEG" or jpeg.size != (w, h) or bits != 8
+                    or jpeg.mode != {1: "L", 3: "RGB"}.get(channels)
+                    or not data.endswith(b"\xff\xd9") or data.count(b"\xff\xd9") != 1
+                    or any(k != "APP0" or len(v) != 14 or not v.startswith(b"JFIF\0") for k, v in jpeg.applist)):
+                raise TextError("Obrázek JPEG nelze bezpečně převzít.")
+            jpeg.load()
+    elif encoding is None or encoding == pdf.Name.FlateDecode:
+        data = obj.read_bytes()
+        if len(data) != ((w*channels*bits+7)//8)*h:
+            raise TextError("Neúplná obrazová data.")
+    else:
+        raise TextError("Nepodporovaná komprese obrázku.")
+    mask = _redaction_bitmap(obj.SMask, out, (w, h)) if "/SMask" in obj else None
+    if out is not None:
+        image = out.make_stream(data, Type=pdf.Name.XObject, Subtype=pdf.Name.Image, Width=w,
+                                Height=h, BitsPerComponent=bits, ColorSpace=space)
+        if encoding == pdf.Name.DCTDecode:
+            image.Filter = encoding
+        if "/Interpolate" in obj:
+            image.Interpolate = obj.Interpolate
+        if mask is not None:
+            image.SMask = mask
+        return image
+
+
+def _redaction_form(form, document, out, parents, budget, ctm=(1, 0, 0, 1, 0, 0), bands=()):
     """Rebuild only the referenced branch. Never copy a Form's original resource graph."""
     if not isinstance(form, pdf.Stream):
         raise TextError("Neplatný vnořený objekt.")
     if form.get("/Subtype") == pdf.Name.Image:
-        raise TextError("Obrázek může obsahovat další text.")
+        if _image_hits_selection(ctm, bands):
+            raise TextError("Obrázek zasahuje do znečitelnění.")
+        return _redaction_bitmap(form, out)
     if form.get("/Subtype") != pdf.Name.Form:
         raise TextError("Neznámý typ vnořeného objektu.")
     if form.objgen in parents:
@@ -897,7 +987,9 @@ def _redaction_form(form, document, out, parents, budget):
                 attrs.Group[key] = group[key]
         if "/CS" in group:
             attrs.Group.CS = pdf.Name(str(group.CS))
-    content, resources = _redaction_content(form, document, out, (*parents, form.objgen), budget)
+    if "/Matrix" in attrs:
+        ctm = compose(ctm, tuple(map(float, attrs.Matrix)))
+    content, resources = _redaction_content(form, document, out, (*parents, form.objgen), budget, ctm, bands)
     if out is not None:
         attrs.Resources = resources
         return out.make_stream(content, attrs)
@@ -921,7 +1013,7 @@ def _redaction_graphics_state(state):
     return result
 
 
-def _redaction_content(page, document=None, out=None, parents=(), budget=None):
+def _redaction_content(page, document=None, out=None, parents=(), budget=None, ctm=(1, 0, 0, 1, 0, 0), bands=()):
     if budget is None:
         budget = [256]
     resources = pdf.Dictionary()
@@ -929,21 +1021,29 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None):
                      BT ET Tf Tc Tw Tz TL Ts Td TD Tm T* Tj TJ ' " Tr""".split())
     names, depth, lines, last = set(), 0, 0, None
     ops = pdf.parse_content_stream(page)
-    visited = set()
+    visited, stack = set(), []
     for op in ops:
+        if str(op.operator) == "q":
+            stack.append(ctm)
+        elif str(op.operator) == "Q":
+            if not stack:
+                raise TextError("Neplatný grafický stav.")
+            ctm = stack.pop()
+        elif str(op.operator) == "cm":
+            ctm = compose(ctm, tuple(map(float, op.operands)))
         if str(op.operator) == "INLINE IMAGE":
             raise TextError("Vložený obrázek.")
         if str(op.operator) != "Do":
             continue
         key = str(op.operands[0])
-        if key in visited:
+        if key in visited and not bands:
             continue
         visited.add(key)
         try:
-            child = _redaction_form(page.Resources.XObject[key], document, out, parents, budget)
+            child = _redaction_form(page.Resources.XObject[key], document, out, parents, budget, ctm, bands)
         except TextError as exc:
             raise TextError(f"{key} → {exc}") from exc
-        except (AttributeError, KeyError, ValueError, TypeError, pdf.PdfError) as exc:
+        except (AttributeError, KeyError, ValueError, TypeError, IndexError, OSError, pdf.PdfError) as exc:
             raise TextError(f"{key} → Neplatné zdroje objektu.") from exc
         if out is not None:
             if "/XObject" not in resources:
@@ -955,6 +1055,8 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None):
             raise TextError("Křivky mohou obsahovat obrysy písmen.")
         if name in ("cs", "CS") and (str(op.operands[0]) == "/Pattern" or "/Pattern" in page.Resources):
             raise TextError("Vzor výplně může obsahovat další objekty.")
+        if name in ("BMC", "BDC", "EMC"):
+            raise TextError("Značky struktury dokumentu nelze zatím bezpečně převzít.")
         if name not in allowed:
             raise TextError("Nepodporovaný obsah nebo skrytá textová vrstva.")
         args = op.operands
@@ -992,7 +1094,7 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None):
     return pdf.unparse_content_stream(ops), resources
 
 
-def _check_redaction_pages(data, document, fragments, order):
+def _check_redaction_pages(data, document, fragments, order, number, bands):
     from contextlib import closing
     import unicodedata
     import pypdfium2 as pdfium
@@ -1016,7 +1118,7 @@ def _check_redaction_pages(data, document, fragments, order):
                 item = document.pages[index-1]
                 if item.obj.get("/Annots") or float(item.obj.get("/UserUnit", 1)) != 1:
                     raise TextError("Anotace nebo nestandardní měřítko.")
-                _redaction_content(item)
+                _redaction_content(item, bands=bands if index == number else ())
                 with closing(trial[index-1]) as page, closing(page.get_textpage()) as text:
                     value = normalized(text.get_text_bounded())
                     codes = [pdfium.raw.FPDFText_GetUnicode(text, i) for i in range(text.count_chars())]

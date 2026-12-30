@@ -334,7 +334,7 @@ var win32Translations = map[uiMessage]uiTranslation{
 	"win32.redact.protected": {Czech:"Zkouška přeskočena kvůli podpisu nebo ochraně PDF.",English:"Trial skipped because the PDF is signed or protected."},
 	"win32.redact.complex": {Czech:"Zkouška přeskočena kvůli natočení textu.",English:"Trial skipped due to angled text."},
 	"win32.redact.extra": {Czech:"Struktura PDF, vrstvy, přílohy či poznámky mohou obsahovat další kopie textu.",English:"Document structure, layers, attachments or annotations may contain additional copies."},
-	"win32.redact.warn": {Czech:"Kontrola se týká pouze textu stránky. Nelze ji použít jako potvrzení anonymizace.",English:"Only page text was checked. This does not certify that the document is sanitized."},
+	"win32.redact.warn": {Czech:"Text v obrázcích se nevyhledává. Před sdílením zkontrolujte i obrázky.",English:"Text in images is not searched. Check the images before sharing."},
 	"win32.redact.save": {Czech:"Uložit znečitelněnou kopii…",English:"Save redacted copy…"},
 	"win32.redact.again": {Czech:"Na straně %d zůstane další výskyt textu nebo jeho části. Odstraní se jen výběr.",English:"Another occurrence of the text or part of it remains on page %d. Only the selection will be removed."},
 	"win32.redact.confirm": {Czech:"Odstranit jen vybraný text a uložit novou kopii? Ostatní text zůstane prohledávatelný a upravitelný. Metadata, přílohy a záložky se nepřenesou. Originál se nezmění.",English:"Remove only the selected text and save a new copy? Other text stays searchable and editable. Metadata, attachments and bookmarks will be omitted. The original stays unchanged."},
