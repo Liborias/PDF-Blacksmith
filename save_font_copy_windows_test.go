@@ -168,6 +168,7 @@ func checkSwapPicker(t *testing.T, a *app, path, engine string) {
 	a.updateTextActions()
 	a.command(idPanelReplaceFace,0)
 	if a.fontPicker==nil || a.fontPicker.swap==nil { t.Fatal("panel replacement without inline selection") }
+	if a.fontPicker.swap.priority!="width" {t.Fatal("missing width preference")}
 	a.fontPicker.swap.stop()
 	a.mode,a.tool=oldMode,oldTool
 	defer a.closeFontPicker(-1)
@@ -183,6 +184,11 @@ func checkSwapPicker(t *testing.T, a *app, path, engine string) {
 	if len(p.matches)!=1 { t.Fatal(p.matches) }
 	sendMessage.Call(p.hwnd,0x201,0,uintptr(p.top+2)<<16)
 	if s.source!="Demo-Bold" { t.Fatal("selection",s.source) }
+	req.SwapSource,req.SwapPriority=s.source,"height"
+	s.priority="height"
+	s.done=make(chan response,1)
+	s.done<-run()
+	a.receiveFaceCheck(s.serial)
 	setText(p.edit,"Demo-Italic")
 	if len(p.matches)!=1 { t.Fatal("replacement",p.matches) }
 	req.SwapSource,req.SwapTarget=s.source,p.faces[p.matches[0]].key

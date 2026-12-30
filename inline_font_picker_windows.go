@@ -47,7 +47,9 @@ func (a *app) showFontPickerAt(c *choiceControl, origin uintptr) bool {
 	}
 	user32.NewProc("MapWindowPoints").Call(0, a.window, uintptr(unsafe.Pointer(&anchor)), 2)
 	d := a.scale
-	w, h := min(d(360), int(bounds.right)), min(d(430), int(bounds.bottom))
+	width:=360
+	if origin==a.textTool.replaceFace {width=570}
+	w, h := min(d(width), int(bounds.right)), min(d(430), int(bounds.bottom))
 	if w < d(140) || h < d(110) {
 		return false
 	}

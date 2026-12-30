@@ -179,10 +179,26 @@ func (p *saveAsPanel) faceCommand(a *app, id, n int) bool {
 		f.selectSource(a, f.current())
 		p.refreshFaces(a)
 	case id == idPickName && n == 1:
-		f.selectSource(a, f.ambiguous[comboIndex(f.pickName)])
+		i := comboIndex(f.pickName)
+		if i < 0 || i >= len(f.ambiguous) {
+			return true
+		}
+		name := f.ambiguous[i]
+		if row := slices.Index(f.names, name); row >= 0 {
+			sendMessage.Call(f.list, 0x186, uintptr(row), 0)
+		}
+		f.selectSource(a, name)
+		p.refreshFaces(a)
 	case id == idPickFile && n == 1:
-		name := f.ambiguous[comboIndex(f.pickName)]
+		i := comboIndex(f.pickName)
+		if i < 0 || i >= len(f.ambiguous) {
+			return true
+		}
+		name := f.ambiguous[i]
 		index := comboIndex(f.pickFile)
+		if index < 0 || index > len(f.candidates[name]) {
+			return true
+		}
 		if index == 0 {
 			delete(f.selected, name)
 			if f.modes[name] != "" {

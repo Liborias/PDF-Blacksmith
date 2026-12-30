@@ -42,6 +42,7 @@ type faceCheckSession struct {
 	generation int
 	order []int
 	list *fontSwapReport
+	alphabetical []faceTarget
 	source, target, priority string
 	cancel context.CancelFunc
 	done chan response
@@ -175,12 +176,13 @@ func (a *app) receiveFaceCheck(serial uintptr) {
 	}
 	r := result.View.Swap
 	if s.list!=nil && s.source!="" && s.target=="" {
-		if r.Measured {s.list.Targets=r.Targets} else {a.reportStatus(a.uiText("win32.swap.unmeasured"))}
+		if r.Measured {s.list.Targets=r.Targets} else {s.list.Targets=s.alphabetical; a.reportStatus(a.uiText("win32.swap.unmeasured"))}
 		p.resetCheckRows(a)
 		return
 	}
 	if s.list == nil {
 		s.list = r
+		s.alphabetical=r.Targets
 		p.resetCheckRows(a)
 		var warnings []string
 		if r.Incomplete { warnings=append(warnings,a.uiText("win32.swap.incomplete")) }
