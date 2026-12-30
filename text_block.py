@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 from itertools import groupby
-from math import isfinite
+from math import hypot, isfinite
 import re
 from struct import pack
 from typing import NamedTuple
@@ -947,7 +947,8 @@ def _redaction_bitmap(obj, out, mask_size=None):
         return image
 
 
-def _redaction_form(form, document, out, parents, budget, ctm=(1, 0, 0, 1, 0, 0), bands=()):
+def _redaction_form(form, document, out, parents, budget, ctm=(1, 0, 0, 1, 0, 0), bands=(),
+                       stroke=(1., 0, 0, 10.)):
     """Rebuild only the referenced branch. Never copy a Form's original resource graph."""
     if not isinstance(form, pdf.Stream):
         raise TextError("Neplatný vnořený objekt.")
@@ -990,7 +991,7 @@ def _redaction_form(form, document, out, parents, budget, ctm=(1, 0, 0, 1, 0, 0)
             attrs.Group.CS = pdf.Name(str(group.CS))
     if "/Matrix" in attrs:
         ctm = compose(ctm, tuple(map(float, attrs.Matrix)))
-    content, resources = _redaction_content(form, document, out, (*parents, form.objgen), budget, ctm, bands)
+    content, resources = _redaction_content(form, document, out, (*parents, form.objgen), budget, ctm, bands, stroke)
     if out is not None:
         attrs.Resources = resources
         return out.make_stream(content, attrs)
@@ -1080,55 +1081,106 @@ def _check_untagged_output(node, seen):
             _check_untagged_output(child, seen)
 
 
-def _redaction_content(page, document=None, out=None, parents=(), budget=None, ctm=(1, 0, 0, 1, 0, 0), bands=()):
+def _check_redaction_path(path, paint, ctm, stroke, bands):
+    """Enclose each subpath and its fill closure in the box of its transformed control points."""
+    width, cap, join, limit = stroke
+    a, b, c, d, e, f = ctm
+    pad_x = pad_y = 0
+    if paint in ("S", "s", "B", "B*", "b", "b*"):
+        # Extend for projecting square caps and the maximum permitted miter.
+        radius = width/2 * max(2**0.5 if cap == 2 else 1, limit if join == 0 else 1)
+        pad_x, pad_y = max(.5, radius*hypot(a, c)), max(.5, radius*hypot(b, d))
+    pieces = []
+    complex_path = False
+    last = None
+    lines = 0
+    for name, args in path:
+        if name in ("W", "W*"):
+            continue
+        if name in ("m", "re"):
+            pieces.append([])
+            lines = 0
+        elif not pieces:
+            raise TextError("Chybí začátek vektorové cesty.")
+        if name == "h":
+            last = start
+            continue
+        coords = list(zip(args[::2], args[1::2]))
+        if name == "re":
+            x, y, w, h = args
+            coords = [(x, y), (x+w, y), (x+w, y+h), (x, y+h)]
+        if name == "l":
+            lines += 1
+            if lines > 4 or (last[0] != args[0] and last[1] != args[1]):
+                complex_path = True
+        if name in ("c", "v", "y"):
+            complex_path = True
+        for x, y in coords:
+            u, v = a*x+c*y+e, b*x+d*y+f
+            if not isfinite(u) or not isfinite(v):
+                raise TextError("Neplatná poloha vektorové cesty.")
+            pieces[-1].append((u, v))
+        if name in ("m", "re"):
+            start = coords[0]
+        last = start if name == "re" else coords[-1]
+    if complex_path and bands:
+        for piece in pieces:
+            xs, ys = zip(*piece)
+            left, right = min(xs)-pad_x, max(xs)+pad_x
+            bottom, top = min(ys)-pad_y, max(ys)+pad_y
+            if any(left <= r and right >= l and bottom <= t and top >= b0 for l, b0, r, t in bands):
+                raise TextError("Křivka nebo její tah může zasahovat do znečitelnění.")
+
+
+def _redaction_content(page, document=None, out=None, parents=(), budget=None, ctm=(1, 0, 0, 1, 0, 0), bands=(),
+                       stroke=(1., 0, 0, 10.)):
     if budget is None:
         budget = [256]
     resources = pdf.Dictionary()
-    allowed = set("""Do gs q Q cm w J j M d i g G rg RG k K re m l h S s f F f* B B* b b* n W W*
+    allowed = set("""Do gs q Q cm w J j M d i g G rg RG k K re m l c v y h S s f F f* B B* b b* n W W*
                      BT ET Tf Tc Tw Tz TL Ts Td TD Tm T* Tj TJ ' " Tr""".split())
-    names, depth, lines, last = set(), 0, 0, None
+    names, path = set(), []
     ops = _redaction_untag(pdf.parse_content_stream(page))
     visited, stack = set(), []
-    for op in ops:
-        if str(op.operator) == "q":
-            stack.append(ctm)
-        elif str(op.operator) == "Q":
-            if not stack:
-                raise TextError("Neplatný grafický stav.")
-            ctm = stack.pop()
-        elif str(op.operator) == "cm":
-            ctm = compose(ctm, tuple(map(float, op.operands)))
-        if str(op.operator) == "INLINE IMAGE":
-            raise TextError("Vložený obrázek.")
-        if str(op.operator) != "Do":
-            continue
-        key = str(op.operands[0])
-        if key in visited and not bands:
-            continue
-        visited.add(key)
-        try:
-            child = _redaction_form(page.Resources.XObject[key], document, out, parents, budget, ctm, bands)
-        except TextError as exc:
-            raise TextError(f"{key} → {exc}") from exc
-        except (AttributeError, KeyError, ValueError, TypeError, IndexError, OSError, pdf.PdfError) as exc:
-            raise TextError(f"{key} → Neplatné zdroje objektu.") from exc
-        if out is not None:
-            if "/XObject" not in resources:
-                resources.XObject = pdf.Dictionary()
-            resources.XObject[key] = child
+    arity = {"m": 2, "l": 2, "c": 6, "v": 4, "y": 4, "h": 0, "re": 4, "W": 0, "W*": 0}
     for op in ops:
         name = str(op.operator)
-        if name in ("c", "v", "y"):
-            raise TextError("Křivky mohou obsahovat obrysy písmen.")
+        if name == "INLINE IMAGE":
+            raise TextError("Vložený obrázek.")
+        args = op.operands
+        if name in arity:
+            if len(args) != arity[name] or any(type(v) not in (int, Decimal) for v in args):
+                raise TextError("Neplatné souřadnice vektorové cesty.")
+            path.append((name, tuple(map(float, args))))
+            continue
+        if path:
+            if name not in ("S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n"):
+                raise TextError("Nejednoznačná vektorová cesta.")
+            _check_redaction_path(path, name, ctm, stroke, bands)
+            path.clear()
+        if name == "q":
+            stack.append((ctm, stroke))
+        elif name == "Q":
+            if not stack:
+                raise TextError("Neplatný grafický stav.")
+            ctm, stroke = stack.pop()
+        elif name == "cm":
+            if len(args) != 6 or any(type(v) not in (int, Decimal) for v in args):
+                raise TextError("Neplatná transformace.")
+            ctm = compose(ctm, tuple(map(float, args)))
+        elif name == "w":
+            if len(args) != 1 or type(args[0]) not in (int, Decimal) or args[0] < 0:
+                raise TextError("Neplatná tloušťka čáry.")
+            stroke = (float(args[0]), *stroke[1:])
         if name in ("cs", "CS") and (str(op.operands[0]) == "/Pattern" or "/Pattern" in page.Resources):
             raise TextError("Vzor výplně může obsahovat další objekty.")
         if name not in allowed:
             raise TextError("Nepodporovaný obsah nebo skrytá textová vrstva.")
-        args = op.operands
         if name in ("J", "j", "M"):
             if len(args) != 1:
                 raise TextError("Neplatný počet parametrů čáry.")
-            _redaction_line_value({"J": "/LC", "j": "/LJ", "M": "/ML"}[name], args[0])
+            value = _redaction_line_value({"J": "/LC", "j": "/LJ", "M": "/ML"}[name], args[0])
+            stroke = tuple(float(value) if name == k else old for k, old in zip(("w", "J", "j", "M"), stroke))
         if name == "gs":
             if len(args) != 1 or not isinstance(args[0], pdf.Name):
                 raise TextError("Neplatný odkaz na grafický stav.")
@@ -1142,22 +1194,31 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None, c
             if "/ExtGState" not in resources:
                 resources.ExtGState = pdf.Dictionary()
             resources.ExtGState[key] = state
+            stroke = (stroke[0], state.get("/LC", stroke[1]), state.get("/LJ", stroke[2]),
+                      float(state.get("/ML", stroke[3])))
         if name == "Tf":
             names.add(str(args[0]))
         if name == "Tr" and float(args[0]) not in (0, 1, 2):
             raise TextError("Neviditelný text nebo textová maska.")
-        if name in ("q", "Q"):
-            depth += 1 if name == "q" else -1
-            if depth < 0:
-                raise TextError("Neplatný grafický stav.")
-        if name == "m":
-            last, lines = tuple(args), 0
-        if name == "l":
-            lines += 1
-            if not last or lines > 4 or (last[0] != args[0] and last[1] != args[1]):
-                raise TextError("Složitá vektorová cesta.")
-            last = tuple(args)
-    if depth:
+        if name != "Do":
+            continue
+        key = str(args[0])
+        if key in visited and not bands:
+            continue
+        visited.add(key)
+        try:
+            child = _redaction_form(page.Resources.XObject[key], document, out, parents, budget, ctm, bands, stroke)
+        except TextError as exc:
+            raise TextError(f"{key} → {exc}") from exc
+        except (AttributeError, KeyError, ValueError, TypeError, IndexError, OSError, pdf.PdfError) as exc:
+            raise TextError(f"{key} → Neplatné zdroje objektu.") from exc
+        if out is not None:
+            if "/XObject" not in resources:
+                resources.XObject = pdf.Dictionary()
+            resources.XObject[key] = child
+    if path:
+        raise TextError("Neukončená vektorová cesta.")
+    if stack:
         raise TextError("Neuzavřený grafický stav.")
     seen = set()
     if names:
@@ -1232,7 +1293,7 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
     with pdf.Pdf.new() as out:
         for index in order:
             page = document.pages[index-1]
-            content, resources = _redaction_content(page, document, out)
+            content, resources = _redaction_content(page, document, out, bands=bands if index == number else ())
             target = out.add_blank_page()
             for box in ("MediaBox", "CropBox", "TrimBox", "BleedBox", "ArtBox"):
                 if box == "MediaBox" or "/"+box in page.obj:

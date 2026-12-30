@@ -412,6 +412,39 @@ class SaveFontPlan(TestCase):
             page.Contents = doc.make_stream(b"0 J 2 j 1.415 M")
             _redaction_content(page)
 
+    def test_redaction_curve_bounds(self):
+        from text_block import _redaction_content, TextError
+        with pdf.Pdf.new() as doc:
+            page = doc.add_blank_page()
+            band = [(10, 10, 15, 15)]
+
+            def check(data):
+                page.Contents = doc.make_stream(data)
+                return _redaction_content(page, bands=band)[0]
+
+            curve = b"0 0 m 3 2 7 2 10 0 c"
+            self.assertIn(b" c", check(curve+b" f"))
+            check(b"q 1 0 0 1 10 10 cm Q "+curve+b" f")
+            for data in (b"1 0 0 1 10 10 cm "+curve+b" f",
+                         b"0 1 -1 0 14 10 cm "+curve+b" W n",
+                         b"2 0 0 2 0 0 cm 1 j 6 w "+curve+b" S",
+                         b"0 0 m 0 30 30 30 30 0 c 0 0 l f*",
+                         b"0 0 m 10 10 20 20 v S", b"0 0 m 9 11 20 11 y S",
+                         b"0 0 m 10 10 l 20 0 l f"):
+                with self.subTest(data=data), self.assertRaisesRegex(TextError, "zasahovat"):
+                    check(data)
+            for data in (b"0 0 m 1 2 c f", b"1 2 3 4 v S", curve, b"-1 w"):
+                with self.assertRaises(TextError):
+                    check(data)
+            form = doc.make_stream(curve+b" S")
+            form.Subtype, form.BBox = pdf.Name.Form, [-10, -10, 30, 30]
+            form.Matrix = [1, 0, 0, 1, 5, 6]
+            form.Resources = pdf.Dictionary()
+            page.Resources = pdf.Dictionary(XObject=pdf.Dictionary(Path=form))
+            check(b"1 j 1 w /Path Do")
+            with self.assertRaisesRegex(TextError, "/Path → Křivka"):
+                check(b"1 j 1 w /Path Do q 5 w /Path Do Q")
+
     def test_redaction_copy(self):
         from text_edit import describe_text
         import pypdfium2 as pdfium
@@ -493,7 +526,17 @@ class SaveFontPlan(TestCase):
             doc.save(self.path)
         preview = dispatch(dict(input=str(self.path), action="text_redaction_preview",
                                 view=req["view"], text_selection=req["text_selection"]))["redaction"]
-        self.assertIn("Strana 1 – Křivky", preview["blocked"])
+        self.assertFalse(preview["blocked"])
+        dispatch(dict(req, redaction_plan=preview["plan"]))
+        with pdf.open(dest) as doc:
+            self.assertIn(b"10 20 20 10 30 40 c", doc.pages[0].Contents.read_bytes())
+        dest.unlink()
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            doc.pages[0].contents_add(b"0 0 m 10 20 20 10 30 45 c S")
+            doc.save(self.path)
+        preview = dispatch(dict(input=str(self.path), action="text_redaction_preview",
+                                view=req["view"], text_selection=req["text_selection"]))["redaction"]
+        self.assertIn("Strana 2 – Křivka", preview["blocked"])
         self.assertNotIn("plan", preview)
         self.path.write_bytes(source+b"\n")
         with self.assertRaises(UserError):
