@@ -102,7 +102,7 @@ def scan_fonts(document, on_show=None, *, occurrence=None, order=None):
     rows, warnings = {}, set()
     budget = 10000
 
-    def scan(stream, inherited, page, active, rendered=True, pattern=False):
+    def scan(stream, inherited, page, active, rendered=True, inside_pattern=False):
         nonlocal budget
         obj = stream.obj if isinstance(stream, pdf.Page) else stream
         budget -= 1
@@ -145,7 +145,7 @@ def scan_fonts(document, on_show=None, *, occurrence=None, order=None):
                         if form is None:
                             warnings.add("unresolved_form")
                         elif form.get("/Subtype") == pdf.Name.Form:
-                            scan(form, resources, page, active | {obj.objgen}, pattern=pattern)
+                            scan(form, resources, page, active | {obj.objgen}, inside_pattern=inside_pattern)
                 elif occurrence is not None and op == "gs":
                     state = resources.get("/ExtGState", pdf.Dictionary()).get(str(args[0]))
                     if state is None or "/Font" in state or isinstance(state.get("/SMask"), pdf.Dictionary):
@@ -153,11 +153,11 @@ def scan_fonts(document, on_show=None, *, occurrence=None, order=None):
                 elif occurrence is not None and op in ("scn", "SCN") and any(isinstance(v, pdf.Name) for v in args):
                     tile = resources.get("/Pattern", pdf.Dictionary()).get(str(args[-1]))
                     if isinstance(tile, pdf.Stream) and tile.get("/PatternType") == 1:
-                        scan(tile, resources, page, active | {obj.objgen}, pattern=True)
+                        scan(tile, resources, page, active | {obj.objgen}, inside_pattern=True)
                     elif tile is None or tile.get("/PatternType") != 2:
                         warnings.add("unverified_pattern")
                 elif rendered and op in ("Tj", "TJ", "'", '"'):
-                    if pattern:
+                    if inside_pattern:
                         warnings.add("unverified_pattern")
                     elif current is None:
                         warnings.add("unresolved_text")
