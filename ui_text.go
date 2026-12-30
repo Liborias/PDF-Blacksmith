@@ -332,7 +332,7 @@ var win32Translations = map[uiMessage]uiTranslation{
 	"win32.redact.pass": {Czech:"V paměti se podařilo odebrat výběr a zachovat polohu ostatních znaků na stránce.",English:"In memory, the selection was removed and other characters on the page retained their positions."},
 	"win32.redact.fail": {Czech:"Odstranění bez změny okolního textu se nepodařilo ověřit.",English:"Could not verify removal without changing surrounding text."},
 	"win32.redact.protected": {Czech:"Zkouška přeskočena kvůli podpisu nebo ochraně PDF.",English:"Trial skipped because the PDF is signed or protected."},
-	"win32.redact.complex": {Czech:"Zkouška přeskočena kvůli natočení textu nebo vnořenému obsahu.",English:"Trial skipped due to angled text or nested content."},
+	"win32.redact.complex": {Czech:"Zkouška přeskočena kvůli natočení textu.",English:"Trial skipped due to angled text."},
 	"win32.redact.extra": {Czech:"Struktura PDF, vrstvy, přílohy či poznámky mohou obsahovat další kopie textu.",English:"Document structure, layers, attachments or annotations may contain additional copies."},
 	"win32.redact.warn": {Czech:"Kontrola se týká pouze textu stránky. Nelze ji použít jako potvrzení anonymizace.",English:"Only page text was checked. This does not certify that the document is sanitized."},
 	"win32.redact.save": {Czech:"Uložit znečitelněnou kopii…",English:"Save redacted copy…"},

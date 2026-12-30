@@ -162,6 +162,83 @@ class SaveFontPlan(TestCase):
         self.assertFalse(matches(bytes([1])*4+bytes(2996), bytes(3000), size))
         self.assertFalse(matches(b"", b"", size))
 
+    def test_redaction_shared_form(self):
+        from text_edit import describe_text
+        D, N = pdf.Dictionary, pdf.Name
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.MediaBox = [0, 0, 160, 100]
+            leaf = doc.make_stream(b"BT /F 12 Tf 5 10 Td (AAAA) Tj ET")
+            leaf.Resources = page.Resources
+            branch = doc.make_stream(b"q /Leaf Do Q")
+            branch.Resources = D(XObject=D(Leaf=leaf))
+            background = doc.make_stream(b"q /GS0 gs 0.9 g 0 0 90 30 re f Q")
+            background.Group = D(S=N.Transparency, I=True)
+            background.Resources = D(ExtGState=D(GS0=D(OP=False, op=False, OPM=1)))
+            for form in (leaf, branch, background):
+                form.Type, form.Subtype = N.XObject, N.Form
+                form.BBox = [0, 0, 100, 30]
+                form.Matrix = [1, 0, 0, 1, 0, 0]
+            leaf.Metadata = doc.make_stream(b"unused metadata")
+            page.Resources = D(XObject=D(Shared=branch, Background=background))
+            page.Contents = doc.make_stream(b"q 1 0 0 1 10 55 cm /Background Do /Shared Do Q "
+                                            b"q 1 0 0 1 10 10 cm /Shared Do Q")
+            doc.save(self.path)
+        with pdf.open(self.path) as doc:
+            runs = describe_text(doc.pages[0])["objects"]
+            self.assertEqual([r["text"] for r in runs], ["AAAA", "AAAA"])
+            self.assertNotEqual(runs[0]["block_token"], runs[1]["block_token"])
+        original = self.path.read_bytes()
+        dest = self.path.with_name("shared.pdf")
+        for choice in (0, 1):
+            req = dict(input=str(self.path), action="text_redaction_preview", view=dict(page=1),
+                       text_selection=[dict(token=runs[choice]["block_token"], glyphs=[1, 2])])
+            report = dispatch(req)["redaction"]
+            self.assertTrue(report["verified"])
+            self.assertFalse(report["blocked"])
+            self.assertEqual(report["repeated"], [1])
+            dispatch(dict(req, action="text_redaction_copy", output=str(dest),
+                          redaction_confirmed=True, redaction_plan=report["plan"]))
+            with pdf.open(dest) as doc:
+                page = doc.pages[0]
+                after = describe_text(page)["objects"]
+                self.assertEqual(after[choice]["text"].replace(" ", ""), "AA")
+                self.assertEqual(after[1-choice]["text"], "AAAA")
+                self.assertEqual(after[1-choice]["glyphs"], runs[1-choice]["glyphs"])
+                self.assertTrue(all(r["editable"] for r in after))
+                self.assertTrue(page.Resources.XObject.Background.Group.I)
+                self.assertEqual(len(page.Resources.XObject), 3)
+                for obj in doc.objects:
+                    if isinstance(obj, pdf.Stream):
+                        self.assertNotIn("/Metadata", obj)
+            dest.unlink()
+            self.assertEqual(original, self.path.read_bytes())
+
+    def test_redaction_form_diagnostics(self):
+        from text_block import _redaction_content, TextError
+        D, N = pdf.Dictionary, pdf.Name
+        with pdf.Pdf.new() as doc:
+            page = doc.add_blank_page()
+            page.Contents = doc.make_stream(b"/Panel Do")
+            panel = doc.make_stream(b"/Detail Do")
+            panel.Subtype, panel.BBox = N.Form, [0, 0, 100, 30]
+            page.Resources = D(XObject=D(Panel=panel))
+            image = doc.make_stream(b"")
+            image.Subtype = N.Image
+            panel.Resources = D(XObject=D(Detail=image))
+            with self.assertRaisesRegex(TextError, "/Panel → /Detail → Obrázek"):
+                _redaction_content(page)
+            panel.Resources.XObject.Detail = panel
+            with self.assertRaisesRegex(TextError, "/Panel → /Detail → Cyklický"):
+                _redaction_content(page)
+            panel.write(b"q /Pattern cs /P0 scn 0 0 2 2 re f Q")
+            with self.assertRaisesRegex(TextError, "/Panel → Vzor"):
+                _redaction_content(page)
+            panel.write(b"/Fade gs")
+            panel.Resources = D(ExtGState=D(Fade=D(ca=0.5)))
+            with self.assertRaisesRegex(TextError, "/Panel → Nepodporovaná průhlednost"):
+                _redaction_content(page)
+
     def test_redaction_copy(self):
         from text_edit import describe_text
         import pypdfium2 as pdfium

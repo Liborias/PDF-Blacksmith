@@ -760,7 +760,7 @@ def redaction_preview(document, src, request, signed, *, copy=None):
     protected = signed or document.is_encrypted
     extra = (any(key in root for key in ("/StructTreeRoot", "/AcroForm", "/Names", "/AF", "/OCProperties"))
              or bool(page.obj.get("/Annots")) or b"/ActualText" in pdf.unparse_content_stream(pdf.parse_content_stream(page)))
-    complex_source = angled or any(not sources[token][-1] for token in selected)
+    complex_source = angled
     verified = False
     with closing(pdfium.PdfDocument(src, password=request.get("pdf_password") or None)) as original, \
             closing(original[number-1]) as before:
@@ -858,26 +858,112 @@ def _check_font_graph(obj, seen, key="", depth=0):
         _check_font_graph(value, seen, name, depth+1)
 
 
-def _redaction_content(page):
-    allowed = set("""q Q cm w J j M d i g G rg RG k K re m l h S s f F f* B B* b b* n W W*
+def _redaction_form(form, document, out, parents, budget):
+    """Rebuild only the referenced branch. Never copy a Form's original resource graph."""
+    if not isinstance(form, pdf.Stream):
+        raise TextError("Neplatný vnořený objekt.")
+    if form.get("/Subtype") == pdf.Name.Image:
+        raise TextError("Obrázek může obsahovat další text.")
+    if form.get("/Subtype") != pdf.Name.Form:
+        raise TextError("Neznámý typ vnořeného objektu.")
+    if form.objgen in parents:
+        raise TextError("Cyklický odkaz mezi objekty.")
+    budget[0] -= 1
+    if len(parents) >= 8 or budget[0] < 0:
+        raise TextError("Příliš složité vnoření objektů.")
+    if any(k in form for k in ("/Ref", "/OC", "/F", "/OPI", "/Alternates", "/PS")):
+        raise TextError("Externí obsah nebo volitelná vrstva.")
+    if not isinstance(form.get("/Resources"), pdf.Dictionary):
+        raise TextError("Objekt nemá vlastní zdroje.")
+    attrs = pdf.Dictionary(Type=pdf.Name.XObject, Subtype=pdf.Name.Form)
+    for key, length in (("/BBox", 4), ("/Matrix", 6)):
+        if key == "/Matrix" and key not in form:
+            continue
+        vector = form.get(key)
+        if not isinstance(vector, pdf.Array) or len(vector) != length:
+            raise TextError("Neplatné rozměry nebo transformace.")
+        attrs[key] = pdf.Array([float(v) for v in vector])
+    if "/Group" in form:
+        group = form.Group
+        if (not isinstance(group, pdf.Dictionary) or group.get("/S") != pdf.Name.Transparency
+                or set(group.keys()) - {"/S", "/Type", "/I", "/K", "/CS"}
+                or str(group.get("/CS", "/DeviceRGB")) not in ("/DeviceRGB", "/DeviceGray", "/DeviceCMYK")):
+            raise TextError("Nepodporovaná skupina průhlednosti.")
+        attrs.Group = pdf.Dictionary(S=pdf.Name.Transparency)
+        for key in ("/I", "/K"):
+            if key in group:
+                if type(group[key]) is not bool:
+                    raise TextError("Neplatná skupina průhlednosti.")
+                attrs.Group[key] = group[key]
+        if "/CS" in group:
+            attrs.Group.CS = pdf.Name(str(group.CS))
+    content, resources = _redaction_content(form, document, out, (*parents, form.objgen), budget)
+    if out is not None:
+        attrs.Resources = resources
+        return out.make_stream(content, attrs)
+
+
+def _redaction_graphics_state(state):
+    result = pdf.Dictionary(Type=pdf.Name.ExtGState)
+    for key, value in state.items():
+        if key == "/Type":
+            continue
+        if key in ("/OP", "/op") and type(value) is bool:
+            result[key] = value
+        elif key == "/OPM" and type(value) is int and value in (0, 1):
+            result[key] = value
+        elif key in ("/CA", "/ca") and float(value) == 1:
+            result[key] = 1
+        elif key == "/BM" and str(value) == "/Normal":
+            result[key] = pdf.Name.Normal
+        else:
+            raise TextError("Nepodporovaná průhlednost nebo grafický stav.")
+    return result
+
+
+def _redaction_content(page, document=None, out=None, parents=(), budget=None):
+    if budget is None:
+        budget = [256]
+    resources = pdf.Dictionary()
+    allowed = set("""Do gs q Q cm w J j M d i g G rg RG k K re m l h S s f F f* B B* b b* n W W*
                      BT ET Tf Tc Tw Tz TL Ts Td TD Tm T* Tj TJ ' " Tr""".split())
     names, depth, lines, last = set(), 0, 0, None
     ops = pdf.parse_content_stream(page)
+    visited = set()
     for op in ops:
         if str(op.operator) == "INLINE IMAGE":
             raise TextError("Vložený obrázek.")
-        if str(op.operator) == "Do":
-            resource = page.Resources.XObject[str(op.operands[0])]
-            if resource.get("/Subtype") == pdf.Name.Image:
-                raise TextError("Obrázek může obsahovat další text.")
-            raise TextError("Vnořený grafický objekt.")
+        if str(op.operator) != "Do":
+            continue
+        key = str(op.operands[0])
+        if key in visited:
+            continue
+        visited.add(key)
+        try:
+            child = _redaction_form(page.Resources.XObject[key], document, out, parents, budget)
+        except TextError as exc:
+            raise TextError(f"{key} → {exc}") from exc
+        except (AttributeError, KeyError, ValueError, TypeError, pdf.PdfError) as exc:
+            raise TextError(f"{key} → Neplatné zdroje objektu.") from exc
+        if out is not None:
+            if "/XObject" not in resources:
+                resources.XObject = pdf.Dictionary()
+            resources.XObject[key] = child
     for op in ops:
         name = str(op.operator)
         if name in ("c", "v", "y"):
             raise TextError("Křivky mohou obsahovat obrysy písmen.")
+        if name in ("cs", "CS") and (str(op.operands[0]) == "/Pattern" or "/Pattern" in page.Resources):
+            raise TextError("Vzor výplně může obsahovat další objekty.")
         if name not in allowed:
             raise TextError("Nepodporovaný obsah nebo skrytá textová vrstva.")
         args = op.operands
+        if name == "gs":
+            key = str(args[0])
+            state = _redaction_graphics_state(page.Resources.ExtGState[key])
+            if "/ExtGState" not in resources:
+                resources.ExtGState = pdf.Dictionary()
+            resources.ExtGState[key] = state
         if name == "Tf":
             names.add(str(args[0]))
         if name == "Tr" and float(args[0]) not in (0, 1, 2):
@@ -895,13 +981,15 @@ def _redaction_content(page):
             last = tuple(args)
     if depth:
         raise TextError("Neuzavřený grafický stav.")
-    fonts = {}
     seen = set()
+    if names:
+        resources.Font = pdf.Dictionary()
     for name in sorted(names):
         font = page.Resources.Font[name]
         _check_font_graph(font, seen)
-        fonts[name] = font
-    return pdf.unparse_content_stream(ops), fonts
+        if out is not None:
+            resources.Font[name] = out.copy_foreign(font if font.is_indirect else document.make_indirect(font))
+    return pdf.unparse_content_stream(ops), resources
 
 
 def _check_redaction_pages(data, document, fragments, order):
@@ -966,15 +1054,13 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
     with pdf.Pdf.new() as out:
         for index in order:
             page = document.pages[index-1]
-            content, fonts = _redaction_content(page)
+            content, resources = _redaction_content(page, document, out)
             target = out.add_blank_page()
             for box in ("MediaBox", "CropBox", "TrimBox", "BleedBox", "ArtBox"):
                 if box == "MediaBox" or "/"+box in page.obj:
                     target.obj["/"+box] = pdf.Array(list(page.obj["/"+box]))
             target.Rotate = (int(page.obj.get("/Rotate", 0))+rotations[index-1]) % 360
-            target.Resources = pdf.Dictionary(Font=pdf.Dictionary())
-            for name, font in fonts.items():
-                target.Resources.Font[name] = out.copy_foreign(font if font.is_indirect else document.make_indirect(font))
+            target.Resources = resources
             if index == number:
                 # Restore the initial CTM and clip before painting the independent
                 # marker. Removing this marker cannot restore the removed glyphs.
