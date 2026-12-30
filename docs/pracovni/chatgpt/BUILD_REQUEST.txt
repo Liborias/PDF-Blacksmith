@@ -59,3 +59,5 @@ Joint Windows x64 review 297–298, source 3af372f5c163d9b81ba6e9d54eae4136e12be
 316 2026-12-27. Approved Windows review build from UI 6f2d5e19829f76f24ee6307548c886ad1725c887 including Codex d14982a9d6f27b772bde5df316a90334acab8a72. Check layered fills, text groups, split and separations. No release.
 
 319 2026-12-28. Approved joint Windows x64 review build. UI 7be44ece3fce655d1ea0527f693f94ec0a6a0129 (317, 318 text), layers 7f228a0bbc5220387a92446f0f65a77e189f3ef1 (318 layers), Codex d14982a9d6f27b772bde5df316a90334acab8a72 included. Verify both regression suites, bundled PDF runtime, split and separations. No release.
+
+351 2026-12-30. Approved Windows x64 review of 343–350 from 9d869d8400b05bfa22907e1b584a4a57ab6e765b, including Codex 519d7b2247005f08f701398ce6d3928a14ace3b1. Verify 212 PDF tests, bundled runtime, split and separations. No release.
