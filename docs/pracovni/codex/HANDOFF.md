@@ -702,3 +702,10 @@ Výslovná žádost o EXE po opravě 297.14. UI 1e853b42b5bdbc7c9c78fc67dbc39d7c
 
 ### Další krok
 Ruční zkouška v EXE. Kliknout textovým kurzorem do prázdné plochy stránky, napsat první znak, chvíli počkat na náhled, dopsat text a kliknout jinam. Po uložení kopie ověřit další editaci. Stejně vyzkoušet tažený rámeček.
+
+## 30. 12. 2026 · 351 – ověřené pracovní EXE po krocích 343–350 (0/8)
+
+- Schválené sestavení z chatgpt/ui-review 9d869d8400b05bfa22907e1b584a4a57ab6e765b. codex/ui-palette-v6, chatgpt/layers-318 a integration/exe-magnet mají shodný HEAD a merge-base 519d7b2247005f08f701398ce6d3928a14ace3b1. Společná větev napřed o 81 commitů, 0 chybí, 94 změněných souborů. Main a feature/icc-gray-k-separations předky. Bez otevřených PR. Historické sestavovací, distribuční a záložní větve nepřenášet. V pracovním adresáři není další checkout, nezveřejněné změny z jiných počítačů nelze ověřit.
+- integration/exe-guides-351 adb2e55e3dcb25f1e1699472cb458e10c418c2ee, oproti společnému zdroji změněn jen review-build.yml a BUILD_REQUEST.txt. Zahrnuje opravy UI a ukládání, výběr a náhradu řezů a rozšířené PDF s vodítky. Bez vydání. Windows PDF 52723924197 a RichEdit 52708158589 úspěšné.
+- [Sestavení a kontrola](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52730145166) – Go, kontrola modulů a 212 testů PDF bez vynechání v zabaleném prostředí Windows, nativní rozdělení a převody gray, rich_black i k_cmyk prošly. [ZIP](https://github.com/Liborias/PDF-Blacksmith/actions/runs/52730145166/artifacts/18231987386) do 29. 1. 2027, lokálně ověřen SHA-256 ZIP i EXE, metadata a PE x64. PDFBlacksmith-review-adb2e55e3dcb.exe (78257664 B), SHA-256 e007eb7e6e64ea2dfa128f0dc9aad798c30795b271a0a4eb6a64d537bd98d49a.
+- Vyčkat na ruční zkoušku autora, zejména Myriad Web Pro na třetí straně SCHELL, náhrada řezu a opětovné otevření rozšířeného PDF se skupinami vodítek. Přednost mají opravy ze zkoušky. Bez dalšího EXE do nového schválení. F1 pozastaveno.
