@@ -170,7 +170,10 @@ class SaveFontPlan(TestCase):
             page = doc.pages[0]
             page.MediaBox = [0, 0, 120, 80]
             page.Contents = doc.make_stream(b"BT /F 12 Tf 10 40 Td (AAAA) Tj ET")
-            doc.add_blank_page(page_size=(120, 80))
+            other = doc.add_blank_page(page_size=(120, 80))
+            other.Resources = page.Resources
+            other.Contents = doc.make_stream(b"0.9 g 0 0 120 80 re f 0 g 2 2 116 76 re S 2 20 m 118 20 l S "
+                                             b"BT /F 12 Tf 10 40 Td (AA) Tj ET")
             doc.docinfo.Title = "PRIVATE-MARKER"
             with doc.open_metadata(set_pikepdf_as_editor=False) as meta:
                 meta["dc:title"] = "PRIVATE-MARKER"
@@ -186,16 +189,17 @@ class SaveFontPlan(TestCase):
                        text_selection=[dict(token=token, glyphs=indices)])
             report = dispatch(req)["redaction"]
             self.assertTrue(report["verified"])
-            if report["blocked"]:
-                self.assertNotIn("plan", report)
-                self.assertIn("znovu", report["blocked"])
+            self.assertFalse(report["blocked"])
+            if len(indices) == 1:
+                self.assertEqual(report["repeated"], [1, 2])
             return dict(req, action="text_redaction_copy", output=str(dest),
-                        raster_confirmed=True, redaction_plan=report.get("plan", ""))
+                        redaction_confirmed=True, redaction_plan=report.get("plan", ""))
 
+        plan([0])
         req = plan([0, 1, 2])
-        for bad in (dict(req, overwrite=True), dict(req, raster_confirmed=False),
+        for bad in (dict(req, overwrite=True), dict(req, redaction_confirmed=False),
                     dict(req, output=str(self.path)), dict(req, redaction_plan="stale"),
-                    dict(req, text_selection=[]), plan([0])):
+                    dict(req, text_selection=[])):
             with self.assertRaises(UserError):
                 dispatch(bad)
             self.assertFalse(dest.exists())
@@ -206,14 +210,26 @@ class SaveFontPlan(TestCase):
         self.assertEqual(clean.count(b"%%EOF"), 1)
         with pdf.open(dest) as doc:
             self.assertEqual(len(doc.pages), 2)
-            self.assertEqual(list(doc.pages[1].MediaBox), [0, 0, 80, 120])
+            self.assertEqual(list(doc.pages[1].MediaBox), [0, 0, 120, 80])
+            self.assertEqual(doc.pages[1].Rotate, 90)
             self.assertNotIn("/Info", doc.trailer)
             self.assertNotIn("/Metadata", doc.Root)
-            self.assertNotIn("/Font", doc.pages[1].Resources)
-            pixels = doc.pages[1].Resources.XObject.Im.read_bytes()
-            self.assertIn(bytes(90), pixels)
-        with closing(pdfium.PdfDocument(dest)) as doc, closing(doc[1]) as page, closing(page.get_textpage()) as text:
-            self.assertEqual(text.count_chars(), 0)
+            self.assertIn("/Font", doc.pages[1].Resources)
+            self.assertNotIn("/XObject", doc.pages[1].Resources)
+            self.assertIn(b"re\nf", doc.pages[0].Contents.read_bytes())
+            self.assertIn(b"re f", doc.pages[1].Contents.read_bytes())
+            self.assertNotIn(b"AAAA", doc.pages[1].Contents.read_bytes())
+            from text_block import strip_selection
+            run = describe_text(doc.pages[1])["objects"][0]
+            self.assertTrue(run["editable"])
+            self.assertEqual(run["text"], "A")
+            ops, _, _ = strip_selection(doc, doc.pages[1], [dict(token=run["block_token"], glyphs=[0])])
+            doc.pages[1].Contents = doc.make_stream(pdf.unparse_content_stream(ops))
+            self.assertFalse(describe_text(doc.pages[1])["objects"])
+        with closing(pdfium.PdfDocument(dest)) as doc:
+            for i, value in enumerate(("AA", "A")):
+                with closing(doc[i]) as page, closing(page.get_textpage()) as text:
+                    self.assertEqual(text.get_text_bounded(), value)
         with self.assertRaises(UserError):
             dispatch(req)
         self.assertEqual(clean, dest.read_bytes())
@@ -223,11 +239,11 @@ class SaveFontPlan(TestCase):
                 dispatch(req)
         self.assertFalse(dest.exists())
         with pdf.open(self.path, allow_overwriting_input=True) as doc:
-            doc.pages[1].Contents = doc.make_stream(b"0 0 20 20 re f")
+            doc.pages[1].Contents = doc.make_stream(b"0 0 m 10 20 20 10 30 40 c S")
             doc.save(self.path)
         preview = dispatch(dict(input=str(self.path), action="text_redaction_preview",
                                 view=req["view"], text_selection=req["text_selection"]))["redaction"]
-        self.assertIn("křivkách", preview["blocked"])
+        self.assertIn("Strana 1 – Křivky", preview["blocked"])
         self.assertNotIn("plan", preview)
         self.path.write_bytes(source+b"\n")
         with self.assertRaises(UserError):

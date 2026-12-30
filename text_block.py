@@ -778,18 +778,27 @@ def redaction_preview(document, src, request, signed, *, copy=None):
             except Exception:
                 # A failed rewrite or independent extraction must never imply success.
                 verified = False
-    blocked = ""
+    blocked, repeated = "", []
     if verified:
         try:
             order = request["view"].get("order", list(range(1, len(document.pages)+1)))
-            _check_redaction_pages(buf.getvalue(), document, fragments, order)
+            repeated = _check_redaction_pages(buf.getvalue(), document, fragments, order)
+            for run in runs:
+                chosen = selected.get(run["block_token"], ())
+                for i, g in enumerate(run["glyphs"]):
+                    if i in chosen or g["text"].isspace():
+                        continue
+                    l, b, r, t = g["bounds"]
+                    if any(min(r, x1) > max(l, x0) and min(t, y1) > max(b, y0)
+                           for x0, y0, x1, y1 in bands):
+                        raise TextError(f"Strana {order.index(number)+1} – pás zasahuje do okolního textu.")
         except TextError as exc:
             blocked = str(exc)
     if copy is not None:
         if not verified or blocked:
             raise TextError(blocked or "Odstranění textu nelze ověřit.")
-        _redacted_copy(buf.getvalue(), src, number, bands, *copy)
-    return dict(**image, count=count, bands=len(bands), verified=verified, blocked=blocked,
+        _redacted_copy(document, buf.getvalue(), src, number, bands, *copy)
+    return dict(**image, count=count, bands=len(bands), verified=verified, blocked=blocked, repeated=repeated,
                 protected=protected, extra=extra, complex=complex_source)
 
 
@@ -812,6 +821,89 @@ def _redaction_pixels(doc, page, size, angle, boxes):
     return bytes(rgb)
 
 
+# Only resources explicitly referenced by supported page instructions may enter
+# the new file. In particular, never import an entire page or its resource tree.
+_FONT_KEYS = set("""
+Type Subtype Name BaseFont Encoding BaseEncoding Differences FirstChar LastChar Widths
+FontDescriptor ToUnicode DescendantFonts CIDSystemInfo CIDToGIDMap DW W DW2 W2
+Registry Ordering Supplement FontName FontFamily FontStretch FontWeight Flags FontBBox
+ItalicAngle Ascent Descent Leading CapHeight XHeight StemV StemH AvgWidth MaxWidth
+MissingWidth FontFile FontFile2 FontFile3 CharSet CIDSet Style Panose Length Length1
+Length2 Length3 Filter DecodeParms Predictor Colors Columns BitsPerComponent
+CMapName WMode
+""".split())
+
+
+def _check_font_graph(obj, seen, key="", depth=0):
+    if depth > 16:
+        raise TextError("Příliš složité zdroje písma.")
+    if not isinstance(obj, (pdf.Dictionary, pdf.Stream, pdf.Array)):
+        return
+    if isinstance(obj, pdf.Stream) and key not in (
+            "/FontFile", "/FontFile2", "/FontFile3", "/ToUnicode", "/CIDSet", "/CIDToGIDMap", "/Encoding"):
+        raise TextError("Neznámý datový proud písma.")
+    if obj.is_indirect:
+        if obj.objgen in seen:
+            return
+        seen.add(obj.objgen)
+    if isinstance(obj, pdf.Array):
+        for item in obj:
+            _check_font_graph(item, seen, key, depth+1)
+        return
+    if obj.get("/Subtype") == pdf.Name.Type3:
+        raise TextError("Písmo Type 3 obsahuje kreslicí příkazy.")
+    for name, value in obj.items():
+        if name[1:] not in _FONT_KEYS:
+            raise TextError("Nepodporovaná data písma.")
+        _check_font_graph(value, seen, name, depth+1)
+
+
+def _redaction_content(page):
+    allowed = set("""q Q cm w J j M d i g G rg RG k K re m l h S s f F f* B B* b b* n W W*
+                     BT ET Tf Tc Tw Tz TL Ts Td TD Tm T* Tj TJ ' " Tr""".split())
+    names, depth, lines, last = set(), 0, 0, None
+    ops = pdf.parse_content_stream(page)
+    for op in ops:
+        if str(op.operator) == "INLINE IMAGE":
+            raise TextError("Vložený obrázek.")
+        if str(op.operator) == "Do":
+            resource = page.Resources.XObject[str(op.operands[0])]
+            if resource.get("/Subtype") == pdf.Name.Image:
+                raise TextError("Obrázek může obsahovat další text.")
+            raise TextError("Vnořený grafický objekt.")
+    for op in ops:
+        name = str(op.operator)
+        if name in ("c", "v", "y"):
+            raise TextError("Křivky mohou obsahovat obrysy písmen.")
+        if name not in allowed:
+            raise TextError("Nepodporovaný obsah nebo skrytá textová vrstva.")
+        args = op.operands
+        if name == "Tf":
+            names.add(str(args[0]))
+        if name == "Tr" and float(args[0]) not in (0, 1, 2):
+            raise TextError("Neviditelný text nebo textová maska.")
+        if name in ("q", "Q"):
+            depth += 1 if name == "q" else -1
+            if depth < 0:
+                raise TextError("Neplatný grafický stav.")
+        if name == "m":
+            last, lines = tuple(args), 0
+        if name == "l":
+            lines += 1
+            if not last or lines > 4 or (last[0] != args[0] and last[1] != args[1]):
+                raise TextError("Složitá vektorová cesta.")
+            last = tuple(args)
+    if depth:
+        raise TextError("Neuzavřený grafický stav.")
+    fonts = {}
+    seen = set()
+    for name in sorted(names):
+        font = page.Resources.Font[name]
+        _check_font_graph(font, seen)
+        fonts[name] = font
+    return pdf.unparse_content_stream(ops), fonts
+
+
 def _check_redaction_pages(data, document, fragments, order):
     from contextlib import closing
     import unicodedata
@@ -823,27 +915,32 @@ def _check_redaction_pages(data, document, fragments, order):
 
     needles = {normalized("".join(part)) for part in fragments}
     needles.discard("")
-    if not needles or len(needles) > 256 or any(k in document.Root for k in ("/AcroForm", "/OCProperties")):
-        raise TextError("Výběr, formuláře nebo vrstvy nelze spolehlivě ověřit.")
+    if not needles or len(needles) > 256:
+        raise TextError("Výběr nelze spolehlivě ověřit.")
+    if "/AcroForm" in document.Root:
+        raise TextError("Dokument obsahuje formulář.")
+    if "/OCProperties" in document.Root:
+        raise TextError("Dokument obsahuje volitelné vrstvy.")
+    repeated = []
     with closing(pdfium.PdfDocument(data)) as trial:
-        for index in order:
-            obj = document.pages[index-1].obj
-            if obj.get("/Annots") or float(obj.get("/UserUnit", 1)) != 1:
-                raise TextError("Dokument obsahuje anotace nebo nestandardní měřítko.")
-            with closing(trial[index-1]) as page:
-                raw = pdfium.raw
-                if any(o.type != raw.FPDF_PAGEOBJ_TEXT
-                       for o in page.get_objects(max_depth=1)):
-                    raise TextError("Další výskyt v obrázcích, křivkách nebo vnořených objektech nelze vyloučit.")
-                with closing(page.get_textpage()) as text:
+        for position, index in enumerate(order, 1):
+            try:
+                item = document.pages[index-1]
+                if item.obj.get("/Annots") or float(item.obj.get("/UserUnit", 1)) != 1:
+                    raise TextError("Anotace nebo nestandardní měřítko.")
+                _redaction_content(item)
+                with closing(trial[index-1]) as page, closing(page.get_textpage()) as text:
                     value = normalized(text.get_text_bounded())
-                    codes = [raw.FPDFText_GetUnicode(text, i) for i in range(text.count_chars())]
+                    codes = [pdfium.raw.FPDFText_GetUnicode(text, i) for i in range(text.count_chars())]
                     if any(c in (0, 0xfffd) or c > 0x10ffff or unicodedata.category(chr(c)) in ("Co", "Cs")
                            for c in codes):
                         raise TextError("Část znaků nelze jednoznačně přečíst.")
                     stream = normalized("".join(map(chr, codes)))
                     if any(part in value or part in stream for part in needles):
-                        raise TextError("Vybraný text nebo jeho část se v dokumentu vyskytuje znovu.")
+                        repeated.append(position)
+            except TextError as exc:
+                raise TextError(f"Strana {position} – {exc}") from exc
+    return repeated
 
 
 def _matching_redaction_pixels(trial, original, size):
@@ -861,60 +958,60 @@ def _matching_redaction_pixels(trial, original, size):
             and sum(hist[i] for i in (1, 257, 513)) <= len(trial)//1000)
 
 
-def _redacted_copy(data, source, number, bands, order, rotations, pending):
-    """Build from fresh pixels only. No original PDF object enters the output graph."""
+def _redacted_copy(document, data, source, number, bands, order, rotations, pending):
+    """Keep live text and geometry. Rasters are transient comparison buffers only."""
     from contextlib import closing
-    from hashlib import sha256
-    import zlib
     import pypdfium2 as pdfium
 
-    checks = []
-    remaining = 250_000_000
-    with closing(pdfium.PdfDocument(data)) as trial, closing(pdfium.PdfDocument(source)) as original, \
-            pdf.Pdf.new() as out:
+    with pdf.Pdf.new() as out:
         for index in order:
-            angle = rotations[index-1]
-            with closing(trial[index-1]) as page, closing(original[index-1]) as before:
-                width, height = page.get_size()
-                if angle % 180:
-                    width, height = height, width
-                if not (3 <= width <= 14400 and 3 <= height <= 14400):
-                    raise TextError("Nepodporovaný rozměr stránky.")
-                size, boxes = _project_bands(page, bands if index == number else [], angle, width, height, 300/72)
-                w, h = size
-                remaining -= w*h
-                if w*h > 25_000_000 or remaining < 0:
-                    raise TextError("Dokument překračuje limit obrazové kopie.")
-                rgb = _redaction_pixels(trial, page, size, angle, boxes)
-                if not _matching_redaction_pixels(rgb, _redaction_pixels(original, before, size, angle, boxes), size):
-                    raise TextError("Změnil se i obraz mimo znečitelnění.")
-                target = out.add_blank_page(page_size=(width, height))
-                image = out.make_stream(zlib.compress(rgb, 3))
-                image.Type, image.Subtype = pdf.Name.XObject, pdf.Name.Image
-                image.Filter, image.ColorSpace = pdf.Name.FlateDecode, pdf.Name.DeviceRGB
-                image.Width, image.Height, image.BitsPerComponent = w, h, 8
-                target.Resources = pdf.Dictionary(XObject=pdf.Dictionary(Im=image))
-                ops = f"q {width:.6f} 0 0 {height:.6f} 0 0 cm /Im Do Q".encode("ascii")
-                target.Contents = out.make_stream(ops)
-                checks.append((ops, size, sha256(rgb).digest()))
-                del rgb
-        out.save(pending)
+            page = document.pages[index-1]
+            content, fonts = _redaction_content(page)
+            target = out.add_blank_page()
+            for box in ("MediaBox", "CropBox", "TrimBox", "BleedBox", "ArtBox"):
+                if box == "MediaBox" or "/"+box in page.obj:
+                    target.obj["/"+box] = pdf.Array(list(page.obj["/"+box]))
+            target.Rotate = (int(page.obj.get("/Rotate", 0))+rotations[index-1]) % 360
+            target.Resources = pdf.Dictionary(Font=pdf.Dictionary())
+            for name, font in fonts.items():
+                target.Resources.Font[name] = out.copy_foreign(font if font.is_indirect else document.make_indirect(font))
+            if index == number:
+                # Restore the initial CTM and clip before painting the independent
+                # marker. Removing this marker cannot restore the removed glyphs.
+                rects = [f"{l:.6f} {b:.6f} {r-l:.6f} {t-b:.6f} re f" for l, b, r, t in bands]
+                content = b"q\n"+content+b"\nn Q\nq 0 g\n"+"\n".join(rects).encode("ascii")+b"\nQ"
+            target.Contents = out.make_stream(content)
+        out.save(pending, min_version=document.pdf_version)
 
-    with pdf.open(pending) as saved, closing(pdfium.PdfDocument(pending)) as rendered:
-        error = "Nepodařilo se ověřit obrazovou kopii."
-        if (len(saved.pages) != len(checks) or len(rendered) != len(checks)
+    remaining = 250_000_000
+    with pdf.open(pending) as saved, closing(pdfium.PdfDocument(pending)) as result, \
+            closing(pdfium.PdfDocument(data)) as trial, closing(pdfium.PdfDocument(source)) as original:
+        if (len(saved.pages) != len(order) or len(result) != len(order)
                 or set(saved.Root.keys()) != {"/Type", "/Pages"}
                 or any(k in saved.trailer for k in ("/Info", "/Prev", "/Encrypt", "/XRefStm"))
                 or saved.check_pdf_syntax()):
-            raise TextError(error)
-        for i, (ops, size, checksum) in enumerate(checks):
-            page = saved.pages[i]
-            image = page.Resources.XObject.Im
-            if (page.Contents.read_bytes() != ops or (image.Width, image.Height) != size
-                    or sha256(image.read_bytes()).digest() != checksum
-                    or set(page.Resources.keys()) != {"/XObject"}
-                    or set(page.Resources.XObject.keys()) != {"/Im"}):
-                raise TextError(error)
-            with closing(rendered[i]) as check, closing(check.get_textpage()) as text:
-                if text.count_chars() or text.get_text_bounded():
-                    raise TextError(error)
+            raise TextError("Nelze ověřit strukturu nové kopie.")
+        for pos, index in enumerate(order):
+            angle = rotations[index-1]
+            label = f"Strana {pos+1} – "
+            with closing(original[index-1]) as before, closing(trial[index-1]) as expected, \
+                    closing(result[pos]) as after:
+                width, height = before.get_size()
+                if angle % 180:
+                    width, height = height, width
+                if not (3 <= width <= 14400 and 3 <= height <= 14400):
+                    raise TextError(label+"nepodporovaný rozměr.")
+                size, boxes = _project_bands(before, bands if index == number else [], angle, width, height, 300/72)
+                w, h = size
+                remaining -= w*h
+                if w*h > 25_000_000 or remaining < 0:
+                    raise TextError(label+"překročen limit kontroly obrazu.")
+                if (_redaction_inventory(expected) != _redaction_inventory(after)
+                        or any(abs(x-y) > .01 for x, y in zip((width, height), after.get_size()))):
+                    raise TextError(label+"nesouhlasí poloha znaků nebo rozměry.")
+                with closing(expected.get_textpage()) as a, closing(after.get_textpage()) as b:
+                    if a.get_text_bounded() != b.get_text_bounded():
+                        raise TextError(label+"nesouhlasí čitelný text.")
+                if not _matching_redaction_pixels(_redaction_pixels(result, after, size, 0, boxes),
+                                                  _redaction_pixels(original, before, size, angle, boxes), size):
+                    raise TextError(label+"změnil se obraz mimo výběr.")

@@ -16,6 +16,7 @@ const redactionImage = 3130
 const redactionSave = 3131
 
 type redactionReport struct {
+	Repeated                            []int
 	Blocked                             string
 	Width, Height, Count, Bands         int
 	Image                               []byte
@@ -103,6 +104,8 @@ func (s *redactionReport) show(owner uintptr, l uiLocale, callback uintptr) bool
 	}
 	if s.Blocked != "" {
 		status += "\r\n" + s.Blocked
+	} else if len(s.Repeated) > 0 {
+		status += "\r\n" + fmt.Sprintf(l.text("win32.redact.again"), s.Repeated[0])
 	} else if s.Extra {
 		status += "\r\n" + l.text("win32.redact.extra")
 	}
@@ -145,7 +148,11 @@ func (a *app) saveRedaction(req request, report *redactionReport) {
 	if !report.canSave() || !report.save || a.readOnly || a.busy {
 		return
 	}
-	if notice(a.window, a.uiText("win32.redact.confirm"), 0x134) != 6 {
+	confirm := a.uiText("win32.redact.confirm")
+	if len(report.Repeated) > 0 {
+		confirm = fmt.Sprintf(a.uiText("win32.redact.again"), report.Repeated[0]) + "\r\n\r\n" + confirm
+	}
+	if notice(a.window, confirm, 0x134) != 6 {
 		return
 	}
 	base := a.view.path
@@ -159,6 +166,6 @@ func (a *app) saveRedaction(req request, report *redactionReport) {
 		notice(a.window, a.uiText("win32.redact.invalid"), 0x30)
 		return
 	}
-	req.Action, req.Output, req.RedactionPlan, req.RasterConfirmed = "text_redaction_copy", path, report.Plan, true
+	req.Action, req.Output, req.RedactionPlan, req.RedactionConfirmed = "text_redaction_copy", path, report.Plan, true
 	a.run(req)
 }

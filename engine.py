@@ -2235,7 +2235,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
         view = request.get("view", {})
         plan = sha256(json.dumps([checksum, view, request.get("text_selection")],
                                  sort_keys=True).encode()).hexdigest()
-        if writing and (request.get("redaction_plan") != plan or request.get("raster_confirmed") is not True):
+        if writing and (request.get("redaction_plan") != plan or request.get("redaction_confirmed") is not True):
             raise UserError("Výběr nebo dokument se změnil. Potvrďte nový náhled.")
         with open_pdf(BytesIO(data), request.get("pdf_password", "")) as doc:
             try:
@@ -2258,7 +2258,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
                     redaction_preview(doc, data, request, signed, copy=(order, rotations, pending))
                     if digest(src) != checksum:
                         raise UserError("Zdroj se změnil. Kopie nebyla vydána.")
-                return "Obrazová kopie byla uložena."
+                return "Kopie s upravitelným textem byla uložena."
             except TextError as exc:
                 raise UserError(str(exc)) from exc
             except (ValueError, TypeError, AttributeError, IndexError, KeyError) as exc:
