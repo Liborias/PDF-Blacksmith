@@ -353,6 +353,65 @@ class SaveFontPlan(TestCase):
                     with self.assertRaises(TextError):
                         _check_untagged_output(page, set())
 
+    def test_redaction_line_styles(self):
+        from decimal import Decimal
+        from text_edit import describe_text
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.MediaBox = [0, 0, 120, 90]
+            states = pdf.Dictionary()
+            content = [b"BT /F 12 Tf 10 70 Td (AAAA) Tj ET"]
+            for i, limit in enumerate((Decimal("1.415"), 1, 10)):
+                states[f"/Style{i}"] = doc.make_indirect(pdf.Dictionary(LC=i, LJ=i, ML=limit))
+                x = 10 + 35*i
+                content.append(f"q /Style{i} gs 6 w {x} 12 m {x} 40 l {x+20} 40 l S Q".encode())
+            page.Resources.ExtGState = states
+            page.Contents = doc.make_stream(b" ".join(content))
+            doc.save(self.path)
+        with pdf.open(self.path) as doc:
+            token = describe_text(doc.pages[0])["objects"][0]["block_token"]
+        source = self.path.read_bytes()
+        dest = self.path.with_name("strokes.pdf")
+        req = dict(input=str(self.path), action="text_redaction_preview", view=dict(page=1),
+                   text_selection=[dict(token=token, glyphs=[1, 2])])
+        report = dispatch(req)["redaction"]
+        self.assertFalse(report["blocked"])
+        dispatch(dict(req, action="text_redaction_copy", output=str(dest),
+                      redaction_confirmed=True, redaction_plan=report["plan"]))
+        self.assertEqual(source, self.path.read_bytes())
+        with pdf.open(dest) as doc:
+            page = doc.pages[0]
+            for i, limit in enumerate((Decimal("1.415"), 1, 10)):
+                state = page.Resources.ExtGState[f"/Style{i}"]
+                self.assertEqual((state.LC, state.LJ, state.ML), (i, i, limit))
+            run = describe_text(page)["objects"][0]
+            self.assertTrue(run["editable"])
+            self.assertEqual(run["text"].replace(" ", ""), "AA")
+
+    def test_redaction_line_diagnostics(self):
+        from text_block import _redaction_content, TextError
+        with pdf.Pdf.new() as doc:
+            page = doc.add_blank_page()
+            page.Resources = pdf.Dictionary(ExtGState=pdf.Dictionary())
+            page.Contents = doc.make_stream(b"/GS1 gs")
+            with self.assertRaisesRegex(TextError, "/GS1 → Chybí definice"):
+                _redaction_content(page)
+            for key, value, reason in (("LC", 3, "zakončení"), ("LC", False, "zakončení"),
+                                       ("LJ", -1, "spojení"), ("LJ", 1.5, "spojení"),
+                                       ("ML", 0.99, "limit"), ("ML", "1.415", "limit"),
+                                       ("ca", 0.5, "průhlednost"), ("BM", pdf.Name.Multiply, "prolnutí"),
+                                       ("LW", 2, "parametr")):
+                with self.subTest(key=key, value=value):
+                    page.Resources.ExtGState.GS1 = pdf.Dictionary(**{key: value})
+                    with self.assertRaisesRegex(TextError, f"/GS1 → .*{reason}.*{key}"):
+                        _redaction_content(page)
+            for bad in (b"3 J", b"-1 j", b"0.9 M", b"1 2 M"):
+                page.Contents = doc.make_stream(bad)
+                with self.assertRaises(TextError):
+                    _redaction_content(page)
+            page.Contents = doc.make_stream(b"0 J 2 j 1.415 M")
+            _redaction_content(page)
+
     def test_redaction_copy(self):
         from text_edit import describe_text
         import pypdfium2 as pdfium

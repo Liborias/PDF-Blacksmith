@@ -1,5 +1,6 @@
 """Lay out searchable text in a new or existing PDF text frame."""
 
+from decimal import Decimal
 from itertools import groupby
 from math import isfinite
 import re
@@ -995,21 +996,40 @@ def _redaction_form(form, document, out, parents, budget, ctm=(1, 0, 0, 1, 0, 0)
         return out.make_stream(content, attrs)
 
 
+def _redaction_line_value(key, value):
+    if key in ("/LC", "/LJ"):
+        if type(value) is not int or value not in (0, 1, 2):
+            label = "zakončení čáry" if key == "/LC" else "spojení čar"
+            raise TextError(f"Neplatná hodnota pro {label} ({key}).")
+    elif type(value) not in (int, Decimal) or not isfinite(value) or value < 1:
+        raise TextError("Neplatný limit ostrého spoje (/ML).")
+    # Keep the exact decimal. Rounding near the cutoff can change a corner.
+    return value
+
+
 def _redaction_graphics_state(state):
+    if not isinstance(state, pdf.Dictionary) or state.get("/Type", pdf.Name.ExtGState) != pdf.Name.ExtGState:
+        raise TextError("Neplatný slovník grafického stavu.")
     result = pdf.Dictionary(Type=pdf.Name.ExtGState)
     for key, value in state.items():
         if key == "/Type":
             continue
-        if key in ("/OP", "/op") and type(value) is bool:
+        if key in ("/LC", "/LJ", "/ML"):
+            result[key] = _redaction_line_value(key, value)
+        elif key in ("/OP", "/op") and type(value) is bool:
             result[key] = value
         elif key == "/OPM" and type(value) is int and value in (0, 1):
             result[key] = value
-        elif key in ("/CA", "/ca") and float(value) == 1:
+        elif key in ("/CA", "/ca", "/SMask"):
+            if key == "/SMask" or type(value) not in (int, Decimal) or value != 1:
+                raise TextError(f"Nepodporovaná průhlednost ({key}).")
             result[key] = 1
-        elif key == "/BM" and str(value) == "/Normal":
+        elif key == "/BM":
+            if value != pdf.Name.Normal:
+                raise TextError("Nepodporovaný režim prolnutí (/BM).")
             result[key] = pdf.Name.Normal
         else:
-            raise TextError("Nepodporovaná průhlednost nebo grafický stav.")
+            raise TextError(f"Nepodporovaný parametr grafického stavu ({key}).")
     return result
 
 
@@ -1105,12 +1125,20 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None, c
         if name not in allowed:
             raise TextError("Nepodporovaný obsah nebo skrytá textová vrstva.")
         args = op.operands
+        if name in ("J", "j", "M"):
+            if len(args) != 1:
+                raise TextError("Neplatný počet parametrů čáry.")
+            _redaction_line_value({"J": "/LC", "j": "/LJ", "M": "/ML"}[name], args[0])
         if name == "gs":
+            if len(args) != 1 or not isinstance(args[0], pdf.Name):
+                raise TextError("Neplatný odkaz na grafický stav.")
             key = str(args[0])
             try:
                 state = _redaction_graphics_state(page.Resources.ExtGState[key])
             except TextError as exc:
                 raise TextError(f"{key} → {exc}") from exc
+            except (KeyError, AttributeError, TypeError) as exc:
+                raise TextError(f"{key} → Chybí definice grafického stavu.") from exc
             if "/ExtGState" not in resources:
                 resources.ExtGState = pdf.Dictionary()
             resources.ExtGState[key] = state
