@@ -32,6 +32,8 @@ type request struct {
 	SwapPreview int `json:"swap_preview,omitempty"`
 	SwapAnchor *textPoint `json:"swap_anchor,omitempty"`
 	SwapRotation int `json:"swap_rotation,omitempty"`
+	RedactionPlan string `json:"redaction_plan,omitempty"`
+	RasterConfirmed bool `json:"raster_confirmed,omitempty"`
 	SwapPlanID string `json:"swap_plan_id,omitempty"`
 	SwapSource string `json:"swap_source,omitempty"`
 	SwapPriority string `json:"swap_priority,omitempty"`

@@ -2221,16 +2221,48 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
-    if request["action"] == "text_redaction_preview":
+    if request["action"] in ("text_redaction_preview", "text_redaction_copy"):
         from text_block import redaction_preview, TextError
-        if any(request.get(k) for k in ("output", "output_dir", "replace_source", "overwrite")):
-            raise UserError("Náhled nepovoluje zápis do souboru.")
-        with open_pdf(src, request.get("pdf_password", "")) as doc:
+        from save_font_subset import digest
+        writing = request["action"] == "text_redaction_copy"
+        if (any(request.get(k) for k in ("output_dir", "replace_source", "overwrite", "replace_document"))
+                or bool(request.get("output")) != writing):
+            raise UserError("Znečitelnění vyžaduje nový soubor.")
+        if src.stat().st_size > 256*1024*1024:
+            raise UserError("PDF překračuje limit pro znečitelnění.")
+        data = src.read_bytes()
+        checksum = sha256(data).hexdigest()
+        view = request.get("view", {})
+        plan = sha256(json.dumps([checksum, view, request.get("text_selection")],
+                                 sort_keys=True).encode()).hexdigest()
+        if writing and (request.get("redaction_plan") != plan or request.get("raster_confirmed") is not True):
+            raise UserError("Výběr nebo dokument se změnil. Potvrďte nový náhled.")
+        with open_pdf(BytesIO(data), request.get("pdf_password", "")) as doc:
             try:
                 signed = bool(list(signature_fields(doc)) or "/Perms" in doc.Root)
-                return {"redaction": redaction_preview(doc, src, request, signed)}
-            except (TextError, ValueError, TypeError, AttributeError, IndexError, KeyError) as exc:
-                raise UserError("Náhled nelze připravit. Vyberte znovu původní text.") from exc
+                document_order(view, len(doc.pages))
+                if not writing:
+                    report = redaction_preview(doc, data, request, signed)
+                    if report["verified"] and not report["blocked"]:
+                        report["plan"] = plan
+                    return {"redaction": report}
+                count = len(doc.pages)
+                order = document_order(view, count)
+                rotations = page_rotations(view.get("rotations", [0]*count), count)
+                number = view.get("page")
+                if number not in order or rotations[number-1] != view.get("rotation", 0):
+                    raise UserError("Pořadí nebo otočení stránky se změnilo.")
+                if Path(request["output"]).exists():
+                    raise UserError("Zvolte dosud nepoužitý název PDF.")
+                with output_file(src, request) as pending:
+                    redaction_preview(doc, data, request, signed, copy=(order, rotations, pending))
+                    if digest(src) != checksum:
+                        raise UserError("Zdroj se změnil. Kopie nebyla vydána.")
+                return "Obrazová kopie byla uložena."
+            except TextError as exc:
+                raise UserError(str(exc)) from exc
+            except (ValueError, TypeError, AttributeError, IndexError, KeyError) as exc:
+                raise UserError("Znečitelnění nelze ověřit. Vyberte znovu původní text.") from exc
     if request["action"] == "text_edit" and any(k.startswith("swap_") for k in request):
         return swap_document_face(src, request)
     if request["action"] == "font_replacement_check":

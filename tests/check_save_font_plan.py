@@ -154,6 +154,78 @@ class SaveFontPlan(TestCase):
         self.assertTrue(result["protected"] and result["extra"])
         self.assertFalse(result["verified"])
 
+    def test_redaction_copy(self):
+        from text_edit import describe_text
+        import pypdfium2 as pdfium
+        from contextlib import closing
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.MediaBox = [0, 0, 120, 80]
+            page.Contents = doc.make_stream(b"BT /F 12 Tf 10 40 Td (AAAA) Tj ET")
+            doc.add_blank_page(page_size=(120, 80))
+            doc.docinfo.Title = "PRIVATE-MARKER"
+            with doc.open_metadata(set_pikepdf_as_editor=False) as meta:
+                meta["dc:title"] = "PRIVATE-MARKER"
+            doc.save(self.path)
+        with pdf.open(self.path) as doc:
+            token = describe_text(doc.pages[0])["objects"][0]["block_token"]
+        source = self.path.read_bytes()
+        dest = self.path.with_name("clean.pdf")
+
+        def plan(indices):
+            req = dict(input=str(self.path), action="text_redaction_preview",
+                       view=dict(page=1, rotation=90, order=[2, 1], rotations=[90, 0]),
+                       text_selection=[dict(token=token, glyphs=indices)])
+            report = dispatch(req)["redaction"]
+            self.assertTrue(report["verified"])
+            if report["blocked"]:
+                self.assertNotIn("plan", report)
+                self.assertIn("znovu", report["blocked"])
+            return dict(req, action="text_redaction_copy", output=str(dest),
+                        raster_confirmed=True, redaction_plan=report.get("plan", ""))
+
+        req = plan([0, 1, 2])
+        for bad in (dict(req, overwrite=True), dict(req, raster_confirmed=False),
+                    dict(req, output=str(self.path)), dict(req, redaction_plan="stale"),
+                    dict(req, text_selection=[]), plan([0])):
+            with self.assertRaises(UserError):
+                dispatch(bad)
+            self.assertFalse(dest.exists())
+        dispatch(req)
+        self.assertEqual(source, self.path.read_bytes())
+        clean = dest.read_bytes()
+        self.assertNotIn(b"PRIVATE-MARKER", clean)
+        self.assertEqual(clean.count(b"%%EOF"), 1)
+        with pdf.open(dest) as doc:
+            self.assertEqual(len(doc.pages), 2)
+            self.assertEqual(list(doc.pages[1].MediaBox), [0, 0, 80, 120])
+            self.assertNotIn("/Info", doc.trailer)
+            self.assertNotIn("/Metadata", doc.Root)
+            self.assertNotIn("/Font", doc.pages[1].Resources)
+            pixels = doc.pages[1].Resources.XObject.Im.read_bytes()
+            self.assertIn(bytes(90), pixels)
+        with closing(pdfium.PdfDocument(dest)) as doc, closing(doc[1]) as page, closing(page.get_textpage()) as text:
+            self.assertEqual(text.count_chars(), 0)
+        with self.assertRaises(UserError):
+            dispatch(req)
+        self.assertEqual(clean, dest.read_bytes())
+        dest.unlink()
+        with patch("text_block._redaction_pixels", side_effect=[b"changed", b"original"]):
+            with self.assertRaises(UserError):
+                dispatch(req)
+        self.assertFalse(dest.exists())
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            doc.pages[1].Contents = doc.make_stream(b"0 0 20 20 re f")
+            doc.save(self.path)
+        preview = dispatch(dict(input=str(self.path), action="text_redaction_preview",
+                                view=req["view"], text_selection=req["text_selection"]))["redaction"]
+        self.assertIn("křivkách", preview["blocked"])
+        self.assertNotIn("plan", preview)
+        self.path.write_bytes(source+b"\n")
+        with self.assertRaises(UserError):
+            dispatch(req)
+        self.assertFalse(dest.exists())
+
     def test_independent_embedding_choices(self):
         self.add()
         with pdf.open(self.path, allow_overwriting_input=True) as doc:

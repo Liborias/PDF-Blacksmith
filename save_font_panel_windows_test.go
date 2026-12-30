@@ -134,6 +134,17 @@ func TestSaveFontRedactionDialog(t *testing.T) {
   return result
  })
  if !s.show(owner,uiCzech,callback)||!painted||activeRedaction!=nil {t.Fatal("redaction preview")}
+ s.Plan=string(make([]byte,64))
+ apply:=syscall.NewCallback(func(h,m,w,p uintptr)uintptr{
+  if m==0x110{
+   postMessage.Call(h,wmCommand,redactionSave,0)
+   postMessage.Call(h,wmClose,0,0)
+  }
+  return redactionMessage(h,m,w,p)
+ })
+ if !s.show(owner,uiCzech,apply)||!s.save{t.Fatal("save request")}
+ s.Protected=true
+ if !s.show(owner,uiCzech,apply)||s.save{t.Fatal("protected copy")}
  s.Image=nil
  if s.show(owner,uiCzech,callback){t.Fatal("accepted truncated image")}
 }

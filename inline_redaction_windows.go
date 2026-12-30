@@ -2,7 +2,10 @@ package main
 
 import (
 	"fmt"
+	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -10,10 +13,14 @@ import (
 
 const idRedactionPreview = 19581
 const redactionImage = 3130
+const redactionSave = 3131
 
 type redactionReport struct {
+	Blocked                             string
 	Width, Height, Count, Bands         int
 	Image                               []byte
+	Plan                                string
+	save                                bool
 	Verified, Protected, Extra, Complex bool
 }
 
@@ -41,7 +48,7 @@ func (a *app) previewRedaction() {
 	}
 	path, _ := v.readSource()
 	a.run(request{Action: "text_redaction_preview", Input: path, PDFPassword: v.password,
-		View: &viewRequest{Page: n, Rotation: v.rotations[n-1]}, TextSelection: glyphSelectionFor(p.model, glyphs)})
+		View: &viewRequest{Page: n, Rotation: v.rotations[n-1], Order: slices.Clone(v.order), Rotations: slices.Clone(v.rotations)}, TextSelection: glyphSelectionFor(p.model, glyphs)})
 }
 
 var activeRedaction *redactionReport
@@ -51,6 +58,10 @@ func redactionMessage(hwnd, msg, wp, lp uintptr) uintptr {
 	s := activeRedaction
 	if s == nil {
 		return 0
+	}
+	if msg == wmCommand && wp == redactionSave && s.canSave() {
+		user32.NewProc("EndDialog").Call(hwnd, redactionSave)
+		return 1
 	}
 	if msg == wmClose || (msg == wmCommand && (wp == 1 || wp == 2)) {
 		user32.NewProc("EndDialog").Call(hwnd, 2)
@@ -78,6 +89,7 @@ func (s *redactionReport) show(owner uintptr, l uiLocale, callback uintptr) bool
 	if activeRedaction != nil || s == nil || s.Width < 1 || s.Height < 1 || s.Width > 1400 || s.Height > 800 || len(s.Image) != s.Width*s.Height*4 || s.Bands < 1 || s.Count < s.Bands {
 		return false
 	}
+	s.save = false
 	activeRedaction = s
 	defer func() { activeRedaction = nil }()
 	status := l.text("win32.redact.fail")
@@ -89,11 +101,16 @@ func (s *redactionReport) show(owner uintptr, l uiLocale, callback uintptr) bool
 	case s.Verified:
 		status = l.text("win32.redact.pass")
 	}
-	if s.Extra {
+	if s.Blocked != "" {
+		status += "\r\n" + s.Blocked
+	} else if s.Extra {
 		status += "\r\n" + l.text("win32.redact.extra")
 	}
 	template := []uint16{0x08c0, 0x80c8, 0, 0, 5, 0, 0, 416, 304, 0, 0}
 	str := func(s string) { template = append(append(template, utf16.Encode([]rune(s))...), 0) }
+	if s.canSave() {
+		template[4]++
+	}
 	str(l.text("win32.redact.title"))
 	template = append(template, 9)
 	str("Segoe UI")
@@ -110,8 +127,38 @@ func (s *redactionReport) show(owner uintptr, l uiLocale, callback uintptr) bool
 	add(13, 10, 30, 396, 160, redactionImage, 0x82, "")
 	add(0x80, 10, 197, 396, 49, 65535, 0x82, status)
 	add(0x80, 10, 248, 396, 24, 65535, 0x82, l.text("win32.redact.warn"))
+	if s.canSave() {
+		add(0x10000, 115, 274, 194, 21, redactionSave, 0x80, l.text("win32.redact.save"))
+	}
 	add(0x10001, 316, 274, 90, 21, 2, 0x80, l.text("win32.redact.close"))
 	result, _, _ := user32.NewProc("DialogBoxIndirectParamW").Call(0, uintptr(unsafe.Pointer(&template[0])), owner, callback, 0)
 	runtime.KeepAlive(template)
-	return result == 2
+	s.save = result == redactionSave && s.canSave()
+	return result == 2 || s.save
+}
+
+func (s *redactionReport) canSave() bool {
+	return s != nil && s.Verified && !s.Protected && !s.Complex && s.Blocked == "" && len(s.Plan) == 64
+}
+
+func (a *app) saveRedaction(req request, report *redactionReport) {
+	if !report.canSave() || !report.save || a.readOnly || a.busy {
+		return
+	}
+	if notice(a.window, a.uiText("win32.redact.confirm"), 0x134) != 6 {
+		return
+	}
+	base := a.view.path
+	path := a.fileDialog(pdfFilter, strings.TrimSuffix(base, filepath.Ext(base))+"-redacted.pdf", "pdf", true)
+	if path == "" {
+		return
+	}
+	v := a.view
+	input, _ := v.readSource()
+	if input != req.Input || !v.sourceUnchanged() || !slices.Equal(v.order, req.View.Order) || !slices.Equal(v.rotations, req.View.Rotations) || a.readOnly || a.busy {
+		notice(a.window, a.uiText("win32.redact.invalid"), 0x30)
+		return
+	}
+	req.Action, req.Output, req.RedactionPlan, req.RasterConfirmed = "text_redaction_copy", path, report.Plan, true
+	a.run(req)
 }

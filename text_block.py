@@ -643,9 +643,27 @@ def _redaction_inventory(page):
     return result
 
 
+def _project_bands(page, bands, angle, width, height, scale):
+    from ctypes import byref, c_int
+    import pypdfium2 as pdfium
+    size = max(1, round(width*scale)), max(1, round(height*scale))
+
+    def point(x, y):
+        u, v = c_int(), c_int()
+        if not pdfium.raw.FPDF_PageToDevice(page, 0, 0, *size, angle//90, x, y, byref(u), byref(v)):
+            raise TextError("Nelze určit polohu výběru.")
+        return u.value, v.value
+
+    boxes = []
+    for left, bottom, right, top in bands:
+        x, y = point(left, bottom)
+        u, v = point(right, top)
+        boxes.append((min(x, u), min(y, v), max(x, u), max(y, v)))
+    return size, boxes
+
+
 def _redaction_image(doc, page, bands, angle):
     from base64 import b64encode
-    from ctypes import byref, c_int
     import pypdfium2 as pdfium
     from reader_render import paint_screen
 
@@ -656,20 +674,7 @@ def _redaction_image(doc, page, bands, angle):
         raise TextError("Neplatná velikost stránky.")
 
     def project(scale):
-        size = max(1, round(width*scale)), max(1, round(height*scale))
-
-        def point(x, y):
-            u, v = c_int(), c_int()
-            if not pdfium.raw.FPDF_PageToDevice(page, 0, 0, *size, angle//90, x, y, byref(u), byref(v)):
-                raise TextError("Nelze určit polohu výběru.")
-            return u.value, v.value
-
-        boxes = []
-        for left, bottom, right, top in bands:
-            x, y = point(left, bottom)
-            u, v = point(right, top)
-            boxes.append((min(x, u), min(y, v), max(x, u), max(y, v)))
-        return size, boxes
+        return _project_bands(page, bands, angle, width, height, scale)
 
     _, boxes = project(10)
     left, bottom, right, top = zip(*boxes)
@@ -688,7 +693,7 @@ def _redaction_image(doc, page, bands, angle):
     return dict(width=w, height=h, image=b64encode(data).decode("ascii"))
 
 
-def redaction_preview(document, src, request, signed):
+def redaction_preview(document, src, request, signed, *, copy=None):
     """Caller owns a disposable document. Never publish or return its trial rewrite."""
     from collections import Counter
     from contextlib import closing
@@ -721,7 +726,7 @@ def redaction_preview(document, src, request, signed):
         if count > 8000 or len(selected[token]) != len(indices):
             raise TextError(invalid)
 
-    bands, removed = [], Counter()
+    bands, removed, fragments = [], Counter(), []
     angled = False
     for run in runs:
         chosen = selected.get(run["block_token"])
@@ -736,6 +741,9 @@ def redaction_preview(document, src, request, signed):
             g = run["glyphs"][i]
             x, y = g["origin"]
             l, bottom, r, top = g["bounds"]
+            if previous is None or i != previous+1:
+                fragments.append([])
+            fragments[-1].append(g["text"])
             if not g["text"].isspace():
                 removed[g["text"], round(x, 2), round(y, 2)] += 1
             if horizontal:
@@ -770,5 +778,128 @@ def redaction_preview(document, src, request, signed):
             except Exception:
                 # A failed rewrite or independent extraction must never imply success.
                 verified = False
-    return dict(**image, count=count, bands=len(bands), verified=verified,
+    blocked = ""
+    if verified:
+        try:
+            order = request["view"].get("order", list(range(1, len(document.pages)+1)))
+            _check_redaction_pages(buf.getvalue(), document, fragments, order)
+        except TextError as exc:
+            blocked = str(exc)
+    if copy is not None:
+        if not verified or blocked:
+            raise TextError(blocked or "Odstranění textu nelze ověřit.")
+        _redacted_copy(buf.getvalue(), src, number, bands, *copy)
+    return dict(**image, count=count, bands=len(bands), verified=verified, blocked=blocked,
                 protected=protected, extra=extra, complex=complex_source)
+
+
+def _redaction_pixels(doc, page, size, angle, boxes):
+    import pypdfium2 as pdfium
+    from reader_render import paint_screen
+
+    w, h = size
+    pixels = bytearray(paint_screen(pdfium, doc, page, (0, 0, w, h), size, angle))
+    for left, top, right, bottom in boxes:
+        if not (0 <= left < right <= w and 0 <= top < bottom <= h):
+            raise TextError("Část výběru je mimo stránku.")
+        start, end = max(0, left-1), min(w, right+1)
+        black = bytes(4*(end-start))
+        for row in range(max(0, top-1), min(h, bottom+1)):
+            pixels[4*(row*w+start):4*(row*w+end)] = black
+    rgb = bytearray(3*w*h)
+    for channel in range(3):
+        rgb[channel::3] = pixels[2-channel::4]
+    return bytes(rgb)
+
+
+def _check_redaction_pages(data, document, fragments, order):
+    from contextlib import closing
+    import unicodedata
+    import pypdfium2 as pdfium
+
+    def normalized(value):
+        return "".join(c for c in unicodedata.normalize("NFKC", value).casefold()
+                       if not c.isspace() and unicodedata.category(c) != "Cf")
+
+    needles = {normalized("".join(part)) for part in fragments}
+    needles.discard("")
+    if not needles or len(needles) > 256 or any(k in document.Root for k in ("/AcroForm", "/OCProperties")):
+        raise TextError("Výběr, formuláře nebo vrstvy nelze spolehlivě ověřit.")
+    with closing(pdfium.PdfDocument(data)) as trial:
+        for index in order:
+            obj = document.pages[index-1].obj
+            if obj.get("/Annots") or float(obj.get("/UserUnit", 1)) != 1:
+                raise TextError("Dokument obsahuje anotace nebo nestandardní měřítko.")
+            with closing(trial[index-1]) as page:
+                raw = pdfium.raw
+                if any(o.type != raw.FPDF_PAGEOBJ_TEXT
+                       for o in page.get_objects(max_depth=1)):
+                    raise TextError("Další výskyt v obrázcích, křivkách nebo vnořených objektech nelze vyloučit.")
+                with closing(page.get_textpage()) as text:
+                    value = normalized(text.get_text_bounded())
+                    codes = [raw.FPDFText_GetUnicode(text, i) for i in range(text.count_chars())]
+                    if any(c in (0, 0xfffd) or c > 0x10ffff or unicodedata.category(chr(c)) in ("Co", "Cs")
+                           for c in codes):
+                        raise TextError("Část znaků nelze jednoznačně přečíst.")
+                    stream = normalized("".join(map(chr, codes)))
+                    if any(part in value or part in stream for part in needles):
+                        raise TextError("Vybraný text nebo jeho část se v dokumentu vyskytuje znovu.")
+
+
+def _redacted_copy(data, source, number, bands, order, rotations, pending):
+    """Build from fresh pixels only. No original PDF object enters the output graph."""
+    from contextlib import closing
+    from hashlib import sha256
+    import zlib
+    import pypdfium2 as pdfium
+
+    checks = []
+    remaining = 250_000_000
+    with closing(pdfium.PdfDocument(data)) as trial, closing(pdfium.PdfDocument(source)) as original, \
+            pdf.Pdf.new() as out:
+        for index in order:
+            angle = rotations[index-1]
+            with closing(trial[index-1]) as page, closing(original[index-1]) as before:
+                width, height = page.get_size()
+                if angle % 180:
+                    width, height = height, width
+                if not (3 <= width <= 14400 and 3 <= height <= 14400):
+                    raise TextError("Nepodporovaný rozměr stránky.")
+                size, boxes = _project_bands(page, bands if index == number else [], angle, width, height, 300/72)
+                w, h = size
+                remaining -= w*h
+                if w*h > 25_000_000 or remaining < 0:
+                    raise TextError("Dokument překračuje limit obrazové kopie.")
+                rgb = _redaction_pixels(trial, page, size, angle, boxes)
+                if rgb != _redaction_pixels(original, before, size, angle, boxes):
+                    raise TextError("Změnil se i obraz mimo znečitelnění.")
+                target = out.add_blank_page(page_size=(width, height))
+                image = out.make_stream(zlib.compress(rgb, 3))
+                image.Type, image.Subtype = pdf.Name.XObject, pdf.Name.Image
+                image.Filter, image.ColorSpace = pdf.Name.FlateDecode, pdf.Name.DeviceRGB
+                image.Width, image.Height, image.BitsPerComponent = w, h, 8
+                target.Resources = pdf.Dictionary(XObject=pdf.Dictionary(Im=image))
+                ops = f"q {width:.6f} 0 0 {height:.6f} 0 0 cm /Im Do Q".encode("ascii")
+                target.Contents = out.make_stream(ops)
+                checks.append((ops, size, sha256(rgb).digest()))
+                del rgb
+        out.save(pending)
+
+    with pdf.open(pending) as saved, closing(pdfium.PdfDocument(pending)) as rendered:
+        error = "Nepodařilo se ověřit obrazovou kopii."
+        if (len(saved.pages) != len(checks) or len(rendered) != len(checks)
+                or set(saved.Root.keys()) != {"/Type", "/Pages"}
+                or any(k in saved.trailer for k in ("/Info", "/Prev", "/Encrypt", "/XRefStm"))
+                or saved.check_pdf_syntax()):
+            raise TextError(error)
+        for i, (ops, size, checksum) in enumerate(checks):
+            page = saved.pages[i]
+            image = page.Resources.XObject.Im
+            if (page.Contents.read_bytes() != ops or (image.Width, image.Height) != size
+                    or sha256(image.read_bytes()).digest() != checksum
+                    or set(page.Resources.keys()) != {"/XObject"}
+                    or set(page.Resources.XObject.keys()) != {"/Im"}):
+                raise TextError(error)
+            with closing(rendered[i]) as check, closing(check.get_textpage()) as text:
+                if text.count_chars() or text.get_text_bounded():
+                    raise TextError(error)
