@@ -337,7 +337,7 @@ var win32Translations = map[uiMessage]uiTranslation{
 	"win32.redact.warn": {Czech:"Text v obrázcích se nevyhledává. Před sdílením zkontrolujte i obrázky.",English:"Text in images is not searched. Check the images before sharing."},
 	"win32.redact.save": {Czech:"Uložit znečitelněnou kopii…",English:"Save redacted copy…"},
 	"win32.redact.again": {Czech:"Na straně %d zůstane další výskyt textu nebo jeho části. Odstraní se jen výběr.",English:"Another occurrence of the text or part of it remains on page %d. Only the selection will be removed."},
-	"win32.redact.confirm": {Czech:"Odstranit jen vybraný text a uložit novou kopii? Ostatní text zůstane prohledávatelný a upravitelný. Metadata, přílohy a záložky se nepřenesou. Originál se nezmění.",English:"Remove only the selected text and save a new copy? Other text stays searchable and editable. Metadata, attachments and bookmarks will be omitted. The original stays unchanged."},
+	"win32.redact.confirm": {Czech:"Odstranit jen vybraný text a uložit novou kopii? Ostatní text zůstane prohledávatelný a upravitelný. Kopie nebude obsahovat značky pro čtečky obrazovky, metadata, přílohy ani záložky. Originál se nezmění.",English:"Remove only the selected text and save a new copy? Other text stays searchable and editable. Screen reader tags, metadata, attachments and bookmarks will be omitted. The original stays unchanged."},
 	"win32.redact.failed": {Czech:"Kopii se nepodařilo uložit.",English:"Could not save the copy."},
 	"win32.redact.done": {Czech:"Kopie je uložena. Před sdílením zkontrolujte výběr a další výskyty citlivých údajů.",English:"Copy saved. Check the selection and other occurrences of sensitive data before sharing."},
 	"win32.redact.close": {Czech:"Zavřít",English:"Close"},

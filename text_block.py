@@ -1013,6 +1013,53 @@ def _redaction_graphics_state(state):
     return result
 
 
+def _redaction_untag(ops):
+    """Keep paint and live text only. MCIDs would refer to the discarded structure tree."""
+    clean, ids, depth = [], set(), 0
+    for op in ops:
+        name = str(op.operator)
+        if name not in ("BMC", "BDC", "EMC"):
+            clean.append(op)
+            continue
+        args = op.operands
+        if name == "EMC":
+            if depth == 0 or len(args):
+                raise TextError("Chybné ukončení značky struktury.")
+            depth -= 1
+            continue
+        depth += 1
+        if name == "BMC":
+            if len(args) != 1 or args[0] != pdf.Name.Artifact:
+                raise TextError("Nepodporovaná značka obsahu.")
+            continue
+        if (len(args) != 2 or args[0] not in (pdf.Name.P, pdf.Name.Figure)
+                or not isinstance(args[1], pdf.Dictionary) or set(args[1].keys()) != {"/MCID"}):
+            raise TextError("Značka obsahuje další vlastnosti nebo náhradní text.")
+        ident = args[1].MCID
+        if type(ident) is not int or ident < 0 or ident in ids:
+            raise TextError("Neplatný nebo opakovaný identifikátor MCID.")
+        ids.add(ident)
+    if depth:
+        raise TextError("Neuzavřená značka struktury.")
+    return clean
+
+
+def _check_untagged_output(node, seen):
+    """Check page and Form streams again after serializing the new PDF."""
+    if node.objgen in seen:
+        return
+    seen.add(node.objgen)
+    obj = node.obj if isinstance(node, pdf.Page) else node
+    if (any(k in obj for k in ("/StructParents", "/StructParent", "/Metadata", "/ActualText", "/Alt"))
+            or "/Properties" in node.Resources
+            or any(str(op.operator) in ("BMC", "BDC", "EMC", "DP", "MP")
+                   for op in pdf.parse_content_stream(node))):
+        raise TextError("V kopii zůstaly neověřené značky obsahu.")
+    for _, child in node.Resources.get("/XObject", {}).items():
+        if child.get("/Subtype") == pdf.Name.Form:
+            _check_untagged_output(child, seen)
+
+
 def _redaction_content(page, document=None, out=None, parents=(), budget=None, ctm=(1, 0, 0, 1, 0, 0), bands=()):
     if budget is None:
         budget = [256]
@@ -1020,7 +1067,7 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None, c
     allowed = set("""Do gs q Q cm w J j M d i g G rg RG k K re m l h S s f F f* B B* b b* n W W*
                      BT ET Tf Tc Tw Tz TL Ts Td TD Tm T* Tj TJ ' " Tr""".split())
     names, depth, lines, last = set(), 0, 0, None
-    ops = pdf.parse_content_stream(page)
+    ops = _redaction_untag(pdf.parse_content_stream(page))
     visited, stack = set(), []
     for op in ops:
         if str(op.operator) == "q":
@@ -1055,14 +1102,15 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None, c
             raise TextError("Křivky mohou obsahovat obrysy písmen.")
         if name in ("cs", "CS") and (str(op.operands[0]) == "/Pattern" or "/Pattern" in page.Resources):
             raise TextError("Vzor výplně může obsahovat další objekty.")
-        if name in ("BMC", "BDC", "EMC"):
-            raise TextError("Značky struktury dokumentu nelze zatím bezpečně převzít.")
         if name not in allowed:
             raise TextError("Nepodporovaný obsah nebo skrytá textová vrstva.")
         args = op.operands
         if name == "gs":
             key = str(args[0])
-            state = _redaction_graphics_state(page.Resources.ExtGState[key])
+            try:
+                state = _redaction_graphics_state(page.Resources.ExtGState[key])
+            except TextError as exc:
+                raise TextError(f"{key} → {exc}") from exc
             if "/ExtGState" not in resources:
                 resources.ExtGState = pdf.Dictionary()
             resources.ExtGState[key] = state
@@ -1179,7 +1227,9 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
                 or any(k in saved.trailer for k in ("/Info", "/Prev", "/Encrypt", "/XRefStm"))
                 or saved.check_pdf_syntax()):
             raise TextError("Nelze ověřit strukturu nové kopie.")
+        checked = set()
         for pos, index in enumerate(order):
+            _check_untagged_output(saved.pages[pos], checked)
             angle = rotations[index-1]
             label = f"Strana {pos+1} – "
             with closing(original[index-1]) as before, closing(trial[index-1]) as expected, \

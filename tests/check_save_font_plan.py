@@ -236,7 +236,7 @@ class SaveFontPlan(TestCase):
                 _redaction_content(page)
             panel.write(b"/Fade gs")
             panel.Resources = D(ExtGState=D(Fade=D(ca=0.5)))
-            with self.assertRaisesRegex(TextError, "/Panel → Nepodporovaná průhlednost"):
+            with self.assertRaisesRegex(TextError, "/Panel → /Fade → Nepodporovaná průhlednost"):
                 _redaction_content(page)
 
     def test_redaction_image_placement(self):
@@ -288,6 +288,70 @@ class SaveFontPlan(TestCase):
             image.SMask.Width = 1
             with self.assertRaisesRegex(TextError, "Maska neodpovídá"):
                 _redaction_content(page)
+
+    def test_redaction_marked_content(self):
+        from text_edit import describe_text
+        from text_block import strip_selection
+        D, N = pdf.Dictionary, pdf.Name
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.MediaBox = [0, 0, 120, 90]
+            page.StructParents = 0
+            panel = doc.make_stream(b"/Artifact BMC 0.9 g 0 0 20 10 re f EMC")
+            panel.Subtype, panel.BBox, panel.Resources = N.Form, [0, 0, 20, 10], D()
+            page.Resources.XObject = D(Panel=panel)
+            page.Contents = doc.make_stream(
+                b"/Figure << /MCID 0 >> BDC /Panel Do EMC "
+                b"/P << /MCID 1 >> BDC BT /F 12 Tf 10 40 Td (AAAA) Tj ET EMC")
+            doc.Root.MarkInfo = D(Marked=True)
+            tree = doc.make_indirect(D(Type=N.StructTreeRoot))
+            tree.K = doc.make_indirect(D(Type=N.StructElem, S=N.P, P=tree, Pg=page.obj, K=1,
+                                         ActualText="PRIVATE-AAAA", Alt="PRIVATE-ALT"))
+            doc.Root.StructTreeRoot = tree
+            doc.save(self.path)
+        with pdf.open(self.path) as doc:
+            token = describe_text(doc.pages[0])["objects"][0]["block_token"]
+        req = dict(input=str(self.path), action="text_redaction_preview", view=dict(page=1),
+                   text_selection=[dict(token=token, glyphs=[1, 2])])
+        report = dispatch(req)["redaction"]
+        self.assertTrue(report["verified"] and report["extra"])
+        self.assertFalse(report["blocked"])
+        dest = self.path.with_name("untagged.pdf")
+        dispatch(dict(req, action="text_redaction_copy", output=str(dest),
+                      redaction_confirmed=True, redaction_plan=report["plan"]))
+        with pdf.open(dest) as doc:
+            page = doc.pages[0]
+            self.assertNotIn("/StructTreeRoot", doc.Root)
+            self.assertNotIn("/MarkInfo", doc.Root)
+            self.assertNotIn("/StructParents", page.obj)
+            for obj in doc.objects:
+                if isinstance(obj, (pdf.Stream, pdf.Dictionary)):
+                    self.assertNotIn("/ActualText", obj)
+                    self.assertNotIn("/Alt", obj)
+            for stream in (page.Contents, page.Resources.XObject.Panel):
+                self.assertNotRegex(stream.read_bytes(), b"MCID|BMC|BDC|EMC|AAAA|PRIVATE")
+            run = describe_text(page)["objects"][0]
+            self.assertTrue(run["editable"])
+            self.assertEqual(run["text"].replace(" ", ""), "AA")
+            ops, _, _ = strip_selection(doc, page, [dict(token=run["block_token"], glyphs=[0])])
+            page.Contents = doc.make_stream(pdf.unparse_content_stream(ops))
+            self.assertEqual(describe_text(page)["objects"][0]["text"].strip(), "A")
+
+    def test_redaction_unsafe_tags(self):
+        from text_block import _redaction_content, _check_untagged_output, TextError
+        with pdf.Pdf.new() as doc:
+            page = doc.add_blank_page()
+            for payload in (b"EMC", b"/Artifact BMC", b"/OC /Layer BDC EMC",
+                            b"/P << /MCID -1 >> BDC EMC", b"/Figure /Props BDC EMC",
+                            b"/P << /MCID 2 /ActualText (secret) >> BDC EMC",
+                            b"/P << /MCID 3 >> BDC EMC /P << /MCID 3 >> BDC EMC",
+                            b"/Figure << /MCID 0 /Alt (secret) >> BDC EMC"):
+                with self.subTest(payload=payload):
+                    page.Contents = doc.make_stream(payload)
+                    with self.assertRaises(TextError):
+                        _redaction_content(page)
+                    with self.assertRaises(TextError):
+                        _check_untagged_output(page, set())
 
     def test_redaction_copy(self):
         from text_edit import describe_text
