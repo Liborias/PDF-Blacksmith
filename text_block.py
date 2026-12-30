@@ -1076,6 +1076,8 @@ def _check_untagged_output(node, seen):
             or any(str(op.operator) in ("BMC", "BDC", "EMC", "DP", "MP")
                    for op in pdf.parse_content_stream(node))):
         raise TextError("V kopii zůstaly neověřené značky obsahu.")
+    for _, tile in node.Resources.get("/Pattern", {}).items():
+        _redaction_tile(tile, None)
     for _, child in node.Resources.get("/XObject", {}).items():
         if child.get("/Subtype") == pdf.Name.Form:
             _check_untagged_output(child, seen)
@@ -1132,6 +1134,44 @@ def _check_redaction_path(path, paint, ctm, stroke, bands):
                 raise TextError("Křivka nebo její tah může zasahovat do znečitelnění.")
 
 
+def _redaction_tile(tile, out):
+    """Rebuild a coloured image tile from verified operands and a single bitmap."""
+    if (not isinstance(tile, pdf.Stream)
+            or any(type(tile.get(k)) is not int for k in ("/PatternType", "/PaintType", "/TilingType"))
+            or tile.PatternType != 1
+            or tile.get("/PaintType") != 1 or tile.get("/TilingType") not in (1, 2, 3)
+            or any(k in tile for k in ("/F", "/OC", "/Ref"))):
+        raise TextError("Nepodporovaný typ vzoru.")
+
+    def numbers(values, count):
+        if len(values) != count or any(type(v) not in (int, Decimal) or not isfinite(v) for v in values):
+            raise TextError("Neplatná geometrie vzoru.")
+        return list(values)
+
+    box = numbers(tile.BBox, 4)
+    dx, dy = numbers([tile.XStep, tile.YStep], 2)
+    matrix = numbers(tile.get("/Matrix", [1, 0, 0, 1, 0, 0]), 6)
+    if (box[0] >= box[2] or box[1] >= box[3] or not dx or not dy
+            or matrix[0]*matrix[3] == matrix[1]*matrix[2]):
+        raise TextError("Neplatný rozměr, posun nebo transformace vzoru.")
+    ops = pdf.parse_content_stream(tile)
+    if ([str(op.operator) for op in ops] != ["q", "cm", "Do", "Q"]
+            or len(ops[0].operands) or len(ops[3].operands) or len(ops[2].operands) != 1
+            or not isinstance(ops[2].operands[0], pdf.Name)):
+        raise TextError("Vzor obsahuje další příkazy nebo text.")
+    a, b, c, d, _, _ = numbers(ops[1].operands, 6)
+    if a*d == b*c:
+        raise TextError("Neplatná transformace obrázku ve vzoru.")
+    key = str(ops[2].operands[0])
+    image = _redaction_bitmap(tile.Resources.XObject[key], out)
+    if out is not None:
+        resources = pdf.Dictionary(XObject=pdf.Dictionary())
+        resources.XObject[key] = image
+        return out.make_stream(pdf.unparse_content_stream(ops), Type=pdf.Name.Pattern, PatternType=1,
+                               PaintType=1, TilingType=int(tile.TilingType), BBox=box, Matrix=matrix,
+                               XStep=dx, YStep=dy, Resources=resources)
+
+
 def _redaction_content(page, document=None, out=None, parents=(), budget=None, ctm=(1, 0, 0, 1, 0, 0), bands=(),
                        stroke=(1., 0, 0, 10.)):
     if budget is None:
@@ -1142,6 +1182,7 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None, c
     names, path = set(), []
     ops = _redaction_untag(pdf.parse_content_stream(page))
     visited, stack = set(), []
+    pattern, tiles = None, set()
     arity = {"m": 2, "l": 2, "c": 6, "v": 4, "y": 4, "h": 0, "re": 4, "W": 0, "W*": 0}
     for op in ops:
         name = str(op.operator)
@@ -1156,14 +1197,20 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None, c
         if path:
             if name not in ("S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n"):
                 raise TextError("Nejednoznačná vektorová cesta.")
+            if pattern is not None and name in ("f", "F", "f*", "B", "B*", "b", "b*"):
+                if not pattern or len(path) != 1 or path[0][0] != "re":
+                    raise TextError("Vzor mimo ověřitelnou obdélníkovou výplň.")
+                x, y, w, h = path[0][1]
+                if _image_hits_selection(compose(ctm, (w, 0, 0, h, x, y)), bands):
+                    raise TextError(f"Vzor {pattern} zasahuje do znečitelnění.")
             _check_redaction_path(path, name, ctm, stroke, bands)
             path.clear()
         if name == "q":
-            stack.append((ctm, stroke))
+            stack.append((ctm, stroke, pattern))
         elif name == "Q":
             if not stack:
                 raise TextError("Neplatný grafický stav.")
-            ctm, stroke = stack.pop()
+            ctm, stroke, pattern = stack.pop()
         elif name == "cm":
             if len(args) != 6 or any(type(v) not in (int, Decimal) for v in args):
                 raise TextError("Neplatná transformace.")
@@ -1172,8 +1219,30 @@ def _redaction_content(page, document=None, out=None, parents=(), budget=None, c
             if len(args) != 1 or type(args[0]) not in (int, Decimal) or args[0] < 0:
                 raise TextError("Neplatná tloušťka čáry.")
             stroke = (float(args[0]), *stroke[1:])
-        if name in ("cs", "CS") and (str(op.operands[0]) == "/Pattern" or "/Pattern" in page.Resources):
-            raise TextError("Vzor výplně může obsahovat další objekty.")
+        if name == "cs" and len(args) == 1 and isinstance(args[0], pdf.Name) and args[0] == pdf.Name.Pattern:
+            pattern = ""
+            continue
+        if name == "scn":
+            if pattern is None or len(args) != 1 or not isinstance(args[0], pdf.Name):
+                raise TextError("Vzor má nepodporované nastavení barvy.")
+            pattern = str(args[0])
+            if pattern not in tiles:
+                try:
+                    tile = _redaction_tile(page.Resources.Pattern[pattern], out)
+                except TextError as exc:
+                    raise TextError(f"Vzor {pattern} → {exc}") from exc
+                except (KeyError, AttributeError, TypeError, ValueError, OSError, pdf.PdfError) as exc:
+                    raise TextError(f"Vzor {pattern} → Neplatná definice nebo zdroje.") from exc
+                tiles.add(pattern)
+                if out is not None:
+                    if "/Pattern" not in resources:
+                        resources.Pattern = pdf.Dictionary()
+                    resources.Pattern[pattern] = tile
+            continue
+        if name in ("g", "rg", "k"):
+            pattern = None
+        if pattern is not None and name in ("Do", "BT", "Tj", "TJ", "'", '"'):
+            raise TextError("Vzor může ovlivnit vnořený objekt nebo text.")
         if name not in allowed:
             raise TextError("Nepodporovaný obsah nebo skrytá textová vrstva.")
         if name in ("J", "j", "M"):

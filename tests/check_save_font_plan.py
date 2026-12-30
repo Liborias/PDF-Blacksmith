@@ -445,6 +445,56 @@ class SaveFontPlan(TestCase):
             with self.assertRaisesRegex(TextError, "/Path → Křivka"):
                 check(b"1 j 1 w /Path Do q 5 w /Path Do Q")
 
+    def test_redaction_image_tile(self):
+        from text_edit import describe_text
+        from text_block import _redaction_content, _check_untagged_output, TextError
+        D, N = pdf.Dictionary, pdf.Name
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.MediaBox = [0, 0, 120, 90]
+            pic = doc.make_stream(bytes([255, 0, 0, 0, 0, 255]), Subtype=N.Image,
+                                  Width=2, Height=1, ColorSpace=N.DeviceRGB, BitsPerComponent=8)
+            tile = doc.make_stream(b"q 8 0 0 4 0 0 cm /Pic Do Q", PatternType=1, PaintType=1,
+                                   TilingType=1, BBox=[0, 0, 8, 4], XStep=8, YStep=4,
+                                   Resources=D(XObject=D(Pic=pic, Unused=doc.make_stream(b"SECRET"))))
+            paint = b"q /Pattern cs /Tile scn 0 0 32 16 re f* Q"
+            panel = doc.make_stream(paint, Subtype=N.Form, BBox=[0, 0, 32, 16],
+                                    Resources=D(Pattern=D(Tile=tile)))
+            page.Resources.XObject = D(Panel=panel)
+            page.Resources.Pattern = D(Tile=tile)
+            page.Contents = doc.make_stream(paint+b" q 1 0 0 1 70 30 cm /Panel Do Q "
+                                            b"BT /F 12 Tf 10 70 Td (AAAA) Tj ET")
+            doc.save(self.path)
+        with pdf.open(self.path) as doc:
+            token = describe_text(doc.pages[0])["objects"][0]["block_token"]
+        req = dict(input=str(self.path), action="text_redaction_preview", view=dict(page=1),
+                   text_selection=[dict(token=token, glyphs=[1, 2])])
+        report = dispatch(req)["redaction"]
+        self.assertFalse(report["blocked"])
+        dest = self.path.with_name("tile-copy.pdf")
+        dispatch(dict(req, action="text_redaction_copy", output=str(dest),
+                      redaction_confirmed=True, redaction_plan=report["plan"]))
+        with pdf.open(dest) as doc:
+            page = doc.pages[0]
+            for node in (page, page.Resources.XObject.Panel):
+                tile = node.Resources.Pattern.Tile
+                self.assertEqual((tile.XStep, tile.YStep), (8, 4))
+                self.assertEqual(set(tile.Resources.XObject.keys()), {"/Pic"})
+                self.assertEqual(tile.Resources.XObject.Pic.read_bytes(), bytes([255, 0, 0, 0, 0, 255]))
+            self.assertTrue(describe_text(page)["objects"][0]["editable"])
+            for band in ((1, 1, 2, 2), (80, 31, 82, 35)):
+                with self.assertRaisesRegex(TextError, "zasahuje"):
+                    _redaction_content(page, bands=[band])
+            tile.XStep = 0
+            with self.assertRaisesRegex(TextError, "rozměr"):
+                _redaction_content(page)
+            tile.XStep = 8
+            tile.write(b"q 8 0 0 4 0 0 cm /Pic Do Q BT (SECRET) Tj ET")
+            with self.assertRaisesRegex(TextError, "další příkazy"):
+                _redaction_content(page)
+            with self.assertRaises(TextError):
+                _check_untagged_output(page, set())
+
     def test_redaction_copy(self):
         from text_edit import describe_text
         import pypdfium2 as pdfium
