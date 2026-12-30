@@ -24,6 +24,7 @@ type faceUsage struct {
 type faceTarget struct { Key, Name, File string }
 
 type fontSwapReport struct {
+	PlanID string `json:"plan_id"`
 	Sources []faceUsage
 	Targets []faceTarget
 	Selected faceUsage
@@ -175,9 +176,21 @@ func (a *app) receiveFaceCheck(serial uintptr) {
 	invalidate(p.hwnd)
 	for _, f := range p.faces {
 		if f.key==s.target && r.Selected.Name==s.source {
-			flags := uintptr(0x30)
-			if r.Ready { flags=0x40 }
-			notice(a.window,r.report(a.uiLocale,f.label),flags)
+			summary := r.report(a.uiLocale,f.label)
+			if !r.Ready || a.readOnly || r.PlanID=="" {
+				notice(a.window,summary,0x30)
+				return
+			}
+			if notice(a.window,summary+"\r\n\r\n"+a.uiText("win32.swap.confirm"),0x124)!=6 { return }
+			if a.fontPicker!=p || p.swap!=s || !s.current(a) || a.readOnly {
+				notice(a.window,a.uiText("win32.swap.invalid"),0x30)
+				return
+			}
+			req := a.view.request("text_edit")
+			req.SwapSource,req.SwapTarget,req.SwapOrder,req.SwapPlanID = s.source,s.target,s.order,r.PlanID
+			req.View.Page = s.order[0]
+			a.closeFontPicker(-1)
+			a.runDocumentDraft(req,a.uiText("win32.swap.running"),a.textTool.report)
 			return
 		}
 	}

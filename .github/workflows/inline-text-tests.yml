@@ -24,7 +24,6 @@ jobs:
       - name: Test native RichEdit without packaging the application
         run: |
           python -c "from zipfile import ZipFile; ZipFile('runtime.zip','w').close()"
-          git grep -n -E 'func .*runDocumentDraft|func .*applyDocumentDraft|func .*undoDocumentDraft' -- '*.go'
           go test -count=1 -v -run '^Test(Inline|GroupShortcut)' .
       - name: Test font replacement in the Windows workspace
         env:

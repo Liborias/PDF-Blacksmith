@@ -165,6 +165,60 @@ class SaveFontPlan(TestCase):
             self.assertFalse(report["incomplete"])
             self.assertEqual(report["sources"], [dict(name="Demo-Bold", count=4, pages=[2,3])])
 
+    def swap_request(self):
+        check = dict(action="font_replacement_check", input=str(self.path))
+        target = dispatch(check)["swap"]["targets"][0]["key"]
+        check.update(swap_target=target, swap_source="Demo-Bold", swap_order=[1])
+        report = dispatch(check)["swap"]
+        self.assertTrue(report["ready"], report)
+        return dict(check, action="text_edit", page_local=True, swap_plan_id=report["plan_id"],
+                    output=str(self.path.with_name("swapped.pdf")))
+
+    def test_swap_reopen_shared_form(self):
+        self.fixture(cid=True)
+        self.add(style="Italic", width=650)
+        with pdf.open(self.path) as doc:
+            p = doc.pages[0]
+            form = doc.make_stream(b"0 1 1 0 k BT /F 12 Tf .73 0 .1 1 52 700 Tm <0002> Tj ET")
+            form.Subtype = pdf.Name.Form
+            form.BBox = [0,0,600,800]
+            form.Resources = p.Resources
+            p.Resources = pdf.Dictionary(XObject=pdf.Dictionary(X=form))
+            p.Contents = doc.make_stream(b"/X Do q 1 0 0 1 0 -24 cm /X Do Q")
+            other = doc.add_blank_page()
+            other.Resources, other.Contents = p.Resources, p.Contents
+            path = self.path.with_name("two.pdf")
+            doc.save(path)
+        self.path = path
+        original = path.read_bytes()
+        req = self.swap_request()
+        self.assertEqual(dispatch(req)["changed_pages"], [1])
+        with pdf.open(req["output"]) as result:
+            first, second = [p.Resources.XObject.X for p in result.pages]
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            self.assertEqual(str(first.Resources.Font.F.BaseFont), "/Demo-Italic")
+            self.assertEqual(str(second.Resources.Font.F.BaseFont), "/ABCDEF+Demo-Bold")
+            self.assertEqual(first.Resources.Font.F.DescendantFonts[0].DW, 500)
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_swap_rejects_stale_input_and_failed_verification(self):
+        self.add(style="Italic")
+        req = self.swap_request()
+        before = self.path.read_bytes()
+        with patch("save_font_subset.verify_swap_positions", side_effect=ValueError):
+            with self.assertRaises(UserError):
+                dispatch(req)
+        self.assertFalse(Path(req["output"]).exists())
+        self.assertEqual(self.path.read_bytes(), before)
+        self.fixture(width=530)
+        with self.assertRaises(UserError):
+            dispatch(req)
+        req = self.swap_request()
+        self.catalog[0][1].write_bytes(program(style="Italic", shape=220))
+        with self.assertRaises(UserError):
+            dispatch(req)
+        self.assertFalse(Path(req["output"]).exists())
+
     def test_subset(self):
         before = self.path.read_bytes()
         result = self.check("subset")

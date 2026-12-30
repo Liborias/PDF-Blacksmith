@@ -28,6 +28,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+	SwapPlanID string `json:"swap_plan_id,omitempty"`
 	SwapSource string `json:"swap_source,omitempty"`
 	SwapTarget string `json:"swap_target,omitempty"`
 	SwapOrder []int `json:"swap_order,omitempty"`

@@ -234,3 +234,122 @@ def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *
     for (expected_digest, _), path in sources.items():
         require(digest(path) == expected_digest, "source_changed")
     return checksum
+
+
+def replace_page_faces(document, data):
+    """Clone only paths to painted resources. Shared forms outside the edit stay intact."""
+    from copy import copy
+    from text_edit import code_size, source_widths
+
+    program = complete_program(data["path"], data["identity"])
+    tt, info, _ = load_face(program)
+    base = pdf.Name("/" + info["postscript"])
+    stream = document.make_stream(program, Length1=len(program))
+    scale = 1000 / tt["head"].unitsPerEm
+    head, hhea = tt["head"], tt["hhea"]
+    angle = float(tt["post"].italicAngle) if "post" in tt else 0
+    descriptor = document.make_indirect(pdf.Dictionary(
+        Type=pdf.Name.FontDescriptor, FontName=base, Flags=32 | (64 if angle else 0),
+        FontBBox=pdf.Array(round(v*scale) for v in (head.xMin, head.yMin, head.xMax, head.yMax)),
+        Ascent=round(hhea.ascent*scale), Descent=round(hhea.descent*scale),
+        CapHeight=round(getattr(tt["OS/2"], "sCapHeight", hhea.ascent)*scale),
+        ItalicAngle=angle, StemV=85, FontFile2=stream))
+    tree = {}
+    for (number, path, tag), codes in data["locations"].items():
+        node = tree.setdefault(number, {})
+        for key in path:
+            node = node.setdefault("children", {}).setdefault(key, {})
+        node.setdefault("fonts", {})[tag] = codes
+
+    def rewrite_resources(resources, node):
+        result = pdf.Dictionary(resources)
+        if "children" in node:
+            forms = pdf.Dictionary(resources.XObject)
+            for tag, child in node["children"].items():
+                original = forms[tag]
+                require("/Resources" in original and "/StructParent" not in original and
+                        "/StructParents" not in original, "shared_form")
+                form = copy(original)
+                form.Resources = rewrite_resources(original.Resources, child)
+                forms[tag] = form
+            result.XObject = forms
+        if "fonts" in node:
+            fonts = pdf.Dictionary(resources.Font)
+            for tag, codes in node["fonts"].items():
+                font = pdf.Dictionary(fonts[tag])
+                step = code_size(font)
+                require(step in (1, 2) and codes and
+                        len(source_widths(font, step, codes)) == len(codes), "widths")
+                # Keep the original /W or /Widths, text matrices and TJ arrays.
+                # CID assignments are private to each original encoding.
+                face = pdf.Dictionary(font.DescendantFonts[0]) if step == 2 else font
+                if step == 2:
+                    require(face.Subtype in (pdf.Name.CIDFontType2, pdf.Name.CIDFontType0), "cid")
+                    gids = bytearray(2*(max(codes)+1))
+                    for code, text in codes.items():
+                        gids[2*code:2*code+2] = data["gids"][text].to_bytes(2, "big")
+                    face.Subtype = pdf.Name.CIDFontType2
+                    face.CIDToGIDMap = document.make_stream(bytes(gids))
+                    face.PBBaseCMap = True
+                else:
+                    require(font.Subtype == pdf.Name.TrueType and
+                            font.Encoding == pdf.Name.WinAnsiEncoding, "encoding")
+                face.FontDescriptor = descriptor
+                font.BaseFont = face.BaseFont = base
+                if step == 2:
+                    font.DescendantFonts = [document.make_indirect(face)]
+                fonts[tag] = document.make_indirect(font)
+            result.Font = fonts
+        return result
+
+    require(tree, "no_changes")
+    for number, node in tree.items():
+        page = document.pages[number-1]
+        page.obj.Resources = rewrite_resources(page.resources, node)
+    return sorted(tree), sha256(program).digest()
+
+
+def verify_page_faces(written, data, expected, order=None):
+    """Check every targeted path in the reopened output, including shared XObjects."""
+    checked = set()
+    for (number, path, tag), codes in data["locations"].items():
+        page = written.pages[(order.index(number) if order else number-1)]
+        resources = page.resources
+        for key in path:
+            resources = resources.XObject[key].Resources
+        font = resources.Font[tag]
+        require(str(font.BaseFont) == "/"+data["identity"]["name"], "name")
+        face = font
+        if font.Subtype == pdf.Name.Type0:
+            face = font.DescendantFonts[0]
+            gids = face.CIDToGIDMap.read_bytes()
+            for code, text in codes.items():
+                require(int.from_bytes(gids[2*code:2*code+2], "big") == data["gids"][text], "mapping")
+        blob = face.FontDescriptor.FontFile2
+        if blob.objgen not in checked:
+            require(sha256(blob.read_bytes()).digest() == expected, "program")
+            checked.add(blob.objgen)
+
+
+def verify_swap_positions(source, pending, pages, password):
+    """Reject silent character substitution or movement before publishing a draft."""
+    from contextlib import closing
+    from ctypes import byref, c_double
+    from itertools import zip_longest
+    from pypdfium2 import raw
+
+    def positions(layer):
+        x, y = c_double(), c_double()
+        for i in range(layer.count_chars()):
+            if raw.FPDFText_IsGenerated(layer, i) == 1:
+                continue
+            require(raw.FPDFText_GetCharOrigin(layer, i, byref(x), byref(y)), "origin")
+            yield raw.FPDFText_GetUnicode(layer, i), x.value, y.value
+
+    with PdfDocument(source, password=password) as before, PdfDocument(pending, password=password) as after:
+        for number in pages:
+            with closing(before[number-1]) as a, closing(after[number-1]) as b:
+                with closing(a.get_textpage()) as left, closing(b.get_textpage()) as right:
+                    for x, y in zip_longest(positions(left), positions(right)):
+                        require(x and y and x[0] == y[0] and abs(x[1]-y[1]) <= .001
+                                and abs(x[2]-y[2]) <= .001, "text_moved")

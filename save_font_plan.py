@@ -267,7 +267,7 @@ def bind_plan(result, digest):
     return result
 
 
-def replacement_check(document, source="", target="", order=None):
+def replacement_check(document, source="", target="", order=None, *, write_data=None):
     """Page content only. No font or PDF objects are modified by this check."""
     if order is not None:
         require(isinstance(order, list) and 0 < len(order) <= 100000 and
@@ -275,7 +275,8 @@ def replacement_check(document, source="", target="", order=None):
     sources, decoders, chars = {}, {}, set()
     unknown = False
 
-    def occurrence(row, font, value, page):
+    locations = {}
+    def occurrence(row, font, value, page, path, tag):
         nonlocal unknown
         parts = [bytes(x) for x in (value if isinstance(value, pdf.Array) else [value])
                  if isinstance(x, pdf.String) and len(bytes(x))]
@@ -292,6 +293,9 @@ def replacement_check(document, source="", target="", order=None):
         if not step:
             unknown = True
             return
+        if step == 1 and (font.Subtype != pdf.Name.TrueType or
+                          font.get("/Encoding") != pdf.Name.WinAnsiEncoding):
+            unknown = True
         if id(row) not in decoders:
             decoders[id(row)] = unicode_codes(font)
         mapping = decoders[id(row)]
@@ -306,7 +310,13 @@ def replacement_check(document, source="", target="", order=None):
                 if not text or "\ufffd" in text or not text.isprintable() and text != "\xa0":
                     unknown = True
                 else:
+                    if step == 1 and code.decode("cp1252", "replace") != text:
+                        unknown = True
                     chars.add(text)
+                    if write_data is not None:
+                        physical_page = order[page-1] if order else page
+                        codes = locations.setdefault((physical_page, path, tag), {})
+                        codes[int.from_bytes(code, "big")] = text
 
     _, warnings = scan_fonts(document, occurrence=occurrence, order=order)
     for item in sources.values():
@@ -330,13 +340,27 @@ def replacement_check(document, source="", target="", order=None):
     tt, info, identity = physical(targets[target])
     cmap = tt.getBestCmap() or {}
 
-    def supported(value):
+    def glyph_id(value):
         # One encoded PDF character needs one actual glyph, even for ligatures.
         slots = [ord(value)] if len(value) == 1 else {"fi": [0xfb01], "fl": [0xfb02]}.get(value, [])
-        return any(slot in cmap and 0 < tt.getGlyphID(cmap[slot]) < info["glyphs"] for slot in slots)
+        return next((tt.getGlyphID(cmap[slot]) for slot in slots
+                     if slot in cmap and 0 < tt.getGlyphID(cmap[slot]) < info["glyphs"]), 0)
 
-    missing = sorted(x for x in chars if not supported(x))
+    missing = sorted(x for x in chars if not glyph_id(x))
+    if write_data is not None:
+        write_data.update(locations=locations, gids={x: glyph_id(x) for x in chars},
+                          identity=identity, path=targets[target][1])
     reasons = restrictions(info["version"], info["flags"], subset=False, editable=True)
     return dict(selected=sources[source], required=len(chars), missing=missing, unknown=unknown,
                 incomplete=incomplete, reasons=reasons, digest=identity["sha256"],
                 ready=bool(chars) and not (missing or unknown or incomplete or reasons))
+
+
+def swap_plan(document, digest, request, *, write_data=None):
+    source, target, order = (request.get(k) for k in ("swap_source", "swap_target", "swap_order"))
+    require(isinstance(source, str) and 0 < len(source) <= 255 and
+            isinstance(target, str) and len(target) == 64, "selection")
+    result = replacement_check(document, source, target, order, write_data=write_data)
+    result["target"] = target
+    result["order"] = order
+    return bind_plan(result, digest)

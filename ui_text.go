@@ -303,6 +303,8 @@ var win32Translations = map[uiMessage]uiTranslation{
 	"win32.font.restricted": {Czech: "PDF · omezené vložení", English: "PDF · restricted embedding"},
 	"win32.font.unavailable": {Czech: "PDF · náhled nedostupný", English: "PDF · preview unavailable"},
 	"win32.font.invalid": {Czech: "Katalog písem dokumentu nelze ověřit.", English: "The document font catalog could not be verified."},
+	"win32.swap.confirm": {Czech: "Nahradit tento řez v textu všech uvedených stran? Změnu lze vrátit pomocí Ctrl+Z.", English: "Replace this face in the text of all listed pages? Press Ctrl+Z to undo."},
+	"win32.swap.running": {Czech: "Nahrazuji písmo v pracovní kopii…", English: "Replacing the font in the working copy…"},
 	"win32.swap.start": {Czech: "Náhrada v dokumentu…   Ctrl+R", English: "Replace in document…   Ctrl+R"},
 	"win32.swap.back": {Czech: "‹ Zpět   Ctrl+R", English: "‹ Back   Ctrl+R"},
 	"win32.swap.source": {Czech: "1. Vyberte původní řez", English: "1. Select the original face"},

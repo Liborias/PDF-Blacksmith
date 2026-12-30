@@ -69,7 +69,9 @@ func (a *app) runDamagedDraft(req request, status string, report uintptr, damage
 		a.report("Pracovní PDF se nepodařilo vytvořit.\n" + err.Error())
 		return
 	}
-	if a.view.hasPageEdits() {
+	if req.SwapPlanID != "" {
+		req.PageLocal = true
+	} else if a.view.hasPageEdits() {
 		a.view.includeEdits(&req)
 	} else {
 		req.PageLocal = req.Action == "text_edit" || req.Action == "object_edit" || req.Action == "ocr"
@@ -133,6 +135,10 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 			after: layerMemberLocation{group: destination, token: data.OrderMemberToken, tokens: data.OrderMemberTokens},
 		}
 	}
+	if req.SwapPlanID != "" {
+		count = len(v.sizes)
+		if !req.PageLocal || data.Pages != count || len(data.ChangedPages)==0 { return false }
+	}
 	if req.PageLocal && data.Pages == count && len(data.ChangedPages) != 0 {
 		for _, page := range data.ChangedPages {
 			if page < 1 || page > len(v.sizes) {
@@ -144,7 +150,9 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		// Optional partial geometry is checked against the unchanged reader dimensions.
 		next.geometry = refreshReaderGeometry(base.geometry, base.sizes, data.ChangedPages, data.ChangedPageGeometry)
 		next.draft, next.draftInfo = req.Output, info
-		next.workingPages = v.remapWorkingPages(data.ChangedPages, data.WorkingRemap)
+		if req.SwapPlanID == "" {
+			next.workingPages = v.remapWorkingPages(data.ChangedPages, data.WorkingRemap)
+		}
 		visuallyUnchanged := req.Action == "ocr" || (req.ObjectEdit != nil &&
 			(req.ObjectEdit.Operation == "rename_object_group" || req.ObjectEdit.Operation == "extract_group_member" ||
 			req.ObjectEdit.Operation == "insert_group_member"))

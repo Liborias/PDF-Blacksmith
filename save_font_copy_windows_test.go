@@ -161,4 +161,20 @@ func checkSwapPicker(t *testing.T, a *app, path, engine string) {
 	if !report.Ready || report.Required!=1 || report.Selected.Count!=1 { t.Fatalf("%+v",report) }
 	sendMessage.Call(p.hwnd,0x201,0,uintptr(p.height-5)<<16)
 	if s.source!="" || choice.index!=before { t.Fatal("changed inline face") }
+	a.closeFontPicker(-1)
+	v:=a.view
+	req.Input=v.draft
+	report=run().View.Swap
+	if !report.Ready || report.PlanID=="" { t.Fatal("missing confirmation plan") }
+	req.SwapPlanID,req.Action,req.PageLocal=report.PlanID,"text_edit",true
+	req.Output=filepath.Join(t.TempDir(),"swap.pdf")
+	res:=executeEngineOperation(ctx,exec.CommandContext(ctx,"python",engine),req,nil)
+	old:=v.draft
+	if res.Status!="ok" || !a.applyDocumentDraft(req,res) { t.Fatal("apply replacement",res) }
+	if v.draft!=req.Output || len(v.history)!=1 || v.rotations[0]!=90 { t.Fatal("draft history") }
+	v.undo()
+	if v.draft!=old || v.rotations[0]!=90 || len(a.activeTab.redo)!=1 { t.Fatal("undo replacement") }
+	a.redoDocument()
+	if v.draft!=req.Output { t.Fatal("redo replacement") }
+	v.undo()
 }

@@ -996,6 +996,44 @@ def apply_text_block(pdf, page, edits, models):
     return edit_block(pdf, page, edits, models)
 
 
+def swap_document_face(src, request):
+    from save_font_plan import swap_plan, require
+    from save_font_subset import digest, replace_page_faces, verify_page_faces, verify_swap_positions
+    password = request.get("pdf_password", "")
+    if (not request.get("output") or request.get("overwrite") or request.get("replace_source")
+            or request.get("text_edit") or not is_page_local(request, False)):
+        raise UserError("Náhrada vyžaduje novou pracovní kopii.")
+    state = src.stat()
+    checksum = digest(src)
+    try:
+        with output_file(src, request) as pending:
+            with open_pdf(src, password) as doc:
+                # The editor retains pending page order, rotations and bookmarks.
+                # Only font resources change in this physical revision.
+                document_order({"order": request.get("swap_order", list(range(1, len(doc.pages)+1)))}, len(doc.pages))
+                if list(signature_fields(doc)) or "/Perms" in doc.Root:
+                    raise UserError("Hromadná náhrada v podepsaném PDF není podporována.")
+                data = {}
+                check = swap_plan(doc, checksum, request, write_data=data)
+                if not check["ready"] or check["plan_id"] != request.get("swap_plan_id"):
+                    raise UserError("Dokument nebo písmo se změnilo. Zopakujte kontrolu náhrady.")
+                changed, expected = replace_page_faces(doc, data)
+                clear_pdfx_claim(doc)
+                doc.save(pending, encryption=doc.is_encrypted, fix_metadata_version=False)
+                with open_pdf(pending, password) as written:
+                    require(len(written.pages) == len(doc.pages), "pages")
+                    verify_page_faces(written, data, expected)
+                verify_swap_positions(src, pending, changed, password)
+                result = describe_edit(doc, request, changed, False, pending=pending)
+            if not same_file_state(state, src.stat()) or digest(src) != checksum:
+                raise UserError("Dokument se během náhrady změnil.")
+    except UserError:
+        raise
+    except Exception as exc:
+        raise UserError("Náhradu nelze bezpečně dokončit. Dokument zůstal beze změn.") from exc
+    return {**result, "message": f"Písmo bylo nahrazeno. Počet upravených stran: {len(changed)}."}
+
+
 def edit_text_document(src, request):
     from text_edit import TextError, describe_text, replace_runs
     from working_view import capture_working_targets, remap_working_targets
@@ -2066,8 +2104,11 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
+    if request["action"] == "text_edit" and any(k.startswith("swap_") for k in request):
+        return swap_document_face(src, request)
     if request["action"] == "font_replacement_check":
-        from save_font_plan import replacement_check
+        from save_font_plan import replacement_check, swap_plan
+        from save_font_subset import digest
         source, target = request.get("swap_source", ""), request.get("swap_target", "")
         if (request.get("output") or request.get("output_dir") or
                 not isinstance(source, str) or not isinstance(target, str) or
@@ -2075,7 +2116,13 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
             raise UserError("Neplatná kontrola náhrady písma.")
         with open_pdf(src, request.get("pdf_password", "")) as document:
             try:
-                return {"swap": replacement_check(document, source, target, request.get("swap_order"))}
+                if not source:
+                    return {"swap": replacement_check(document, order=request.get("swap_order"))}
+                checksum = digest(src)
+                report = swap_plan(document, checksum, request)
+                if digest(src) != checksum:
+                    raise UserError("Dokument se změnil.")
+                return {"swap": report}
             except Exception as exc:
                 raise UserError("Náhradu písma se nepodařilo ověřit.") from exc
     if request["action"] == "document_font_faces":
