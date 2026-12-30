@@ -29,6 +29,9 @@ var runtimeVersion = sync.OnceValue(func() string {
 
 type request struct {
 	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
+	SwapPreview int `json:"swap_preview,omitempty"`
+	SwapAnchor *textPoint `json:"swap_anchor,omitempty"`
+	SwapRotation int `json:"swap_rotation,omitempty"`
 	SwapPlanID string `json:"swap_plan_id,omitempty"`
 	SwapSource string `json:"swap_source,omitempty"`
 	SwapPriority string `json:"swap_priority,omitempty"`

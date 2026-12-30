@@ -355,3 +355,152 @@ def verify_swap_positions(source, pending, pages, password):
                     for x, y in zip_longest(positions(left), positions(right)):
                         require(x and y and x[0] == y[0] and abs(x[1]-y[1]) <= .001
                                 and abs(x[2]-y[2]) <= .001, "text_moved")
+
+
+def overlap_growth(old_a, old_b, new_a, new_b):
+    """Tight glyph bounds can intersect without ink touching, e.g. AV."""
+    def area(a, b):
+        return max(0, min(a[2], b[2])-max(a[0], b[0])) * max(0, min(a[3], b[3])-max(a[1], b[1]))
+    return area(new_a, new_b)-area(old_a, old_b) > max(.04, .025*min(area(new_a,new_a), area(new_b,new_b)))
+
+
+def preview_lines(before, after, source, target):
+    import ctypes as c
+    import re
+    from contextlib import closing
+    from pypdfium2 import raw
+
+    def glyphs(text):
+        buf = c.create_string_buffer(512)
+        require(text.count_chars() <= 150000, "preview_limit")
+        for index in range(text.count_chars()):
+            if raw.FPDFText_IsGenerated(text, index) == 1:
+                continue
+            value = raw.FPDFText_GetUnicode(text, index)
+            length = raw.FPDFText_GetFontInfo(text, index, buf, len(buf), None)
+            name = re.sub(r"^[A-Z]{6}\+", "", buf.value.decode("utf8", "replace")) if 0 < length <= len(buf) else ""
+            yield value, name, text.get_charbox(index), raw.FPDFText_GetCharAngle(text, index)
+
+    with closing(before.get_textpage()) as left, closing(after.get_textpage()) as right:
+        old, new = list(glyphs(left)), list(glyphs(right))
+    require(len(old)==len(new), "preview_text")
+    lines, line = [], []
+    for (code, name, a, angle), (other, replacement, b, _) in zip(old, new):
+        require(code==other, "preview_text")
+        if chr(code).isspace():
+            continue
+        if not all(isfinite(x) for x in (*a, *b, angle)):
+            continue
+        vertical = round(angle*2/3.14159265359)%2
+        if line:
+            prev, _, _, axis = line[-1]
+            k = 1-vertical
+            height = max(a[k+2]-a[k], prev[k+2]-prev[k], 1)
+            gap = max(a[vertical]-prev[vertical+2], prev[vertical]-a[vertical+2])
+            if vertical!=axis or abs((a[k]+a[k+2])-(prev[k]+prev[k+2]))>1.3*height or gap>2*height:
+                line = []
+        if not line:
+            lines.append(line)
+        line.append((a, b, name==source and replacement==target, vertical))
+    for line in lines:
+        affected = [i for i,g in enumerate(line) if g[2]]
+        if not affected:
+            continue
+        hits = [i for i in range(1,len(line)) if (line[i-1][2] or line[i][2]) and
+                overlap_growth(*[line[j][k] for k in (0,1) for j in (i-1,i)])]
+        yield line, affected, hits
+
+
+def swap_preview(src, document, data, report, request):
+    """Only the disposable preflight document is edited. No draft or destination is opened."""
+    from contextlib import closing
+    from base64 import b64encode
+    from ctypes import byref, c_int
+    from pypdfium2 import raw
+    import pypdfium2 as pdfium
+    from reader_render import paint_screen
+
+    order = request["swap_order"]
+    page = request["swap_preview"]
+    require(type(page) is int and 1 <= page <= len(order), "page")
+    if page not in report["selected"]["pages"]:
+        page = report["selected"]["pages"][0]
+    number = order[page-1]
+    anchor = request.get("swap_anchor") if page==request["swap_preview"] else None
+    rotation = request.get("swap_rotation", 0) if page==request["swap_preview"] else 0
+    require(rotation in (0,90,180,270), "rotation")
+    changed, expected = replace_page_faces(document, data)
+    require(number in changed, "preview_page")
+    buffer = BytesIO()
+    document.save(buffer)
+    buffer.seek(0)
+    with pdf.open(buffer) as check:
+        verify_page_faces(check, data, expected)
+    buffer.seek(0)
+    with PdfDocument(src, password=request.get("pdf_password") or None) as original, PdfDocument(buffer) as edited, \
+            closing(original[number-1]) as before, closing(edited[number-1]) as after:
+        width, height = before.get_size()
+        require((width,height)==after.get_size() and 0<width<100000 and 0<height<100000, "geometry")
+        if rotation%180:
+            width, height = height, width
+        def screen(x,y):
+            u,v = c_int(),c_int()
+            require(raw.FPDF_PageToDevice(before,0,0,round(width*10),round(height*10),rotation//90,
+                                          x,y,byref(u),byref(v)), "position")
+            return u.value/10,v.value/10
+        def bounds(box):
+            x,y = screen(*box[:2])
+            u,v = screen(*box[2:])
+            return min(x,u),min(y,v),max(x,u),max(y,v)
+        candidates = []
+        for line, affected, hits in preview_lines(before, after, request["swap_source"], data["identity"]["name"]):
+            boxes = [bounds(g[0]) for g in line]
+            def distance(i):
+                if anchor is None:
+                    return 0
+                x,y,u,v = boxes[i]
+                return ((x+u)/2-anchor[0]*width)**2 + ((y+v)/2-anchor[1]*height)**2
+            nearest = min(affected,key=distance)
+            candidates.append((distance(nearest),line,boxes,affected,hits,nearest))
+        require(candidates,"preview_empty")
+        closest = min(candidates,key=lambda x:x[0]) if anchor is not None else None
+        candidates.sort(key=lambda c:(c is not closest,-len(c[4]),-len(c[3])))
+        results = []
+        for candidate in candidates[:5]:
+            _,line,boxes,affected,hits,nearest = candidate
+            focus = nearest if candidate is closest else hits[0] if hits else affected[len(affected)//2]
+            x,y,u,v = boxes[focus]
+            vertical = bool(line[focus][3]) != bool((rotation+before.get_rotation())%180)
+            w,h = (148,1200) if vertical else (1200,148)
+            left,top = min(b[0] for b in boxes),min(b[1] for b in boxes)
+            right,bottom = max(b[2] for b in boxes),max(b[3] for b in boxes)
+            scale = min(16, 86/max(1,right-left if vertical else bottom-top))
+            if (bottom-top if vertical else right-left)*scale < 1450:
+                scale = min(scale,1120/max(1,bottom-top if vertical else right-left))
+                cx,cy = (left+right)/2,(top+bottom)/2
+            else:
+                cx,cy = (x+u)/2,(y+v)/2
+            angle = rotation
+            full_w, full_h = width, height
+            if vertical:
+                # The same quarter turn is applied to both samples.
+                cx,cy = height-cy,cx
+                full_w, full_h = height,width
+                w,h = h,w
+                angle = (rotation+90)%360
+            rect = (round(cx*scale-w/2),round(cy*scale-h/2),w,h)
+            size = max(1,round(full_w*scale)),max(1,round(full_h*scale))
+            marks = []
+            for i in hits:
+                a,b = (bounds(line[j][1]) for j in (i-1,i))
+                pos = (height-(max(a[1],b[1])+min(a[3],b[3]))/2 if vertical else
+                       (max(a[0],b[0])+min(a[2],b[2]))/2)
+                offset = round(pos*scale)-rect[0]
+                if 0 <= offset < w:
+                    marks.append(offset)
+            def render(doc,p):
+                pixels = paint_screen(pdfium,doc,p,rect,size,angle)
+                return b64encode(pixels).decode("ascii")
+            results.append(dict(width=w,height=h,before=render(original,before),after=render(edited,after),
+                                overlaps=len(hits),marks=marks))
+        return dict(page=page, samples=results, overlaps=sum(len(c[4]) for c in candidates))

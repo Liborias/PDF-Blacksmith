@@ -91,3 +91,30 @@ func TestWin32SaveFontEngine(t *testing.T) {
 	report := res.View.FontInventory
 	if len(report.Fonts)!=1 || !report.Fonts[0].Used || !strings.Contains(report.summary(uiCzech),"Helvetica") { t.Fatal(report) }
 }
+
+func TestSaveFontPreviewDialog(t *testing.T) {
+ owner:=newTestRichEdit(t)
+ pixels:=make([]byte,1200*148*4)
+ sample:=swapSample{Width:1200,Height:148,Before:pixels,After:pixels,Marks:[]int{22},Overlaps:1}
+ for _,answer:=range []uintptr{2,swapApply}{
+  d:=swapPreviewDialog{locale:uiCzech,summary:"Demo",preview:&swapPreview{Page:3,Overlaps:2,Samples:[]swapSample{sample,sample}}}
+  var advanced,painted bool
+  callback:=syscall.NewCallback(func(h,m,w,p uintptr)uintptr{
+   result:=swapPreviewMessage(h,m,w,p)
+   if m==0x2b && w==swapResult {painted=result==1}
+   if m==0x110{
+    sendMessage.Call(h,wmCommand,swapNext,0)
+    advanced=d.index==1
+    sendMessage.Call(h,wmCommand,swapPrev,0)
+    user32.NewProc("ShowWindow").Call(h,5)
+    user32.NewProc("RedrawWindow").Call(h,0,0,0x181)
+    postMessage.Call(h,wmCommand,answer,0)
+    postMessage.Call(h,wmClose,0,0)
+   }
+   return result
+  })
+  if d.show(owner,callback)!=(answer==swapApply)||!advanced||d.index!=0||!painted {t.Fatal("preview",answer,advanced,d.index,painted)}
+ }
+ sample.Before=nil
+ if (&swapPreview{Page:1,Samples:[]swapSample{sample}}).valid(){t.Fatal("accepted truncated image")}
+}

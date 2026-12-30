@@ -2239,7 +2239,16 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
                     return {"swap": replacement_check(document, source, order=request.get("swap_order"),
                                                       priority=request["swap_priority"])}
                 checksum = digest(src)
-                report = swap_plan(document, checksum, request)
+                preview = request.get("swap_preview")
+                data = {} if preview else None
+                report = swap_plan(document, checksum, request, write_data=data)
+                if preview and report["ready"]:
+                    from save_font_subset import swap_preview
+                    try:
+                        report["preview"] = swap_preview(src, document, data, report, request)
+                    except Exception:
+                        # Keep the verified check and let the user explicitly decide without a preview.
+                        report["preview"] = None
                 if digest(src) != checksum:
                     raise UserError("Dokument se změnil.")
                 return {"swap": report}

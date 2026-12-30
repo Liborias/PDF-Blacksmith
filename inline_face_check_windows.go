@@ -24,6 +24,7 @@ type faceUsage struct {
 type faceTarget struct { Key, Name, File string }
 
 type fontSwapReport struct {
+	Preview *swapPreview
 	Measured bool
 	HeightMismatch bool `json:"height_mismatch"`
 	PlanID string `json:"plan_id"`
@@ -126,6 +127,15 @@ func (s *faceCheckSession) start(a *app) {
 	done,serial,hwnd := s.done,s.serial,a.window
 	req := request{Action:"font_replacement_check",Input:s.path,PDFPassword:a.view.password,
 		SwapPriority:s.priority,SwapSource:s.source,SwapTarget:s.target,SwapOrder:s.order}
+	if s.target!="" && len(s.order)>0 {
+		page:=max(0,min(a.view.page,len(s.order)-1))
+		pick:=a.textTool.pick
+		if pick.generation==s.generation && pick.source>0 && pick.tolerance[0]>0 {
+			if i:=slices.Index(s.order,pick.source); i>=0 {page=i;req.SwapAnchor=&pick.point}
+		}
+		req.SwapPreview=page+1
+		if n:=s.order[page];n>0 && n<=len(a.view.rotations){req.SwapRotation=(a.view.rotations[n-1]%360+360)%360}
+	}
 	go func(){
 		defer cancel()
 		done <- runOperationContext(ctx,req)
@@ -198,7 +208,7 @@ func (a *app) receiveFaceCheck(serial uintptr) {
 				notice(a.window,summary,0x30)
 				return
 			}
-			if notice(a.window,summary+"\r\n\r\n"+a.uiText("win32.swap.confirm"),0x124)!=6 { return }
+			if !a.confirmSwapPreview(r,summary) { return }
 			if a.fontPicker!=p || p.swap!=s || !s.current(a) || a.readOnly {
 				notice(a.window,a.uiText("win32.swap.invalid"),0x30)
 				return

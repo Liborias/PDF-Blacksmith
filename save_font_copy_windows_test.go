@@ -192,7 +192,10 @@ func checkSwapPicker(t *testing.T, a *app, path, engine string) {
 	setText(p.edit,"Demo-Italic")
 	if len(p.matches)!=1 { t.Fatal("replacement",p.matches) }
 	req.SwapSource,req.SwapTarget=s.source,p.faces[p.matches[0]].key
+	req.SwapPreview=1
 	report:=run().View.Swap
+	if !report.Preview.valid() { t.Fatal("missing line comparison") }
+	req.SwapPreview=0
 	if !report.Ready || report.Required!=1 || report.Selected.Count!=1 { t.Fatalf("%+v",report) }
 	sendMessage.Call(p.hwnd,0x201,0,uintptr(p.height-5)<<16)
 	if s.source!="" || choice.index!=before { t.Fatal("changed inline face") }

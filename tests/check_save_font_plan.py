@@ -237,6 +237,29 @@ class SaveFontPlan(TestCase):
         return dict(check, action="text_edit", page_local=True, swap_plan_id=report["plan_id"],
                     output=str(self.path.with_name("swapped.pdf")))
 
+    def test_line_preview_and_overlap(self):
+        from base64 import b64decode
+        from save_font_subset import overlap_growth
+        a, b = (0,0,5,8), (6,0,11,8)
+        wide = (0,0,8,8)
+        self.assertTrue(overlap_growth(a,b,wide,b))
+        self.assertFalse(overlap_growth(wide,b,wide,b))
+        self.assertFalse(overlap_growth(wide,b,a,b))
+        self.add(style="Italic", width=650)
+        original = self.path.read_bytes()
+        req = self.swap_request()
+        view = dict(req, action="font_replacement_check", swap_preview=1)
+        del view["output"]
+        result = dispatch(view)["swap"]
+        self.assertEqual(result["plan_id"],req["swap_plan_id"])
+        self.assertEqual(result["preview"]["page"],1)
+        sample = result["preview"]["samples"][0]
+        for field in ("before","after"):
+            self.assertEqual(len(b64decode(sample[field])),1200*148*4)
+        self.assertEqual(original,self.path.read_bytes())
+        self.assertFalse(Path(req["output"]).exists())
+        self.assertEqual(dispatch(req)["changed_pages"],[1])
+
     def test_swap_reopen_shared_form(self):
         self.fixture(cid=True)
         self.add(style="Italic", width=650)
