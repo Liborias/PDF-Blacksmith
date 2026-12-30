@@ -846,6 +846,21 @@ def _check_redaction_pages(data, document, fragments, order):
                         raise TextError("Vybraný text nebo jeho část se v dokumentu vyskytuje znovu.")
 
 
+def _matching_redaction_pixels(trial, original, size):
+    # PDFium can round antialiased glyph edges differently after splitting a TJ.
+    # Limit this exception to sparse, single-level RGB differences. Output always
+    # uses the stripped rendering and is checked byte-for-byte after reopening.
+    if len(trial) != len(original) or len(trial) != size[0]*size[1]*3:
+        return False
+    if trial == original:
+        return True
+    from PIL import Image, ImageChops
+    diff = ImageChops.difference(Image.frombytes("RGB", size, trial), Image.frombytes("RGB", size, original))
+    hist = diff.histogram()
+    return (all(hi <= 1 for _, hi in diff.getextrema())
+            and sum(hist[i] for i in (1, 257, 513)) <= len(trial)//1000)
+
+
 def _redacted_copy(data, source, number, bands, order, rotations, pending):
     """Build from fresh pixels only. No original PDF object enters the output graph."""
     from contextlib import closing
@@ -871,7 +886,7 @@ def _redacted_copy(data, source, number, bands, order, rotations, pending):
                 if w*h > 25_000_000 or remaining < 0:
                     raise TextError("Dokument překračuje limit obrazové kopie.")
                 rgb = _redaction_pixels(trial, page, size, angle, boxes)
-                if rgb != _redaction_pixels(original, before, size, angle, boxes):
+                if not _matching_redaction_pixels(rgb, _redaction_pixels(original, before, size, angle, boxes), size):
                     raise TextError("Změnil se i obraz mimo znečitelnění.")
                 target = out.add_blank_page(page_size=(width, height))
                 image = out.make_stream(zlib.compress(rgb, 3))

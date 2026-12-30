@@ -154,6 +154,14 @@ class SaveFontPlan(TestCase):
         self.assertTrue(result["protected"] and result["extra"])
         self.assertFalse(result["verified"])
 
+    def test_redaction_edge_rounding(self):
+        from text_block import _matching_redaction_pixels as matches
+        size = (20, 50)
+        self.assertTrue(matches(bytes([1, 1, 1])+bytes(2997), bytes(3000), size))
+        self.assertFalse(matches(bytes([2])+bytes(2999), bytes(3000), size))
+        self.assertFalse(matches(bytes([1])*4+bytes(2996), bytes(3000), size))
+        self.assertFalse(matches(b"", b"", size))
+
     def test_redaction_copy(self):
         from text_edit import describe_text
         import pypdfium2 as pdfium
