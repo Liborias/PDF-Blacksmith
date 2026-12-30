@@ -22,6 +22,7 @@ type subsetQuestion struct {
 
 type subsetJob struct {
 	key saveFontKey
+	extended bool
 	scope saveEmbedding
 	selection pendingExportProbe
 	original, target, dir string
@@ -33,7 +34,7 @@ type subsetJob struct {
 }
 
 func (a *app) subsetCurrent(job *subsetJob) bool {
-	if job.key!=a.currentFontKey() || job.key.mode!="" || job.scope!=a.saveAs.scope || !job.scope.writesCopy() ||
+	if job.extended!=a.saveAs.extended(a) || job.key!=a.currentFontKey() || job.key.mode!="" || job.scope!=a.saveAs.scope || !job.scope.writesCopy() ||
 		job.serial!=a.saveAs.fonts.serial || !job.selection.matchesSaveAs(a,job.original,job.key.path) {
 		return false
 	}
@@ -60,7 +61,7 @@ func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
 	if !ok { a.report(a.uiText("win32.Font.Choose")); a.layoutPanel(); return }
 	p.fonts.clear()
 	setText(p.report,"")
-	job := &subsetJob{key:key, scope:p.scope, original:a.view.path, serial:p.fonts.serial,
+	job := &subsetJob{extended:p.extended(a),key:key, scope:p.scope, original:a.view.path, serial:p.fonts.serial,
 		selection:pendingExportProbe{tab:a.activeTab,view:a.view,content:a.view.exportContentSnapshot()},
 		questions:make(chan subsetQuestion,1)}
 	job.target = pick()
@@ -75,6 +76,7 @@ func (a *app) startSubsetCopy(pick func() string, command subsetCommand) {
 	if err!=nil { a.report(a.uiText("win32.Subset.Error")); a.layoutPanel(); return }
 	job.dir = dir
 	req := request{Action:"save_document",Input:key.path,FontSelection:selection}
+	if job.extended { req.GuideData=a.view.guideSnapshot() }
 	if a.view.hasPageEdits() {
 		req.View = &viewRequest{}
 		a.view.includeEdits(&req)

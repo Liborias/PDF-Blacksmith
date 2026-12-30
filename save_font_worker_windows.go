@@ -125,7 +125,7 @@ func prepareSubset(ctx context.Context, command subsetCommand, req request, dir 
 	selection:=req.FontSelection
 	req.FontSelection=nil
 	source := req.Input
-	if req.View != nil {
+	if req.View != nil || req.GuideData != nil {
 		req.Output = filepath.Join(dir,"working.pdf")
 		if result := run(req); result.Status!="ok" { return result }
 		source = req.Output

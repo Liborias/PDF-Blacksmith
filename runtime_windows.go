@@ -28,6 +28,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
 	SwapPlanID string `json:"swap_plan_id,omitempty"`
 	SwapSource string `json:"swap_source,omitempty"`
 	SwapTarget string `json:"swap_target,omitempty"`
@@ -122,6 +123,7 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
 	Swap *fontSwapReport `json:"swap,omitempty"`
 	DocumentFonts []catalogFace `json:"document_fonts,omitempty"`
 	FontPlan *subsetPlan `json:"font_plan,omitempty"`

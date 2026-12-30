@@ -311,6 +311,9 @@ func (a *app) saveDocument(saveAs bool) {
 		v.includeEdits(&req)
 	}
 	if saveAs {
+		if a.mode == idSaveDocumentAs && a.saveAs.extended(a) {
+			req.GuideData = v.guideSnapshot()
+		}
 		// Native working saves never inherit a conversion from Export.
 		req.Export = nil
 		suffix := "-kopie"

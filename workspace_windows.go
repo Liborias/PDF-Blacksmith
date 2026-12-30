@@ -1035,6 +1035,13 @@ func (a *app) command(id, notification int) {
 		a.openChoice(choice)
 		return
 	}
+	if notification==1 && id==idSaveVariant {
+		if !a.busy {
+			a.saveAs.refreshVariant(a,a.saveAs.colors.mode.key()!="")
+			setText(a.saveAs.report,"")
+		}
+		return
+	}
 	if notification==1 && (id==idSaveOptions || id==idFontPolicy) {
 		if !a.busy {a.changeFontOptions()}
 		return

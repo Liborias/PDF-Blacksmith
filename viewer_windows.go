@@ -317,7 +317,7 @@ type documentContent struct {
 	original, draftInfo                          os.FileInfo
 	sizes                                        []map[string][2]float64
 	geometry                                     []readerPageGeometry // immutable, indexed by source page
- guides layoutGuideState // revision-local, copy-on-write; not PDF content
+ guides layoutGuideState // Working metadata, persisted only by explicit extended Save As.
 	intent                                       string
 	order, rotations, savedOrder, savedRotations  []int
 	history                                      []pageEdit
@@ -1517,6 +1517,9 @@ func (v *documentView) finished(job readerJob) {
 				v.app.report("Rozměry stránek nelze načíst.")
 			}
 			return
+		}
+		if data.GuideData != nil && !v.guides.initialized {
+			v.guides = restoredGuideData(*data.GuideData,len(data.Sizes))
 		}
 		v.applyDescription(data)
 		v.app.rememberRecentFile(v.path)

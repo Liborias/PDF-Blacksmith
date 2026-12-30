@@ -57,7 +57,14 @@ func TestWin32SubsetCopy(t *testing.T) {
 	a.startSubsetCopy(func()string{return ""},command)
 	if a.busy || a.saveAs.job!=nil { t.Fatal("picker cancellation") }
 	for test,scope:=range []saveEmbedding{usedCharacters,usedFaces,usedFamilies,usedFamilies} {
-	if test==3 { a.choices[a.saveAs.policy].selectIndex(1) }
+	if test==3 {
+		a.choices[a.saveAs.policy].selectIndex(1)
+		a.choices[a.saveAs.variant].selectIndex(1)
+		a.command(idSaveVariant,1)
+		v.guides.init()
+		v.guides.groups=[]layoutGuideGroup{{ID:7,Source:1,Name:"Sloupec č. 1",Collapsed:true}}
+		v.guides.guides=[]layoutGuide{{ID:9,Source:1,Coordinate:123.75,Axis:guidePDFY,Group:7,Color:layoutGuideColor{1,2,3},Locked:true}}
+	}
 	a.saveAs.scope=scope
 	a.saveAs.refresh(a)
 	if getText(a.saveAs.summary)!=a.uiText(embeddingChoices[scope.index()].label) { t.Fatal("wrong summary") }
@@ -103,6 +110,15 @@ func TestWin32SubsetCopy(t *testing.T) {
 	if scope!=usedCharacters { count="3" }
 	if out,err:=exec.Command("python","-c",verify,target,count).CombinedOutput();err!=nil { t.Fatal(err,string(out)) }
 	if test==3 {
+		ctx,cancel:=context.WithTimeout(context.Background(),20*time.Second)
+		defer cancel()
+		r:=executeEngineOperation(ctx,exec.CommandContext(ctx,"python",engine),request{Action:"describe",Input:target},nil)
+		if r.Status!="ok" || r.View==nil || r.View.GuideData==nil { t.Fatal("guides missing",r) }
+		state:=restoredGuideData(*r.View.GuideData,len(r.View.Sizes))
+		if len(state.guides)!=1 || len(state.groups)!=1 || state.groups[0].Name!="Sloupec č. 1" ||
+			state.guides[0].Group!=state.groups[0].ID || !state.guides[0].Locked || state.guides[0].Coordinate!=123.75 ||
+			state.guides[0].Axis!=guidePDFY || state.guides[0].Color!=(layoutGuideColor{1,2,3}) { t.Fatal("guide state",state) }
+		if id,ok:=state.add(1,guidePDFX,10); !ok || id==state.guides[0].ID { t.Fatal("edit after open") }
 		// Exercise the shared backing array used by the initial font combo.
 		p:=&a.textTool
 		names:=make([]string,len(p.fonts),len(p.fonts)+8)
@@ -114,7 +130,7 @@ func TestWin32SubsetCopy(t *testing.T) {
 	if err:=os.Remove(target);err!=nil { t.Fatal(err) }
 	}
 	a.saveAs.reset(a)
-	if a.saveAs.scope!=keepEmbedding { t.Fatal("scope persisted") }
+	if a.saveAs.scope!=keepEmbedding || a.saveAs.extended(a) { t.Fatal("options persisted") }
 }
 
 func TestSaveFontTargetIdentity(t *testing.T) {

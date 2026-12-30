@@ -219,6 +219,56 @@ class SaveFontPlan(TestCase):
             dispatch(req)
         self.assertFalse(Path(req["output"]).exists())
 
+    def test_extended_guides_roundtrip(self):
+        from save_font_subset import compare_pages
+        line = dict(Axis=0, Coordinate=125.625, RGB=[10,20,30], Group=1, Locked=True, Hidden=False)
+        group = dict(Name="Sazba – řádek", Locked=False, Hidden=True, Collapsed=True)
+        page = dict(Version=1, Locked=False, Hidden=False, Groups=[group], Lines=[line, dict(line, Axis=1)])
+        extended = self.path.with_name("extended.pdf")
+        standard = self.path.with_name("standard.pdf")
+        req = dict(action="save_document", input=str(self.path))
+        dispatch(dict(req, output=str(standard)))
+        self.assertEqual(self.path.read_bytes(), standard.read_bytes())
+        dispatch(dict(req, output=str(extended), blacksmith_guides={"1":page}))
+        compare_pages(standard, extended)
+        def read(path):
+            return dispatch(dict(action="describe", input=str(path))).get("blacksmith_guides")
+        self.assertIsNone(read(standard))
+        self.assertEqual(read(extended), {"1":page})
+        second = self.path.with_name("second.pdf")
+        dispatch(dict(req, input=str(extended), output=str(second)))
+        self.assertEqual(read(second), {"1":page})
+        cleared = self.path.with_name("clear.pdf")
+        dispatch(dict(req, input=str(extended), output=str(cleared), blacksmith_guides={}))
+        self.assertIsNone(read(cleared))
+        with pdf.open(self.path) as doc:
+            doc.add_blank_page()
+            src = self.path.with_name("ordered.pdf")
+            doc.save(src)
+        ordered = self.path.with_name("moved.pdf")
+        dispatch(dict(req, input=str(src), output=str(ordered), blacksmith_guides={"1":page},
+                      view=dict(order=[2,1],rotations=[90,0])))
+        self.assertEqual(read(ordered), {"2":page})
+        removed = self.path.with_name("removed.pdf")
+        dispatch(dict(req, input=str(src), output=str(removed), blacksmith_guides={"1":page},
+                      view=dict(order=[2],rotations=[0,0])))
+        self.assertIsNone(read(removed))
+
+    def test_invalid_guides_do_not_break_open_or_overwrite(self):
+        src = self.path.with_name("future.pdf")
+        with pdf.open(self.path) as doc:
+            doc.pages[0].obj.PBLayoutGuides = pdf.Array([pdf.String('{"Version":2}')])
+            doc.save(src)
+        self.assertNotIn("blacksmith_guides", dispatch(dict(action="describe", input=str(src))))
+        target = self.path.with_name("output.pdf")
+        target.write_bytes(b"untouched")
+        req = dict(action="save_document", input=str(src), output=str(target), overwrite=True)
+        with self.assertRaises(UserError):
+            dispatch(dict(req, blacksmith_guides={}))
+        with self.assertRaises(UserError):
+            dispatch(dict(req, input=str(self.path), blacksmith_guides={"1":{"history":[]}}))
+        self.assertEqual(target.read_bytes(), b"untouched")
+
     def test_subset(self):
         before = self.path.read_bytes()
         result = self.check("subset")

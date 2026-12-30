@@ -906,7 +906,11 @@ def inspect_document(src, request, *, raster=False, reader=None):
                 notes.append((prefix + "\n" if prefix else "") + str(body).strip())
             return "\n\n".join(notes).replace("\x00", "")
         if action == "describe":
-            return {**describe(pdf), "bookmarks": describe_bookmarks(pdf)}
+            result = {**describe(pdf), "bookmarks": describe_bookmarks(pdf)}
+            guides = read_guide_pages(pdf)
+            if guides:
+                result["blacksmith_guides"] = guides
+            return result
         if action in ("screen", "thumbnail") and raster:
             rendered = render_screen(pdf, src, view, password, thumbnail=action == "thumbnail", reader=reusable,
                                      hidden=view.get("hidden_objects", ()))
@@ -1120,7 +1124,120 @@ def edit_text_document(src, request):
     return {**description, "message": "Text byl upraven v otevřené kartě."}
 
 
+# Extended Save As stores only non-printing, page-local guide geometry.
+# Keep these records out of content streams, annotations and document history.
+_GUIDE_KEY = "/PBLayoutGuides"
+_GUIDE_LIMIT = 4 << 20
+
+
+def validate_guide_page(record):
+    def fields(item, keys, switches):
+        if (type(item) is not dict or set(item) != set(keys.split()) | set(switches.split())
+                or any(type(item[k]) is not bool for k in switches.split())):
+            raise ValueError("invalid guide fields")
+    fields(record, "Version Groups Lines", "Locked Hidden")
+    groups, lines = record["Groups"], record["Lines"]
+    groups = [] if groups is None else groups
+    if (type(record["Version"]) is not int or record["Version"] != 1
+            or type(groups) is not list or type(lines) is not list
+            or not 1 <= len(lines) <= 8192 or len(groups) > len(lines)):
+        raise ValueError("invalid guide counts")
+    for group in groups:
+        fields(group, "Name", "Locked Hidden Collapsed")
+        name = group["Name"]
+        if (type(name) is not str or not name.strip() or len(name) > 512 or
+                not name.isprintable() or "\\" in name or name.startswith("/")):
+            raise ValueError("invalid guide group name")
+    members = set()
+    for line in lines:
+        fields(line, "Axis Coordinate RGB Group", "Locked Hidden")
+        rgb, value, group = line["RGB"], line["Coordinate"], line["Group"]
+        if (type(line["Axis"]) is not int or line["Axis"] not in (0, 1)
+                or type(value) not in (int, float) or not -1e8 <= value <= 1e8
+                or type(rgb) is not list or len(rgb) != 3
+                or any(type(k) is not int or not 0 <= k <= 255 for k in rgb)
+                or type(group) is not int or not 0 <= group <= len(groups)):
+            raise ValueError("invalid guide line")
+        if group:
+            members.add(group)
+    if len(members) != len(groups):
+        raise ValueError("empty guide group")
+
+
+def read_guide_pages(doc, *, strict=False):
+    pages, remaining = {}, _GUIDE_LIMIT
+    for number, page in enumerate(doc.pages, 1):
+        try:
+            if _GUIDE_KEY not in page.obj:
+                continue
+            chunks = page.obj[_GUIDE_KEY]
+            if not isinstance(chunks, pikepdf.Array) or not 1 <= len(chunks) <= 64:
+                raise ValueError("unknown guide format")
+            data = bytearray()
+            for chunk in chunks:
+                if not isinstance(chunk, pikepdf.String) or len(bytes(chunk)) > 16384:
+                    raise ValueError("invalid guide data")
+                data.extend(bytes(chunk))
+                remaining -= len(bytes(chunk))
+                if remaining < 0:
+                    raise ValueError("too much guide data")
+            record = json.loads(data.decode("ascii"))
+            validate_guide_page(record)
+            pages[str(number)] = record
+        except (ValueError, TypeError, RecursionError, OverflowError, pikepdf.PdfError) as exc:
+            if strict:
+                raise UserError("Neznámá nebo poškozená vodítka. Použijte standardní PDF.") from exc
+            if remaining < 0:
+                break
+    return pages
+
+
+def save_extended_document(src, request):
+    password, view = request.get("pdf_password", ""), request.get("view", {})
+    pages = request["blacksmith_guides"]
+    if request.get("replace_source") or not isinstance(pages, dict):
+        raise UserError("Rozšířené PDF vyžaduje platná vodítka a uložení do kopie.")
+    state = src.stat()
+    with output_file(src, request) as pending:
+        with open_pdf(src, password) as doc:
+            prepare_edit(doc, request)
+            order = document_order(view, len(doc.pages))
+            read_guide_pages(doc, strict=True)
+            expected, total = {}, 0
+            if not set(pages).issubset({str(n) for n in range(1, len(doc.pages)+1)}):
+                raise UserError("Vodítka neodpovídají stranám dokumentu.")
+            for index, n in enumerate(order, 1):
+                obj = doc.pages[n-1].obj
+                if _GUIDE_KEY in obj:
+                    del obj[_GUIDE_KEY]
+                if str(n) not in pages:
+                    continue
+                record = pages[str(n)]
+                try:
+                    validate_guide_page(record)
+                    data = json.dumps(record, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+                except (ValueError, TypeError) as exc:
+                    raise UserError("Zkontrolujte vodítka a názvy jejich skupin.") from exc
+                total += len(data)
+                if len(data) > 1 << 20 or total > _GUIDE_LIMIT:
+                    raise UserError("Příliš mnoho vodítek pro rozšířené PDF.")
+                obj[_GUIDE_KEY] = pikepdf.Array(pikepdf.String(data[i:i+16384]) for i in range(0,len(data),16384))
+                expected[str(index)] = record
+            if view.keys() & {"order", "rotations", "bookmarks"}:
+                write_page_edits(doc, src, password, pending, view)
+            else:
+                doc.save(pending, encryption=doc.is_encrypted, fix_metadata_version=False)
+        with open_pdf(pending, password) as saved:
+            if len(saved.pages) != len(order) or read_guide_pages(saved, strict=True) != expected:
+                raise UserError("Ověření vodítek v uloženém PDF selhalo.")
+        if not same_file_state(state, src.stat()):
+            raise UserError("Původní PDF se během ukládání změnilo.")
+    return "Rozšířené PDF bylo uloženo."
+
+
 def save_document(src, request):
+    if "blacksmith_guides" in request:
+        return save_extended_document(src, request)
     if request.get("view", {}).keys() & {"rotations", "bookmarks"}:
         save_page_edits(src, request)
     else:

@@ -19,6 +19,7 @@ const (
 )
 
 type saveAsPanel struct {
+	variant, variantHint uintptr
 	fonts saveFontPanel
 	options, summary, policy, families, familyHint uintptr
 	familyNames []string
@@ -40,6 +41,11 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 	options.collapsed=true
 	a.updatePropertySectionCaption(options)
 	y+=30
+	a.uiLabel("win32.Variant.Title",16,y,298,false)
+	p.variant=a.uiCombo(idSaveVariant,16,y+23,298,[]uiMessage{"win32.Variant.Standard","win32.Variant.Extended"})
+	p.variantHint=a.readout(16,y+61,298,100)
+	a.uiLabel("win32.Variant.Fonts",16,y+169,298,false)
+	y+=192
 	p.summary=a.uiCombo(idSaveOptions,16,y,298,[]uiMessage{embeddingChoices[0].label,embeddingChoices[1].label,embeddingChoices[2].label,embeddingChoices[3].label})
 	p.options=options.header
 	p.policy=a.uiCombo(idFontPolicy,16,y+38,298,[]uiMessage{"win32.Font.All","win32.Font.Available","win32.Font.Selected"})
@@ -63,6 +69,7 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 func (p *saveAsPanel) reset(a *app) {
 	p.fonts.clear()
 	p.scope = keepEmbedding
+	a.choices[p.variant].selectIndex(0)
 	a.choices[p.policy].selectIndex(0)
 	p.setFamilyList(nil)
 	opts := a.export
@@ -77,6 +84,7 @@ func (p *saveAsPanel) refresh(a *app) {
 	p.fonts.refresh(a)
 	state := p.colors.state(a)
 	p.colors.refresh(a, state)
+	p.refreshVariant(a,state.key!="")
 	caption, detail := uiSaveAs, uiMessage("win32.SaveAs.Working")
 	setEnabled(p.options, !a.busy && a.view.ready())
 	if state.key != "" || a.view.password != "" { p.scope = keepEmbedding }

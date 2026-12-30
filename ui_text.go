@@ -208,8 +208,15 @@ const (
 )
 
 var win32Translations = map[uiMessage]uiTranslation{
+	"win32.Variant.Title": {Czech:"Podoba PDF",English:"PDF type"},
+	"win32.Variant.Fonts": {Czech:"Písma",English:"Fonts"},
+	"win32.Variant.Standard": {Czech:"Standardní PDF",English:"Standard PDF"},
+	"win32.Variant.Extended": {Czech:"Rozšířené PDF",English:"Extended PDF"},
+	"win32.Variant.StandardHelp": {Czech:"Pro běžnou distribuci. Nepřidá nová vodítka. Již uložená data zůstanou v PDF. Text ani vrstvy se nesloučí.",English:"For distribution. Adds no new guides. Existing data stays in the PDF. Text and layers are not flattened."},
+	"win32.Variant.ExtendedHelp": {Czech:"Pro další úpravy v Blacksmithu. Uloží vodítka i skupiny včetně názvů. Soubor může být větší a ostatní ho mohou snáze upravit.",English:"For further editing in Blacksmith. Saves guides and named groups. The file may be larger and easier for others to edit."},
+	"win32.Variant.Conversion": {Czech:"Převod barev nepodporuje rozšířené PDF. Pro uložení vodítek vypněte převod.",English:"Extended PDF is unavailable during color conversion. Disable conversion to save guides."},
 	"win32.Options.Open": {Czech: "Možnosti uložení", English: "Save options"},
-	"win32.Options.Help": {Czech: "Vyberte rozsah vložení písem. U celých řezů a rodin můžete výběr omezit.", English: "Choose the embedding scope. You can limit full faces and families."},
+	"win32.Options.Help": {Czech: "Vyberte podobu PDF a rozsah vložení písem.", English: "Choose the PDF type and font embedding scope."},
 	"win32.Font.All": {Czech: "Všechna písma", English: "All fonts"},
 	"win32.Font.Available": {Czech: "Jen dostupná písma", English: "Available fonts only"},
 	"win32.Font.Selected": {Czech: "Vybrané rodiny písem", English: "Selected families"},

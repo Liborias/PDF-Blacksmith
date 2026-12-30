@@ -5,6 +5,14 @@ import "testing"
 func checkInlineOptions(t *testing.T,a *app) {
 	t.Helper()
 	p:=&a.saveAs
+	a.revealPropertyControl(p.variant)
+	if p.extended(a) || getText(p.variantHint)!=a.uiText("win32.Variant.StandardHelp") { t.Fatal("standard default") }
+	a.choices[p.variant].selectIndex(1)
+	a.command(idSaveVariant,1)
+	if !p.extended(a) || getText(p.variantHint)!=a.uiText("win32.Variant.ExtendedHelp") { t.Fatal("extended help") }
+	p.refreshVariant(a,true)
+	if p.extended(a) || getText(p.variantHint)!=a.uiText("win32.Variant.Conversion") { t.Fatal("conversion") }
+	p.refresh(a)
 	a.revealPropertyControl(p.summary)
 	for i,choice:=range embeddingChoices {
 		a.choices[p.summary].selectIndex(i)
