@@ -59,8 +59,8 @@ func (p *saveAsPanel) build(a *app, catalog []profileChoice) {
 	a.updatePropertySectionCaption(check)
 	p.fonts.button=a.uiButton("win32.FontCheck.Check",idSaveFontCheck,16,y+30,298,0)
 	p.faces.build(a,y+68)
-	p.fonts.report=a.readout(16,y+336,298,250)
-	y+=598
+	p.fonts.report=a.readout(16,y+404,298,250)
+	y+=666
 	a.addingSection=0
 	p.cancel = a.uiButton(uiCancel, idSaveAsCancel, 16, y, 298, 0)
 	p.report = a.readout(16, y+40, 298, 130)

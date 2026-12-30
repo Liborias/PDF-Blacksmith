@@ -197,14 +197,14 @@ def compare_pages(source, pending):
                 right.close()
 
 
-def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *, scope="subset", family_faces=None, selection=None, modes=None):
+def write_copy(snapshot, pending, plan_id, destination, confirm, prepare_edit, *, scope="subset", family_faces=None, selection=None, modes=None, picks=None):
     checksum = digest(snapshot)
     with pdf.open(snapshot) as document:
         require(not document.is_encrypted, "encrypted")
         prepare_edit(document, {})
         require(scope in ("subset", "full", "family"), "scope")
         sources = {}
-        report = bind_plan(plan(document, scope, sources=sources, family_faces=family_faces, selection=selection, modes=modes), checksum)
+        report = bind_plan(plan(document, scope, sources=sources, family_faces=family_faces, selection=selection, modes=modes, picks=picks), checksum)
         require(report["plan_id"] == plan_id, "stale")
         require(report["status"] in ("ready", "confirm") and report["entries"], "unsupported")
         if report["status"] == "confirm":

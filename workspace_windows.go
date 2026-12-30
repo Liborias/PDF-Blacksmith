@@ -705,6 +705,7 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 	}
 	if tab == idSaveDocumentAs {
 		s:=&a.saveAs
+		if item.handle==s.faces.pickName || item.handle==s.faces.pickFile {return item,len(s.faces.ambiguous)>0}
 		if s.faces.contains(item.handle) {return item,len(s.faces.names)>0}
 		if len(s.faces.names)>0 {
 			switch item.handle {

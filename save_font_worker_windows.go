@@ -14,6 +14,7 @@ import (
 type faceCheck struct { Name, Status, Family string; Unused bool; Reasons []string }
 
 type subsetPlan struct {
+	Picks map[string]string `json:"font_picks,omitempty"`
 	Modes map[string]saveEmbedding `json:"font_modes,omitempty"`
 	Selection *[]string `json:"font_selection,omitempty"`
 	Skipped []faceCheck
@@ -69,6 +70,7 @@ func runSubsetWriter(cmd *exec.Cmd, input, output string, plan *subsetPlan, ask 
 	}()
 	send, read := json.NewEncoder(in), json.NewDecoder(out)
 	payload := map[string]any{"action":"save_font_"+string(plan.Scope), "input":input, "output":output, "font_plan_id":plan.ID}
+	if plan.Picks!=nil { payload["font_picks"]=plan.Picks }
 	if plan.Modes!=nil { payload["font_modes"]=plan.Modes }
 	if plan.Selection!=nil { payload["font_selection"]=*plan.Selection }
 	if plan.Scope==usedFamilies { payload["family_faces"]=plan.AvailableFaces }
@@ -125,6 +127,8 @@ func prepareSubset(ctx context.Context, command subsetCommand, req request, dir 
 	failed := operationError(l.text("win32.Subset.Error"))
 	before, err := subsetHash(req.Input)
 	if err != nil { return failed }
+	picks:=req.FontPicks
+	req.FontPicks=nil
 	modes:=req.FontModes
 	req.FontModes=nil
 	selection:=req.FontSelection
@@ -135,13 +139,13 @@ func prepareSubset(ctx context.Context, command subsetCommand, req request, dir 
 		if result := run(req); result.Status!="ok" { return result }
 		source = req.Output
 	}
-	result := run(request{Action:"save_font_plan",Input:source,FontModes:modes,FontSelection:selection,FontScope:string(scope)})
+	result := run(request{Action:"save_font_plan",Input:source,FontPicks:picks,FontModes:modes,FontSelection:selection,FontScope:string(scope)})
 	if result.Status!="ok" { return result }
 	if result.View==nil { return failed }
 	plan := result.View.FontPlan
 	if scope==usedFamilies && plan!=nil && len(plan.AvailableFaces)>0 {
 		// Discovery alone never authorizes writing. Bind the exact list to a new plan.
-		result=run(request{Action:"save_font_plan",Input:source,FontModes:modes,FontSelection:selection,FontScope:string(scope),FamilyFaces:plan.AvailableFaces})
+		result=run(request{Action:"save_font_plan",Input:source,FontPicks:picks,FontModes:modes,FontSelection:selection,FontScope:string(scope),FamilyFaces:plan.AvailableFaces})
 		if result.Status!="ok" { return result }
 		if result.View==nil { return failed }
 		plan=result.View.FontPlan

@@ -31,9 +31,11 @@ type request struct {
 	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
 	SwapPlanID string `json:"swap_plan_id,omitempty"`
 	SwapSource string `json:"swap_source,omitempty"`
+	SwapPriority string `json:"swap_priority,omitempty"`
 	SwapTarget string `json:"swap_target,omitempty"`
 	SwapOrder []int `json:"swap_order,omitempty"`
 	FontPreviews bool `json:"font_previews,omitempty"`
+	FontPicks map[string]string `json:"font_picks,omitempty"`
 	FontModes map[string]saveEmbedding `json:"font_modes,omitempty"`
 	FontSelection *[]string `json:"font_selection,omitempty"`
 	FamilyFaces []string `json:"family_faces,omitempty"`

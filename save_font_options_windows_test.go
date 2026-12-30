@@ -6,6 +6,17 @@ func checkInlineOptions(t *testing.T,a *app) {
 	t.Helper()
 	p:=&a.saveAs
 	p.fonts.key=a.currentFontKey()
+	p.populateFaces(a,&saveFontReport{Checks:[]faceCheck{{Name:"Twin",Status:"blocked",Reasons:[]string{"ambiguous_face"}}},
+		Candidates:map[string][]systemFaceFile{"Twin":{{"one","a.ttf"},{"two","b.ttf"}}}})
+	a.command(idFaceScope+1,0)
+	if p.scope!=usedCharacters {t.Fatal("ambiguous face selected automatically")}
+	a.choices[p.faces.pickFile].selectIndex(2)
+	a.command(idPickFile,1)
+	a.command(idFaceScope+1,0)
+	if p.faces.picks()["Twin"]!="two" || p.scope!=usedFaces {t.Fatal("wrong physical file")}
+	a.choices[p.faces.pickFile].selectIndex(0)
+	a.command(idPickFile,1)
+	if p.scope!=usedCharacters || len(p.faces.picks())!=0 {t.Fatal("choice not cleared")}
 	p.populateFaces(a,&saveFontReport{Checks:[]faceCheck{
 		{Name:"Demo",Status:"ready"},{Name:"Missing",Status:"blocked",Reasons:[]string{"missing_face"}},
 	}})

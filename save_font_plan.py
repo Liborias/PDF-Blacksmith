@@ -185,10 +185,47 @@ def verify(row, font, codes, scope, candidates, editable, sources=None):
     return dict(result, status="confirm" if flags else "ready", reasons=sorted(set(flags)))
 
 
-def plan(document, scope, *, editable=True, family_faces=None, sources=None, selection=None, modes=None):
+def file_choice(candidate):
+    _, path, index = candidate
+    _, info, identity = physical(candidate)
+    # Keep paths local. Bind the choice to the file, its bytes and collection index.
+    token = sha256(json.dumps([str(path), identity], sort_keys=True).encode()).hexdigest()
+    label = path.name + (f" #{index + 1}" if index >= 0 else "")
+    if info["revision"] is not None:
+        label += f" · v{info['revision']:.4f}"
+    return dict(key=token, label=label + " · " + identity["sha256"][:10])
+
+
+def matching_files(used, catalog, editable):
+    by_name = defaultdict(list)
+    families = set()
+    for row, font, codes in used:
+        name = row["name"]
+        by_name[name].append((row, font, codes))
+        families.update(c[0]["family"] for c in catalog.get(name, ()))
+    choices = {}
+    for name, candidates in catalog.items():
+        if not name or len(candidates) < 2:
+            continue
+        for candidate in candidates:
+            if name not in by_name and candidate[0]["family"] not in families:
+                continue
+            try:
+                option = file_choice(candidate)
+                for row, font, codes in by_name.get(name, ()):
+                    verify(row, font, codes, "full", {name: [candidate]}, editable)
+            except Exception:
+                continue
+            choices.setdefault(name, []).append(option)
+    return choices
+
+
+def plan(document, scope, *, editable=True, family_faces=None, sources=None, selection=None, modes=None,
+         picks=None, discover=False):
     """family_faces is the explicit list reviewed by the user, never inferred completeness."""
     entries, warnings = [], set()
     catalog = defaultdict(list)
+    choices = {}
     if modes is not None:
         require(selection is None and isinstance(modes, dict) and 0 < len(modes) <= 4096
                 and all(isinstance(k, str) and 0 < len(k) <= 255 and v in ("subset", "full", "family")
@@ -202,6 +239,23 @@ def plan(document, scope, *, editable=True, family_faces=None, sources=None, sel
         if scope in ("full", "family") and used:
             for candidate in local_fonts(warnings, sources=True):
                 catalog[candidate[0]["postscript"]].append(candidate)
+        if discover:
+            choices = matching_files(used, catalog, editable)
+        if picks is not None:
+            require(scope in ("full", "family") and modes is not None and
+                    isinstance(picks, dict) and 0 < len(picks) <= 4096, "invalid_selection")
+            for name, key in picks.items():
+                require(isinstance(key, str) and re.fullmatch("[0-9a-f]{64}", key)
+                        and name in catalog, "invalid_selection")
+                matches = []
+                for candidate in catalog[name]:
+                    try:
+                        if file_choice(candidate)["key"] == key:
+                            matches.append(candidate)
+                    except Exception:
+                        continue
+                require(len(matches) == 1, "source_changed")
+                catalog[name] = matches
         for index, (row, font, codes) in enumerate(used):
             result = dict(name=row["name"], pages=sorted(row["pages"]), resource=index,
                           objgen=list(font.objgen))
@@ -265,6 +319,10 @@ def plan(document, scope, *, editable=True, family_faces=None, sources=None, sel
     blockers = warnings - {"local_scan_incomplete"} if scope != "family" or selection is not None or modes is not None else warnings
     status = "blocked" if blockers or "blocked" in states else "confirm" if "confirm" in states else "ready"
     result = dict(scope=scope, editable=editable, status=status, entries=entries, warnings=sorted(warnings))
+    if discover:
+        result["candidates"] = choices
+    if picks is not None:
+        result["font_picks"] = picks
     if modes is not None:
         result["font_modes"] = modes
     if selection is not None:
@@ -281,11 +339,76 @@ def bind_plan(result, digest):
     return result
 
 
-def replacement_check(document, source="", target="", order=None, *, write_data=None):
+def glyph_metrics(tt, glyph):
+    shape = tt["glyf"][glyph]
+    height = (shape.yMax - shape.yMin) if shape.numberOfContours else 0
+    units = tt["head"].unitsPerEm
+    return tt["hmtx"][glyph][0] / units, height / units
+
+
+def face_style(tt):
+    os2 = tt.get("OS/2")
+    return (getattr(os2, "usWeightClass", 400), getattr(os2, "usWidthClass", 5),
+            bool(tt["head"].macStyle & 2 or getattr(os2, "fsSelection", 0) & 1))
+
+
+def source_metrics(samples):
+    result = []
+    for font, counts in samples.values():
+        face = font.DescendantFonts[0] if code_size(font) == 2 else font
+        tt, _, _ = load_face(face.FontDescriptor.FontFile2.read_bytes())
+        style = face_style(tt)
+        for pair in resolve(font, set(counts), tt):
+            _, height = glyph_metrics(tt, tt.getGlyphName(pair["embedded_gid"]))
+            result.append((pair["unicode"], pair["width"]/1000, height, counts[pair["code"]], style))
+    require(result, "no_metrics")
+    return result
+
+
+def distance(tt, samples, priority):
+    cmap = tt.getBestCmap() or {}
+    weight, width, italic = face_style(tt)
+    dw = dh = style = total = heights = 0
+    identical = True
+    for code, w, h, count, (old_weight, old_width, old_italic) in samples:
+        require(code in cmap and tt.getGlyphID(cmap[code]) > 0, "missing_glyph")
+        advance, height = glyph_metrics(tt, cmap[code])
+        dw += count * abs(advance-w) / max(w, .1)
+        if h or height:
+            dh += count * abs(height-h) / max(h, .1)
+            heights += count
+            identical &= abs(height-h) < 1e-8
+        style += count * (abs(old_weight-weight)/2000 + abs(width-old_width)/20 + .15*(italic!=old_italic))
+        total += count
+    dw, dh = dw/total, dh/max(1, heights)
+    score = (.8*dw+.2*dh if priority == "width" else .2*dw+.8*dh) + style/total
+    return score, round(dw*100, 1), round(dh*100, 1), identical and bool(heights)
+
+
+def ranked_faces(targets, samples, priority):
+    rows = []
+    for key, (info, path, index) in targets.items():
+        name = f"{info['family']} · {info['face']} ({info['postscript']})"
+        try:
+            with TTFont(path, fontNumber=index, lazy=True) as tt:
+                score, w, h, same = distance(tt, samples, priority)
+            restricted = bool(restrictions(info["version"], info["flags"], subset=False, editable=True))
+            rank = (int(restricted or (priority == "exact" and not same)), score, name.casefold())
+            label = f"↔ {w:g}%  ↕ {h:g}%  ·  " + name
+        except Exception:
+            rank = (2, 0, name.casefold())
+            label = name
+        rows.append((rank, dict(key=key, name=label, file=path.name)))
+    return [entry for _, entry in sorted(rows, key=lambda x: x[0])]
+
+
+def replacement_check(document, source="", target="", order=None, *, write_data=None, priority=""):
     """Page content only. No font or PDF objects are modified by this check."""
     if order is not None:
         require(isinstance(order, list) and 0 < len(order) <= 100000 and
                 all(type(n) is int and 1 <= n <= len(document.pages) for n in order), "invalid_pages")
+    require(priority in ("", "width", "height", "exact"), "priority")
+    samples = {}
     sources, decoders, chars = {}, {}, set()
     unknown = False
 
@@ -320,6 +443,9 @@ def replacement_check(document, source="", target="", order=None, *, write_data=
                 continue
             for i in range(0, len(data), step):
                 code = data[i:i+step]
+                if priority:
+                    counts = samples.setdefault(id(row), (font, defaultdict(int)))[1]
+                    counts[int.from_bytes(code, "big")] += 1
                 text = code.decode("cp1252", "replace") if win else mapping.get(int.from_bytes(code, "big"))
                 if not text or "\ufffd" in text or not text.isprintable() and text != "\xa0":
                     unknown = True
@@ -350,6 +476,14 @@ def replacement_check(document, source="", target="", order=None, *, write_data=
         return dict(sources=sorted(sources.values(), key=lambda item: item["name"].casefold()),
                     targets=sorted(labels, key=lambda item: item["name"].casefold()),
                     incomplete=incomplete, partial=bool(local_warnings))
+    if source and priority and not target:
+        require(source in sources, "stale_selection")
+        try:
+            measurements = source_metrics(samples)
+        except Exception:
+            measurements = []
+        return dict(targets=ranked_faces(targets, measurements, priority) if measurements else [],
+                    measured=bool(measurements), partial=bool(local_warnings))
     require(source in sources and target in targets, "stale_selection")
     tt, info, identity = physical(targets[target])
     cmap = tt.getBestCmap() or {}
@@ -365,16 +499,25 @@ def replacement_check(document, source="", target="", order=None, *, write_data=
         write_data.update(locations=locations, gids={x: glyph_id(x) for x in chars},
                           identity=identity, path=targets[target][1])
     reasons = restrictions(info["version"], info["flags"], subset=False, editable=True)
+    mismatch = False
+    if priority == "exact":
+        try:
+            mismatch = unknown or not distance(tt, source_metrics(samples), priority)[3]
+        except Exception:
+            mismatch = True
     return dict(selected=sources[source], required=len(chars), missing=missing, unknown=unknown,
+                height_mismatch=mismatch,
                 incomplete=incomplete, reasons=reasons, digest=identity["sha256"],
-                ready=bool(chars) and not (missing or unknown or incomplete or reasons))
+                ready=bool(chars) and not (missing or unknown or incomplete or reasons or mismatch))
 
 
 def swap_plan(document, digest, request, *, write_data=None):
     source, target, order = (request.get(k) for k in ("swap_source", "swap_target", "swap_order"))
     require(isinstance(source, str) and 0 < len(source) <= 255 and
             isinstance(target, str) and len(target) == 64, "selection")
-    result = replacement_check(document, source, target, order, write_data=write_data)
+    priority = request.get("swap_priority", "")
+    result = replacement_check(document, source, target, order, write_data=write_data, priority=priority)
+    result["priority"] = priority
     result["target"] = target
     result["order"] = order
     return bind_plan(result, digest)

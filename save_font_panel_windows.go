@@ -28,7 +28,9 @@ type saveFontRow struct {
 	SubsetHint bool `json:"subset_hint"`
 	Subset, Full saveFontStatus
 }
+type systemFaceFile struct { Key, Label string }
 type saveFontReport struct {
+	Candidates map[string][]systemFaceFile
 	Checks []faceCheck
 	Fonts []saveFontRow
 	Warnings []string
@@ -95,6 +97,7 @@ func (report *saveFontReport) summary(l uiLocale) string {
 			switch entry.Status {
 			case "ready": status.Status="verified"
 			case "blocked": prefix=l.text("win32.Font.No")+" – "
+				if len(report.Candidates[entry.Name])>0 {prefix=l.text("win32.FilePick.Please")+" · "}
 			case "confirm": prefix=l.text("win32.Font.Confirm")+" – "
 			}
 			usage:=l.text("win32.FontCheck.Used")

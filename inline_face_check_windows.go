@@ -24,6 +24,8 @@ type faceUsage struct {
 type faceTarget struct { Key, Name, File string }
 
 type fontSwapReport struct {
+	Measured bool
+	HeightMismatch bool `json:"height_mismatch"`
 	PlanID string `json:"plan_id"`
 	Sources []faceUsage
 	Targets []faceTarget
@@ -40,7 +42,7 @@ type faceCheckSession struct {
 	generation int
 	order []int
 	list *fontSwapReport
-	source, target string
+	source, target, priority string
 	cancel context.CancelFunc
 	done chan response
 	serial uintptr
@@ -110,6 +112,7 @@ func (a *app) toggleFaceCheck() {
 	}
 	p.swap = &faceCheckSession{tab:a.activeTab,path:path,file:file,generation:a.view.generation,
 		order:slices.Clone(a.view.order)}
+	if c:=a.choices[a.textTool.swapPriority]; c!=nil && c.index>=0 && c.index<4 {p.swap.priority=[]string{"width","height","exact",""}[c.index]}
 	p.swap.start(a)
 	p.resetCheckRows(a)
 }
@@ -121,7 +124,7 @@ func (s *faceCheckSession) start(a *app) {
 	s.cancel,s.done = cancel,make(chan response,1)
 	done,serial,hwnd := s.done,s.serial,a.window
 	req := request{Action:"font_replacement_check",Input:s.path,PDFPassword:a.view.password,
-		SwapSource:s.source,SwapTarget:s.target,SwapOrder:s.order}
+		SwapPriority:s.priority,SwapSource:s.source,SwapTarget:s.target,SwapOrder:s.order}
 	go func(){
 		defer cancel()
 		done <- runOperationContext(ctx,req)
@@ -140,6 +143,13 @@ func (a *app) selectFaceCheck(index int) {
 	}
 	if s.source=="" {
 		s.source = p.faces[index].key
+		if s.priority!="" {
+			s.start(a)
+			p.faces=nil
+			setText(p.edit,"")
+			p.filter(a,"")
+			return
+		}
 		p.resetCheckRows(a)
 	} else {
 		s.target = p.faces[index].key
@@ -164,6 +174,11 @@ func (a *app) receiveFaceCheck(serial uintptr) {
 		return
 	}
 	r := result.View.Swap
+	if s.list!=nil && s.source!="" && s.target=="" {
+		if r.Measured {s.list.Targets=r.Targets} else {a.reportStatus(a.uiText("win32.swap.unmeasured"))}
+		p.resetCheckRows(a)
+		return
+	}
 	if s.list == nil {
 		s.list = r
 		p.resetCheckRows(a)
@@ -187,6 +202,7 @@ func (a *app) receiveFaceCheck(serial uintptr) {
 				return
 			}
 			req := a.view.request("text_edit")
+			req.SwapPriority=s.priority
 			req.SwapSource,req.SwapTarget,req.SwapOrder,req.SwapPlanID = s.source,s.target,s.order,r.PlanID
 			req.View.Page = s.order[0]
 			a.closeFontPicker(-1)
@@ -219,6 +235,7 @@ func (r *fontSwapReport) report(l uiLocale, target string) string {
 		if len(r.Missing)>32 { glyphs=append(glyphs,"…") }
 		lines=append(lines,fmt.Sprintf("%s (%d)  %s",l.text("win32.swap.missing"),len(r.Missing),strings.Join(glyphs," ")))
 	}
+	if r.HeightMismatch { lines=append(lines,l.text("win32.swap.heightMismatch")) }
 	if r.Unknown { lines=append(lines,l.text("win32.swap.unknown")) }
 	if r.Incomplete { lines=append(lines,l.text("win32.swap.incomplete")) }
 	if len(r.Reasons)>0 { lines=append(lines,(saveFontStatus{Status:"blocked",Reasons:r.Reasons}).label(l)) }

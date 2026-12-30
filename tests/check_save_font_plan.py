@@ -80,6 +80,44 @@ class SaveFontPlan(TestCase):
     def check(self, scope="full", **kw):
         return dispatch(dict(action="save_font_plan", input=str(self.path), font_scope=scope, **kw))["font_plan"]
 
+    def test_physical_choice_and_changed_file(self):
+        from save_font_plan import Blocked
+        self.add()
+        self.add(flags=2)
+        self.add(shape=640)
+        result = dispatch(dict(action="save_font_inventory", input=str(self.path)))["font_inventory"]
+        options = result["candidates"]["Demo-Bold"]
+        self.assertEqual(len(options), 2)
+        self.assertNotIn(str(self.path.parent), str(options))
+        args = dict(font_modes={"Demo-Bold":"full"})
+        def selected(i):
+            return self.check(font_picks={"Demo-Bold":options[i]["key"]}, **args)
+        self.assertEqual(selected(0)["status"], "ready")
+        self.assertEqual(selected(1)["status"], "confirm")
+        self.assertNotEqual(selected(0)["plan_id"], selected(1)["plan_id"])
+        self.catalog[0][1].write_bytes(program(shape=510))
+        with self.assertRaises((Blocked, UserError)):
+            selected(0)
+
+    def test_metric_priority_and_strict_height(self):
+        self.add(width=600)
+        self.add()
+        meta, path, index = self.catalog[1]
+        with TTFont(path) as tt:
+            tt["glyf"]["A"].coordinates[2] = (100, 660)
+            output = BytesIO()
+            tt.save(output)
+        path.write_bytes(output.getvalue())
+        req = dict(action="font_replacement_check", input=str(self.path), swap_source="Demo-Bold")
+        def ranked(priority):
+            return dispatch(dict(req, swap_priority=priority))["swap"]["targets"]
+        self.assertEqual(ranked("width")[0]["file"], "local-1.ttf")
+        self.assertEqual(ranked("height")[0]["file"], "local-0.ttf")
+        for i, face in enumerate(ranked("exact")):
+            report = dispatch(dict(req, swap_priority="exact", swap_target=face["key"]))["swap"]
+            self.assertEqual(report["ready"], i == 0)
+            self.assertEqual(report["height_mismatch"], i == 1)
+
     def test_independent_embedding_choices(self):
         self.add()
         with pdf.open(self.path, allow_overwriting_input=True) as doc:

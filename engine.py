@@ -2229,12 +2229,15 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
         source, target = request.get("swap_source", ""), request.get("swap_target", "")
         if (request.get("output") or request.get("output_dir") or
                 not isinstance(source, str) or not isinstance(target, str) or
-                len(source) > 255 or len(target) > 64 or bool(source) != bool(target)):
+                len(source) > 255 or len(target) > 64 or (bool(source) != bool(target) and not (source and request.get("swap_priority")))):
             raise UserError("Neplatná kontrola náhrady písma.")
         with open_pdf(src, request.get("pdf_password", "")) as document:
             try:
                 if not source:
                     return {"swap": replacement_check(document, order=request.get("swap_order"))}
+                if not target:
+                    return {"swap": replacement_check(document, source, order=request.get("swap_order"),
+                                                      priority=request["swap_priority"])}
                 checksum = digest(src)
                 report = swap_plan(document, checksum, request)
                 if digest(src) != checksum:
@@ -2252,7 +2255,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     if request["action"] in ("save_font_subset", "save_font_full", "save_font_family"):
         scope = request["action"].removeprefix("save_font_")
         from save_font_subset import Blocked, digest, write_copy
-        allowed = {"action", "input", "output", "font_plan_id", "pdf_password", "font_modes"}
+        allowed = {"action", "input", "output", "font_plan_id", "pdf_password", "font_modes", "font_picks"}
         faces = request.get("family_faces")
         if scope in ("full", "family"):
             allowed.add("font_selection")
@@ -2274,7 +2277,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
             shutil.copyfile(src, snapshot)
             try:
                 checksum = write_copy(snapshot, pending, request["font_plan_id"],
-                                      destination, font_confirm, prepare_edit, scope=scope, family_faces=faces, selection=request.get("font_selection"), modes=request.get("font_modes"))
+                                      destination, font_confirm, prepare_edit, scope=scope, family_faces=faces, selection=request.get("font_selection"), modes=request.get("font_modes"), picks=request.get("font_picks"))
             except Blocked as exc:
                 if str(exc) == "consent":
                     raise UserError("Vložení písem nebylo potvrzeno. Kopie nevznikla.") from exc
@@ -2303,7 +2306,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
         with src.open("rb") as stream:
             digest = file_digest(stream, "sha256").hexdigest()
         with open_pdf(src, request.get("pdf_password", "")) as document:
-            result = plan(document, scope, editable=editable, family_faces=faces, selection=request.get("font_selection"), modes=request.get("font_modes"))
+            result = plan(document, scope, editable=editable, family_faces=faces, selection=request.get("font_selection"), modes=request.get("font_modes"), picks=request.get("font_picks"))
         with src.open("rb") as stream:
             if digest != file_digest(stream, "sha256").hexdigest():
                 raise UserError("Dokument se během kontroly písem změnil.")
@@ -2316,7 +2319,8 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
         with open_pdf(src, request.get("pdf_password", "")) as document:
             from save_font_plan import plan
             report = inventory(document, editable=editable)
-            check = plan(document, "family", editable=editable)
+            check = plan(document, "family", editable=editable, discover=True)
+            report["candidates"] = check["candidates"]
             report["checks"] = check["entries"]
             report["warnings"] = sorted(set(report["warnings"] + check["warnings"]) - {"review_family_faces"})
             return {"font_inventory": report}
