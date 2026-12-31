@@ -118,6 +118,24 @@ class SaveFontPlan(TestCase):
             self.assertEqual(report["ready"], i == 0)
             self.assertEqual(report["height_mismatch"], i == 1)
 
+    def test_batch_ligature_advance_and_origin_rounding(self):
+        from collections import Counter
+        from text_block import _recover_advances, _same_live_glyphs
+        from text_edit import text_tree
+        self.fixture(cid=True,target="00660069")
+        with pdf.open(self.path) as doc:
+            _, sources=text_tree(doc.pages[0])
+            run=dict(advances=[],glyphs=[dict(text="f"),dict(text="i")])
+            _recover_advances(run,next(iter(sources.values())))
+            self.assertEqual(run["glyph_indices"],[0,0])
+            self.assertEqual(run["advances"],[500])
+        old=Counter({("7",461.43,723.59):2})
+        new=Counter({("7",461.42,723.59):1,("7",461.43,723.59):1})
+        self.assertTrue(_same_live_glyphs(old,new))
+        self.assertFalse(_same_live_glyphs(old,Counter({("7",461.42,723.59):1})))
+        self.assertFalse(_same_live_glyphs(old,Counter({("7",461.41,723.59):2})))
+        self.assertFalse(_same_live_glyphs(old,Counter({("8",461.43,723.59):2})))
+
     def test_batch_terms_live_text(self):
         import pypdfium2 as pdfium
         from contextlib import closing

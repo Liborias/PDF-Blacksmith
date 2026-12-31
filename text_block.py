@@ -514,7 +514,7 @@ def remove_glyphs(entry, step, advances, chosen):
     return instruction("TJ", pdf.Array(output))
 
 
-def strip_selection(document, page, selected, *, palette=None, embedded=None, requested=(), group_target=None, extra="", bake=True):
+def strip_selection(document, page, selected, *, recover=False, palette=None, embedded=None, requested=(), group_target=None, extra="", bake=True):
     from embedded_fonts import embedded_truetype, unicode_codes
     from text_edit import source_objects, source_stretch, text_tree
 
@@ -550,6 +550,8 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
             palette.setdefault(ink, paint)
         if not replacements:
             first_color = paint
+        if recover:
+            _recover_advances(run,sources[token])
         advances = run["advances"]
         count = len(run["glyphs"])
         if not glyphs or any(type(index) is not int or not 0 <= index < count for index in glyphs):
@@ -560,6 +562,9 @@ def strip_selection(document, page, selected, *, palette=None, embedded=None, re
             raise TextError("Pro jednu úpravu vyberte nejvýš 8 000 znaků.")
         if advances:
             raw_glyphs = {run["glyph_indices"][glyph] for glyph in chosen}
+            if recover and any(i not in chosen and raw in raw_glyphs
+                               for i,raw in enumerate(run["glyph_indices"])):
+                raise TextError("Vyberte celou ligaturu.")
             replacements[token] = remove_glyphs(operators[index-1], code_size(style[0]), advances, raw_glyphs)
         elif independent and len(chosen) == count:
             replacements[token] = instruction("TJ", pdf.Array())
@@ -694,6 +699,23 @@ def _redaction_image(doc, page, bands, angle):
     return dict(width=w, height=h, image=b64encode(data).decode("ascii"))
 
 
+def _same_live_glyphs(expected, actual):
+    # A rewritten TJ can round a surviving glyph to the adjacent hundredth
+    # of a point. Require a one-to-one match, including duplicate glyphs.
+    if expected == actual:
+        return True
+    extra=actual-expected
+    for ch,x,y in (expected-actual).elements():
+        for dx,dy in ((0,.01),(0,-.01),(.01,0),(-.01,0)):
+            key=ch,round(x+dx,2),round(y+dy,2)
+            if extra[key]:
+                extra[key]-=1
+                break
+        else:
+            return False
+    return not any(extra.values())
+
+
 def redaction_preview(document, src, request, signed, *, copy=None, masks=None):
     """Caller owns a disposable document. Never publish or return its trial rewrite."""
     from collections import Counter
@@ -769,13 +791,13 @@ def redaction_preview(document, src, request, signed, *, copy=None, masks=None):
         if not protected and not complex_source:
             try:
                 inventory = _redaction_inventory(before)
-                ops, _, _ = strip_selection(document, page, selection)
+                ops, _, _ = strip_selection(document, page, selection, recover=True)
                 page.obj.Contents = document.make_stream(pdf.unparse_content_stream(ops))
                 buf = BytesIO()
                 document.save(buf)
                 with closing(pdfium.PdfDocument(buf.getvalue())) as trial, closing(trial[number-1]) as after:
                     actual = _redaction_inventory(after)
-                    verified = (removed <= inventory and actual == inventory-removed and not (actual & removed))
+                    verified = (removed <= inventory and _same_live_glyphs(inventory-removed,actual) and not (actual & removed))
             except Exception:
                 # A failed rewrite or independent extraction must never imply success.
                 verified = False
@@ -1431,9 +1453,80 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
                 with closing(expected.get_textpage()) as a, closing(after.get_textpage()) as b:
                     if a.get_text_bounded() != b.get_text_bounded():
                         raise TextError(label+"nesouhlasí čitelný text.")
-                if not _matching_redaction_pixels(_redaction_pixels(result, after, size, 0, boxes),
-                                                  _redaction_pixels(original, before, size, angle, boxes), size, boxes):
-                    raise TextError(label+"změnil se obraz mimo výběr.")
+                def compare(size, boxes):
+                    left=_redaction_pixels(result,after,size,0,boxes)
+                    right=_redaction_pixels(original,before,size,angle,boxes)
+                    if _matching_redaction_pixels(left,right,size,boxes):
+                        return None
+                    from PIL import Image, ImageChops
+                    diff=ImageChops.difference(Image.frombytes("RGB",size,left),Image.frombytes("RGB",size,right))
+                    r,g,b=diff.split()
+                    return ImageChops.lighter(ImageChops.lighter(r,g),b).point(lambda v:255 if v>1 else 0)
+
+                delta=compare(size,boxes)
+                if delta is not None:
+                    # A tiny TJ rounding shift can flip PDFium's subpixel
+                    # hinting for a surviving glyph. Only retry on edited
+                    # pages if rebuilding the stripped content itself is
+                    # pixel-exact outside the masks at the original scale.
+                    mismatch=label+"změnil se obraz mimo výběr."
+                    if not boxes or not _matching_redaction_pixels(
+                            _redaction_pixels(result,after,size,0,boxes),
+                            _redaction_pixels(trial,expected,size,angle,boxes),size,boxes):
+                        raise TextError(mismatch)
+                    from PIL import Image, ImageChops, ImageFilter
+                    if not delta.getbbox() or delta.histogram()[255]>min(1024,w*h//10000):
+                        raise TextError(mismatch)
+                    # Reject any change repeated at the same physical location
+                    # at either higher resolution, including a one-pixel halo.
+                    matched=False
+                    for dpi in (330,360):
+                        higher, projected = _project_bands(before,masks[index],angle,width,height,dpi/72)
+                        pixels=higher[0]*higher[1]
+                        remaining-=pixels
+                        if pixels>25_000_000 or remaining<0:
+                            raise TextError(mismatch)
+                        other=compare(higher,projected)
+                        if other is None:
+                            matched=True
+                        else:
+                            region=delta.resize(higher,Image.Resampling.NEAREST).filter(ImageFilter.MaxFilter(3))
+                            if ImageChops.multiply(region,other).getbbox():
+                                raise TextError(mismatch)
+                    if not matched:
+                        raise TextError(mismatch)
+
+
+def _recover_advances(run, source):
+    """Match PDF codes to extracted glyphs when PDFium elides space glyphs."""
+    if run["advances"] or not source:
+        return
+    from embedded_fonts import unicode_codes
+    from text_edit import source_widths
+    ops, pos, style = source[:3]
+    font, size, tracking, word = style[:4]
+    if font is None or size<=0 or code_size(font)!=2:
+        return
+    mapping=unicode_codes(font)
+    chunks=[bytes(v) for v in show_items(ops[pos-1]) if isinstance(v,pdf.String)]
+    if not mapping or any(len(chunk)%2 for chunk in chunks):
+        return
+    raw=b"".join(chunks)
+    codes=[int.from_bytes(raw[i:i+2],"big") for i in range(0,len(raw),2)]
+    widths=source_widths(font,2,set(codes))
+    indices=[]
+    for i,code in enumerate(codes):
+        text=mapping.get(code)
+        if code not in widths or not text:
+            return
+        start=len(indices)
+        if text=="".join(g["text"] for g in run["glyphs"][start:start+len(text)]):
+            indices.extend([i]*len(text))
+        elif text!=" ":
+            return
+    if len(indices)==len(run["glyphs"]):
+        run["advances"]=[widths[code]+1000*tracking/size for code in codes]
+        run["glyph_indices"]=indices
 
 
 def _term_runs(page):
@@ -1441,6 +1534,7 @@ def _term_runs(page):
     from text_edit import source_objects, text_tree
     _, sources = text_tree(page)
     for run in source_objects(page, sources):
+        _recover_advances(run, sources.get(run["block_token"]))
         text = "".join(g["text"] for g in run["glyphs"])
         for match in re.finditer(r"\w+(?:[-'’]\w+)*", text):
             yield match, run, sources
