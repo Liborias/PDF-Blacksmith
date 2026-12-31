@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestInlineTextToolsComparison(t *testing.T) {
@@ -146,6 +147,15 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 			t.Fatal("terms", want, p.terms, getText(p.status))
 		}
 	}
+	// Earlier subset tests consumed their results directly. Remove their
+	// notifications before entering a native dialog with its own message loop.
+	var msg winMessage
+	takeCompletion := func() bool {
+		ok, _, _ := user32.NewProc("PeekMessageW").Call(uintptr(unsafe.Pointer(&msg)), a.window, wmJobFinished, wmJobFinished, 1)
+		return ok != 0
+	}
+	for takeCompletion() {
+	}
 	finish := func() {
 		t.Helper()
 		if !a.busy {
@@ -153,6 +163,13 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 		}
 		select {
 		case result := <-a.results:
+			deadline := time.Now().Add(2 * time.Second)
+			for !takeCompletion() {
+				if time.Now().After(deadline) {
+					t.Fatal("missing WM_JOB_FINISHED")
+				}
+				time.Sleep(time.Millisecond)
+			}
 			if result.Status != "ok" {
 				t.Fatal(a.pending.Action, result.Message)
 			}
