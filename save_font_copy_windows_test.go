@@ -369,6 +369,40 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	}
 	waitTerms("AAA")
 	focus(p.query)
+	checkSummary := func(want [4]string, canApply bool) {
+		t.Helper()
+		for i, h := range p.summaryCounts {
+			if h == 0 || getText(h) != want[i] {
+				t.Fatalf("batch cell %d: got %q, want %q", i, getText(h), want[i])
+			}
+		}
+		enabled, _, _ := user32.NewProc("IsWindowEnabled").Call(p.apply)
+		if (enabled != 0) != canApply {
+			t.Fatal("unexpected apply state", canApply)
+		}
+	}
+	// Exercise both pages of the native list without adding fake terms to the PDF.
+	actual := p.terms
+	p.terms = make([]textTerm, len(p.rows)+2)
+	for i := range p.terms {
+		p.terms[i] = textTerm{Word: string(rune('A'+i)), Count: i+1}
+	}
+	p.render(a)
+	a.layoutPanel()
+	click(p.rows[0].black)
+	click(p.next)
+	click(p.rows[0].replace)
+	checkSummary([4]string{"1", "8", "1", "1"}, false)
+	setText(p.rows[0].value, "NEW")
+	click(p.rows[1].black)
+	checkSummary([4]string{"1", "8", "2", "10"}, true)
+	click(p.prev)
+	click(p.rows[0].black)
+	checkSummary([4]string{"1", "8", "1", "9"}, true)
+	p.terms = actual
+	p.render(a)
+	a.layoutPanel()
+	checkSummary([4]string{"0", "0", "0", "0"}, false)
 	for _, value := range []string{"AAAA", "AAAAA"} {
 		row := p.rows[0]
 		click(row.replace)
@@ -378,6 +412,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 		}
 		focus(row.value)
 		inspectHits()
+		checkSummary([4]string{"1", "1", "0", "0"}, true)
 		if !p.terms[0].replacing || getText(row.value) != value || p.terms[0].Value != value {
 			t.Fatal("replacement lost", p.terms)
 		}
@@ -412,6 +447,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
     }
 	collision := p.collision
 	inspectHits()
+	checkSummary([4]string{"1", "1", "1", "1"}, true)
 	click(p.find)
 	if p.collision != collision || !p.terms[0].Black || !p.terms[1].replacing || getText(p.rows[1].value) != "AAAAAAAA" {
 		t.Fatal("lost mixed batch", p.terms)
@@ -424,6 +460,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
     if p.collision!=nil || p.terms[1].Value!="AAAA" || !p.terms[0].Black {t.Fatal("lost batch after correction",p.terms)}
     click(p.apply)
     finish()
+	checkSummary([4]string{"0", "0", "0", "0"}, false)
 	if p.started || p.termsReady || len(p.terms) != 0 || p.collision != nil {
 		t.Fatal("stale short query after edit")
 	}

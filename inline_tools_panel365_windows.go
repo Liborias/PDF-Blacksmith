@@ -50,6 +50,7 @@ type termCollision struct {
 }
 
 type textToolsPanel struct {
+	summaryLabels, summaryCounts                                 [4]uintptr
 	collision                                                    *termCollision
 	jump                                                         uintptr
 	mode, offset, otherOffset                                    int
@@ -88,9 +89,18 @@ func (p *textToolsPanel) build(a *app) {
 		r.value = a.edit(16, y+36, 298, false)
 		r.restore = a.button("", id+3, 16, y+36, 298, 0)
 	}
-	p.prev = a.button("‹", txPrev, 16, 734, 46, 0)
-	p.next = a.button("›", txNext, 268, 734, 46, 0)
-	p.apply = a.uiButton("tx.apply", txApply, 68, 734, 194, 0)
+	p.summaryLabels = [4]uintptr{
+		a.uiLabel("tx.batch.terms", 146, 734, 76, true),
+		a.uiLabel("tx.batch.hits", 224, 734, 90, true),
+		a.uiLabel("tx.batch.replace", 16, 760, 128, false),
+		a.uiLabel("tx.batch.redact", 16, 786, 128, false),
+	}
+	for i := range p.summaryCounts {
+		p.summaryCounts[i] = a.label("0", 146+78*(i%2), 760+26*(i/2), 76, false)
+	}
+	p.prev = a.button("‹", txPrev, 16, 818, 46, 0)
+	p.next = a.button("›", txNext, 268, 818, 46, 0)
+	p.apply = a.uiButton("tx.apply", txApply, 68, 818, 194, 0)
 }
 func (p *textToolsPanel) selected(h uintptr) bool {
 	if h == 0 || p.mode != 2 {
@@ -127,6 +137,9 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 	case p.prev, p.next:
 		return p.mode != 0 && (p.offset > 0 || p.rows[len(p.rows)-1].state != 0)
 	case p.apply:
+		return p.mode == 2 && p.unique
+	}
+	if slices.Contains(p.summaryLabels[:], h) || slices.Contains(p.summaryCounts[:], h) {
 		return p.mode == 2 && p.unique
 	}
 	for _, r := range p.rows {
@@ -316,14 +329,29 @@ func (a *app) textPanelChange(h uintptr) bool {
 	return false
 }
 func (p *textToolsPanel) enableApply() {
-	any, ok := false, true
+	// Count selected actions across the whole result set, including unfinished edits.
+	var replacements, replacedHits, redactions, redactedHits int
+	complete := true
 	for _, t := range p.terms {
-		any = any || t.Black || t.replacing
-		if t.replacing && strings.TrimSpace(t.Value) == "" {
-			ok = false
+		switch {
+		case t.Black:
+			redactions++
+			redactedHits += t.Count
+		case t.replacing:
+			replacements++
+			replacedHits += t.Count
+			if strings.TrimSpace(t.Value) == "" {
+				complete = false
+			}
 		}
 	}
-	setEnabled(p.apply, any && ok)
+	for i, count := range [...]int{replacements, replacedHits, redactions, redactedHits} {
+		h := p.summaryCounts[i]
+		if value := fmt.Sprint(count); h != 0 && getText(h) != value {
+			setText(h, value)
+		}
+	}
+	setEnabled(p.apply, complete && replacements+redactions > 0)
 }
 func (p *textToolsPanel) render(a *app) {
 	p.setting = true
