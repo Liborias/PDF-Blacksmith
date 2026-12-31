@@ -297,6 +297,8 @@ func (a *app) runFileOptionFrom(option int,source toolActivationSource) {
 	}
 }
 
+var chooseDocumentCopy = (*app).chooseOutput
+
 func (a *app) saveDocument(saveAs bool) {
 	if a.saveInlineBefore(func() { a.saveDocument(saveAs) }) {
 		return
@@ -320,7 +322,7 @@ func (a *app) saveDocument(saveAs bool) {
 		if changed {
 			suffix = "-upraveno"
 		}
-		if !a.chooseOutput(&req, suffix) {
+		if !chooseDocumentCopy(a, &req, suffix) {
 			return
 		}
 	} else {

@@ -138,6 +138,7 @@ func TestWin32SubsetCopy(t *testing.T) {
 	}
 	a.saveAs.reset(a)
 	if a.saveAs.scope!=keepEmbedding || a.saveAs.extended(a) { t.Fatal("options persisted") }
+ checkTextPanelWorkflow(t,a,dir,command)
 }
 
 func TestSaveFontTargetIdentity(t *testing.T) {

@@ -136,6 +136,36 @@ class SaveFontPlan(TestCase):
         self.assertFalse(_same_live_glyphs(old,Counter({("7",461.41,723.59):2})))
         self.assertFalse(_same_live_glyphs(old,Counter({("8",461.43,723.59):2})))
 
+    def test_batch_layout_guard(self):
+        # The fixture has a 6 pt advance. Neighbours in the same TJ,
+        # in another text object and on a rotated baseline must all count.
+        for i, (content, blocked) in enumerate((
+            (b"BT /F 12 Tf 72 720 Td (AA) Tj ET BT /F 12 Tf 87 720 Td (A) Tj ET", True),
+            (b"BT /F 12 Tf 72 720 Td (AA) Tj ET BT /F 12 Tf 125 720 Td (A) Tj ET", False),
+            (b"BT /F 12 Tf 0 1 -1 0 72 600 Tm (AA) Tj 0 1 -1 0 72 615 Tm (A) Tj ET", True),
+            (b"BT /F 12 Tf 72 720 Td (AA) Tj ET BT /F 12 Tf 87 690 Td (A) Tj ET", False),
+            (b"BT /F 12 Tf 72 720 Td (AA A) Tj ET", True),
+        )):
+            with pdf.open(self.path, allow_overwriting_input=True) as doc:
+                page=doc.pages[0]
+                font=page.Resources.Font.F
+                font.FirstChar=32
+                font.Widths=[400]+[500]*33
+                page.Contents=doc.make_stream(content)
+                doc.save(self.path)
+            out=self.path.with_name(f"spacing{i}.pdf")
+            original=self.path.read_bytes()
+            req=dict(input=str(self.path),page_local=True,view=dict(page=1),
+                     action="text_batch",output=str(out),terms=[dict(word="AA",value="AAAA",count=1)])
+            with self.subTest(case=i):
+                if blocked:
+                    with self.assertRaisesRegex(UserError,"Strana 1.*AAAA.*překrývá"):
+                        dispatch(req)
+                    self.assertFalse(out.exists())
+                else:
+                    self.assertEqual(dispatch(req)["changed_pages"],[1])
+                self.assertEqual(self.path.read_bytes(),original)
+
     def test_batch_terms_live_text(self):
         import pypdfium2 as pdfium
         from contextlib import closing

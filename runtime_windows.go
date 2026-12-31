@@ -330,12 +330,15 @@ func runOperationContext(ctx context.Context, req request) response {
 	return runOperationWithProgress(ctx, req, nil)
 }
 
+// The Windows integration suite supplies the unpacked engine command.
+var newOperationCommand = engineCommandContext
+
 func runOperationWithProgress(ctx context.Context, req request, report func(exportProgressEvent)) response {
 	var args []string
 	if report != nil {
 		args = append(args, "--export-progress")
 	}
-	cmd, err := engineCommandContext(ctx, args...)
+	cmd, err := newOperationCommand(ctx, args...)
 	if err != nil {
 		return operationError(err.Error())
 	}

@@ -1540,6 +1540,72 @@ def _term_runs(page):
             yield match, run, sources
 
 
+def _check_term_layout(page, jobs, number, masks):
+    """Measure the rewritten PDF with PDFium, before publishing any page."""
+    from text_edit import source_objects, text_tree
+
+    def ink(glyphs):
+        return [g for g in glyphs if not g["text"].isspace()]
+
+    def area(a, b):
+        return max(0, min(a[2], b[2])-max(a[0], b[0])) * max(0, min(a[3], b[3])-max(a[1], b[1]))
+
+    def blocked(label):
+        raise TextError(f"Strana {number} – náhrada „{label}“ překrývá okolní text nebo znečitelněnou "
+                        "oblast. Zkraťte ji. Žádné změny nebyly provedeny.")
+
+    _, sources = text_tree(page)
+    remaining = set(jobs)
+    boxes = []
+    for run in source_objects(page, sources):
+        token = run["block_token"]
+        glyphs = ink(run["glyphs"])
+        if token not in jobs:
+            boxes.extend((g["bounds"], None, [g["bounds"]]) for g in glyphs)
+            continue
+        remaining.discard(token)
+        old, _, edits = jobs[token]
+        cursor = 0
+        expected = []
+        for span, value in edits:
+            for g in ink(old["glyphs"][cursor:span.start]):
+                expected.append((g["text"], None, [g["bounds"]]))
+            previous = [g["bounds"] for g in ink(old["glyphs"][span.start:span.stop])]
+            group = (token, span.start, value)
+            expected.extend((c, group, previous) for c in value if not c.isspace())
+            cursor = span.stop
+        for g in ink(old["glyphs"][cursor:]):
+            expected.append((g["text"], None, [g["bounds"]]))
+        if [g["text"] for g in glyphs] != [item[0] for item in expected]:
+            raise TextError(f"Strana {number} – nelze ověřit polohu náhradního textu.")
+        for g, (_, group, previous) in zip(glyphs, expected):
+            boxes.append((g["bounds"], group, previous))
+    if remaining:
+        raise TextError(f"Strana {number} – nelze dohledat upravené textové objekty.")
+
+    # Sweep tight boxes across all text objects, including rotated neighbours.
+    # Within one replacement, kerning and ligatures may intentionally overlap.
+    active = []
+    for box, group, prior in sorted(boxes, key=lambda x:x[0][0]):
+        if group and any(area(box, mask) > .01 for mask in masks):
+            blocked(group[2])
+        active = [item for item in active if item[0][2] > box[0]]
+        for other, owner, original in active:
+            if owner == group or other[3] <= box[1] or box[3] <= other[1]:
+                continue
+            overlap = area(box, other)
+            if overlap <= .01:
+                continue
+            # Existing overhangs are harmless only where the two original
+            # regions already met, with no increase in their intersection.
+            intersection = (max(box[0],other[0]),max(box[1],other[1]),
+                            min(box[2],other[2]),min(box[3],other[3]))
+            if not any(area(a, intersection) >= overlap-.01 and area(b, intersection) >= overlap-.01
+                       for a in prior for b in original):
+                blocked((group or owner)[2])
+        active.append((box, group, prior))
+
+
 def _replace_terms(document, page, jobs):
     from text_edit import text_tree, source_widths
     from embedded_fonts import unicode_codes
@@ -1633,6 +1699,7 @@ def text_batch(document, data, request, pending=None):
                 changed.add(n)
         if expected != seen:
             raise TextError("Ne všechny výskyty lze bezpečně upravit. Změny nebyly provedeny.")
+    displayed = {n:i for i,n in enumerate(order,1)}
     order = list(range(1,len(document.pages)+1))
     for n, selection in selections.items():
         redaction_preview(document, data, dict(view=dict(page=n), text_selection=selection), False, masks=masks)
@@ -1658,6 +1725,7 @@ def text_batch(document, data, request, pending=None):
                         jobs.setdefault(token, (run, sources[token], []))[2].append(
                             (range(*match.span()),actions[key]["value"]))
                 _replace_terms(target, page, jobs)
+                _check_term_layout(page, jobs, displayed[n], masks.get(n, ()))
             if applied != Counter({w:v["count"] for w,v in actions.items() if not v.get("black")}):
                 raise TextError("Výskyty se změnily.")
             target.save(pending)
