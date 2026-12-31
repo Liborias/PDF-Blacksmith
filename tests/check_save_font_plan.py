@@ -166,6 +166,32 @@ class SaveFontPlan(TestCase):
                     self.assertEqual(dispatch(req)["changed_pages"],[1])
                 self.assertEqual(self.path.read_bytes(),original)
 
+    def test_batch_collision_location(self):
+        # The second occurrence on the second physical page is the first
+        # collision in the user's reordered view. Return its original extent.
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.Contents = doc.make_stream(b"BT /F 12 Tf 72 720 Td (AA) Tj ET")
+            doc.pages.append(page)
+            second = doc.pages[1]
+            second.Rotate = 90
+            second.Contents = doc.make_stream(
+                b"BT /F 12 Tf 72 720 Td (AA) Tj ET BT /F 12 Tf 200 400 Td (AA) Tj "
+                b"15 0 Td (A) Tj ET")
+            doc.save(self.path)
+        out = self.path.with_name("collision.pdf")
+        req = dict(input=str(self.path),page_local=True,view=dict(page=1),term_order=[2,1],
+                   action="text_batch",output=str(out),terms=[dict(word="AA",value="AAAA",count=3)])
+        with self.assertRaises(UserError) as error:
+            dispatch(req)
+        hit = error.exception.collision
+        self.assertEqual((hit["word"],hit["value"]),("AA","AAAA"))
+        self.assertEqual((hit["position"],hit["source"],hit["rotation"]),(1,2,90))
+        self.assertAlmostEqual(hit["bounds"][0],200,places=2)
+        self.assertAlmostEqual(hit["bounds"][1],400,places=2)
+        self.assertLess(hit["bounds"][2],215)
+        self.assertFalse(out.exists())
+
     def test_batch_terms_live_text(self):
         import pypdfium2 as pdfium
         from contextlib import closing

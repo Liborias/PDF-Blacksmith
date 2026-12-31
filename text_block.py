@@ -1540,7 +1540,7 @@ def _term_runs(page):
             yield match, run, sources
 
 
-def _check_term_layout(page, jobs, number, masks):
+def _check_term_layout(page, jobs, number, masks, source_page):
     """Measure the rewritten PDF with PDFium, before publishing any page."""
     from text_edit import source_objects, text_tree
 
@@ -1550,9 +1550,23 @@ def _check_term_layout(page, jobs, number, masks):
     def area(a, b):
         return max(0, min(a[2], b[2])-max(a[0], b[0])) * max(0, min(a[3], b[3])-max(a[1], b[1]))
 
-    def blocked(label):
-        raise TextError(f"Strana {number} – náhrada „{label}“ překrývá okolní text nebo znečitelněnou "
-                        "oblast. Zkraťte ji. Žádné změny nebyly provedeny.")
+    def blocked(group):
+        # Use the original glyphs, not the longer trial string or the first
+        # occurrence of the word. No PDF text is persisted in the document.
+        token, start, label = group
+        old, _, edits = jobs[token]
+        span = next(span for span, _ in edits if span.start == start)
+        glyphs = old["glyphs"][span.start:span.stop]
+        left, bottom, right, top = zip(*(g["bounds"] for g in ink(glyphs)))
+        error = TextError(f"Strana {number} – náhrada „{label}“ překrývá okolní text nebo znečitelněnou "
+                          "oblast. Zkraťte ji. Žádné změny nebyly provedeny.")
+        error.collision = dict(word="".join(g["text"] for g in glyphs), value=label,
+                               position=number, source=source_page,
+                               bounds=[min(left),min(bottom),max(right),max(top)],
+                               rotation=int(page.obj.get("/Rotate",0))%360,
+                               boxes={key:list(map(float,getattr(page,key+"box")))
+                                      for key in ("media","crop","trim","bleed")})
+        raise error
 
     _, sources = text_tree(page)
     remaining = set(jobs)
@@ -1588,7 +1602,7 @@ def _check_term_layout(page, jobs, number, masks):
     active = []
     for box, group, prior in sorted(boxes, key=lambda x:x[0][0]):
         if group and any(area(box, mask) > .01 for mask in masks):
-            blocked(group[2])
+            blocked(group)
         active = [item for item in active if item[0][2] > box[0]]
         for other, owner, original in active:
             if owner == group or other[3] <= box[1] or box[3] <= other[1]:
@@ -1602,7 +1616,11 @@ def _check_term_layout(page, jobs, number, masks):
                             min(box[2],other[2]),min(box[3],other[3]))
             if not any(area(a, intersection) >= overlap-.01 and area(b, intersection) >= overlap-.01
                        for a in prior for b in original):
-                blocked((group or owner)[2])
+                # When both terms change, prefer the one whose new glyph
+                # extends into the other term's original area.
+                if owner and any(area(b,intersection) >= overlap-.01 for b in prior):
+                    blocked(owner)
+                blocked(group or owner)
         active.append((box, group, prior))
 
 
@@ -1714,7 +1732,7 @@ def text_batch(document, data, request, pending=None):
         # Resolve again after removal. Never treat a replacement as a new match.
         with pdf.open(pending if masks else BytesIO(data), allow_overwriting_input=bool(masks)) as target:
             applied = Counter()
-            for n in changed:
+            for n in sorted(changed, key=displayed.get):
                 jobs = {}
                 page = target.pages[n-1]
                 for match, run, sources in _term_runs(page):
@@ -1725,7 +1743,7 @@ def text_batch(document, data, request, pending=None):
                         jobs.setdefault(token, (run, sources[token], []))[2].append(
                             (range(*match.span()),actions[key]["value"]))
                 _replace_terms(target, page, jobs)
-                _check_term_layout(page, jobs, displayed[n], masks.get(n, ()))
+                _check_term_layout(page, jobs, displayed[n], masks.get(n, ()), n)
             if applied != Counter({w:v["count"] for w,v in actions.items() if not v.get("black")}):
                 raise TextError("Výskyty se změnily.")
             target.save(pending)

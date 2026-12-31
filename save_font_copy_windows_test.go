@@ -237,7 +237,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	}
 	source := filepath.Join(dir, "Text.pdf")
 	copyPath := filepath.Join(dir, "Text-copy.pdf")
-	create := "import pikepdf as p,sys; d=p.open(sys.argv[1]); d.pages[0].Contents=d.make_stream(b'BT /F 12 Tf 72 720 Td (AAA) Tj 0 -36 Td (AA) Tj ET'); d.save(sys.argv[2])"
+	create := "import pikepdf as p,sys; d=p.open(sys.argv[1]); d.pages[0].Contents=d.make_stream(b'BT /F 12 Tf 72 720 Td (AAA) Tj 37 0 Td (AA) Tj ET'); d.save(sys.argv[2])"
 	if out, err := exec.Command("python", "-c", create, v.path, source).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
@@ -302,7 +302,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	}
 	for takeCompletion() {
 	}
-	finish := func() {
+	finish := func(expectCollision ...bool) {
 		t.Helper()
 		if !a.busy {
 			t.Fatal("job not started", getText(a.textTool.report))
@@ -316,9 +316,11 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 				}
 				time.Sleep(time.Millisecond)
 			}
-			if result.Status != "ok" {
-				t.Fatal(a.pending.Action, result.Message)
-			}
+			if len(expectCollision)>0 {
+                if result.Status!="error" || result.Collision==nil || p.collisionIndex(a,result.Collision)<0 {
+                    t.Fatal("missing collision",result)
+                }
+            } else if result.Status!="ok" {t.Fatal(a.pending.Action,result.Message)}
 			a.finish(result)
 		case <-time.After(14 * time.Second):
 			t.Fatal("job timed out", a.pending.Action)
@@ -357,8 +359,22 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	click(p.find)
 	waitTerms("AA")
 	click(p.rows[0].black)
-	click(p.apply)
-	finish()
+    click(p.rows[1].replace)
+    setText(p.rows[1].value,"AAAAAAAA")
+    draft,depth:=v.draft,len(v.history)
+    click(p.apply)
+    finish(true)
+    if p.collision==nil || v.draft!=draft || len(v.history)!=depth || v.redacted || !p.terms[0].Black {
+        t.Fatal("a blocked batch must stay editable and atomic")
+    }
+    click(p.jump)
+    focus(p.rows[1].value)
+    if !p.collision.shown || p.collision.Word!="AAAAA" {t.Fatal("wrong term")}
+    if _,ok:=p.collision.display(v);!ok{t.Fatal("no visible highlight")}
+    for _,c:=range "AAAA" {sendMessage.Call(p.rows[1].value,0x102,uintptr(c),0)}
+    if p.collision!=nil || p.terms[1].Value!="AAAA" || !p.terms[0].Black {t.Fatal("lost batch after correction",p.terms)}
+    click(p.apply)
+    finish()
 	if !v.redacted {
 		t.Fatal("redaction flag missing")
 	}
@@ -396,8 +412,8 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 		t.Fatal("changed original")
 	}
 	out, err := exec.Command("python", "-c", "import pypdfium2 as p,sys; doc=p.PdfDocument(sys.argv[1]); page=doc[0]; print(page.get_textpage().get_text_bounded())", copyPath).CombinedOutput()
-	if err != nil || strings.TrimSpace(string(out)) != "AAAAA" {
+	if err != nil || strings.TrimSpace(string(out)) != "AAAA" {
 		t.Fatal("copy", err, string(out))
 	}
-	t.Log("Text panel: keyboard focus, 1/2/3 characters, two replacements, undo/redo, redaction, tab isolation, copy verified")
+	t.Log("Text panel: keyboard focus, 1/2/3 characters, two replacements, undo/redo, collision jump and retry, redaction, tab isolation, copy verified")
 }

@@ -19,6 +19,7 @@ const (
 	txApply
 	txPrev
 	txNext
+	txCollision
 	txRow       = 19620
 	wmTextPanel = 0x83a5
 )
@@ -40,7 +41,17 @@ type textToolsRow struct {
 	label, black, replace, value, restore uintptr
 	state                                 int
 }
+type termCollision struct {
+	Word, Value                string
+	Position, Source, Rotation int
+	Bounds                     searchRect
+	Boxes                      map[string]searchRect
+	shown                      bool
+}
+
 type textToolsPanel struct {
+	collision                                                    *termCollision
+	jump                                                         uintptr
 	mode, offset                                                 int
 	unique, setting                                              bool
 	erase, query, find, all, distinct, apply, prev, next, status uintptr
@@ -63,9 +74,10 @@ func (p *textToolsPanel) build(a *app) {
 	p.all = a.uiButton("tx.all", txAll, 16, 128, 146, 0)
 	p.distinct = a.uiButton("tx.unique", txUnique, 168, 128, 146, 0)
 	p.status = a.label("", 16, 166, 298, false)
+	p.jump = a.button("", txCollision, 16, 166, 298, 0)
 	for i := range p.rows {
 		r := &p.rows[i]
-		y := 194 + 76*i
+		y := 204 + 76*i
 		id := txRow + i*4
 		r.label = a.button("", id, 16, y, 298, 0)
 		r.black = a.button("█", id+1, 242, y, 34, 0)
@@ -107,8 +119,10 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 	switch h {
 	case p.erase, p.query, p.find, p.all, p.distinct:
 		return p.mode == 2
+	case p.jump:
+		return p.mode == 2 && p.unique && p.collision != nil
 	case p.status:
-		return p.mode != 0
+		return p.mode != 0 && p.collision == nil
 	case p.prev, p.next:
 		return p.mode != 0 && (p.offset > 0 || p.rows[len(p.rows)-1].state != 0)
 	case p.apply:
@@ -153,6 +167,7 @@ func (a *app) syncTextPanel(active int) {
 		p.setting = false
 	}
 	p.tab, p.generation, p.path, p.order = a.activeTab, v.generation, path, order
+	p.collision = nil
 	p.terms, p.fonts, p.offset = nil, nil, 0
 	if p.mode == 1 {
 		p.scan(a, request{Action: "font_replacement_check", SwapOrder: slices.Clone(v.order)})
@@ -241,6 +256,7 @@ func (a *app) receiveTextPanel(serial uintptr) {
 }
 func (p *textToolsPanel) search(a *app, manual bool) {
 	p.stop()
+	p.clearCollision(a)
 	p.terms = nil
 	p.offset = 0
 	q := strings.TrimSpace(getText(p.query))
@@ -272,6 +288,11 @@ func (a *app) textPanelChange(h uintptr) bool {
 	}
 	for i, r := range p.rows {
 		if h == r.value && p.offset+i < len(p.terms) {
+			if p.collision != nil && p.terms[p.offset+i].Word == p.collision.Word {
+				p.clearCollision(a)
+				setText(a.textTool.report, "")
+				a.layoutPanel()
+			}
 			p.terms[p.offset+i].Value = getText(h)
 			p.enableApply()
 			return true
@@ -365,7 +386,7 @@ func (p *textToolsPanel) render(a *app) {
 }
 func (a *app) textPanelCommand(id int) bool {
 	p, v := &a.textTool.tools, a.view
-	if id < txType || id > txNext && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
+	if id < txType || id > txCollision && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
 		return false
 	}
 	if a.busy || !v.ready() {
@@ -377,10 +398,14 @@ func (a *app) textPanelCommand(id int) bool {
 			return true
 		}
 		p.stop()
+		p.clearCollision(a)
 		p.mode = id - txType
 		p.path = ""
 		a.panelScroll[idTextTab] = 0
 		a.layout()
+		return true
+	case txCollision:
+		a.jumpToTermCollision()
 		return true
 	case txFind:
 		p.search(a, true)
@@ -393,6 +418,8 @@ func (a *app) textPanelCommand(id int) bool {
 	case txNext:
 		p.offset += len(p.rows)
 	case txApply:
+		p.clearCollision(a)
+		a.layoutPanel()
 		var items []textTerm
 		for _, t := range p.terms {
 			if t.Black || t.replacing {
@@ -445,6 +472,9 @@ func (a *app) textPanelCommand(id int) bool {
 			return true
 		}
 		t := &p.terms[j]
+		if p.collision != nil && t.Word == p.collision.Word {
+			p.clearCollision(a)
+		}
 		if op == 1 {
 			t.Black = !t.Black
 			t.replacing = false
@@ -486,4 +516,80 @@ func (d *documentContent) recordTextChanges(req request, data *viewResponse) {
 		}
 		d.fontHistory = history
 	}
+}
+
+func (p *textToolsPanel) clearCollision(a *app) {
+	if p.collision == nil {
+		return
+	}
+	p.collision = nil
+	a.view.invalidateCanvas()
+}
+
+func (p *textToolsPanel) collisionIndex(a *app, c *termCollision) int {
+	v := a.view
+	if c == nil || p.mode != 2 || !p.unique || a.detailsTab() != idTextTab || a.activeTab != p.tab ||
+		v.generation != p.generation || c.Position < 1 || c.Position > len(v.order) ||
+		v.order[c.Position-1] != c.Source || c.Source < 1 || c.Source > len(v.rotations) {
+		return -1
+	}
+	for i, t := range p.terms {
+		if t.Word == c.Word && t.replacing && t.Value == c.Value {
+			return i
+		}
+	}
+	return -1
+}
+
+func (a *app) offerTermCollision(req request, result response) bool {
+	p, c := &a.textTool.tools, result.Collision
+	index := p.collisionIndex(a, c)
+	if index < 0 || p.path != req.Input || !slices.Equal(req.TermOrder, a.view.order) || !a.view.sourceUnchanged() {
+		return false
+	}
+	p.collision = c
+	p.offset = index / len(p.rows) * len(p.rows)
+	setText(p.jump, fmt.Sprintf(a.uiText("tx.collision"), c.Position, c.Word))
+	a.setTooltip(p.jump, result.Message)
+	p.render(a)
+	a.panelScroll[idTextTab] = 0
+	a.layoutPanel()
+	setFocus.Call(p.jump)
+	a.revealFocusedControl()
+	return true
+}
+
+func (c *termCollision) display(v *documentView) (searchRect, bool) {
+	box := c.Boxes[v.box()]
+	rotation := c.Rotation
+	if b, _, angle, ok := readerGeometryForPage(v.geometry, c.Source, v.box()); ok {
+		box = searchRect(b.bounds)
+		rotation = angle
+	}
+	return searchDisplayRect(c.Bounds, box, (rotation+v.rotations[c.Source-1]+360)%360)
+}
+
+func (a *app) jumpToTermCollision() {
+	p, v := &a.textTool.tools, a.view
+	c := p.collision
+	i := p.collisionIndex(a, c)
+	if i < 0 || a.busy || !v.sourceUnchanged() || a.inlineDirty() {
+		return
+	}
+	position := c.Position - 1
+	c.shown = true
+	if r, ok := c.display(v); ok {
+		anchor := readingAnchor{position, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2}
+		v.gotoPageAt(position, false, &anchor)
+	} else {
+		v.gotoPage(position, false)
+	}
+	v.invalidateCanvas()
+	p.offset = i / len(p.rows) * len(p.rows)
+	p.render(a)
+	a.layoutPanel()
+	field := p.rows[i-p.offset].value
+	setFocus.Call(field)
+	sendMessage.Call(field, 0xb1, 0, ^uintptr(0))
+	a.revealFocusedControl()
 }

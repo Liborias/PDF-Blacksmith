@@ -185,6 +185,7 @@ type viewResponse struct {
 }
 
 type response struct {
+	Collision *termCollision `json:"collision,omitempty"`
 	Status  string        `json:"status"`
 	Message string        `json:"message"`
 	View    *viewResponse `json:"view"`

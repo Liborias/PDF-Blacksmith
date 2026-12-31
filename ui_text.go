@@ -346,6 +346,7 @@ var win32Translations = map[uiMessage]uiTranslation{
     "tx.search": {Czech:"Vyhledat",English:"Search"},
     "tx.all": {Czech:"Všechny výskyty",English:"All occurrences"},
     "tx.unique": {Czech:"Unikátní výrazy",English:"Unique terms"},
+    "tx.collision": {Czech:"Ukázat kolizi · str. %d · %s",English:"Show overlap · p. %d · %s"},
     "tx.apply": {Czech:"Použít změny",English:"Apply changes"},
     "tx.running": {Czech:"Zpracovávám…",English:"Working…"},
     "tx.empty": {Czech:"Žádné výsledky",English:"No results"},

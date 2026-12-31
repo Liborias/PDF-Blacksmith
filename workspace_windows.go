@@ -998,6 +998,7 @@ func (a *app) clearDocumentControls() {
  p:=&a.textTool.tools
  p.stop()
  p.path,p.tab,p.terms,p.fonts,p.request="",nil,nil,nil,request{}
+ p.collision=nil
  p.setting=true
  if p.query!=0 {setText(p.query,"")}
  for _,row:=range p.rows {if row.value!=0 {setText(row.value,"");setText(row.label,"");setText(row.restore,"")}}
@@ -1771,7 +1772,9 @@ func (a *app) finish(result response) {
 	if result.Status == "error" && req.Action == "transform" {
 		a.showExportFailure(req.Output, result.Message)
 	}
-	if result.Status == "error" && (req.Action=="text_batch" || req.Action=="font_restore" || req.Action == "save_document" || req.Action == "print_page" || req.Action == "insert_pages" || req.Action == "object_edit") {
+	if result.Status == "error" && req.Action=="text_batch" && a.offerTermCollision(req, result) {
+        // The panel keeps the batch editable and offers a direct jump.
+    } else if result.Status == "error" && (req.Action=="text_batch" || req.Action=="font_restore" || req.Action == "save_document" || req.Action == "print_page" || req.Action == "insert_pages" || req.Action == "object_edit") {
 		notice(a.window, result.Message, 0x10)
 	}
 	a.updateActions()

@@ -2271,7 +2271,9 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
                         raise UserError("Dokument se změnil.")
                     return describe_edit(doc, request, changed, False, pending=pending)
             except TextError as exc:
-                raise UserError(str(exc)) from exc
+                error = UserError(str(exc))
+                error.collision = getattr(exc, "collision", None)
+                raise error from exc
 
     if request["action"] in ("text_redaction_preview", "text_redaction_copy"):
         from text_block import redaction_preview, TextError
@@ -2483,6 +2485,8 @@ def respond(payload, *, raster=False, reader=None, progress=None, font_confirm=N
         response = {"status": "signed_pdf", "message": str(exc)}
     except (UserError, ProfileError, ProofError, PDFXError, ColorConversionError, BookmarkError) as exc:
         response = {"status": "error", "message": str(exc)}
+        if getattr(exc, "collision", None):
+            response["collision"] = exc.collision
     except FileExistsError:
         response = {"status": "error", "message": "Cílový soubor už existuje. Vyberte nový název."}
     except PermissionError:
