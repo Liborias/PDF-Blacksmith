@@ -263,7 +263,13 @@ func (a *app) trackDocumentContext(v *documentView, pos point, editing bool) {
 	var items []popupItem
 	var icons []string
 	width := 280
-	for i, group := range groups {
+ const redactSelection documentCommand = -365
+ if !a.readOnly && v==a.view && a.mode==idTextTab && a.textTool.model!=nil && len(a.canvasTextGlyphs())>0 {
+    commands=append(commands,redactSelection)
+    items=append(items,popupItem{label:a.uiText("tx.erase"),disabled:a.busy})
+    icons=append(icons,"")
+ }
+ for i, group := range groups {
 		if i > 0 {
 			commands = append(commands, 0)
 			items = append(items, popupItem{separator: true})
@@ -287,7 +293,8 @@ func (a *app) trackDocumentContext(v *documentView, pos point, editing bool) {
 		return
 	}
 	if index := a.groupPopup(v, false, pos, width, items, icons...); index >= 0 {
-		a.doDocumentCommand(v, commands[index], editing)
+		if commands[index]==redactSelection {a.previewRedaction();return}
+        a.doDocumentCommand(v, commands[index], editing)
 	}
 }
 

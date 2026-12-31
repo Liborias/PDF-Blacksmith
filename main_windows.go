@@ -537,7 +537,8 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 				return 0
 			}
 			if wParam>>16&0xffff == 0x0300 { // EN_CHANGE
-				if a.searchInputChanged(lParam) {
+				if a.textPanelChange(lParam){return 0}
+                if a.searchInputChanged(lParam) {
 					return 0
 				}
 				a.inlineControlChange(lParam)
@@ -589,7 +590,10 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmSubsetQuestion:
 		a.subsetQuestion(wParam)
 		return 0
-	case wmFaceCheck:
+	case wmTextPanel:
+        a.receiveTextPanel(wParam)
+        return 0
+    case wmFaceCheck:
 		a.receiveFaceCheck(wParam)
 		return 0
 	case wmInlineCatalog:

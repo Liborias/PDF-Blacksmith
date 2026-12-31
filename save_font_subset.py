@@ -333,7 +333,7 @@ def verify_page_faces(written, data, expected, order=None):
             checked.add(blob.objgen)
 
 
-def verify_swap_positions(source, pending, pages, password):
+def verify_swap_positions(source, pending, pages, password, *, adjusted=False):
     """Reject silent character substitution or movement before publishing a draft."""
     from contextlib import closing
     from ctypes import byref, c_double
@@ -353,8 +353,8 @@ def verify_swap_positions(source, pending, pages, password):
             with closing(before[number-1]) as a, closing(after[number-1]) as b:
                 with closing(a.get_textpage()) as left, closing(b.get_textpage()) as right:
                     for x, y in zip_longest(positions(left), positions(right)):
-                        require(x and y and x[0] == y[0] and abs(x[1]-y[1]) <= .001
-                                and abs(x[2]-y[2]) <= .001, "text_moved")
+                        require(x and y and x[0] == y[0] and (adjusted or (abs(x[1]-y[1]) <= .001
+                                and abs(x[2]-y[2]) <= .001)), "text_moved")
 
 
 def overlap_growth(old_a, old_b, new_a, new_b):
@@ -500,3 +500,169 @@ def swap_preview(src, document, data, report, request):
             results.append(dict(width=w,height=h,before=render(original,before),after=render(edited,after),
                                 overlaps=len(hits),marks=marks))
         return dict(page=page, samples=results, overlaps=sum(len(c[4]) for c in candidates))
+
+
+def _resource_owner(document, number, path):
+    owner = document.pages[number-1]
+    resources = owner.resources
+    for key in path:
+        owner = resources.XObject[key]
+        resources = owner.Resources
+    return owner, resources
+
+
+def backup_faces(document, data, adjust):
+    """The undo payload contains resource dictionaries only, never original text."""
+    from base64 import b64encode
+    with pdf.Pdf.new() as out:
+        rows = pdf.Array()
+        for number, path, tag in data["locations"]:
+            _, resources = _resource_owner(document, number, path)
+            font = resources.Font[tag]
+            if not font.is_indirect:
+                font = document.make_indirect(font)
+            rows.append(pdf.Dictionary(PageNumber=number, PathKeys=pdf.Array(map(str,path)),
+                                      Tag=str(tag), Original=out.copy_foreign(font)))
+        out.Root.Faces = rows
+        out.Root.Target = data["identity"]["name"]
+        out.Root.Fit = bool(adjust.get("fit"))
+        buf = BytesIO()
+        out.save(buf)
+        require(0<buf.tell()<=48<<20,"backup")
+        return b64encode(buf.getvalue()).decode()
+
+
+def _scale_runs(doc, owner, widths, restore=False):
+    """Bracket each PDF text show with local horizontal scaling. Keep other faces intact."""
+    from text_edit import instruction, show_items
+    ops = list(pdf.parse_content_stream(owner))
+    result, stack = [], []
+    tag, size, tc, tw, tz = None, 0, 0, 0, 100
+    skip = False
+    for i,op in enumerate(ops):
+        if skip:
+            skip=False
+            continue
+        name, args = str(op.operator), op.operands
+        if name=="q":
+            stack.append((tag,size,tc,tw,tz))
+        elif name=="Q":
+            tag,size,tc,tw,tz=stack.pop()
+        elif name=="Tf":
+            tag,size=str(args[0]),float(args[1])
+        elif name=="Tc":
+            tc=float(args[0])
+        elif name=="Tw":
+            tw=float(args[0])
+        elif name=="Tz":
+            tz=float(args[0])
+        elif name=='"':
+            tw,tc=map(float,args[:2])
+        if name not in ("Tj","TJ","'",'"') or tag not in widths:
+            result.append(op)
+            continue
+        if restore:
+            require(i>0 and i+1<len(ops) and str(ops[i-1].operator)==str(ops[i+1].operator)=="Tz","changed_run")
+            result.pop()
+            result.append(op)
+            tz=float(ops[i+1].operands[0])
+            skip=True
+            continue
+        step,old,new=widths[tag]
+        before=after=0.
+        for value in show_items(op):
+            if isinstance(value,pdf.String):
+                raw=bytes(value)
+                for k in range(0,len(raw),step):
+                    code=int.from_bytes(raw[k:k+step],"big")
+                    extra=tc+(tw if step==1 and code==32 else 0)
+                    before+=old[code]*size/1000+extra
+                    after+=new[code]*size/1000+extra
+            else:
+                before-=float(value)*size/1000
+                after-=float(value)*size/1000
+        ratio=1 if before==after else before/after
+        require(.5<=ratio<=2,"extreme_scale")
+        result.extend([instruction("Tz",tz*ratio),op,instruction("Tz",tz)])
+    raw=pdf.unparse_content_stream(result)
+    if isinstance(owner,pdf.Page):
+        owner.obj.Contents=doc.make_stream(raw)
+    else:
+        owner.write(raw)
+
+
+def adjust_faces(document, data, adjust):
+    from text_edit import source_widths, code_size, show_items
+    tt, _, _=load_face(complete_program(data["path"],data["identity"]))
+    grouped={}
+    for (number,path,tag),mapping in data["locations"].items():
+        owner,resources=_resource_owner(document,number,path)
+        font=resources.Font[tag]
+        step=code_size(font)
+        old=source_widths(font,step,mapping)
+        natural={c:1000*tt["hmtx"][tt.getGlyphName(data["gids"][s])][0]/tt["head"].unitsPerEm
+                 for c,s in mapping.items()}
+        grouped.setdefault((number,path),{})[tag]=(step,old,natural)
+    delta=weight=0.
+    if adjust.get("auto"):
+        for (number,path),fonts in grouped.items():
+            owner,_=_resource_owner(document,number,path)
+            tag,size=None,0
+            stack=[]
+            for op in pdf.parse_content_stream(owner):
+                name=str(op.operator)
+                if name=="q":
+                    stack.append((tag,size))
+                elif name=="Q":
+                    tag,size=stack.pop()
+                elif name=="Tf":
+                    tag,size=str(op.operands[0]),abs(float(op.operands[1]))
+                elif name in ("Tj","TJ","'",'"') and tag in fonts:
+                    step,old,new=fonts[tag]
+                    for item in show_items(op):
+                        if isinstance(item,pdf.String):
+                            raw=bytes(item)
+                            for k in range(0,len(raw),step):
+                                code=int.from_bytes(raw[k:k+step],"big")
+                                delta+=(old[code]-new[code])*size
+                                weight+=size
+    tracking=delta/weight if weight else float(adjust.get("tracking",0))
+    require(isfinite(tracking) and abs(tracking)<=500,"tracking")
+    for (number,path),fonts in grouped.items():
+        owner,resources=_resource_owner(document,number,path)
+        for tag,(step,old,new) in fonts.items():
+            font=resources.Font[tag]
+            for k in new:
+                new[k]=round(new[k]+tracking,5)
+                require(new[k]>=0,"tracking")
+            if step==1:
+                widths=pdf.Array(font.Widths)
+                for code,value in new.items():
+                    widths[code-int(font.FirstChar)]=value
+                font.Widths=widths
+            else:
+                font.DescendantFonts[0].W=pdf.Array(x for code,value in sorted(new.items())
+                                                    for x in (code,pdf.Array([value])))
+        if adjust.get("fit"):
+            _scale_runs(document,owner,fonts)
+
+
+def restore_faces(document, backup):
+    from base64 import b64decode
+    grouped={}
+    with pdf.open(BytesIO(b64decode(backup,validate=True))) as saved:
+        for record in saved.Root.Faces:
+            number,path,tag=int(record.PageNumber),tuple(map(str,record.PathKeys)),str(record.Tag)
+            owner,resources=_resource_owner(document,number,path)
+            current=resources.Font[tag]
+            require(str(current.BaseFont)=="/"+str(saved.Root.Target) and
+                    current.Subtype==record.Original.Subtype and str(current.Encoding)==str(record.Original.Encoding),
+                    "stale_font")
+            grouped.setdefault((number,path),{})[tag]=document.copy_foreign(record.Original)
+        for (number,path),fonts in grouped.items():
+            owner,resources=_resource_owner(document,number,path)
+            if saved.Root.Fit:
+                _scale_runs(document,owner,fonts,restore=True)
+            for tag,font in fonts.items():
+                resources.Font[tag]=font
+    return sorted({n for n,_ in grouped})

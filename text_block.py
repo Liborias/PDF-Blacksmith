@@ -694,7 +694,7 @@ def _redaction_image(doc, page, bands, angle):
     return dict(width=w, height=h, image=b64encode(data).decode("ascii"))
 
 
-def redaction_preview(document, src, request, signed, *, copy=None):
+def redaction_preview(document, src, request, signed, *, copy=None, masks=None):
     """Caller owns a disposable document. Never publish or return its trial rewrite."""
     from collections import Counter
     from contextlib import closing
@@ -765,7 +765,7 @@ def redaction_preview(document, src, request, signed, *, copy=None):
     verified = False
     with closing(pdfium.PdfDocument(src, password=request.get("pdf_password") or None)) as original, \
             closing(original[number-1]) as before:
-        image = _redaction_image(original, before, bands, angle)
+        image = {} if masks is not None else _redaction_image(original, before, bands, angle)
         if not protected and not complex_source:
             try:
                 inventory = _redaction_inventory(before)
@@ -795,6 +795,10 @@ def redaction_preview(document, src, request, signed, *, copy=None):
                         raise TextError(f"Strana {order.index(number)+1} – pás zasahuje do okolního textu.")
         except TextError as exc:
             blocked = str(exc)
+    if masks is not None:
+        if not verified or blocked:
+            raise TextError(blocked or 'Odstranění textu nelze ověřit.')
+        masks[number] = bands
     if copy is not None:
         if not verified or blocked:
             raise TextError(blocked or "Odstranění textu nelze ověřit.")
@@ -1359,20 +1363,21 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
     from contextlib import closing
     import pypdfium2 as pdfium
 
+    masks = bands if isinstance(bands, dict) else {number: bands}
     with pdf.Pdf.new() as out:
         for index in order:
             page = document.pages[index-1]
-            content, resources = _redaction_content(page, document, out, bands=bands if index == number else ())
+            content, resources = _redaction_content(page, document, out, bands=masks.get(index, ()))
             target = out.add_blank_page()
             for box in ("MediaBox", "CropBox", "TrimBox", "BleedBox", "ArtBox"):
                 if box == "MediaBox" or "/"+box in page.obj:
                     target.obj["/"+box] = pdf.Array(list(page.obj["/"+box]))
             target.Rotate = (int(page.obj.get("/Rotate", 0))+rotations[index-1]) % 360
             target.Resources = resources
-            if index == number:
+            if index in masks:
                 # Restore the initial CTM and clip before painting the independent
                 # marker. Removing this marker cannot restore the removed glyphs.
-                rects = [f"{l:.6f} {b:.6f} {r-l:.6f} {t-b:.6f} re f" for l, b, r, t in bands]
+                rects = [f"{l:.6f} {b:.6f} {r-l:.6f} {t-b:.6f} re f" for l, b, r, t in masks[index]]
                 content = b"q\n"+content+b"\nn Q\nq 0 g\n"+"\n".join(rects).encode("ascii")+b"\nQ"
             target.Contents = out.make_stream(content)
         out.save(pending, min_version=document.pdf_version)
@@ -1397,7 +1402,7 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
                     width, height = height, width
                 if not (3 <= width <= 14400 and 3 <= height <= 14400):
                     raise TextError(label+"nepodporovaný rozměr.")
-                size, boxes = _project_bands(before, bands if index == number else [], angle, width, height, 300/72)
+                size, boxes = _project_bands(before, masks.get(index, []), angle, width, height, 300/72)
                 w, h = size
                 remaining -= w*h
                 if w*h > 25_000_000 or remaining < 0:
@@ -1411,3 +1416,139 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
                 if not _matching_redaction_pixels(_redaction_pixels(result, after, size, 0, boxes),
                                                   _redaction_pixels(original, before, size, angle, boxes), size):
                     raise TextError(label+"změnil se obraz mimo výběr.")
+
+
+def _term_runs(page):
+    import re
+    from text_edit import source_objects, text_tree
+    _, sources = text_tree(page)
+    for run in source_objects(page, sources):
+        text = "".join(g["text"] for g in run["glyphs"])
+        for match in re.finditer(r"\w+(?:[-'’]\w+)*", text):
+            yield match, run, sources
+
+
+def _replace_terms(document, page, jobs):
+    from text_edit import text_tree, source_widths
+    from embedded_fonts import unicode_codes
+    changes = {}
+    for token, (run, source, edits) in jobs.items():
+        ops, pos, style = source[:3]
+        font, size, tracking, word = style[:4]
+        step = code_size(font)
+        table = {v: k for k, v in unicode_codes(font).items()}
+        if not table and step == 1 and str(font.get("/Encoding")) == "/WinAnsiEncoding":
+            table = {bytes([i]).decode("cp1252", "ignore"): i for i in range(32, 256)}
+        inserts, skip = {}, set()
+        for span, value in edits:
+            ids = [run["glyph_indices"][i] for i in span]
+            if any(c not in table for c in value) or not step or size <= 0:
+                raise TextError("Náhradní text obsahuje znaky mimo vložené písmo.")
+            codes = [table[c] for c in value]
+            widths = source_widths(font, step, codes)
+            if set(codes) != widths.keys() or ids != list(range(ids[0], ids[0]+len(ids))):
+                raise TextError("Nelze ověřit šířky náhradních znaků.")
+            width = sum(widths[c]+1000*(tracking+(word if step == 1 and c == 32 else 0))/size for c in codes)
+            inserts[ids[0]] = pdf.String(b"".join(c.to_bytes(step,"big") for c in codes)), width
+            skip.update(ids)
+        output, index = [], 0
+        for item in show_items(ops[pos-1]):
+            if not isinstance(item, pdf.String):
+                output.append(item)
+                continue
+            raw = bytes(item)
+            for i in range(0, len(raw), step):
+                if index in inserts:
+                    output.extend(inserts[index])
+                if index in skip:
+                    output.append(-run["advances"][index])
+                else:
+                    output.append(pdf.String(raw[i:i+step]))
+                index += 1
+        changes[token] = instruction("TJ", pdf.Array(output))
+    ops, _ = text_tree(page, document, replacements=changes)
+    page.obj.Contents = document.make_stream(pdf.unparse_content_stream(ops))
+
+
+def text_batch(document, data, request, pending=None):
+    """Resolve all terms against one revision. Never publish a partial batch."""
+    from collections import Counter
+    from io import BytesIO
+    from contextlib import closing
+    import re
+    import pypdfium2 as pdfium
+    order = request.get("term_order") or list(range(1, len(document.pages)+1))
+    if not set(order) <= set(range(1, len(document.pages)+1)):
+        raise TextError("Neplatné pořadí stran.")
+    if pending is None:
+        query = request["term_query"].strip().casefold()
+        with closing(pdfium.PdfDocument(data, password=request.get("pdf_password") or None)) as doc:
+            counts = Counter()
+            for n in dict.fromkeys(order):
+                with closing(doc[n-1]) as page, closing(page.get_textpage()) as text:
+                    counts.update(w for w in re.findall(r"\w+(?:[-'’]\w+)*", text.get_text_bounded())
+                                  if query and query in w.casefold())
+        return [dict(word=w, count=counts[w]) for w in sorted(counts, key=str.casefold)]
+    actions = {r["word"]: r for r in request.get("terms", [])}
+    masks, changed, selections = {}, set(), {}
+    if request.get("text_selection"):
+        selections[request["view"]["page"]] = request["text_selection"]
+    if actions:
+        expected = Counter({k:v["count"] for k,v in actions.items()})
+        seen = Counter()
+        for n in dict.fromkeys(order):
+            page = document.pages[n-1]
+            jobs, erase = {}, {}
+            for match, run, sources in _term_runs(page):
+                w = match.group()
+                if w not in actions:
+                    continue
+                token = run["block_token"]
+                if not token or any(len(g["text"]) != 1 for g in run["glyphs"]):
+                    raise TextError("Výraz nelze jednoznačně přiřadit znakům PDF.")
+                seen[w] += 1
+                span = range(*match.span())
+                if actions[w].get("black"):
+                    erase.setdefault(token, []).extend(span)
+                else:
+                    value = actions[w].get("value", "")
+                    if not run["advances"] or not value.strip() or len(value)>512:
+                        raise TextError("Zkontrolujte náhradní výraz a kódování písma.")
+                    jobs.setdefault(token, (run, sources[token], []))[2].append((span, value))
+            if erase:
+                selections[n] = [dict(token=k,glyphs=v) for k,v in erase.items()]
+            if jobs:
+                changed.add(n)
+        if expected != seen:
+            raise TextError("Ne všechny výskyty lze bezpečně upravit. Změny nebyly provedeny.")
+    order = list(range(1,len(document.pages)+1))
+    for n, selection in selections.items():
+        redaction_preview(document, data, dict(view=dict(page=n), text_selection=selection), False, masks=masks)
+    if masks:
+        buf = BytesIO()
+        document.save(buf)
+        _redacted_copy(document, buf.getvalue(), data, 0, masks, order, [0]*len(order), pending)
+    if changed:
+        # Resolve again after removal. Never treat a replacement as a new match.
+        with pdf.open(pending if masks else BytesIO(data), allow_overwriting_input=bool(masks)) as target:
+            applied = Counter()
+            for n in changed:
+                jobs = {}
+                page = target.pages[n-1]
+                for match, run, sources in _term_runs(page):
+                    key = match.group()
+                    if key in actions and not actions[key].get("black"):
+                        applied[key] += 1
+                        token = run["block_token"]
+                        jobs.setdefault(token, (run, sources[token], []))[2].append(
+                            (range(*match.span()),actions[key]["value"]))
+                _replace_terms(target, page, jobs)
+            if applied != Counter({w:v["count"] for w,v in actions.items() if not v.get("black")}):
+                raise TextError("Výskyty se změnily.")
+            target.save(pending)
+    if not (changed or masks):
+        raise TextError("Vyberte text.")
+    with pdf.open(pending) as check:
+        if len(check.pages) != len(order) or check.check_pdf_syntax():
+            raise TextError("Výsledek úpravy nelze ověřit.")
+    return order if masks else sorted(changed)

@@ -38,7 +38,12 @@ type request struct {
 	SwapSource string `json:"swap_source,omitempty"`
 	SwapPriority string `json:"swap_priority,omitempty"`
 	SwapTarget string `json:"swap_target,omitempty"`
-	SwapOrder []int `json:"swap_order,omitempty"`
+	Terms []textTerm `json:"terms,omitempty"`
+ TermQuery string `json:"term_query,omitempty"`
+ TermOrder []int `json:"term_order,omitempty"`
+ Restore string `json:"restore,omitempty"`
+ Adjust *spacingPlan `json:"adjust,omitempty"`
+ SwapOrder []int `json:"swap_order,omitempty"`
 	FontPreviews bool `json:"font_previews,omitempty"`
 	FontPicks map[string]string `json:"font_picks,omitempty"`
 	FontModes map[string]saveEmbedding `json:"font_modes,omitempty"`
@@ -133,7 +138,10 @@ type plateInfo struct {
 type viewResponse struct {
 	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
 	Redaction *redactionReport `json:"redaction,omitempty"`
-	Swap *fontSwapReport `json:"swap,omitempty"`
+	Terms []textTerm `json:"terms"`
+ Backup string `json:"backup"`
+ FaceName string `json:"face_name"`
+ Swap *fontSwapReport `json:"swap,omitempty"`
 	DocumentFonts []catalogFace `json:"document_fonts,omitempty"`
 	FontPlan *subsetPlan `json:"font_plan,omitempty"`
 	FontInventory *saveFontReport `json:"font_inventory,omitempty"`

@@ -324,7 +324,7 @@ func (a *app) saveDocument(saveAs bool) {
 			return
 		}
 	} else {
-		if !changed || notice(a.window, "Uložit změny a přepsat původní PDF?\n\n"+v.path, 0x134) != 6 {
+		if !changed || !v.redacted && notice(a.window, "Uložit změny a přepsat původní PDF?\n\n"+v.path, 0x134) != 6 {
 			return
 		}
 		a.saveOriginal()
@@ -334,7 +334,14 @@ func (a *app) saveDocument(saveAs bool) {
 }
 
 func (a *app) saveOriginal() bool {
-	v := a.view
+ v := a.view
+ if v.redacted {
+    switch a.confirmRedactedSave() {
+    case 11:
+    case 12: a.closing=nil; a.saveDocument(true);return false
+    default: return false
+    }
+ }
 	if !unchanged(v.path, v.original) {
 		notice(a.window, "Původní PDF se mezitím změnilo. Změny můžete uložit do nového souboru, pokud je pracovní PDF dostupné.", 0x30)
 		return false
@@ -357,7 +364,9 @@ func (a *app) reopenSaved(req request) bool {
 	v := a.view
 	page, continuous, fit, zoom := v.page, v.continuous, v.fitMode, v.zoom
  guides:=remapLayoutGuides(v.guides,len(v.sizes),v.order,len(v.order),0,len(v.order))
-	a.loadDocument(req.Output, req.PDFPassword, info)
+	history:=v.fontHistory
+ a.loadDocument(req.Output, req.PDFPassword, info)
+ v.fontHistory=history
  v.guides=guides
 	v.page, v.reference = page, page
 	v.continuous, v.fitMode, v.zoom = continuous, fit, zoom

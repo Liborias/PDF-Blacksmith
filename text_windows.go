@@ -57,7 +57,8 @@ type textRangeResume struct {
 
 type textPanel struct {
 	catalog inlineCatalog
-	font, size, original, report                      uintptr
+	tools textToolsPanel
+ font, size, original, report                      uintptr
 	width, leading, tracking                          uintptr
 	baselineShift                                     uintptr
 	charScale, charScalePresets                       uintptr
@@ -207,13 +208,13 @@ func (a *app) buildTextPanel() {
 		{p.copy, "i-copy", uiIconHelpTextCopy},
 		{p.ocr, "", uiIconHelpTextOCR},
 	})
-	a.beginPropertySection("win32.swap.panel", 701, "win32.swap.help")
+	a.addingSection=0
 	p.swapPriority=a.uiCombo(19580,16,731,298,[]uiMessage{"win32.swap.width","win32.swap.height","win32.swap.exact","win32.swap.az"})
 	a.bindUIHelp(p.swapPriority,"win32.swap.help")
 	p.replaceFace = a.uiButton("win32.FontCheck.Check", idPanelReplaceFace, 16, 767, 298, 0)
-	a.beginPropertySection("win32.redact.title", 817, "win32.redact.help")
-	p.redact = a.uiButton("win32.redact.preview", idRedactionPreview, 16, 847, 298, 0)
-	a.bindUIHelp(p.redact, "win32.redact.help")
+	
+	p.redact = a.uiButton("tx.erase", idRedactionPreview, 16, 16, 298, 0)
+	p.tools.erase=p.redact
 	a.addingSection = 0
 	p.report = a.readout(16, 897, 298, 82)
 	a.beginPropertySection(uiTextAdvancedTypography, 996, uiTextAdvancedScope)
@@ -287,6 +288,8 @@ func (a *app) buildTextPanel() {
 		paragraphHelp = append(paragraphHelp, propertyIconHelpItem{button, icon, label})
 	}
 	a.addPropertyIconHelpRow(1472, uiTextParagraphSpacingHelp, paragraphHelp)
+ a.addingSection=0
+ p.tools.build(a)
 	// All typography controls share the existing owner-draw hover state.
 	for _, handle := range []uintptr{p.regular, p.bold, p.italic, p.underline, p.strike, p.smallCaps, p.superscript, p.subscript, p.copy, p.replaceFace, p.redact, p.ocr} {
 		watchNavigationHover(handle)

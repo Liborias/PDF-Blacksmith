@@ -208,6 +208,7 @@ func (a *app) setupWorkspace() bool {
 	a.panelLabels[a.sidebarTitle] = true
 	a.addDetailButton(idBrowseTab, uiPreview)
 	a.addDetailButton(idPagesTab, uiPages)
+ for i,k:=range []uiMessage{"tx.type","tx.font","tx.words"} {a.addDetailButton(txType+i,k)}
 
 	a.view = newDocumentView(a)
 	a.view.thumbnailSidebar = a.thumbnailSidebar
@@ -614,6 +615,8 @@ func contextActionItem(item panelItem, handles []uintptr, mask uint8, start, ste
 func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) {
 	if tab==idTextTab {
 		p:=&a.textTool
+        if !p.tools.visible(item,p.report) {return item,false}
+        if p.tools.mode==2 && p.tools.unique {for _,r:=range p.tools.rows{if item.handle==r.label{item.width=220}}}
 		if item.handle==a.propertyIconHelpLabel(p.copy) {return item,p.actionMask!=0}
 		if placed,visible,matched:=contextActionItem(item,[]uintptr{p.copy,p.ocr},p.actionMask,16,40);matched {return placed,visible}
 	}
@@ -740,6 +743,7 @@ func (a *app) layoutPanel() {
 	active := a.detailsTab()
 	if active != idSaveDocumentAs && a.saveAs.fonts.key.tab != nil { a.saveAs.fonts.clear() }
 	a.refreshPDFPanel(active)
+ a.syncTextPanel(active)
 	items := a.visiblePropertyItems(active)
 	placed := make(map[uintptr]panelItem, len(items))
 	height := 1
@@ -1026,6 +1030,7 @@ func (a *app) command(id, notification int) {
 	}
 	if notification == 0 && id == idPageNotes { a.readPageNotes(); return }
 	if a.readOnly && !readerAllows(id) { return }
+ if notification==0 && a.textPanelCommand(id){return}
  if notification==0 && a.magnetCommand(id){return}
  if a.guideContextStripCommand(id,notification){return}
  if a.guidePanelCommand(id,notification){return}
@@ -1487,7 +1492,7 @@ func (a *app) run(req request) bool {
 func (a *app) beginJob(req request, status string) bool {
 	if a.readOnly {
 		switch req.Action {
-		case "text_edit", "object_edit", "ocr", "insert_pages", "merge", "split", "sign", "transform":
+		case "font_restore", "text_batch", "text_edit", "object_edit", "ocr", "insert_pages", "merge", "split", "sign", "transform":
 			return false
 		}
 	}
@@ -1604,7 +1609,7 @@ func (a *app) finish(result response) {
 		return
 	}
 
-	draft := req.Action == "ocr" || req.Action == "text_edit" || req.Action == "insert_pages" || req.Action == "object_edit"
+	draft := req.Action=="text_batch" || req.Action=="font_restore" || req.Action == "ocr" || req.Action == "text_edit" || req.Action == "insert_pages" || req.Action == "object_edit"
 	if result.Status == "merge_encrypted" {
 		question := "Uložit sloučené PDF bez šifrování?"
 		if req.InsertPages != nil {

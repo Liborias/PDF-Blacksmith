@@ -48,8 +48,8 @@ func (a *app) previewRedaction() {
 		}
 	}
 	path, _ := v.readSource()
-	a.run(request{Action: "text_redaction_preview", Input: path, PDFPassword: v.password,
-		View: &viewRequest{Page: n, Rotation: v.rotations[n-1], Order: slices.Clone(v.order), Rotations: slices.Clone(v.rotations)}, TextSelection: glyphSelectionFor(p.model, glyphs)})
+	a.runDocumentDraft(request{Action: "text_batch", Input: path, PDFPassword: v.password,
+		View: &viewRequest{Page: n}, TextSelection: glyphSelectionFor(p.model, glyphs)},a.uiText("tx.running"),p.report)
 }
 
 var activeRedaction *redactionReport

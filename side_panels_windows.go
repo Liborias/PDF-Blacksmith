@@ -262,7 +262,17 @@ func (a *app) layoutPropertiesSidebar() {
 	x, top := a.width-a.settingsWidth, int(a.viewport.top)
 	gridWidth := max(1, d(145)+(a.settingsWidth-d(panelWidth))/2)
 	tab := a.detailsTab()
-	viewOptionsVisible := detailsVisible && a.tool == idBrowseTab && tab != idLayoutAids
+	textOptionsVisible := detailsVisible && a.tool == idTextTab && tab == idTextTab && !a.readOnly
+ for i:=0;i<3;i++ {
+    h:=a.detailButtons[txType+i]
+    if textOptionsVisible {
+      w:=(a.settingsWidth-d(40))/3
+      place(h,x+d(16)+i*(w+d(4)),top+d(39),w,d(30))
+    }
+    showControl(h,textOptionsVisible)
+    invalidate(h)
+ }
+ viewOptionsVisible := detailsVisible && a.tool == idBrowseTab && tab != idLayoutAids
 	for index, id := range [...]int{idBrowseTab, idPagesTab} {
 		button := a.detailButtons[id]
 		if viewOptionsVisible {
@@ -289,7 +299,7 @@ func (a *app) layoutPropertiesSidebar() {
 		switch {
 		case tab == idFileDetails:
 			detailY = top
-		case viewOptionsVisible:
+		case viewOptionsVisible || textOptionsVisible:
 			detailY = top + d(76)
 		}
 		a.detailsArea = rect{int32(x), int32(detailY), int32(a.width), a.viewport.bottom}

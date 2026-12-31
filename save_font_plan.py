@@ -389,16 +389,19 @@ def ranked_faces(targets, samples, priority):
     rows = []
     for key, (info, path, index) in targets.items():
         name = f"{info['family']} · {info['face']} ({info['postscript']})"
+        category, similarity = 7, 0
         try:
             with TTFont(path, fontNumber=index, lazy=True) as tt:
-                score, w, h, same = distance(tt, samples, priority)
+                category = font_category(tt)
+                score, w, h, same = distance(tt, samples, priority) if samples else (1,0,0,False)
+                similarity = round(max(0,100*(1-score)),1)
             restricted = bool(restrictions(info["version"], info["flags"], subset=False, editable=True))
             rank = (int(restricted or (priority == "exact" and not same)), score, name.casefold())
-            label = f"↔ {w:g}%  ↕ {h:g}%  ·  " + name
+            label = (f"↔ {w:g}%  ↕ {h:g}%  ·  " if samples else "") + name
         except Exception:
             rank = (2, 0, name.casefold())
             label = name
-        rows.append((rank, dict(key=key, name=label, file=path.name)))
+        rows.append((rank, dict(key=key, name=label, file=path.name, category=category, score=similarity, family=info["family"], style=info["face"])))
     return [entry for _, entry in sorted(rows, key=lambda x: x[0])]
 
 
@@ -482,7 +485,7 @@ def replacement_check(document, source="", target="", order=None, *, write_data=
             measurements = source_metrics(samples)
         except Exception:
             measurements = []
-        return dict(targets=ranked_faces(targets, measurements, priority) if measurements else [],
+        return dict(targets=ranked_faces(targets, measurements, priority), original=original_sample(samples),
                     measured=bool(measurements), partial=bool(local_warnings))
     require(source in sources and target in targets, "stale_selection")
     tt, info, identity = physical(targets[target])
@@ -521,3 +524,44 @@ def swap_plan(document, digest, request, *, write_data=None):
     result["target"] = target
     result["order"] = order
     return bind_plan(result, digest)
+
+
+def font_category(tt):
+    if getattr(tt.get("post"),"isFixedPitch",False):
+        return 5
+    os2 = tt.get("OS/2")
+    family = (getattr(os2,"sFamilyClass",0) >> 8) & 255
+    panose = getattr(os2,"panose",None)
+    kind = getattr(panose,"bFamilyType",0)
+    serif = getattr(panose,"bSerifStyle",0)
+    if kind in (3,4,5):
+        return {3:4,4:3,5:6}[kind]
+    if family in (8,9,10,12):
+        return {8:2,9:3,10:4,12:6}[family]
+    if family in (1,2,3,4,5,7) or 2<=serif<=10:
+        return 1
+    return 2 if 11<=serif<=15 else 7
+
+
+def original_sample(samples):
+    from base64 import b64encode
+    from embedded_fonts import embedded_truetype
+    from fontTools.fontBuilder import FontBuilder
+    for font, counts in samples.values():
+        try:
+            if code_size(font)==2:
+                alias, family, data = embedded_truetype(font, unicode_codes(font), screen=True)
+                return dict(alias=alias,preview=b64encode(data).decode())
+            data = font.FontDescriptor.FontFile2.read_bytes()
+            tt, info, _ = load_face(data)
+            if restrictions(info["version"],info["flags"],subset=False,editable=True):
+                continue
+            alias="PB-"+sha256(data).hexdigest()[:28]
+            FontBuilder(font=tt).setupNameTable(dict(familyName=alias,styleName="Regular",
+                    uniqueFontIdentifier=alias,fullName=alias,psName=alias,version="Version 1.0"))
+            output=BytesIO()
+            tt.save(output)
+            if output.tell()<=8<<20:
+                return dict(alias=alias,preview=b64encode(output.getvalue()).decode())
+        except Exception:
+            continue

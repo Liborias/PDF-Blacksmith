@@ -118,6 +118,60 @@ class SaveFontPlan(TestCase):
             self.assertEqual(report["ready"], i == 0)
             self.assertEqual(report["height_mismatch"], i == 1)
 
+    def test_batch_terms_live_text(self):
+        import pypdfium2 as pdfium
+        from contextlib import closing
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.Contents = doc.make_stream(b"BT /F 12 Tf 72 720 Td (AAA) Tj 0 -36 Td (AA) Tj ET")
+            doc.pages.append(page)
+            doc.save(self.path)
+        original = self.path.read_bytes()
+        req = dict(input=str(self.path), page_local=True, view=dict(page=1))
+        terms = dispatch(dict(req, action="text_terms", term_query="a"))["terms"]
+        self.assertEqual(terms, [dict(word="AA", count=2), dict(word="AAA", count=2)])
+        out = self.path.with_name("batch.pdf")
+        batch = dict(req, action="text_batch", output=str(out), terms=[
+            dict(terms[0],value="A"),dict(terms[1],black=True)])
+        result = dispatch(batch)
+        self.assertEqual(result["changed_pages"], [1,2])
+        with closing(pdfium.PdfDocument(out)) as doc:
+            for n in range(2):
+                with closing(doc[n]) as page, closing(page.get_textpage()) as text:
+                    self.assertEqual(text.get_text_bounded().strip(),"A")
+        self.assertEqual(original,self.path.read_bytes())
+        out.unlink()
+        batch["terms"][0]["count"]=1
+        with self.assertRaises(UserError):
+            dispatch(batch)
+        self.assertFalse(out.exists())
+
+    def test_adjusted_font_session_restore(self):
+        self.add(style="Regular",width=560)
+        req = dict(input=str(self.path), action="font_replacement_check",
+                   swap_order=[1],swap_priority="width",swap_source="Demo-Bold")
+        target = dispatch(req)["swap"]["targets"][0]
+        self.assertTrue(0 < target["score"] <= 100)
+        self.assertIn(target["category"],range(1,8))
+        req["swap_target"]=target["key"]
+        plan=dispatch(req)["swap"]["plan_id"]
+        for i in range(3):
+            out=self.path.with_name(f"font{i}.pdf")
+            result=dispatch(dict(req,action="text_edit",page_local=True,output=str(out),
+                                 swap_plan_id=plan,adjust=dict(auto=i==0,tracking=5,fit=i==1)))
+            with pdf.open(out) as doc:
+                page=doc.pages[0]
+                self.assertEqual(float(page.Resources.Font.F.Widths[0]),500 if i==0 else 565)
+                self.assertEqual(b"Tz" in page.Contents.read_bytes(),i==1)
+            restored=self.path.with_name(f"original{i}.pdf")
+            dispatch(dict(input=str(out),action="font_restore",page_local=True,
+                          restore=result["backup"],output=str(restored)))
+            with pdf.open(restored) as doc:
+                page=doc.pages[0]
+                self.assertEqual(str(page.Resources.Font.F.BaseFont),"/ABCDEF+Demo-Bold")
+                self.assertEqual(float(page.Resources.Font.F.Widths[0]),500)
+                self.assertNotIn(b"Tz",page.Contents.read_bytes())
+
     def test_redaction_preview(self):
         from base64 import b64decode
         from text_edit import describe_text

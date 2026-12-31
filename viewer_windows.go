@@ -313,6 +313,8 @@ type readerJob struct {
 }
 
 type documentContent struct {
+    redacted bool
+    fontHistory []fontChange
 	path, password, draft                        string
 	original, draftInfo                          os.FileInfo
 	sizes                                        []map[string][2]float64

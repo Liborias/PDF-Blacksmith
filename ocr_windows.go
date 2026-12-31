@@ -69,7 +69,7 @@ func (a *app) runDamagedDraft(req request, status string, report uintptr, damage
 		a.report("Pracovní PDF se nepodařilo vytvořit.\n" + err.Error())
 		return
 	}
-	if req.SwapPlanID != "" {
+	if req.SwapPlanID != "" || req.Action=="text_batch" || req.Action=="font_restore" {
 		req.PageLocal = true
 	} else if a.view.hasPageEdits() {
 		a.view.includeEdits(&req)
@@ -135,7 +135,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 			after: layerMemberLocation{group: destination, token: data.OrderMemberToken, tokens: data.OrderMemberTokens},
 		}
 	}
-	if req.SwapPlanID != "" {
+	if req.SwapPlanID != "" || req.Action=="text_batch" || req.Action=="font_restore" {
 		count = len(v.sizes)
 		if !req.PageLocal || data.Pages != count || len(data.ChangedPages)==0 { return false }
 	}
@@ -147,6 +147,7 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		}
 		a.dropRedo(a.activeTab)
 		next := base
+        next.recordTextChanges(req,data)
 		// Optional partial geometry is checked against the unchanged reader dimensions.
 		next.geometry = refreshReaderGeometry(base.geometry, base.sizes, data.ChangedPages, data.ChangedPageGeometry)
 		next.draft, next.draftInfo = req.Output, info
@@ -172,7 +173,8 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 	anchor, found := v.spread.anchor(v.scrollX+w/2, v.scrollY+h/2)
 	query := getText(v.search.input)
 	v.resetDocument()
-	v.path, v.password, v.original = base.path, base.password, base.original
+	v.redacted,v.fontHistory=base.redacted,base.fontHistory
+ v.path, v.password, v.original = base.path, base.password, base.original
 	v.draft, v.draftInfo = req.Output, info
 	v.page, v.zoom, v.continuous, v.fitMode = base.page, base.zoom, base.continuous, base.fitMode
 	v.thumbnailScale, v.pageSelection = base.thumbnailScale, slices.Clone(base.pageSelection)

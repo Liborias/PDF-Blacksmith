@@ -21,9 +21,10 @@ type faceUsage struct {
 	Pages []int
 }
 
-type faceTarget struct { Key, Name, File string }
+type faceTarget struct { Key, Name, File,Family,Style string; Score float64; Category int }
 
 type fontSwapReport struct {
+ Original *catalogFace
 	Preview *swapPreview
 	Measured bool
 	HeightMismatch bool `json:"height_mismatch"`

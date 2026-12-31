@@ -348,8 +348,8 @@ func (a *app) drawButton(item *buttonDraw) bool {
 			selectedDetail = a.activeFileOption()
 		}
 		cropShapeActive := id >= idObjectCropRectangle && id <= idObjectCropCircle && a.checked(item.handle)
-		active := (a.detailButtons[id] == item.handle && id == selectedDetail) ||
-			cropShapeActive ||
+		active := (a.detailButtons[id] == item.handle && (id == selectedDetail || id == txType+a.textTool.tools.mode)) ||
+			a.textTool.tools.selected(item.handle) || cropShapeActive ||
 			a.primaryButtons[item.handle] || (id == idReaderDeletePages && a.view.pageDrag.overDelete)
 		body, edge := uiColors["control"], divider
 		if active && !disabled {

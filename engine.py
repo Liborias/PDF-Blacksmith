@@ -1021,14 +1021,21 @@ def swap_document_face(src, request):
                 check = swap_plan(doc, checksum, request, write_data=data)
                 if not check["ready"] or check["plan_id"] != request.get("swap_plan_id"):
                     raise UserError("Dokument nebo písmo se změnilo. Zopakujte kontrolu náhrady.")
+                from save_font_subset import backup_faces, adjust_faces
+                adjust = request.get("adjust")
+                backup = backup_faces(doc, data, adjust) if adjust else None
                 changed, expected = replace_page_faces(doc, data)
+                if adjust:
+                    adjust_faces(doc, data, adjust)
                 clear_pdfx_claim(doc)
                 doc.save(pending, encryption=doc.is_encrypted, fix_metadata_version=False)
                 with open_pdf(pending, password) as written:
                     require(len(written.pages) == len(doc.pages), "pages")
                     verify_page_faces(written, data, expected)
-                verify_swap_positions(src, pending, changed, password)
+                verify_swap_positions(src, pending, changed, password, adjusted=bool(adjust))
                 result = describe_edit(doc, request, changed, False, pending=pending)
+                if backup:
+                    result.update(backup=backup, face_name=data["identity"]["name"])
             if not same_file_state(state, src.stat()) or digest(src) != checksum:
                 raise UserError("Dokument se během náhrady změnil.")
     except UserError:
@@ -2221,6 +2228,50 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
+    if request["action"] == "font_restore":
+        from save_font_subset import restore_faces, digest, verify_swap_positions
+        if (not request.get("output") or Path(request["output"]).exists() or
+                request.get("overwrite") or request.get("replace_source") or not is_page_local(request,False)):
+            raise UserError("Obnovení vyžaduje novou pracovní verzi.")
+        password = request.get("pdf_password", "")
+        checksum = digest(src)
+        try:
+            with open_pdf(src,password) as doc, output_file(src,request) as pending:
+                if list(signature_fields(doc)) or "/Perms" in doc.Root:
+                    raise UserError("Dokument obsahuje podpis.")
+                changed = restore_faces(doc, request["restore"])
+                doc.save(pending,encryption=doc.is_encrypted,fix_metadata_version=False)
+                verify_swap_positions(src,pending,changed,password,adjusted=True)
+                if digest(src)!=checksum:
+                    raise UserError("Dokument se změnil.")
+                return describe_edit(doc, request, changed, False, pending=pending)
+        except Exception as exc:
+            raise UserError("Původní zdroje písma nelze bezpečně obnovit.") from exc
+
+    if request["action"] in ("text_terms", "text_batch"):
+        from text_block import text_batch, TextError
+        from save_font_subset import digest
+        writing = request["action"] == "text_batch"
+        if src.stat().st_size > 256*1024*1024:
+            raise UserError("Příliš velké PDF.")
+        data = src.read_bytes()
+        with open_pdf(BytesIO(data), request.get("pdf_password", "")) as doc:
+            try:
+                if not writing:
+                    return {"terms": text_batch(doc, data, request)}
+                if (not request.get("output") or Path(request["output"]).exists() or
+                        any(request.get(k) for k in ("overwrite","replace_source","replace_document")) or
+                        not is_page_local(request, False) or doc.is_encrypted or
+                        list(signature_fields(doc)) or "/Perms" in doc.Root):
+                    raise UserError("Úprava vyžaduje nechráněný dokument a novou pracovní verzi.")
+                with output_file(src, request) as pending:
+                    changed = text_batch(doc, data, request, pending)
+                    if digest(src) != sha256(data).hexdigest():
+                        raise UserError("Dokument se změnil.")
+                    return describe_edit(doc, request, changed, False, pending=pending)
+            except TextError as exc:
+                raise UserError(str(exc)) from exc
+
     if request["action"] in ("text_redaction_preview", "text_redaction_copy"):
         from text_block import redaction_preview, TextError
         from save_font_subset import digest

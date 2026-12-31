@@ -469,6 +469,7 @@ func runPDFSearch(ctx context.Context, req searchRequest, original os.FileInfo, 
 }
 
 func (v *documentView) receiveSearch(event searchUpdate) {
+ if !v.secondary && v.app!=nil {defer func(){a:=v.app;p:=&a.textTool.tools;if a.detailsTab()==idTextTab && p.mode==2 && !p.unique {p.render(a);a.layoutPanel()}}()}
 	p := &v.search
 	if p.task==nil {return}
 	if event.Status == "progress" {
