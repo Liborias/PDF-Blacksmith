@@ -21,6 +21,7 @@ const (
 	txNext
 	txCollision
 	txMissing
+	txSelectedOnly
 	txRow       = 19620
 	wmTextPanel = 0x83a5
 )
@@ -51,6 +52,10 @@ type termCollision struct {
 }
 
 type textToolsPanel struct {
+	filter                                                       uintptr
+	selectedOnly                                                 bool
+	unfilteredOffset                                             int
+	selectedIndices                                              []int
 	missing                                                      uintptr
 	missingCount, firstMissing                                   int
 	summaryLabels, summaryCounts                                 [4]uintptr
@@ -76,6 +81,7 @@ func (p *textToolsPanel) build(a *app) {
 	p.query = a.edit(16, 54, 298, false)
 	a.bindUIHelp(p.query, "tx.hint")
 	p.find = a.uiButton("tx.search", txFind, 16, 90, 298, 0)
+	p.filter = a.uiButton("tx.selectedOnly", txSelectedOnly, 168, 90, 146, 0)
 	p.all = a.uiButton("tx.all", txAll, 16, 128, 146, 0)
 	p.distinct = a.uiButton("tx.unique", txUnique, 168, 128, 146, 0)
 	p.status = a.label("", 16, 166, 298, false)
@@ -110,6 +116,9 @@ func (p *textToolsPanel) selected(h uintptr) bool {
 	if h == 0 || p.mode != 2 {
 		return false
 	}
+	if h == p.filter {
+		return p.unique && p.selectedOnly
+	}
 	if h == p.all {
 		return !p.unique
 	}
@@ -142,7 +151,7 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 		return p.mode != 0 && (p.offset > 0 || p.rows[len(p.rows)-1].state != 0)
 	case p.missing:
 		return p.mode == 2 && p.unique && p.missingCount > 0
-	case p.apply:
+	case p.filter, p.apply:
 		return p.mode == 2 && p.unique
 	}
 	if slices.Contains(p.summaryLabels[:], h) || slices.Contains(p.summaryCounts[:], h) {
@@ -280,6 +289,7 @@ func (p *textToolsPanel) resetSearch(a *app) {
 	p.clearCollision(a)
 	p.terms, p.termsReady = nil, false
 	p.offset, p.otherOffset = 0, 0
+	p.selectedOnly, p.unfilteredOffset, p.selectedIndices = false, 0, nil
 	q := strings.TrimSpace(getText(p.query))
 	p.queryText = q
 	n := utf8.RuneCountInString(q)
@@ -321,13 +331,17 @@ func (a *app) textPanelChange(h uintptr) bool {
 		return true
 	}
 	for i, r := range p.rows {
-		if p.unique && h == r.value && p.offset+i < len(p.terms) {
-			if p.collision != nil && p.terms[p.offset+i].Word == p.collision.Word {
+		if p.unique && h == r.value && r.state == 3 {
+			index := p.termIndex(p.offset + i)
+			if index < 0 || index >= len(p.terms) {
+				return true
+			}
+			if p.collision != nil && p.terms[index].Word == p.collision.Word {
 				p.clearCollision(a)
 				setText(a.textTool.report, "")
 				a.layoutPanel()
 			}
-			p.terms[p.offset+i].Value = getText(h)
+			p.terms[index].Value = getText(h)
 			wasMissing := p.missingCount > 0
 			p.enableApply(a)
 			if wasMissing != (p.missingCount > 0) {
@@ -372,6 +386,34 @@ func (p *textToolsPanel) enableApply(a *app) {
 	}
 	setEnabled(p.apply, p.missingCount == 0 && replacements+redactions > 0)
 }
+
+// Keep a single editable batch. Only the displayed positions change under the filter.
+func (p *textToolsPanel) termIndex(position int) int {
+	if !p.selectedOnly {
+		return position
+	}
+	if position < 0 || position >= len(p.selectedIndices) {
+		return -1
+	}
+	return p.selectedIndices[position]
+}
+
+func (p *textToolsPanel) termPosition(index int) int {
+	if !p.selectedOnly {
+		return index
+	}
+	return slices.Index(p.selectedIndices, index)
+}
+
+func (p *textToolsPanel) toggleFilter() {
+	if p.selectedOnly {
+		p.offset = p.unfilteredOffset
+	} else {
+		p.unfilteredOffset, p.offset = p.offset, 0
+	}
+	p.selectedOnly = !p.selectedOnly
+}
+
 func (p *textToolsPanel) render(a *app) {
 	p.setting = true
 	defer func() { p.setting = false }()
@@ -383,6 +425,23 @@ func (p *textToolsPanel) render(a *app) {
 		}
 	} else if p.unique {
 		count = len(p.terms)
+		p.selectedIndices = p.selectedIndices[:0]
+		for i, t := range p.terms {
+			if t.Black || t.replacing {
+				p.selectedIndices = append(p.selectedIndices, i)
+			}
+		}
+		if p.selectedOnly && len(p.selectedIndices) == 0 {
+			p.toggleFilter()
+		}
+		if p.selectedOnly {
+			count = len(p.selectedIndices)
+			if p.offset >= count {
+				p.offset = (count - 1) / len(p.rows) * len(p.rows)
+			}
+		}
+		setEnabled(p.filter, len(p.selectedIndices) > 0)
+		invalidate(p.filter)
 	} else if p.matchesSearch(a.view) && a.view.searchIdentityCurrent() {
 		count = len(s.rows)
 	}
@@ -420,7 +479,7 @@ func (p *textToolsPanel) render(a *app) {
 				}
 			}
 		} else if p.unique {
-			t := p.terms[j]
+			t := p.terms[p.termIndex(j)]
 			label = fmt.Sprintf("%s  (%d)", t.Word, t.Count)
 			if t.Black {
 				r.state = 2
@@ -448,7 +507,7 @@ func (p *textToolsPanel) render(a *app) {
 }
 func (a *app) textPanelCommand(id int) bool {
 	p, v := &a.textTool.tools, a.view
-	if id < txType || id > txMissing && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
+	if id < txType || id > txSelectedOnly && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
 		return false
 	}
 	if a.busy || !v.ready() {
@@ -475,6 +534,11 @@ func (a *app) textPanelCommand(id int) bool {
 		a.panelScroll[idTextTab] = 0
 		a.layout()
 		return true
+	case txSelectedOnly:
+		if p.mode != 2 || !p.unique || !p.termsReady || len(p.selectedIndices) == 0 {
+			return true
+		}
+		p.toggleFilter()
 	case txMissing:
 		if p.mode == 2 && p.unique && p.termsReady && p.missingCount > 0 {
 			p.focusReplacement(a, p.firstMissing)
@@ -559,7 +623,8 @@ func (a *app) textPanelCommand(id int) bool {
 			}
 			return true
 		}
-		if j >= len(p.terms) {
+		j = p.termIndex(j)
+		if j < 0 || j >= len(p.terms) {
 			return true
 		}
 		t := &p.terms[j]
@@ -638,6 +703,10 @@ func (a *app) offerTermCollision(req request, result response) bool {
 	if index < 0 || p.path != req.Input || !slices.Equal(req.TermOrder, a.view.order) || !a.view.sourceUnchanged() {
 		return false
 	}
+	index = p.termPosition(index)
+	if index < 0 {
+		return false
+	}
 	p.collision = c
 	p.offset = index / len(p.rows) * len(p.rows)
 	setText(p.jump, fmt.Sprintf(a.uiText("tx.collision"), c.Position, c.Word))
@@ -681,6 +750,10 @@ func (a *app) jumpToTermCollision() {
 
 func (p *textToolsPanel) focusReplacement(a *app, i int) {
 	if i < 0 || i >= len(p.terms) || !p.terms[i].replacing {
+		return
+	}
+	i = p.termPosition(i)
+	if i < 0 {
 		return
 	}
 	p.offset = i / len(p.rows) * len(p.rows)

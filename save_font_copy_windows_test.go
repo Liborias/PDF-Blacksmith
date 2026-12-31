@@ -436,9 +436,50 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	click(p.next)
 	click(p.rows[1].black)
 	checkSummary([4]string{"1", "8", "2", "10"}, true)
+	click(p.filter)
+	if !p.selected(p.filter) || p.offset != 0 || p.rows[3].state != 0 || getText(p.rows[1].value) != "NEW" {
+		t.Fatal("expected selected terms from both pages")
+	}
+	setText(p.rows[1].value, "")
+	click(p.missing)
+	focus(p.rows[1].value)
+	setText(p.rows[1].value, "EDIT")
+	click(p.rows[2].replace)
+	setText(p.rows[2].value, "DRAFT")
+	click(p.rows[2].black)
+	checkSummary([4]string{"1", "8", "2", "10"}, true)
+	click(p.filter)
+	if p.selectedOnly || p.offset != len(p.rows) || getText(p.rows[0].value) != "EDIT" ||
+		p.terms[2].Value != "KEEP" || p.terms[8].Value != "DRAFT" || !p.terms[8].Black {
+		t.Fatal("filtered edits or original page lost", p.terms)
+	}
 	click(p.prev)
 	click(p.rows[0].black)
 	checkSummary([4]string{"1", "8", "1", "9"}, true)
+	click(p.filter)
+	click(p.rows[0].replace)
+	if !p.selectedOnly || p.rows[0].state != 2 || p.termIndex(0) != 8 {
+		t.Fatal("filtered list did not compact")
+	}
+	click(p.rows[0].black)
+	if p.selectedOnly || p.rows[0].state != 1 || p.terms[7].Value != "EDIT" {
+		t.Fatal("expected unfiltered list after clearing last choice")
+	}
+	for i := 1; i < len(p.terms); i++ {
+		p.terms[i].Black = true
+	}
+	p.render(a)
+	a.layoutPanel()
+	click(p.filter)
+	click(p.next)
+	if p.termIndex(p.offset) != 8 || p.rows[1].state != 0 {
+		t.Fatal("second filtered page")
+	}
+	click(p.rows[0].black)
+	if p.offset != 0 || !p.selectedOnly || p.terms[8].Black || !p.terms[7].Black {
+		t.Fatal("removing final page should reveal preceding page")
+	}
+	click(p.filter)
 	p.terms = actual
 	p.render(a)
 	a.layoutPanel()
@@ -479,6 +520,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	click(p.rows[0].black)
     click(p.rows[1].replace)
     setText(p.rows[1].value,"AAAAAAAA")
+	click(p.filter)
     draft,depth:=v.draft,len(v.history)
     click(p.apply)
     finish(true)
@@ -489,7 +531,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	inspectHits()
 	checkSummary([4]string{"1", "1", "1", "1"}, true)
 	click(p.find)
-	if p.collision != collision || !p.terms[0].Black || !p.terms[1].replacing || getText(p.rows[1].value) != "AAAAAAAA" {
+	if !p.selectedOnly || p.collision != collision || !p.terms[0].Black || !p.terms[1].replacing || getText(p.rows[1].value) != "AAAAAAAA" {
 		t.Fatal("lost mixed batch", p.terms)
 	}
     click(p.jump)
@@ -501,7 +543,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
     click(p.apply)
     finish()
 	checkSummary([4]string{"0", "0", "0", "0"}, false)
-	if p.started || p.termsReady || len(p.terms) != 0 || p.collision != nil {
+	if p.selectedOnly || p.started || p.termsReady || len(p.terms) != 0 || p.collision != nil {
 		t.Fatal("stale short query after edit")
 	}
 	if !v.redacted {

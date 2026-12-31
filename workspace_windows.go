@@ -617,7 +617,16 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 		p:=&a.textTool
         if item.handle==p.swapPriority {item.y=16;return item,p.tools.mode==1}
         if !p.tools.visible(item,p.report) {return item,false}
-        if p.tools.mode==2 && p.tools.unique {for _,r:=range p.tools.rows{if item.handle==r.label{item.width=220}}}
+		if p.tools.mode == 2 && p.tools.unique {
+			if item.handle == p.tools.find {
+				item.width = 146
+			}
+			for _, r := range p.tools.rows {
+				if item.handle == r.label {
+					item.width = 220
+				}
+			}
+		}
 		if item.handle==a.propertyIconHelpLabel(p.copy) {return item,p.actionMask!=0}
 		if placed,visible,matched:=contextActionItem(item,[]uintptr{p.copy,p.ocr},p.actionMask,16,40);matched {return placed,visible}
 	}
