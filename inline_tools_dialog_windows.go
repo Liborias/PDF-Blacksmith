@@ -37,7 +37,9 @@ func (d toolsDialog) show(owner, proc uintptr) uintptr {
 	return ret
 }
 
-var saveToolsProc = syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
+var saveToolsProc = syscall.NewCallback(saveToolsMessage)
+
+func saveToolsMessage(h, m, w, l uintptr) uintptr {
 	if m == wmClose {
 		w = 2
 	} else if m != wmCommand {
@@ -48,7 +50,7 @@ var saveToolsProc = syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
 		return 1
 	}
 	return 0
-})
+}
 
 func (a *app) confirmRedactedSave() uintptr {
 	var d toolsDialog
@@ -199,7 +201,8 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 }
 func (c *compareFonts) draw(b *buttonDraw, target bool, s string) {
 	fillColor(b.dc, b.bounds, paletteColor{255, 255, 255})
-	height := c.a.scale(23)
+	const precision = 16
+	height := precision * c.a.scale(23)
 	font := func(name, style string) uintptr {
 		weight, italic := 400, 0
 		style = strings.ToLower(style)
@@ -217,6 +220,7 @@ func (c *compareFonts) draw(b *buttonDraw, target bool, s string) {
 	saved, _, _ := gdi32.NewProc("SaveDC").Call(b.dc)
 	defer gdi32.NewProc("RestoreDC").Call(b.dc, saved)
 	bounds := b.bounds
+	ratio := float32(1)
 	if target {
 		if c.index < 0 || c.index >= len(c.visible) {
 			return
@@ -238,12 +242,13 @@ func (c *compareFonts) draw(b *buttonDraw, target bool, s string) {
 		extra := int(math.Round(spacing))
 		gdi32.NewProc("SetTextCharacterExtra").Call(b.dc, uintptr(extra))
 		if c.plan.Fit && original > 0 && width+extra*gaps > 0 {
-			ratio := float32(original) / float32(width+extra*gaps)
-			transform := [6]float32{ratio, 0, 0, 1, 0, 0}
-			gdi32.NewProc("SetGraphicsMode").Call(b.dc, 2)
-			gdi32.NewProc("SetWorldTransform").Call(b.dc, uintptr(unsafe.Pointer(&transform[0])))
-			bounds.right = int32(float32(bounds.right) / ratio)
+			ratio = float32(original) / float32(width+extra*gaps)
 		}
 	}
+	transform := [6]float32{ratio / precision, 0, 0, 1.0 / precision, 0, 0}
+	gdi32.NewProc("SetGraphicsMode").Call(b.dc, 2)
+	gdi32.NewProc("SetWorldTransform").Call(b.dc, uintptr(unsafe.Pointer(&transform[0])))
+	bounds.right = int32(float32(bounds.right*precision) / ratio)
+	bounds.bottom *= precision
 	drawText(b.dc, s, bounds, f, paletteColor{30, 30, 30}, 0x800)
 }

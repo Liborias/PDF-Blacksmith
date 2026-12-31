@@ -215,6 +215,10 @@ class SaveFontPlan(TestCase):
         self.assertFalse(matches(bytes([2])+bytes(2999), bytes(3000), size))
         self.assertFalse(matches(bytes([1])*4+bytes(2996), bytes(3000), size))
         self.assertFalse(matches(b"", b"", size))
+        boxes=[(2,2,10,10)]
+        self.assertTrue(matches(bytes([3])+bytes(2999),bytes(3000),size,boxes))
+        self.assertFalse(matches(bytes([4])+bytes(2999),bytes(3000),size,boxes))
+        self.assertFalse(matches(bytes(2999)+bytes([2]),bytes(3000),size,boxes))
 
     def test_redaction_shared_form(self):
         from text_edit import describe_text

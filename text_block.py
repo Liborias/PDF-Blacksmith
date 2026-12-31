@@ -783,7 +783,11 @@ def redaction_preview(document, src, request, signed, *, copy=None, masks=None):
     if verified:
         try:
             order = request["view"].get("order", list(range(1, len(document.pages)+1)))
-            repeated = _check_redaction_pages(buf.getvalue(), document, fragments, order, number, bands)
+            if masks is None:
+                repeated = _check_redaction_pages(buf.getvalue(), document, fragments, order, number, bands)
+            else:
+                # The entire final revision is checked below, once for all pages.
+                _check_redaction_pages(buf.getvalue(), document, fragments, [number], number, bands)
             for run in runs:
                 chosen = selected.get(run["block_token"], ())
                 for i, g in enumerate(run["glyphs"]):
@@ -1313,9 +1317,9 @@ def _check_redaction_pages(data, document, fragments, order, number, bands):
         return "".join(c for c in unicodedata.normalize("NFKC", value).casefold()
                        if not c.isspace() and unicodedata.category(c) != "Cf")
 
-    needles = {normalized("".join(part)) for part in fragments}
+    needles = {normalized("".join(part)) for part in fragments or ()}
     needles.discard("")
-    if not needles or len(needles) > 256:
+    if fragments is not None and (not needles or len(needles) > 256):
         raise TextError("Výběr nelze spolehlivě ověřit.")
     if "/AcroForm" in document.Root:
         raise TextError("Dokument obsahuje formulář.")
@@ -1343,7 +1347,7 @@ def _check_redaction_pages(data, document, fragments, order, number, bands):
     return repeated
 
 
-def _matching_redaction_pixels(trial, original, size):
+def _matching_redaction_pixels(trial, original, size, boxes=()):
     # PDFium can round antialiased glyph edges differently after splitting a TJ.
     # Limit this exception to sparse, single-level RGB differences. Output always
     # uses the stripped rendering and is checked byte-for-byte after reopening.
@@ -1353,6 +1357,20 @@ def _matching_redaction_pixels(trial, original, size):
         return True
     from PIL import Image, ImageChops
     diff = ImageChops.difference(Image.frombytes("RGB", size, trial), Image.frombytes("RGB", size, original))
+    # In addition to the one-pixel masked border, a glyph antialias fringe
+    # can reach the next pixel. Permit at most 3/255 per channel only along
+    # that perimeter. Do not mask the neighbours or relax the page check.
+    if boxes:
+        from PIL import ImageDraw
+        border = Image.new("L", size)
+        draw = ImageDraw.Draw(border)
+        for l, t, r, b in boxes:
+            draw.rectangle((l-2, t-2, r+1, b+1), outline=255)
+        fringe = Image.new("RGB",size)
+        fringe.paste(diff,mask=border)
+        if any(hi>3 for _,hi in fringe.getextrema()):
+            return False
+        diff = ImageChops.subtract(diff,fringe)
     hist = diff.histogram()
     return (all(hi <= 1 for _, hi in diff.getextrema())
             and sum(hist[i] for i in (1, 257, 513)) <= len(trial)//1000)
@@ -1414,7 +1432,7 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
                     if a.get_text_bounded() != b.get_text_bounded():
                         raise TextError(label+"nesouhlasí čitelný text.")
                 if not _matching_redaction_pixels(_redaction_pixels(result, after, size, 0, boxes),
-                                                  _redaction_pixels(original, before, size, angle, boxes), size):
+                                                  _redaction_pixels(original, before, size, angle, boxes), size, boxes):
                     raise TextError(label+"změnil se obraz mimo výběr.")
 
 
@@ -1527,6 +1545,9 @@ def text_batch(document, data, request, pending=None):
     if masks:
         buf = BytesIO()
         document.save(buf)
+        untouched = [n for n in order if n not in masks]
+        if untouched:
+            _check_redaction_pages(buf.getvalue(),document,None,untouched,0,[])
         _redacted_copy(document, buf.getvalue(), data, 0, masks, order, [0]*len(order), pending)
     if changed:
         # Resolve again after removal. Never treat a replacement as a new match.
@@ -1551,4 +1572,21 @@ def text_batch(document, data, request, pending=None):
     with pdf.open(pending) as check:
         if len(check.pages) != len(order) or check.check_pdf_syntax():
             raise TextError("Výsledek úpravy nelze ověřit.")
+    if actions:
+        # Validate per page against the full-text layer, independently of
+        # tokenisation in the content streams. Disallow partial-word edits.
+        with closing(pdfium.PdfDocument(data)) as original, closing(pdfium.PdfDocument(pending)) as result:
+            pattern = re.compile(r"\w+(?:[-'’]\w+)*")
+            def words(doc, n):
+                with closing(doc[n-1]) as page, closing(page.get_textpage()) as text:
+                    return pattern.findall(text.get_text_bounded())
+            for n in changed | set(masks):
+                expected = Counter()
+                for word in words(original,n):
+                    if word not in actions:
+                        expected[word]+=1
+                    elif not actions[word].get("black"):
+                        expected.update(pattern.findall(actions[word]["value"]))
+                if expected != Counter(words(result,n)):
+                    raise TextError(f"Strana {n} – po změně nelze ověřit čitelnost všech výrazů.")
     return order if masks else sorted(changed)

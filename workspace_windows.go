@@ -994,6 +994,13 @@ func (a *app) openDocument(path, password string) {
 }
 
 func (a *app) clearDocumentControls() {
+ p:=&a.textTool.tools
+ p.stop()
+ p.path,p.tab,p.terms,p.fonts,p.request="",nil,nil,nil,request{}
+ p.setting=true
+ if p.query!=0 {setText(p.query,"")}
+ for _,row:=range p.rows {if row.value!=0 {setText(row.value,"");setText(row.label,"");setText(row.restore,"")}}
+ p.setting=false
 	a.saveAs.reset(a)
 	setText(a.password, "")
 	setText(a.signReport, "")
@@ -1410,7 +1417,8 @@ func (a *app) updateActions() {
 		}
 	}
 	a.updateTextActions()
-	a.updateObjectActions()
+ if p:=&a.textTool.tools;ready && a.detailsTab()==idTextTab && p.mode!=0 && (p.tab!=a.activeTab || p.generation!=a.view.generation) {a.layoutPanel()}
+ a.updateObjectActions()
 	a.updateHistoryButtons()
 	a.refreshPDFPanel(a.detailsTab())
 	for _, button := range []uintptr{a.runButton, a.signButton, a.verifyButton, a.scanButton, a.splitButton, a.splitImport, a.splitSeparate, a.splitCombined, a.proofApply, a.ocr.start} {
@@ -1752,7 +1760,7 @@ func (a *app) finish(result response) {
 		if req.Action == "ocr" {
 			setText(a.ocr.report, multiline(message))
 		}
-		if req.Action == "text_edit" || len(req.OCRRegion) > 0 {
+		if req.Action == "text_batch" || req.Action=="font_restore" || req.Action == "text_edit" || len(req.OCRRegion) > 0 {
 			setText(a.textTool.report, multiline(message))
 		}
 	}
@@ -1762,7 +1770,7 @@ func (a *app) finish(result response) {
 	if result.Status == "error" && req.Action == "transform" {
 		a.showExportFailure(req.Output, result.Message)
 	}
-	if result.Status == "error" && (req.Action == "save_document" || req.Action == "print_page" || req.Action == "insert_pages" || req.Action == "object_edit") {
+	if result.Status == "error" && (req.Action=="text_batch" || req.Action=="font_restore" || req.Action == "save_document" || req.Action == "print_page" || req.Action == "insert_pages" || req.Action == "object_edit") {
 		notice(a.window, result.Message, 0x10)
 	}
 	a.updateActions()

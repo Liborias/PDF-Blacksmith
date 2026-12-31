@@ -1,0 +1,68 @@
+package main
+
+import (
+	"syscall"
+	"testing"
+)
+
+func TestInlineTextToolsComparison(t *testing.T) {
+	owner := newTestRichEdit(t)
+	previous, proc, save := window, compareProc, saveToolsProc
+	defer func() { window, compareProc, saveToolsProc = previous, proc, save }()
+	a := &app{dpi: 96, window: owner, uiLocale: uiCzech}
+	window = a
+	var painted [2]bool
+	var sample, manual, filtered bool
+	compareProc = syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
+		result := compareMessage(h, m, w, l)
+		if m == 0x2b && (w == 25 || w == 26) {
+			painted[w-25] = result == 1
+		}
+		if m == 0x110 {
+			sample = getText(dlgControl(h, 24)) == "Příliš žluťoučký kůň úpěl ďábelské ódy."
+			manual = !comparing.plan.Auto
+			setText(dlgControl(h, 20), "arial")
+			setText(dlgControl(h, 24), "Test 123")
+			setText(dlgControl(h, 28), "15")
+			filtered = len(comparing.visible) == 1
+			user32.NewProc("ShowWindow").Call(h, 5)
+			user32.NewProc("RedrawWindow").Call(h, 0, 0, 0x181)
+			postMessage.Call(h, wmCommand, 1, 0)
+			postMessage.Call(h, wmClose, 0, 0)
+		}
+		return result
+	})
+	target, plan, ok := a.chooseReplacement("Segoe UI", &fontSwapReport{Targets: []faceTarget{
+		{Key: "one", Name: "Verdana", Family: "Verdana", Category: 2, Score: 95},
+		{Key: "two", Name: "Arial", Family: "Arial", Category: 2, Score: 90},
+	}})
+	if !ok || !manual || !sample || !filtered || target.Key != "two" || plan.Tracking != 15 || !painted[0] || !painted[1] {
+		t.Fatalf("ok %v, manual %v sample %v filter %v target %v spacing %v painted %v", ok, manual, sample, filtered, target.Key, plan, painted)
+	}
+	for _, choice := range []uintptr{11, 12, 2} {
+		saveToolsProc = syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
+			if m == 0x110 {
+				postMessage.Call(h, wmCommand, choice, 0)
+				postMessage.Call(h, wmClose, 0, 0)
+			}
+			return saveToolsMessage(h, m, w, l)
+		})
+		if got := a.confirmRedactedSave(); got != choice {
+			t.Fatalf("save choice %d, got %d", choice, got)
+		}
+	}
+}
+
+func TestInlineTextToolsHistory(t *testing.T) {
+	base := documentContent{fontHistory: []fontChange{{"A", "B", "first"}, {"C", "D", "other"}}}
+	next := base
+	next.recordTextChanges(request{SwapSource: "B"}, &viewResponse{Backup: "second", FaceName: "E"})
+	next.recordTextChanges(request{Terms: []textTerm{{Black: true}}}, &viewResponse{})
+	if !next.redacted || base.redacted || base.fontHistory[0].current != "B" || next.fontHistory[1] != (fontChange{"A", "E", "second.first"}) {
+		t.Fatal("history is not independent")
+	}
+	next.recordTextChanges(request{Restore: "second.first"}, &viewResponse{})
+	if len(next.fontHistory) != 1 || next.fontHistory[0].current != "D" || !next.redacted {
+		t.Fatal("selective font restore")
+	}
+}
