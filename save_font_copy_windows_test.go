@@ -393,7 +393,47 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	click(p.next)
 	click(p.rows[0].replace)
 	checkSummary([4]string{"1", "8", "1", "1"}, false)
-	setText(p.rows[0].value, "NEW")
+	checkMissing := func(n int, suffix string) {
+		t.Helper()
+		shown := false
+		for _, item := range a.visiblePropertyItems(idTextTab) {
+			if item.handle == p.missing {
+				shown = true
+			}
+		}
+		if shown != (n > 0) || p.missingCount != n || !strings.HasSuffix(getText(p.missing), suffix) {
+			t.Fatal("missing replacement indicator", n, shown, getText(p.missing))
+		}
+	}
+	setText(p.rows[0].value, "   ")
+	checkMissing(1, "(1)")
+	click(p.prev)
+	click(p.rows[2].replace)
+	click(p.next)
+	checkMissing(2, "(2)")
+	click(p.missing)
+	focus(p.rows[2].value)
+	if p.offset != 0 || !p.terms[0].Black {
+		t.Fatal("expected first blank in document list order")
+	}
+	setText(p.rows[2].value, "KEEP")
+	checkMissing(1, "(1)")
+	click(p.missing)
+	focus(p.rows[0].value)
+	if p.offset != len(p.rows) || p.terms[2].Value != "KEEP" || !p.terms[0].Black {
+		t.Fatal("missing replacement navigation lost other choices")
+	}
+	for _, c := range "NEW" {
+		sendMessage.Call(p.rows[0].value, 0x102, uintptr(c), 0)
+	}
+	focus(p.rows[0].value)
+	if getText(p.rows[0].value) != "NEW" {
+		t.Fatal("whitespace not selected")
+	}
+	checkMissing(0, "")
+	click(p.prev)
+	click(p.rows[2].replace)
+	click(p.next)
 	click(p.rows[1].black)
 	checkSummary([4]string{"1", "8", "2", "10"}, true)
 	click(p.prev)

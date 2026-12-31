@@ -20,6 +20,7 @@ const (
 	txPrev
 	txNext
 	txCollision
+	txMissing
 	txRow       = 19620
 	wmTextPanel = 0x83a5
 )
@@ -50,6 +51,8 @@ type termCollision struct {
 }
 
 type textToolsPanel struct {
+	missing                                                      uintptr
+	missingCount, firstMissing                                   int
 	summaryLabels, summaryCounts                                 [4]uintptr
 	collision                                                    *termCollision
 	jump                                                         uintptr
@@ -98,6 +101,7 @@ func (p *textToolsPanel) build(a *app) {
 	for i := range p.summaryCounts {
 		p.summaryCounts[i] = a.label("0", 146+78*(i%2), 760+26*(i/2), 76, false)
 	}
+	p.missing = a.button("", txMissing, 16, 856, 298, 0)
 	p.prev = a.button("‹", txPrev, 16, 818, 46, 0)
 	p.next = a.button("›", txNext, 268, 818, 46, 0)
 	p.apply = a.uiButton("tx.apply", txApply, 68, 818, 194, 0)
@@ -136,6 +140,8 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 		return p.mode != 0 && (!p.unique || p.collision == nil)
 	case p.prev, p.next:
 		return p.mode != 0 && (p.offset > 0 || p.rows[len(p.rows)-1].state != 0)
+	case p.missing:
+		return p.mode == 2 && p.unique && p.missingCount > 0
 	case p.apply:
 		return p.mode == 2 && p.unique
 	}
@@ -322,17 +328,21 @@ func (a *app) textPanelChange(h uintptr) bool {
 				a.layoutPanel()
 			}
 			p.terms[p.offset+i].Value = getText(h)
-			p.enableApply()
+			wasMissing := p.missingCount > 0
+			p.enableApply(a)
+			if wasMissing != (p.missingCount > 0) {
+				a.layoutPanel()
+			}
 			return true
 		}
 	}
 	return false
 }
-func (p *textToolsPanel) enableApply() {
+func (p *textToolsPanel) enableApply(a *app) {
 	// Count selected actions across the whole result set, including unfinished edits.
 	var replacements, replacedHits, redactions, redactedHits int
-	complete := true
-	for _, t := range p.terms {
+	p.firstMissing, p.missingCount = -1, 0
+	for i, t := range p.terms {
 		switch {
 		case t.Black:
 			redactions++
@@ -341,7 +351,10 @@ func (p *textToolsPanel) enableApply() {
 			replacements++
 			replacedHits += t.Count
 			if strings.TrimSpace(t.Value) == "" {
-				complete = false
+				if p.firstMissing < 0 {
+					p.firstMissing = i
+				}
+				p.missingCount++
 			}
 		}
 	}
@@ -351,7 +364,13 @@ func (p *textToolsPanel) enableApply() {
 			setText(h, value)
 		}
 	}
-	setEnabled(p.apply, complete && replacements+redactions > 0)
+	if p.missingCount > 0 {
+		label := fmt.Sprintf(a.uiText("tx.batch.missing"), p.missingCount)
+		if getText(p.missing) != label {
+			setText(p.missing, label)
+		}
+	}
+	setEnabled(p.apply, p.missingCount == 0 && replacements+redactions > 0)
 }
 func (p *textToolsPanel) render(a *app) {
 	p.setting = true
@@ -423,13 +442,13 @@ func (p *textToolsPanel) render(a *app) {
 	}
 	setEnabled(p.prev, p.offset > 0)
 	setEnabled(p.next, p.offset+len(p.rows) < count)
-	p.enableApply()
+	p.enableApply(a)
 	invalidate(p.all)
 	invalidate(p.distinct)
 }
 func (a *app) textPanelCommand(id int) bool {
 	p, v := &a.textTool.tools, a.view
-	if id < txType || id > txCollision && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
+	if id < txType || id > txMissing && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
 		return false
 	}
 	if a.busy || !v.ready() {
@@ -456,6 +475,11 @@ func (a *app) textPanelCommand(id int) bool {
 		a.panelScroll[idTextTab] = 0
 		a.layout()
 		return true
+	case txMissing:
+		if p.mode == 2 && p.unique && p.termsReady && p.missingCount > 0 {
+			p.focusReplacement(a, p.firstMissing)
+		}
+		return true
 	case txCollision:
 		a.jumpToTermCollision()
 		return true
@@ -480,7 +504,7 @@ func (a *app) textPanelCommand(id int) bool {
 	case txNext:
 		p.offset += len(p.rows)
 	case txApply:
-		if p.mode != 2 || !p.unique || !p.termsReady {
+		if p.mode != 2 || !p.unique || !p.termsReady || p.missingCount > 0 {
 			return true
 		}
 		p.clearCollision(a)
@@ -652,6 +676,13 @@ func (a *app) jumpToTermCollision() {
 		v.gotoPage(position, false)
 	}
 	v.invalidateCanvas()
+	p.focusReplacement(a, i)
+}
+
+func (p *textToolsPanel) focusReplacement(a *app, i int) {
+	if i < 0 || i >= len(p.terms) || !p.terms[i].replacing {
+		return
+	}
 	p.offset = i / len(p.rows) * len(p.rows)
 	p.render(a)
 	a.layoutPanel()
