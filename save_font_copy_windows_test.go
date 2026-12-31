@@ -230,7 +230,13 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 		p.stop()
 		newOperationCommand, chooseDocumentCopy, saveToolsProc = oldCommand, oldPicker, oldSave
 	}()
-	newOperationCommand = command
+	newOperationCommand = func(ctx context.Context, args ...string) (*exec.Cmd, error) {
+		cmd, err := command(ctx, args...)
+		if err == nil && cmd.SysProcAttr == nil {
+			cmd.SysProcAttr = &syscall.SysProcAttr{}
+		}
+		return cmd, err
+	}
 	a.workDir = filepath.Join(dir, "edits")
 	if err := os.MkdirAll(a.workDir, 0700); err != nil {
 		t.Fatal(err)
@@ -326,6 +332,30 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 			t.Fatal("job timed out", a.pending.Action)
 		}
 	}
+	inspectHits := func() {
+		t.Helper()
+		click(p.all)
+		deadline := time.Now().Add(12 * time.Second)
+		for v.search.task != nil && time.Now().Before(deadline) {
+			ok, _, _ := user32.NewProc("PeekMessageW").Call(uintptr(unsafe.Pointer(&msg)), a.window, wmSearchUpdate, wmSearchUpdate, 1)
+			if ok != 0 {
+				v.receiveSearch(<-v.search.events)
+			} else {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		if p.unique || v.search.completed == nil || len(v.search.rows) == 0 || p.rows[0].state != 1 {
+			t.Fatal("missing full text results", p.queryText, getText(p.status), v.search.query)
+		}
+		click(p.rows[0].label)
+		if !v.search.selectedValid || v.search.selectedRow != 0 {
+			t.Fatal("occurrence navigation")
+		}
+		click(p.distinct)
+		if !p.unique || p.done != nil || !p.termsReady {
+			t.Fatal("unnecessary rescan")
+		}
+	}
 	click(a.detailButtons[txWords])
 	click(p.distinct)
 	setFocus.Call(p.query)
@@ -347,15 +377,28 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 			sendMessage.Call(row.value, 0x102, uintptr(c), 0)
 		}
 		focus(row.value)
+		inspectHits()
+		if !p.terms[0].replacing || getText(row.value) != value || p.terms[0].Value != value {
+			t.Fatal("replacement lost", p.terms)
+		}
 		click(p.apply)
 		finish()
 		waitTerms(value)
+		if p.terms[0].replacing || p.terms[0].Value != "" {
+			t.Fatal("stale replacement after edit")
+		}
 	}
 	click(a.historyButtons[0])
 	waitTerms("AAAA")
 	click(a.historyButtons[1])
 	waitTerms("AAAAA")
+	click(p.rows[0].black)
 	setText(p.query, "AA")
+	click(p.all)
+	click(p.distinct)
+	if p.started || p.done != nil || len(p.terms) != 0 || v.search.query != "" {
+		t.Fatal("short query must wait for manual submission")
+	}
 	click(p.find)
 	waitTerms("AA")
 	click(p.rows[0].black)
@@ -367,6 +410,12 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
     if p.collision==nil || v.draft!=draft || len(v.history)!=depth || v.redacted || !p.terms[0].Black {
         t.Fatal("a blocked batch must stay editable and atomic")
     }
+	collision := p.collision
+	inspectHits()
+	click(p.find)
+	if p.collision != collision || !p.terms[0].Black || !p.terms[1].replacing || getText(p.rows[1].value) != "AAAAAAAA" {
+		t.Fatal("lost mixed batch", p.terms)
+	}
     click(p.jump)
     focus(p.rows[1].value)
     if !p.collision.shown || p.collision.Word!="AAAAA" {t.Fatal("wrong term")}
@@ -375,6 +424,9 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
     if p.collision!=nil || p.terms[1].Value!="AAAA" || !p.terms[0].Black {t.Fatal("lost batch after correction",p.terms)}
     click(p.apply)
     finish()
+	if p.started || p.termsReady || len(p.terms) != 0 || p.collision != nil {
+		t.Fatal("stale short query after edit")
+	}
 	if !v.redacted {
 		t.Fatal("redaction flag missing")
 	}

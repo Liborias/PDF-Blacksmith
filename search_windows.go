@@ -426,7 +426,7 @@ func runPDFSearch(ctx context.Context, req searchRequest, original os.FileInfo, 
 	if !unchanged(req.Input, original) {
 		return changed
 	}
-	cmd, err := engineCommandContext(ctx, "--search")
+	cmd, err := newOperationCommand(ctx, "--search")
 	if err != nil {
 		failure.Message = err.Error()
 		return failure
@@ -765,7 +765,9 @@ func (v *documentView) paintSearchHighlights(dc uintptr, number int, bounds rect
  }
 	p := &v.search
 	page := p.pages[number]
-	if page == nil || number<1 || number>len(v.rotations) || !v.searchIdentityCurrent() || (!v.app.comparisonVisible() && v.app.mode != idSearchTab && v.app.visibleRightAuxiliary() != auxiliaryResults) {
+	tools := &v.app.textTool.tools
+	textHits := !v.secondary && v.app.detailsTab() == idTextTab && tools.mode == 2 && !tools.unique && tools.matchesSearch(v)
+	if page == nil || number<1 || number>len(v.rotations) || !v.searchIdentityCurrent() || (!textHits && !v.app.comparisonVisible() && v.app.mode != idSearchTab && v.app.visibleRightAuxiliary() != auxiliaryResults) {
 		return
 	}
 	mask, _, _ := createSurfaceDC.Call(dc)

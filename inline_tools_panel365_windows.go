@@ -52,7 +52,8 @@ type termCollision struct {
 type textToolsPanel struct {
 	collision                                                    *termCollision
 	jump                                                         uintptr
-	mode, offset                                                 int
+	mode, offset, otherOffset                                    int
+	started, termsReady                                          bool
 	unique, setting                                              bool
 	erase, query, find, all, distinct, apply, prev, next, status uintptr
 	rows                                                         [7]textToolsRow
@@ -122,7 +123,7 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 	case p.jump:
 		return p.mode == 2 && p.unique && p.collision != nil
 	case p.status:
-		return p.mode != 0 && p.collision == nil
+		return p.mode != 0 && (!p.unique || p.collision == nil)
 	case p.prev, p.next:
 		return p.mode != 0 && (p.offset > 0 || p.rows[len(p.rows)-1].state != 0)
 	case p.apply:
@@ -172,7 +173,7 @@ func (a *app) syncTextPanel(active int) {
 	if p.mode == 1 {
 		p.scan(a, request{Action: "font_replacement_check", SwapOrder: slices.Clone(v.order)})
 	} else {
-		p.search(a, false)
+		p.resetSearch(a)
 	}
 	p.render(a)
 }
@@ -216,6 +217,7 @@ func (a *app) receiveTextPanel(serial uintptr) {
 	}
 	if req.Action == "text_terms" {
 		p.terms = res.View.Terms
+		p.termsReady = true
 	} else if r := res.View.Swap; r != nil {
 		if req.SwapSource == "" {
 			p.fonts = r
@@ -254,25 +256,38 @@ func (a *app) receiveTextPanel(serial uintptr) {
 	p.render(a)
 	a.layoutPanel()
 }
-func (p *textToolsPanel) search(a *app, manual bool) {
+func (p *textToolsPanel) resetSearch(a *app) {
 	p.stop()
 	p.clearCollision(a)
-	p.terms = nil
-	p.offset = 0
+	p.terms, p.termsReady = nil, false
+	p.offset, p.otherOffset = 0, 0
 	q := strings.TrimSpace(getText(p.query))
 	p.queryText = q
 	n := utf8.RuneCountInString(q)
 	setEnabled(p.find, n > 0 && n < 3)
-	if n == 0 || n < 3 && !manual {
+	p.started = n >= 3
+	p.showResults(a)
+}
+
+func (p *textToolsPanel) matchesSearch(v *documentView) bool {
+	return p.started && v.search.query == strings.Join(strings.Fields(p.queryText), " ")
+}
+
+// Changing the result view keeps the draft and the page in each list.
+func (p *textToolsPanel) showResults(a *app) {
+	if !p.started {
 		if !p.unique && a.view.search.query != "" {
 			a.view.queueSearch("")
 		}
 		return
 	}
 	if p.unique {
-		p.scan(a, request{Action: "text_terms", TermQuery: q, TermOrder: slices.Clone(a.view.order)})
-	} else {
-		a.view.queueSearch(q)
+		if p.termsReady || p.done != nil {
+			return
+		}
+		p.scan(a, request{Action: "text_terms", TermQuery: p.queryText, TermOrder: slices.Clone(a.view.order)})
+	} else if !p.matchesSearch(a.view) || !a.view.searchIdentityCurrent() {
+		a.view.queueSearch(p.queryText)
 	}
 }
 func (a *app) textPanelChange(h uintptr) bool {
@@ -281,13 +296,13 @@ func (a *app) textPanelChange(h uintptr) bool {
 		return false
 	}
 	if h == p.query {
-		p.search(a, false)
+		p.resetSearch(a)
 		p.render(a)
 		a.layoutPanel()
 		return true
 	}
 	for i, r := range p.rows {
-		if h == r.value && p.offset+i < len(p.terms) {
+		if p.unique && h == r.value && p.offset+i < len(p.terms) {
 			if p.collision != nil && p.terms[p.offset+i].Word == p.collision.Word {
 				p.clearCollision(a)
 				setText(a.textTool.report, "")
@@ -321,7 +336,7 @@ func (p *textToolsPanel) render(a *app) {
 		}
 	} else if p.unique {
 		count = len(p.terms)
-	} else if p.queryText != "" && s.query == strings.Join(strings.Fields(p.queryText), " ") {
+	} else if p.matchesSearch(a.view) && a.view.searchIdentityCurrent() {
 		count = len(s.rows)
 	}
 	if p.offset >= count {
@@ -392,8 +407,17 @@ func (a *app) textPanelCommand(id int) bool {
 	if a.busy || !v.ready() {
 		return true
 	}
+	if p.mode == 2 && id >= txFind {
+		a.syncTextPanel(idTextTab)
+		if a.readOnly || !v.sourceUnchanged() {
+			return true
+		}
+	}
 	switch id {
 	case txType, txFont, txWords:
+		if p.mode == id-txType {
+			return true
+		}
 		if a.saveInlineBefore(func() { a.textPanelCommand(id) }) {
 			return true
 		}
@@ -408,16 +432,29 @@ func (a *app) textPanelCommand(id int) bool {
 		a.jumpToTermCollision()
 		return true
 	case txFind:
-		p.search(a, true)
+		p.started = p.queryText != ""
+		p.showResults(a)
 	case txAll, txUnique:
-		manual := len(p.terms) > 0 || (p.queryText != "" && p.queryText == v.search.query)
-		p.unique = id == txUnique
-		p.search(a, manual)
+		unique := id == txUnique
+		if unique == p.unique {
+			return true
+		}
+		p.stop()
+		p.unique = unique
+		p.offset, p.otherOffset = p.otherOffset, p.offset
+		if p.collision != nil {
+			p.collision.shown = false
+		}
+		p.showResults(a)
+		v.invalidateCanvas()
 	case txPrev:
 		p.offset = max(0, p.offset-len(p.rows))
 	case txNext:
 		p.offset += len(p.rows)
 	case txApply:
+		if p.mode != 2 || !p.unique || !p.termsReady {
+			return true
+		}
 		p.clearCollision(a)
 		a.layoutPanel()
 		var items []textTerm
@@ -465,7 +502,9 @@ func (a *app) textPanelCommand(id int) bool {
 			return true
 		}
 		if !p.unique {
-			v.jumpToSearch(j)
+			if p.matchesSearch(v) {
+				v.jumpToSearch(j)
+			}
 			return true
 		}
 		if j >= len(p.terms) {
