@@ -1529,14 +1529,45 @@ def _recover_advances(run, source):
         run["glyph_indices"]=indices
 
 
+_TERM_PATTERN = re.compile(r"\w+(?:[-'’]\w+)*")
+
+
+def _term_pages(document, doc, order, word):
+    """Locate only the exact token, preserving PDFium character indices."""
+    import pypdfium2 as pdfium
+    from contextlib import closing
+    pages = []
+    for position, number in enumerate(order, 1):
+        hits = []
+        with closing(doc[number-1]) as page, closing(page.get_textpage()) as text:
+            if word not in text.get_text_bounded():
+                continue
+            values = (pdfium.raw.FPDFText_GetUnicode(text, i) for i in range(text.count_chars()))
+            chars = "".join(chr(v) if 0 < v <= 0x10ffff else "\ufffd" for v in values)
+            for match in _TERM_PATTERN.finditer(chars):
+                if match.group() != word:
+                    continue
+                if not hits:
+                    text.count_rects()
+                rects = [text.get_rect(i) for i in range(text.count_rects(match.start(), len(word)))]
+                if rects and all(isfinite(x) for rect in rects for x in rect):
+                    hits.append(dict(rects=rects))
+        if hits:
+            source = document.pages[number-1]
+            pages.append(dict(number=number, position=position, hits=hits,
+                              rotation=int(source.obj.get("/Rotate", 0)) % 360,
+                              boxes={key: list(map(float, getattr(source, key+"box")))
+                                     for key in ("media", "crop", "trim", "bleed")}))
+    return pages
+
+
 def _term_runs(page):
-    import re
     from text_edit import source_objects, text_tree
     _, sources = text_tree(page)
     for run in source_objects(page, sources):
         _recover_advances(run, sources.get(run["block_token"]))
         text = "".join(g["text"] for g in run["glyphs"])
-        for match in re.finditer(r"\w+(?:[-'’]\w+)*", text):
+        for match in _TERM_PATTERN.finditer(text):
             yield match, run, sources
 
 
@@ -1677,12 +1708,14 @@ def text_batch(document, data, request, pending=None):
     if not set(order) <= set(range(1, len(document.pages)+1)):
         raise TextError("Neplatné pořadí stran.")
     if pending is None:
-        query = request["term_query"].strip().casefold()
         with closing(pdfium.PdfDocument(data, password=request.get("pdf_password") or None)) as doc:
+            if request.get("term_word"):
+                return _term_pages(document, doc, order, request["term_word"])
+            query = request["term_query"].strip().casefold()
             counts = Counter()
             for n in dict.fromkeys(order):
                 with closing(doc[n-1]) as page, closing(page.get_textpage()) as text:
-                    counts.update(w for w in re.findall(r"\w+(?:[-'’]\w+)*", text.get_text_bounded())
+                    counts.update(w for w in _TERM_PATTERN.findall(text.get_text_bounded())
                                   if query and query in w.casefold())
         return [dict(word=w, count=counts[w]) for w in sorted(counts, key=str.casefold)]
     actions = {r["word"]: r for r in request.get("terms", [])}

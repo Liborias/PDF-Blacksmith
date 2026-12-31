@@ -1006,6 +1006,7 @@ func (a *app) openDocument(path, password string) {
 func (a *app) clearDocumentControls() {
  p:=&a.textTool.tools
  p.stop()
+ p.cursor=termCursor{}
  p.path,p.tab,p.terms,p.fonts,p.request="",nil,nil,nil,request{}
  p.collision=nil
  p.setting=true

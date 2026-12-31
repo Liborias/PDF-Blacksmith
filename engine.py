@@ -2259,7 +2259,8 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
         with open_pdf(BytesIO(data), request.get("pdf_password", "")) as doc:
             try:
                 if not writing:
-                    return {"terms": text_batch(doc, data, request)}
+                    key = "term_pages" if request.get("term_word") else "terms"
+                    return {key: text_batch(doc, data, request)}
                 if (not request.get("output") or Path(request["output"]).exists() or
                         any(request.get(k) for k in ("overwrite","replace_source","replace_document")) or
                         not is_page_local(request, False) or doc.is_encrypted or

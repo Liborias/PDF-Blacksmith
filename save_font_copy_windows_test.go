@@ -243,7 +243,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	}
 	source := filepath.Join(dir, "Text.pdf")
 	copyPath := filepath.Join(dir, "Text-copy.pdf")
-	create := "import pikepdf as p,sys; d=p.open(sys.argv[1]); d.pages[0].Contents=d.make_stream(b'BT /F 12 Tf 72 720 Td (AAA) Tj 37 0 Td (AA) Tj ET'); d.save(sys.argv[2])"
+	create := "import pikepdf as p,sys; d=p.open(sys.argv[1]); d.pages[0].Contents=d.make_stream(b'BT /F 12 Tf 72 720 Td (AAA) Tj 37 0 Td (AA) Tj 0 -36 Td (AA) Tj ET'); d.save(sys.argv[2])"
 	if out, err := exec.Command("python", "-c", create, v.path, source).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
@@ -521,6 +521,26 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
     click(p.rows[1].replace)
     setText(p.rows[1].value,"AAAAAAAA")
 	click(p.filter)
+	click(p.rows[0].label)
+	waitTerms("AA")
+	first := p.occurrenceRects(v, 1)
+	if len(first) == 0 || p.cursor.at != 0 || len(p.cursor.rows) != 2 {
+		t.Fatal("expected only standalone AA hits", p.cursor, getText(p.status))
+	}
+	click(p.rows[0].label)
+	second := p.occurrenceRects(v, 1)
+	if p.cursor.at != 1 || len(second) == 0 || first[0] == second[0] || p.done != nil {
+		t.Fatal("expected next distinct highlight without a new scan")
+	}
+	click(p.rows[0].label)
+	if p.cursor.at != 0 || !p.selectedOnly || !p.terms[0].Black || p.terms[1].Value != "AAAAAAAA" {
+		t.Fatal("wrap or batch preservation failed")
+	}
+	click(p.rows[1].label)
+	waitTerms("AA")
+	if p.cursor.word != "AAAAA" || len(p.cursor.rows) != 1 || !p.terms[1].replacing || !p.terms[0].Black {
+		t.Fatal("changing term modified batch")
+	}
     draft,depth:=v.draft,len(v.history)
     click(p.apply)
     finish(true)
@@ -529,7 +549,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
     }
 	collision := p.collision
 	inspectHits()
-	checkSummary([4]string{"1", "1", "1", "1"}, true)
+	checkSummary([4]string{"1", "1", "1", "2"}, true)
 	click(p.find)
 	if !p.selectedOnly || p.collision != collision || !p.terms[0].Black || !p.terms[1].replacing || getText(p.rows[1].value) != "AAAAAAAA" {
 		t.Fatal("lost mixed batch", p.terms)

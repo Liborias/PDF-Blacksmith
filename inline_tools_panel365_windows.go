@@ -51,7 +51,14 @@ type termCollision struct {
 	shown                      bool
 }
 
+type termCursor struct {
+	word string
+	rows []searchRow
+	at   int
+}
+
 type textToolsPanel struct {
+	cursor                                                       termCursor
 	filter                                                       uintptr
 	selectedOnly                                                 bool
 	unfilteredOffset                                             int
@@ -243,7 +250,26 @@ func (a *app) receiveTextPanel(serial uintptr) {
 		a.reportStatus(res.Message)
 		return
 	}
-	if req.Action == "text_terms" {
+	if req.TermWord != "" {
+		if !p.unique || p.mode != 2 || !slices.Equal(req.TermOrder, a.view.order) || !a.view.sourceUnchanged() {
+			return
+		}
+		for i := range res.View.TermPages {
+			page := &res.View.TermPages[i]
+			if page.Position < 1 || page.Position > len(a.view.order) || a.view.order[page.Position-1] != page.Number {
+				continue
+			}
+			for j := range page.Hits {
+				p.cursor.rows = append(p.cursor.rows, searchRow{page: page, index: j})
+			}
+		}
+		if len(p.cursor.rows) == 0 {
+			setText(p.status, a.uiText("tx.empty"))
+			return
+		}
+		p.showOccurrence(a)
+		return
+	} else if req.Action == "text_terms" {
 		p.terms = res.View.Terms
 		p.termsReady = true
 	} else if r := res.View.Swap; r != nil {
@@ -286,6 +312,7 @@ func (a *app) receiveTextPanel(serial uintptr) {
 }
 func (p *textToolsPanel) resetSearch(a *app) {
 	p.stop()
+	p.clearOccurrence(a.view)
 	p.clearCollision(a)
 	p.terms, p.termsReady = nil, false
 	p.offset, p.otherOffset = 0, 0
@@ -481,6 +508,9 @@ func (p *textToolsPanel) render(a *app) {
 		} else if p.unique {
 			t := p.terms[p.termIndex(j)]
 			label = fmt.Sprintf("%s  (%d)", t.Word, t.Count)
+			if p.cursor.word == t.Word && len(p.cursor.rows) > 0 {
+				label = fmt.Sprintf("%s  (%d/%d)", t.Word, p.cursor.at+1, len(p.cursor.rows))
+			}
 			if t.Black {
 				r.state = 2
 			} else if t.replacing {
@@ -489,7 +519,7 @@ func (p *textToolsPanel) render(a *app) {
 			if getText(r.value) != t.Value {
 				setText(r.value, t.Value)
 			}
-			a.setTooltip(r.label, t.Word)
+			a.setTooltip(r.label, label+" · "+a.uiText("tx.nextTerm"))
 		} else {
 			hit := s.rows[j]
 			label = fmt.Sprintf("%d · %s", hit.page.Position, hit.page.Hits[hit.index].Text)
@@ -528,6 +558,7 @@ func (a *app) textPanelCommand(id int) bool {
 			return true
 		}
 		p.stop()
+		p.clearOccurrence(v)
 		p.clearCollision(a)
 		p.mode = id - txType
 		p.path = ""
@@ -556,6 +587,7 @@ func (a *app) textPanelCommand(id int) bool {
 			return true
 		}
 		p.stop()
+		p.clearOccurrence(v)
 		p.unique = unique
 		p.offset, p.otherOffset = p.otherOffset, p.offset
 		if p.collision != nil {
@@ -571,7 +603,10 @@ func (a *app) textPanelCommand(id int) bool {
 		if p.mode != 2 || !p.unique || !p.termsReady || p.missingCount > 0 {
 			return true
 		}
+		p.stop()
+		p.clearOccurrence(v)
 		p.clearCollision(a)
+		p.render(a)
 		a.layoutPanel()
 		var items []textTerm
 		for _, t := range p.terms {
@@ -628,6 +663,10 @@ func (a *app) textPanelCommand(id int) bool {
 			return true
 		}
 		t := &p.terms[j]
+		if op == 0 {
+			p.nextOccurrence(a, t.Word)
+			return true
+		}
 		if p.collision != nil && t.Word == p.collision.Word {
 			p.clearCollision(a)
 		}
@@ -637,6 +676,10 @@ func (a *app) textPanelCommand(id int) bool {
 		} else {
 			t.replacing = !t.replacing
 			t.Black = false
+		}
+		if p.selectedOnly && !t.replacing && !t.Black && p.cursor.word == t.Word {
+			p.stop()
+			p.clearOccurrence(v)
 		}
 		p.render(a)
 		a.layoutPanel()
@@ -736,6 +779,8 @@ func (a *app) jumpToTermCollision() {
 	if i < 0 || a.busy || !v.sourceUnchanged() || a.inlineDirty() {
 		return
 	}
+	p.stop()
+	p.clearOccurrence(v)
 	position := c.Position - 1
 	c.shown = true
 	if r, ok := c.display(v); ok {
@@ -763,4 +808,75 @@ func (p *textToolsPanel) focusReplacement(a *app, i int) {
 	setFocus.Call(field)
 	sendMessage.Call(field, 0xb1, 0, ^uintptr(0))
 	a.revealFocusedControl()
+}
+
+func (p *textToolsPanel) clearOccurrence(v *documentView) {
+	if p.cursor.word != "" {
+		p.cursor = termCursor{}
+		v.invalidateCanvas()
+	}
+}
+
+func (p *textToolsPanel) nextOccurrence(a *app, word string) {
+	v := a.view
+	if !p.termsReady || p.mode != 2 || a.inlineDirty() {
+		return
+	}
+	if p.collision != nil {
+		p.collision.shown = false
+	}
+	if p.cursor.word == word {
+		if len(p.cursor.rows) > 0 {
+			p.cursor.at++
+			p.showOccurrence(a)
+			return
+		}
+		if p.done != nil {
+			p.cursor.at++
+			return
+		}
+	}
+	p.clearOccurrence(v)
+	p.cursor.word = word
+	v.invalidateCanvas()
+	p.scan(a, request{Action: "text_terms", TermWord: word, TermOrder: slices.Clone(v.order)})
+	p.render(a)
+}
+
+func (p *textToolsPanel) occurrenceRects(v *documentView, number int) []searchRect {
+	if p.mode != 2 || !p.unique || p.tab != v.app.activeTab || p.generation != v.generation ||
+		v.app.detailsTab() != idTextTab || p.cursor.at >= len(p.cursor.rows) || number < 1 || number > len(v.rotations) {
+		return nil
+	}
+	row := p.cursor.rows[p.cursor.at]
+	page := row.page
+	if page.Number != number || page.Position < 1 || page.Position > len(v.order) || v.order[page.Position-1] != number {
+		return nil
+	}
+	geometry := termCollision{Source: number, Rotation: page.Rotation, Boxes: page.Boxes}
+	var rects []searchRect
+	for _, r := range page.Hits[row.index].Rects {
+		geometry.Bounds = r
+		if area, ok := geometry.display(v); ok {
+			rects = append(rects, area)
+		}
+	}
+	return rects
+}
+
+func (p *textToolsPanel) showOccurrence(a *app) {
+	v := a.view
+	p.cursor.at %= len(p.cursor.rows)
+	page := p.cursor.rows[p.cursor.at].page
+	position := page.Position - 1
+	if rects := p.occurrenceRects(v, page.Number); len(rects) > 0 {
+		r := rects[0]
+		anchor := readingAnchor{position, (r[0] + r[2]) / 2, (r[1] + r[3]) / 2}
+		v.gotoPageAt(position, false, &anchor)
+	} else {
+		v.gotoPage(position, false)
+	}
+	v.invalidateCanvas()
+	p.render(a)
+	a.layoutPanel()
 }

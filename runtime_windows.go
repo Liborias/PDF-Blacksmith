@@ -39,6 +39,7 @@ type request struct {
 	SwapPriority string `json:"swap_priority,omitempty"`
 	SwapTarget string `json:"swap_target,omitempty"`
 	Terms []textTerm `json:"terms,omitempty"`
+ TermWord string `json:"term_word,omitempty"`
  TermQuery string `json:"term_query,omitempty"`
  TermOrder []int `json:"term_order,omitempty"`
  Restore string `json:"restore,omitempty"`
@@ -138,6 +139,7 @@ type plateInfo struct {
 type viewResponse struct {
 	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
 	Redaction *redactionReport `json:"redaction,omitempty"`
+	TermPages []searchPage `json:"term_pages"`
 	Terms []textTerm `json:"terms"`
  Backup string `json:"backup"`
  FaceName string `json:"face_name"`

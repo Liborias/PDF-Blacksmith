@@ -192,6 +192,24 @@ class SaveFontPlan(TestCase):
         self.assertLess(hit["bounds"][2],215)
         self.assertFalse(out.exists())
 
+    def test_exact_term_navigation(self):
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.Contents = doc.make_stream(b"BT /F 12 Tf 72 720 Td (AAA AA AA-A AA) Tj ET")
+            doc.pages.append(page)
+            doc.pages[1].Rotate = 90
+            doc.save(self.path)
+        original = self.path.read_bytes()
+        req = dict(input=str(self.path), page_local=True, action="text_terms", term_order=[2,1])
+        pages = dispatch(dict(req, term_word="AA"))["term_pages"]
+        self.assertEqual([(p["position"], p["number"], p["rotation"], len(p["hits"])) for p in pages],
+                         [(1, 2, 90, 2), (2, 1, 0, 2)])
+        for page in pages:
+            first, second = [h["rects"][0] for h in page["hits"]]
+            self.assertLess(first[2], second[0])
+        self.assertEqual(dispatch(dict(req, term_word="aa"))["term_pages"], [])
+        self.assertEqual(original, self.path.read_bytes())
+
     def test_batch_terms_live_text(self):
         import pypdfium2 as pdfium
         from contextlib import closing
