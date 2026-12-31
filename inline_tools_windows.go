@@ -1,464 +1,136 @@
 package main
 
-import (
-	"context"
-	"fmt"
-	"slices"
-	"strings"
-	"time"
-	"unicode/utf8"
-)
+import "unsafe"
 
-const (
-	txType = 19601 + iota
-	txFont
-	txWords
-	txFind
-	txAll
-	txUnique
-	txApply
-	txPrev
-	txNext
-	txRow       = 19620
-	wmTextPanel = 0x83a5
-)
-
-type textTerm struct {
-	Word      string `json:"word"`
-	Count     int    `json:"count"`
-	Black     bool   `json:"black,omitempty"`
-	Value     string `json:"value,omitempty"`
-	replacing bool
-}
-type fontChange struct{ original, current, backup string }
-type spacingPlan struct {
-	Auto     bool    `json:"auto"`
-	Tracking float64 `json:"tracking"`
-	Fit      bool    `json:"fit"`
-}
-type textToolsRow struct {
-	label, black, replace, value, restore uintptr
-	state                                 int
-}
-type textToolsPanel struct {
-	mode, offset                                                 int
-	unique, setting                                              bool
-	erase, query, find, all, distinct, apply, prev, next, status uintptr
-	rows                                                         [7]textToolsRow
-	terms                                                        []textTerm
-	fonts                                                        *fontSwapReport
-	tab                                                          *documentTab
-	generation                                                   int
-	path, queryText, order                                       string
-	cancel                                                       context.CancelFunc
-	serial                                                       uintptr
-	done                                                         chan response
-	request                                                      request
-}
-
-func (p *textToolsPanel) build(a *app) {
-	p.query = a.edit(16, 54, 298, false)
-	a.bindUIHelp(p.query, "tx.hint")
-	p.find = a.uiButton("tx.search", txFind, 16, 90, 298, 0)
-	p.all = a.uiButton("tx.all", txAll, 16, 128, 146, 0)
-	p.distinct = a.uiButton("tx.unique", txUnique, 168, 128, 146, 0)
-	p.status = a.label("", 16, 166, 298, false)
-	for i := range p.rows {
-		r := &p.rows[i]
-		y := 194 + 76*i
-		id := txRow + i*4
-		r.label = a.button("", id, 16, y, 298, 0)
-		r.black = a.button("█", id+1, 242, y, 34, 0)
-		r.replace = a.button("⇄", id+2, 280, y, 34, 0)
-		a.bindUIHelp(r.black, "tx.black")
-		a.bindUIHelp(r.replace, "tx.replace")
-		r.value = a.edit(16, y+36, 298, false)
-		r.restore = a.button("", id+3, 16, y+36, 298, 0)
-	}
-	p.prev = a.button("‹", txPrev, 16, 734, 46, 0)
-	p.next = a.button("›", txNext, 268, 734, 46, 0)
-	p.apply = a.uiButton("tx.apply", txApply, 68, 734, 194, 0)
-}
-func (p *textToolsPanel) selected(h uintptr) bool {
-	if h == 0 || p.mode != 2 {
+func (a *app) pointToolActive(id int) bool {
+	if a.commandBar.hand || a.commandBar.areaMode != 0 || a.mode == idTextTab && a.textTool.mode == textFrame {
 		return false
 	}
-	if h == p.all {
-		return !p.unique
-	}
-	if h == p.distinct {
-		return p.unique
-	}
-	for _, r := range p.rows {
-		if h == r.black {
-			return r.state == 2
-		}
-		if h == r.replace {
-			return r.state == 3
-		}
-	}
-	return false
+	text := a.canvasTextCursor && a.mode == idTextTab
+	return id == idHeaderPointer && !text || id == idHeaderTextCursor && text
 }
-func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
-	h := it.handle
-	if h == report {
+
+func (e *inlineTextEditor) endInlineMouse() {
+	e.mouseSelecting = false
+	e.mousePhase, e.mouseAnchor, e.mouseRangeStart, e.mouseRangeEnd = 0, 0, 0, 0
+	e.clickSeries = inlineClickSeries{}
+	if e.handle != 0 {
+		if capture, _, _ := user32.NewProc("GetCapture").Call(); capture == e.handle {
+			user32.NewProc("ReleaseCapture").Call()
+		}
+	}
+}
+
+// Never discard an uncommitted draft during navigation. In particular,
+// page changes may be internal while a text edit is being saved.
+func (v *documentView) leaveSelectionPage() {
+	a := v.app
+	v.cancelCanvasSelection()
+	v.clearCanvasContent()
+	if v.secondary || v != a.view {
+		return
+	}
+	a.textTool.inline.endInlineMouse()
+	a.cancelObjectGesture()
+	if a.busy {
+		return
+	}
+	if len(a.objects.items) != 0 {
+		a.clearObjectSelection()
+	}
+	if a.textTool.pick.source != 0 && !a.inlineDirty() {
+		a.clearTextSelection()
+	}
+}
+
+func (a *app) escapeCanvas(hwnd uintptr) bool {
+	if a.full || a.busy || a.view == nil || a.layoutAids.temporary || a.objects.crop.active {
+		return false
+	}
+	v := a.focusedDocumentView()
+	if v == nil || v.overview || (a.mode != idObjectsTab && a.mode != idTextTab && v.mixed.pick.source == 0) {
+		return false
+	}
+	if hwnd != a.window && hwnd != a.layers.list && !a.textSettingsFocus(hwnd) {
+		child, _, _ := user32.NewProc("IsChild").Call(a.window, hwnd)
+		if child == 0 || hwnd == a.commandBar.searchEdit {
+			return false
+		}
+	}
+	if a.cancelPageDrag() {
 		return true
 	}
-	switch h {
-	case p.erase, p.query, p.find, p.all, p.distinct:
-		return p.mode == 2
-	case p.status:
-		return p.mode != 0
-	case p.prev, p.next:
-		return p.mode != 0 && (p.offset > 0 || p.rows[len(p.rows)-1].state != 0)
-	case p.apply:
-		return p.mode == 2 && p.unique
+	e := &a.textTool.inline
+	active := v.selection.active() || v.contentMove.pick.source != 0 || a.objects.pressed || e.mouseSelecting
+	if !active && v.mixed.pick.source == 0 && a.textTool.pick.source == 0 && len(a.objects.items) == 0 {
+		return v.cancelCanvasSelectionProbe()
 	}
-	for _, r := range p.rows {
-		switch h {
-		case r.label:
-			return p.mode != 0 && r.state != 0
-		case r.restore:
-			return p.mode == 1 && r.state == 4
-		case r.black, r.replace:
-			return p.mode == 2 && p.unique && r.state != 0
-		case r.value:
-			return p.mode == 2 && p.unique && r.state == 3
-		}
-	}
-	return p.mode == 0 && (it.y < 701 || it.y >= 897)
-}
-func (p *textToolsPanel) stop() {
-	if p.cancel != nil {
-		p.cancel()
-		p.cancel = nil
-	}
-	p.serial++
-	p.done = nil
-}
-func (a *app) syncTextPanel(active int) {
-	p, v := &a.textTool.tools, a.view
-	if active != idTextTab || p.mode == 0 || a.readOnly || v == nil || !v.ready() || a.busy || p.query == 0 {
-		return
-	}
-	path, _ := v.readSource()
-	order := fmt.Sprint(v.order)
-	if p.tab == a.activeTab && p.generation == v.generation && path == p.path && order == p.order {
-		return
-	}
-	p.stop()
-	if p.tab != a.activeTab {
-		p.setting = true
-		setText(p.query, "")
-		p.setting = false
-	}
-	p.tab, p.generation, p.path, p.order = a.activeTab, v.generation, path, order
-	p.terms, p.fonts, p.offset = nil, nil, 0
-	if p.mode == 1 {
-		p.scan(a, request{Action: "font_replacement_check", SwapOrder: slices.Clone(v.order)})
-	} else {
-		p.search(a, false)
-	}
-	p.render(a)
-}
-func (p *textToolsPanel) scan(a *app, req request) {
-	p.stop()
-	req.Input, req.PDFPassword = p.path, a.view.password
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	p.request, p.cancel, p.done = req, cancel, make(chan response, 1)
-	done, serial, hwnd := p.done, p.serial, a.window
-	setText(p.status, a.uiText("tx.running"))
-	go func() {
-		defer cancel()
-		if req.Action == "text_terms" {
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(180 * time.Millisecond):
-			}
-		}
-		done <- runOperationContext(ctx, req)
-		postMessage.Call(hwnd, wmTextPanel, serial, 0)
-	}()
-}
-func (a *app) receiveTextPanel(serial uintptr) {
-	p := &a.textTool.tools
-	if serial != p.serial || p.done == nil {
-		return
-	}
-	res := <-p.done
-	req := p.request
-	p.stop()
-	path, _ := a.view.readSource()
-	if a.activeTab != p.tab || path != p.path || a.view.generation != p.generation || a.busy || a.readOnly || a.detailsTab() != idTextTab {
-		p.path = ""
-		return
-	}
-	if res.Status != "ok" || res.View == nil {
-		setText(p.status, res.Message)
-		a.reportStatus(res.Message)
-		return
-	}
-	if req.Action == "text_terms" {
-		p.terms = res.View.Terms
-	} else if r := res.View.Swap; r != nil {
-		if req.SwapSource == "" {
-			p.fonts = r
-		} else if req.SwapTarget == "" {
-			if len(r.Targets) == 0 {
-				r.Targets = p.fonts.Targets
-			}
-			if t, plan, ok := a.chooseReplacement(req.SwapSource, r); ok {
-				req.SwapTarget = t.Key
-				req.Adjust = &plan
-				p.scan(a, req)
-				return
-			}
-		} else if !r.Ready || r.PlanID == "" {
-			notice(a.window, r.report(a.uiLocale, req.SwapSource), 0x30)
-		} else if !a.inlineDirty() && a.view.sourceUnchanged() {
-			req.Action = "text_edit"
-			req.SwapPlanID = r.PlanID
-			req.View = &viewRequest{Page: req.SwapOrder[0]}
-			a.runDocumentDraft(req, a.uiText("win32.swap.running"), a.textTool.report)
+	before := v.captureCanvasSelection()
+	a.cancelCanvasSelections()
+	a.cancelObjectGesture()
+	e.endInlineMouse()
+	a.cancelCanvasSelectionProbes()
+	tab := a.activeTab
+	clear := func() {
+		if a.activeTab != tab || a.focusedDocumentView() != v {
 			return
 		}
-	}
-	p.render(a)
-	a.layoutPanel()
-}
-func (p *textToolsPanel) search(a *app, manual bool) {
-	p.stop()
-	p.terms = nil
-	p.offset = 0
-	q := strings.TrimSpace(getText(p.query))
-	p.queryText = q
-	n := utf8.RuneCountInString(q)
-	setEnabled(p.find, n > 0 && n < 3)
-	if n == 0 || n < 3 && !manual {
-		if !p.unique && a.view.search.query != "" {
-			a.view.queueSearch("")
-		}
-		return
-	}
-	if p.unique {
-		p.scan(a, request{Action: "text_terms", TermQuery: q, TermOrder: slices.Clone(a.view.order)})
-	} else {
-		a.view.queueSearch(q)
-	}
-}
-func (a *app) textPanelChange(h uintptr) bool {
-	p := &a.textTool.tools
-	if h == 0 || p.mode != 2 || p.setting {
-		return false
-	}
-	if h == p.query {
-		p.search(a, false)
-		p.render(a)
-		a.layoutPanel()
-		return true
-	}
-	for i, r := range p.rows {
-		if h == r.value && p.offset+i < len(p.terms) {
-			p.terms[p.offset+i].Value = getText(h)
-			p.enableApply()
-			return true
-		}
-	}
-	return false
-}
-func (p *textToolsPanel) enableApply() {
-	any, ok := false, true
-	for _, t := range p.terms {
-		any = any || t.Black || t.replacing
-		if t.replacing && strings.TrimSpace(t.Value) == "" {
-			ok = false
-		}
-	}
-	setEnabled(p.apply, any && ok)
-}
-func (p *textToolsPanel) render(a *app) {
-	p.setting = true
-	defer func() { p.setting = false }()
-	s := &a.view.search
-	count := 0
-	if p.mode == 1 {
-		if p.fonts != nil {
-			count = len(p.fonts.Sources)
-		}
-	} else if p.unique {
-		count = len(p.terms)
-	} else if p.queryText != "" && s.query == strings.Join(strings.Fields(p.queryText), " ") {
-		count = len(s.rows)
-	}
-	if p.offset >= count {
-		p.offset = 0
-	}
-	if p.done == nil {
-		msg := a.uiText("tx.empty")
-		if count > 0 {
-			msg = fmt.Sprintf("%d–%d / %d", p.offset+1, min(count, p.offset+len(p.rows)), count)
-		} else if p.mode == 2 && utf8.RuneCountInString(p.queryText) < 3 {
-			msg = a.uiText("tx.hint")
-		}
-		setText(p.status, msg)
-	}
-	for i := range p.rows {
-		r := &p.rows[i]
-		r.state = 0
-		j := i + p.offset
-		if j >= count {
-			continue
-		}
-		r.state = 1
-		label := ""
-		if p.mode == 1 {
-			f := p.fonts.Sources[j]
-			label = f.Name
-			a.setTooltip(r.label, f.Name+" · "+f.summary(a.uiLocale))
-			for _, hist := range a.view.fontHistory {
-				if hist.current == f.Name {
-					r.state = 4
-					setText(r.restore, a.uiText("tx.restore")+" · "+hist.original)
-					a.setTooltip(r.restore, hist.original)
-					break
-				}
+		v.clearMixedSelection()
+		if !v.secondary {
+			if a.textTool.pick.source != 0 {
+				a.clearTextSelection()
 			}
-		} else if p.unique {
-			t := p.terms[j]
-			label = fmt.Sprintf("%s  (%d)", t.Word, t.Count)
-			if t.Black {
-				r.state = 2
-			} else if t.replacing {
-				r.state = 3
-			}
-			if getText(r.value) != t.Value {
-				setText(r.value, t.Value)
-			}
-			a.setTooltip(r.label, t.Word)
-		} else {
-			hit := s.rows[j]
-			label = fmt.Sprintf("%d · %s", hit.page.Position, hit.page.Hits[hit.index].Text)
-			a.setTooltip(r.label, label)
-		}
-		setText(r.label, label)
-		invalidate(r.black)
-		invalidate(r.replace)
-	}
-	setEnabled(p.prev, p.offset > 0)
-	setEnabled(p.next, p.offset+len(p.rows) < count)
-	p.enableApply()
-	invalidate(p.all)
-	invalidate(p.distinct)
-}
-func (a *app) textPanelCommand(id int) bool {
-	p, v := &a.textTool.tools, a.view
-	if id < txType || id > txNext && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
-		return false
-	}
-	if a.busy || !v.ready() {
-		return true
-	}
-	switch id {
-	case txType, txFont, txWords:
-		if a.saveInlineBefore(func() { a.textPanelCommand(id) }) {
-			return true
-		}
-		p.stop()
-		p.mode = id - txType
-		p.path = ""
-		a.panelScroll[idTextTab] = 0
-		a.layout()
-		return true
-	case txFind:
-		p.search(a, true)
-	case txAll, txUnique:
-		p.unique = id == txUnique
-		p.search(a, false)
-	case txPrev:
-		p.offset = max(0, p.offset-len(p.rows))
-	case txNext:
-		p.offset += len(p.rows)
-	case txApply:
-		var items []textTerm
-		for _, t := range p.terms {
-			if t.Black || t.replacing {
-				items = append(items, t)
+			if len(a.objects.items) != 0 {
+				a.clearObjectSelection()
 			}
 		}
-		if len(items) > 0 && p.unique && !a.inlineDirty() {
-			req := v.request("text_batch")
-			req.Terms = items
-			req.TermOrder = slices.Clone(v.order)
-			a.runDocumentDraft(req, a.uiText("tx.running"), a.textTool.report)
+		if before.generation == v.generation {
+			v.rememberCanvasSelection(&before)
 		}
-		return true
-	default:
-		i, op := (id-txRow)/4, (id-txRow)%4
-		j := i + p.offset
-		if p.mode == 1 && p.fonts != nil && j < len(p.fonts.Sources) {
-			source := p.fonts.Sources[j].Name
-			if a.inlineDirty() {
-				notice(a.window, a.uiText("win32.swap.dirty"), 0x30)
-				return true
-			}
-			if op == 3 {
-				for _, f := range v.fontHistory {
-					if f.current == source {
-						req := v.request("font_restore")
-						req.Restore = f.backup
-						a.runDocumentDraft(req, a.uiText("tx.running"), a.textTool.report)
-						break
-					}
-				}
-			} else {
-				p.scan(a, request{Action: "font_replacement_check", SwapSource: source, SwapPriority: "width", SwapOrder: slices.Clone(v.order)})
-			}
-			return true
-		}
-		if !p.unique {
-			v.jumpToSearch(j)
-			return true
-		}
-		if j >= len(p.terms) {
-			return true
-		}
-		t := &p.terms[j]
-		if op == 1 {
-			t.Black = !t.Black
-			t.replacing = false
-		} else {
-			t.replacing = !t.replacing
-			t.Black = false
-		}
-		p.render(a)
-		a.layoutPanel()
-		if t.replacing {
-			setFocus.Call(p.rows[i].value)
-		}
-		return true
+		setFocus.Call(a.window)
+		v.invalidateCanvas()
 	}
-	p.render(a)
-	a.layoutPanel()
+	if !a.saveInlineBefore(clear) {
+		clear()
+	}
 	return true
 }
-func (d *documentContent) recordTextChanges(req request, data *viewResponse) {
-	if len(req.TextSelection) > 0 && req.Action == "text_batch" {
-		d.redacted = true
+
+// SCF_SELECTION with a collapsed range changes only the insertion point.
+// Do this after toolbar measurement, which can temporarily move the selection.
+func (e *inlineTextEditor) prepareInsertion(style inlineTextRun, at int) {
+	if l, r := inlineSelection(e.handle); l != at || r != at || style.Font == "" || style.Size <= 0 {
+		return
 	}
-	for _, term := range req.Terms {
-		d.redacted = d.redacted || term.Black
+	f := e.characterFormat(style, inlineBaseMask|inlineExtraMask)
+	cur := readInlineFormat(e.handle)
+	const effects = inlineBold | inlineItalic | inlineLine | inlineStrike | inlineScript | inlineSmallCaps | inlineColor
+	if cur.face == f.face && cur.height == f.height && cur.color == f.color && cur.offset == f.offset && cur.spacing == f.spacing && cur.style == f.style && cur.author == f.author && (cur.effects^f.effects)&effects == 0 {
+		return
 	}
-	if req.Restore != "" || data.Backup != "" {
-		history := []fontChange{}
-		for _, f := range d.fontHistory {
-			if f.backup != req.Restore && f.current != req.SwapSource {
-				history = append(history, f)
-			}
+	sendMessage.Call(e.handle, 0x0444, 1, uintptr(unsafe.Pointer(&f)))
+}
+
+// Record the source range before native deletion or replacement. The run
+// mapper checks both unchanged sides against the actual resulting text.
+func (e *inlineTextEditor) rememberRemoval(left, right int) {
+	if left < 0 || right <= left {
+		return
+	}
+	content := e.value()
+	runs := e.sourceInsertionRuns(content)
+	if current := e.metricRuns(content); current != nil {
+		runs = current
+	} else if e.pristine && content == e.original {
+		runs = e.sourceRuns
+	}
+	if len(runs) == 0 || right > runs[len(runs)-1].End {
+		return
+	}
+	for _, r := range runs {
+		if r.Start <= left && left < r.End {
+			e.sourceInsert = &inlineInsertion{at: left, removed: right - left, style: r, base: content, runs: runs}
+			return
 		}
-		if data.Backup != "" {
-			history = append(history, fontChange{req.SwapSource, data.FaceName, data.Backup})
-		}
-		d.fontHistory = history
 	}
 }

@@ -615,6 +615,7 @@ func contextActionItem(item panelItem, handles []uintptr, mask uint8, start, ste
 func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) {
 	if tab==idTextTab {
 		p:=&a.textTool
+        if item.handle==p.swapPriority {item.y=16;return item,p.tools.mode==1}
         if !p.tools.visible(item,p.report) {return item,false}
         if p.tools.mode==2 && p.tools.unique {for _,r:=range p.tools.rows{if item.handle==r.label{item.width=220}}}
 		if item.handle==a.propertyIconHelpLabel(p.copy) {return item,p.actionMask!=0}

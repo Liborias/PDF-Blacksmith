@@ -2239,7 +2239,8 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
             with open_pdf(src,password) as doc, output_file(src,request) as pending:
                 if list(signature_fields(doc)) or "/Perms" in doc.Root:
                     raise UserError("Dokument obsahuje podpis.")
-                changed = restore_faces(doc, request["restore"])
+                changed = sorted({n for payload in request["restore"].split(".")
+                                  for n in restore_faces(doc, payload)})
                 doc.save(pending,encryption=doc.is_encrypted,fix_metadata_version=False)
                 verify_swap_positions(src,pending,changed,password,adjusted=True)
                 if digest(src)!=checksum:

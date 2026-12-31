@@ -209,7 +209,7 @@ func (a *app) buildTextPanel() {
 		{p.ocr, "", uiIconHelpTextOCR},
 	})
 	a.addingSection=0
-	p.swapPriority=a.uiCombo(19580,16,731,298,[]uiMessage{"win32.swap.width","win32.swap.height","win32.swap.exact","win32.swap.az"})
+	p.swapPriority=a.uiCombo(19580,16,731,298,[]uiMessage{"win32.swap.width","win32.swap.height" ,"win32.swap.exact"})
 	a.bindUIHelp(p.swapPriority,"win32.swap.help")
 	p.replaceFace = a.uiButton("win32.FontCheck.Check", idPanelReplaceFace, 16, 767, 298, 0)
 	

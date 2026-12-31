@@ -1,0 +1,489 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	txType = 19601 + iota
+	txFont
+	txWords
+	txFind
+	txAll
+	txUnique
+	txApply
+	txPrev
+	txNext
+	txRow       = 19620
+	wmTextPanel = 0x83a5
+)
+
+type textTerm struct {
+	Word      string `json:"word"`
+	Count     int    `json:"count"`
+	Black     bool   `json:"black,omitempty"`
+	Value     string `json:"value,omitempty"`
+	replacing bool
+}
+type fontChange struct{ original, current, backup string }
+type spacingPlan struct {
+	Auto     bool    `json:"auto"`
+	Tracking float64 `json:"tracking"`
+	Fit      bool    `json:"fit"`
+}
+type textToolsRow struct {
+	label, black, replace, value, restore uintptr
+	state                                 int
+}
+type textToolsPanel struct {
+	mode, offset                                                 int
+	unique, setting                                              bool
+	erase, query, find, all, distinct, apply, prev, next, status uintptr
+	rows                                                         [7]textToolsRow
+	terms                                                        []textTerm
+	fonts                                                        *fontSwapReport
+	tab                                                          *documentTab
+	generation                                                   int
+	path, queryText, order                                       string
+	cancel                                                       context.CancelFunc
+	serial                                                       uintptr
+	done                                                         chan response
+	request                                                      request
+}
+
+func (p *textToolsPanel) build(a *app) {
+	p.query = a.edit(16, 54, 298, false)
+	a.bindUIHelp(p.query, "tx.hint")
+	p.find = a.uiButton("tx.search", txFind, 16, 90, 298, 0)
+	p.all = a.uiButton("tx.all", txAll, 16, 128, 146, 0)
+	p.distinct = a.uiButton("tx.unique", txUnique, 168, 128, 146, 0)
+	p.status = a.label("", 16, 166, 298, false)
+	for i := range p.rows {
+		r := &p.rows[i]
+		y := 194 + 76*i
+		id := txRow + i*4
+		r.label = a.button("", id, 16, y, 298, 0)
+		r.black = a.button("█", id+1, 242, y, 34, 0)
+		r.replace = a.button("⇄", id+2, 280, y, 34, 0)
+		a.bindUIHelp(r.black, "tx.black")
+		a.bindUIHelp(r.replace, "tx.replace")
+		r.value = a.edit(16, y+36, 298, false)
+		r.restore = a.button("", id+3, 16, y+36, 298, 0)
+	}
+	p.prev = a.button("‹", txPrev, 16, 734, 46, 0)
+	p.next = a.button("›", txNext, 268, 734, 46, 0)
+	p.apply = a.uiButton("tx.apply", txApply, 68, 734, 194, 0)
+}
+func (p *textToolsPanel) selected(h uintptr) bool {
+	if h == 0 || p.mode != 2 {
+		return false
+	}
+	if h == p.all {
+		return !p.unique
+	}
+	if h == p.distinct {
+		return p.unique
+	}
+	for _, r := range p.rows {
+		if h == r.black {
+			return r.state == 2
+		}
+		if h == r.replace {
+			return r.state == 3
+		}
+	}
+	return false
+}
+func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
+	h := it.handle
+	if h == report {
+		return true
+	}
+	switch h {
+	case p.erase, p.query, p.find, p.all, p.distinct:
+		return p.mode == 2
+	case p.status:
+		return p.mode != 0
+	case p.prev, p.next:
+		return p.mode != 0 && (p.offset > 0 || p.rows[len(p.rows)-1].state != 0)
+	case p.apply:
+		return p.mode == 2 && p.unique
+	}
+	for _, r := range p.rows {
+		switch h {
+		case r.label:
+			return p.mode != 0 && r.state != 0
+		case r.restore:
+			return p.mode == 1 && r.state == 4
+		case r.black, r.replace:
+			return p.mode == 2 && p.unique && r.state != 0
+		case r.value:
+			return p.mode == 2 && p.unique && r.state == 3
+		}
+	}
+	return p.mode == 0 && (it.y < 701 || it.y >= 897)
+}
+func (p *textToolsPanel) stop() {
+	if p.cancel != nil {
+		p.cancel()
+		p.cancel = nil
+	}
+	p.serial++
+	p.done = nil
+}
+func (a *app) syncTextPanel(active int) {
+	p, v := &a.textTool.tools, a.view
+	if active != idTextTab || p.mode == 0 || a.readOnly || v == nil || !v.ready() || a.busy || p.query == 0 {
+		return
+	}
+	path, _ := v.readSource()
+	order := fmt.Sprint(v.order)
+	if p.tab == a.activeTab && p.generation == v.generation && path == p.path && order == p.order {
+		return
+	}
+	p.stop()
+	if p.tab != a.activeTab {
+		p.setting = true
+		setText(p.query, "")
+		p.setting = false
+	}
+	p.tab, p.generation, p.path, p.order = a.activeTab, v.generation, path, order
+	p.terms, p.fonts, p.offset = nil, nil, 0
+	if p.mode == 1 {
+		p.scan(a, request{Action: "font_replacement_check", SwapOrder: slices.Clone(v.order)})
+	} else {
+		p.search(a, false)
+	}
+	p.render(a)
+}
+func (p *textToolsPanel) scan(a *app, req request) {
+	p.stop()
+	req.Input, req.PDFPassword = p.path, a.view.password
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	p.request, p.cancel, p.done = req, cancel, make(chan response, 1)
+	done, serial, hwnd := p.done, p.serial, a.window
+	setText(p.status, a.uiText("tx.running"))
+	go func() {
+		defer cancel()
+		if req.Action == "text_terms" {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(180 * time.Millisecond):
+			}
+		}
+		done <- runOperationContext(ctx, req)
+		postMessage.Call(hwnd, wmTextPanel, serial, 0)
+	}()
+}
+func (a *app) receiveTextPanel(serial uintptr) {
+	p := &a.textTool.tools
+	if serial != p.serial || p.done == nil {
+		return
+	}
+	res := <-p.done
+	req := p.request
+	p.stop()
+	path, _ := a.view.readSource()
+	if a.activeTab != p.tab || path != p.path || a.view.generation != p.generation || a.busy || a.readOnly || a.detailsTab() != idTextTab {
+		p.path = ""
+		return
+	}
+	if res.Status != "ok" || res.View == nil {
+		setText(p.status, res.Message)
+		a.reportStatus(res.Message)
+		return
+	}
+	if req.Action == "text_terms" {
+		p.terms = res.View.Terms
+	} else if r := res.View.Swap; r != nil {
+		if req.SwapSource == "" {
+			p.fonts = r
+			// Retain the former place in the alphabetic list for this tab.
+			original := func(name string) string {
+				for _, h := range a.view.fontHistory {
+					if h.current == name {
+						return h.original
+					}
+				}
+				return name
+			}
+			slices.SortStableFunc(r.Sources, func(x, y faceUsage) int {
+				return strings.Compare(strings.ToLower(original(x.Name)), strings.ToLower(original(y.Name)))
+			})
+		} else if req.SwapTarget == "" {
+			if len(r.Targets) == 0 {
+				r.Targets = p.fonts.Targets
+			}
+			if t, plan, ok := a.chooseReplacement(req.SwapSource, r); ok {
+				req.SwapTarget = t.Key
+				req.Adjust = &plan
+				p.scan(a, req)
+				return
+			}
+		} else if !r.Ready || r.PlanID == "" {
+			notice(a.window, r.report(a.uiLocale, req.SwapSource), 0x30)
+		} else if !a.inlineDirty() && a.view.sourceUnchanged() {
+			req.Action = "text_edit"
+			req.SwapPlanID = r.PlanID
+			req.View = &viewRequest{Page: req.SwapOrder[0]}
+			a.runDocumentDraft(req, a.uiText("win32.swap.running"), a.textTool.report)
+			return
+		}
+	}
+	p.render(a)
+	a.layoutPanel()
+}
+func (p *textToolsPanel) search(a *app, manual bool) {
+	p.stop()
+	p.terms = nil
+	p.offset = 0
+	q := strings.TrimSpace(getText(p.query))
+	p.queryText = q
+	n := utf8.RuneCountInString(q)
+	setEnabled(p.find, n > 0 && n < 3)
+	if n == 0 || n < 3 && !manual {
+		if !p.unique && a.view.search.query != "" {
+			a.view.queueSearch("")
+		}
+		return
+	}
+	if p.unique {
+		p.scan(a, request{Action: "text_terms", TermQuery: q, TermOrder: slices.Clone(a.view.order)})
+	} else {
+		a.view.queueSearch(q)
+	}
+}
+func (a *app) textPanelChange(h uintptr) bool {
+	p := &a.textTool.tools
+	if h == 0 || p.mode != 2 || p.setting {
+		return false
+	}
+	if h == p.query {
+		p.search(a, false)
+		p.render(a)
+		a.layoutPanel()
+		return true
+	}
+	for i, r := range p.rows {
+		if h == r.value && p.offset+i < len(p.terms) {
+			p.terms[p.offset+i].Value = getText(h)
+			p.enableApply()
+			return true
+		}
+	}
+	return false
+}
+func (p *textToolsPanel) enableApply() {
+	any, ok := false, true
+	for _, t := range p.terms {
+		any = any || t.Black || t.replacing
+		if t.replacing && strings.TrimSpace(t.Value) == "" {
+			ok = false
+		}
+	}
+	setEnabled(p.apply, any && ok)
+}
+func (p *textToolsPanel) render(a *app) {
+	p.setting = true
+	defer func() { p.setting = false }()
+	s := &a.view.search
+	count := 0
+	if p.mode == 1 {
+		if p.fonts != nil {
+			count = len(p.fonts.Sources)
+		}
+	} else if p.unique {
+		count = len(p.terms)
+	} else if p.queryText != "" && s.query == strings.Join(strings.Fields(p.queryText), " ") {
+		count = len(s.rows)
+	}
+	if p.offset >= count {
+		p.offset = 0
+	}
+	if p.done == nil {
+		msg := a.uiText("tx.empty")
+		if count > 0 {
+			msg = fmt.Sprintf("%d–%d / %d", p.offset+1, min(count, p.offset+len(p.rows)), count)
+		} else if p.mode == 2 && utf8.RuneCountInString(p.queryText) < 3 {
+			msg = a.uiText("tx.hint")
+		}
+		setText(p.status, msg)
+	}
+	for i := range p.rows {
+		r := &p.rows[i]
+		r.state = 0
+		j := i + p.offset
+		if j >= count {
+			continue
+		}
+		r.state = 1
+		label := ""
+		if p.mode == 1 {
+			f := p.fonts.Sources[j]
+			label = f.Name
+			a.setTooltip(r.label, f.Name+" · "+f.summary(a.uiLocale))
+			for _, hist := range a.view.fontHistory {
+				if hist.current == f.Name {
+					r.state = 4
+					setText(r.restore, a.uiText("tx.restore")+" · "+hist.original)
+					a.setTooltip(r.restore, hist.original)
+					break
+				}
+			}
+		} else if p.unique {
+			t := p.terms[j]
+			label = fmt.Sprintf("%s  (%d)", t.Word, t.Count)
+			if t.Black {
+				r.state = 2
+			} else if t.replacing {
+				r.state = 3
+			}
+			if getText(r.value) != t.Value {
+				setText(r.value, t.Value)
+			}
+			a.setTooltip(r.label, t.Word)
+		} else {
+			hit := s.rows[j]
+			label = fmt.Sprintf("%d · %s", hit.page.Position, hit.page.Hits[hit.index].Text)
+			a.setTooltip(r.label, label)
+		}
+		setText(r.label, label)
+		invalidate(r.black)
+		invalidate(r.replace)
+	}
+	setEnabled(p.prev, p.offset > 0)
+	setEnabled(p.next, p.offset+len(p.rows) < count)
+	p.enableApply()
+	invalidate(p.all)
+	invalidate(p.distinct)
+}
+func (a *app) textPanelCommand(id int) bool {
+	p, v := &a.textTool.tools, a.view
+	if id < txType || id > txNext && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
+		return false
+	}
+	if a.busy || !v.ready() {
+		return true
+	}
+	switch id {
+	case txType, txFont, txWords:
+		if a.saveInlineBefore(func() { a.textPanelCommand(id) }) {
+			return true
+		}
+		p.stop()
+		p.mode = id - txType
+		p.path = ""
+		a.panelScroll[idTextTab] = 0
+		a.layout()
+		return true
+	case txFind:
+		p.search(a, true)
+	case txAll, txUnique:
+		manual := len(p.terms) > 0 || (p.queryText != "" && p.queryText == v.search.query)
+		p.unique = id == txUnique
+		p.search(a, manual)
+	case txPrev:
+		p.offset = max(0, p.offset-len(p.rows))
+	case txNext:
+		p.offset += len(p.rows)
+	case txApply:
+		var items []textTerm
+		for _, t := range p.terms {
+			if t.Black || t.replacing {
+				items = append(items, t)
+			}
+		}
+		if a.inlineDirty() {
+			notice(a.window, a.uiText("win32.swap.dirty"), 0x30)
+			return true
+		}
+		if len(items) > 0 && p.unique {
+			req := v.request("text_batch")
+			req.Terms = items
+			req.TermOrder = slices.Clone(v.order)
+			a.runDocumentDraft(req, a.uiText("tx.running"), a.textTool.report)
+		}
+		return true
+	default:
+		i, op := (id-txRow)/4, (id-txRow)%4
+		j := i + p.offset
+		if p.mode == 1 && p.fonts != nil && j < len(p.fonts.Sources) {
+			source := p.fonts.Sources[j].Name
+			if a.inlineDirty() {
+				notice(a.window, a.uiText("win32.swap.dirty"), 0x30)
+				return true
+			}
+			if op == 3 {
+				for _, f := range v.fontHistory {
+					if f.current == source {
+						req := v.request("font_restore")
+						req.Restore = f.backup
+						a.runDocumentDraft(req, a.uiText("tx.running"), a.textTool.report)
+						break
+					}
+				}
+			} else {
+				priority := "width"
+				if c := a.choices[a.textTool.swapPriority]; c != nil && c.index >= 0 && c.index < 3 {
+					priority = []string{"width", "height", "exact"}[c.index]
+				}
+				p.scan(a, request{Action: "font_replacement_check", SwapSource: source, SwapPriority: priority, SwapOrder: slices.Clone(v.order)})
+			}
+			return true
+		}
+		if !p.unique {
+			v.jumpToSearch(j)
+			return true
+		}
+		if j >= len(p.terms) {
+			return true
+		}
+		t := &p.terms[j]
+		if op == 1 {
+			t.Black = !t.Black
+			t.replacing = false
+		} else {
+			t.replacing = !t.replacing
+			t.Black = false
+		}
+		p.render(a)
+		a.layoutPanel()
+		if t.replacing {
+			setFocus.Call(p.rows[i].value)
+		}
+		return true
+	}
+	p.render(a)
+	a.layoutPanel()
+	return true
+}
+func (d *documentContent) recordTextChanges(req request, data *viewResponse) {
+	if len(req.TextSelection) > 0 && req.Action == "text_batch" {
+		d.redacted = true
+	}
+	for _, term := range req.Terms {
+		d.redacted = d.redacted || term.Black
+	}
+	if req.Restore != "" || data.Backup != "" {
+		history := []fontChange{}
+		change := fontChange{req.SwapSource, data.FaceName, data.Backup}
+		for _, f := range d.fontHistory {
+			if f.current == req.SwapSource && data.Backup != "" {
+				change.original = f.original
+				change.backup += "." + f.backup
+			} else if f.backup != req.Restore {
+				history = append(history, f)
+			}
+		}
+		if data.Backup != "" {
+			history = append(history, change)
+		}
+		d.fontHistory = history
+	}
+}
