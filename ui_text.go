@@ -340,6 +340,8 @@ var win32Translations = map[uiMessage]uiTranslation{
 	    "tx.type": {Czech:"Typografie",English:"Typography"},
     "tx.embedded": {Czech:"Vložená písma",English:"Embedded fonts"},
     "tx.markFont": {Czech:"Zvýraznit nebo skrýt text s tímto písmem",English:"Highlight or hide text using this font"},
+    "tx.compare.busy": {Czech:"Náhradu potvrďte v režimu Editovat po dokončení probíhající operace.",English:"Confirm the replacement in Edit mode once the current operation finishes."},
+    "tx.compare.return": {Czech:"Před potvrzením se vraťte do panelu Text → Náhrada fontu.",English:"Return to Text → Replace font before confirming."},
     "tx.font": {Czech:"Náhrada fontu",English:"Replace font"},
     "tx.words": {Czech:"Náhrada textu",English:"Replace text"},
     "tx.erase": {Czech:"Znečitelnit výběr",English:"Redact selection"},

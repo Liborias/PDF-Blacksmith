@@ -37,15 +37,35 @@ func TestInlineTextToolsComparison(t *testing.T) {
 			filtered = len(comparing.visible) == 1
 			user32.NewProc("ShowWindow").Call(h, 5)
 			user32.NewProc("RedrawWindow").Call(h, 0, 0, 0x181)
-			postMessage.Call(h, wmCommand, 1, 0)
-			postMessage.Call(h, wmClose, 0, 0)
 		}
 		return result
 	})
-	target, plan, ok := a.chooseReplacement("Segoe UI", &fontSwapReport{Targets: []faceTarget{
+	var target faceTarget
+	var plan spacingPlan
+	var ok bool
+	opened := a.chooseReplacement("Segoe UI", &fontSwapReport{Targets: []faceTarget{
 		{Key: "one", Name: "Verdana", Family: "Verdana", Category: 2, Score: 95},
 		{Key: "two", Name: "Arial", Family: "Arial", Category: 2, Score: 90, HeightRatio: 1.04, HeightScore: 81},
-	}})
+	}}, func(t faceTarget, p spacingPlan) bool { target, plan, ok = t, p, true; return true })
+	if !opened || comparing == nil || ok {
+		t.Fatal("comparison must return to the reader before confirmation")
+	}
+	defer a.closeFontComparison()
+	if enabled, _, _ := user32.NewProc("IsWindowEnabled").Call(owner); enabled == 0 {
+		t.Fatal("reader disabled")
+	}
+	h := comparing.hwnd
+	if a.routeFontComparison(&winMessage{window: owner, message: 0x100, wParam: 0x22}) {
+		t.Fatal("Page Down stolen from reader")
+	}
+	setFocus.Call(dlgControl(h, 24))
+	if !a.routeFontComparison(&winMessage{window: dlgControl(h, 24), message: 0x102, wParam: 'X'}) {
+		t.Fatal("dialog edit routed to reader")
+	}
+	sendMessage.Call(h, wmCommand, 1, 0)
+	if comparing != nil {
+		t.Fatal("dialog not released")
+	}
 	if !recent || !stepped || !matched || plan.priority != "height" || target.Score != 81 {
 		t.Fatalf("recent=%v stepped=%v auto=%v plan=%+v target=%+v", recent, stepped, matched, plan, target)
 	}

@@ -243,14 +243,17 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	}
 	source := filepath.Join(dir, "Text.pdf")
 	copyPath := filepath.Join(dir, "Text-copy.pdf")
-	create := "import pikepdf as p,sys; d=p.open(sys.argv[1]); d.pages[0].Contents=d.make_stream(b'BT /F 12 Tf 72 720 Td (AAA) Tj 37 0 Td (AA) Tj 0 -36 Td (AA) Tj ET'); d.save(sys.argv[2])"
+	create := "import pikepdf as p,sys; d=p.open(sys.argv[1]); d.pages[0].Contents=d.make_stream(b'BT /F 12 Tf 72 720 Td (AAA) Tj 37 0 Td (AA) Tj 0 -36 Td (AA) Tj ET'); d.add_blank_page(page_size=(612,792)); d.save(sys.argv[2])"
 	if out, err := exec.Command("python", "-c", create, v.path, source).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
 	original, _ := os.ReadFile(source)
 	v.path, v.draft, v.draftInfo = source, "", nil
 	v.original, _ = os.Stat(source)
-	v.rotations = []int{0}
+	v.order, v.savedOrder = []int{1,2}, []int{1,2}
+	v.rotations, v.savedRotations = []int{0,0}, []int{0,0}
+	v.sizes = append(v.sizes[:1], v.sizes[0])
+	v.geometry = decodeReaderGeometry(nil,v.sizes)
 	v.page = 0
 	v.history = nil
 	v.guides = layoutGuideState{}
@@ -368,6 +371,20 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	if len(p.markRects(v,1))==0 || !p.selected(p.rows[0].black) {t.Fatal("font highlight",p.marked,getText(p.status))}
 	click(p.rows[0].black)
 	if len(p.markRects(v,1))!=0 || p.done!=nil {t.Fatal("font highlight still active")}
+	click(p.rows[0].label)
+	waitPanel("modeless comparison")
+	if comparing == nil { t.Fatal("missing comparison") }
+	h := comparing.hwnd
+	setText(dlgControl(h,24),"Kontrola při listování")
+	setText(dlgControl(h,32),"0,3")
+	v.setZoomPercent(150)
+	v.gotoPage(1,false)
+	if v.page!=1 || comparing==nil || comparing.hwnd!=h || comparing.plan.SizeDelta!=0.3 || getText(dlgControl(h,24))!="Kontrola při listování" {
+		t.Fatal("lost the comparison while navigating")
+	}
+	v.gotoPage(0,false)
+	sendMessage.Call(h,wmClose,0,0)
+	if comparing!=nil || v.draft!="" || a.busy {t.Fatal("cancel must not change the document")}
 	click(a.detailButtons[txWords])
 	click(p.distinct)
 	setFocus.Call(p.query)

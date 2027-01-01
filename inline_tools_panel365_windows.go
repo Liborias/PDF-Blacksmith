@@ -343,13 +343,7 @@ func (a *app) receiveTextPanel(serial uintptr) {
 			if len(r.Targets) == 0 {
 				r.Targets = p.fonts.Targets
 			}
-			if t, plan, ok := a.chooseReplacement(req.SwapSource, r); ok {
-				req.SwapTarget = t.Key
-				req.SwapPriority = plan.priority
-				req.Adjust = &plan
-				p.scan(a, req)
-				return
-			}
+			a.openFontComparison(req, r)
 		} else if !r.Ready || r.PlanID == "" {
 			notice(a.window, r.report(a.uiLocale, req.SwapSource), 0x30)
 		} else if !a.inlineDirty() && a.view.sourceUnchanged() {
@@ -959,4 +953,50 @@ func (p *textToolsPanel) markRects(v *documentView, number int) []searchRect {
 		}
 	}
 	return rects
+}
+
+// Keep the source identity independent of the current page and zoom.
+func (a *app) openFontComparison(req request, report *fontSwapReport) {
+	tab := a.activeTab
+	path, info := a.view.readSource()
+	order := slices.Clone(a.view.order)
+	if !a.chooseReplacement(req.SwapSource, report, func(t faceTarget, plan spacingPlan) bool {
+		v := a.view
+		if a.busy || a.readOnly || a.inlineDirty() {
+			key := uiMessage("tx.compare.busy")
+			if a.inlineDirty() {
+				key = "win32.swap.dirty"
+			}
+			notice(comparing.hwnd, a.uiText(key), 0x30)
+			return false
+		}
+		current, _ := v.readSource()
+		if tab == nil || tab != a.activeTab || !v.ready() || current != path || req.Input != path ||
+			!unchanged(path, info) || !slices.Equal(order, v.order) || !slices.Equal(order, req.SwapOrder) {
+			notice(comparing.hwnd, a.uiText("win32.swap.invalid"), 0x30)
+			return true
+		}
+		p := &a.textTool.tools
+		if p.mode != 1 {
+			notice(comparing.hwnd, a.uiText("tx.compare.return"), 0x30)
+			return false
+		}
+		if a.detailsTab() != idTextTab {
+			a.activateFrom(idTextTab, toolInternal)
+		}
+		if a.detailsTab() != idTextTab {
+			return false
+		}
+		a.syncTextPanel(idTextTab)
+		if p.tab != tab || p.path != path {
+			return false
+		}
+		req.SwapTarget = t.Key
+		req.SwapPriority = plan.priority
+		req.Adjust = &plan
+		p.scan(a, req)
+		return true
+	}) {
+		a.reportStatus(a.uiText("win32.swap.invalid"))
+	}
 }

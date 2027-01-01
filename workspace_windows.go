@@ -1020,6 +1020,7 @@ func (a *app) openDocument(path, password string) {
 }
 
 func (a *app) clearDocumentControls() {
+ a.closeFontComparison()
  p:=&a.textTool.tools
  p.stop()
  p.cursor=termCursor{}

@@ -290,6 +290,7 @@ func main() {
 		if int32(result) <= 0 {
 			break
 		}
+		if window.routeFontComparison(&msg) {continue}
 		if window.homeInput(&msg) {
 			continue
 		}

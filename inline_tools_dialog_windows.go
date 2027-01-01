@@ -64,6 +64,8 @@ func (a *app) confirmRedactedSave() uintptr {
 }
 
 type compareFonts struct {
+	hwnd, embedded   uintptr
+	accept           func(faceTarget, spacingPlan) bool
 	recentCount      int
 	bold             uintptr
 	a                *app
@@ -97,10 +99,55 @@ func fontSample(l uiLocale) string {
 var comparing *compareFonts
 var compareProc = syscall.NewCallback(compareMessage)
 
-func (a *app) chooseReplacement(name string, r *fontSwapReport) (faceTarget, spacingPlan, bool) {
+func (a *app) closeFontComparison() {
+	if c := comparing; c != nil && c.a == a && c.hwnd != 0 {
+		destroyWindow.Call(c.hwnd)
+	}
+}
+
+// Use the application's main message loop. Only the comparison controls should
+// consume dialog keys. The reader keeps its own mouse and keyboard handling.
+func (a *app) routeFontComparison(msg *winMessage) bool {
+	c := comparing
+	if c == nil || c.a != a || c.hwnd == 0 || msg.window == 0 {
+		return false
+	}
+	if msg.window != c.hwnd {
+		child, _, _ := user32.NewProc("IsChild").Call(c.hwnd, msg.window)
+		if child == 0 {
+			return false
+		}
+	}
+	ptr := uintptr(unsafe.Pointer(msg))
+	if handled, _, _ := isDialogMsg.Call(c.hwnd, ptr); handled == 0 {
+		translateMsg.Call(ptr)
+		dispatchMsg.Call(ptr)
+	}
+	runtime.KeepAlive(msg)
+	return true
+}
+
+func (c *compareFonts) release() {
+	if comparing == c {
+		comparing = nil
+	}
+	if c.bold != 0 {
+		gdiDelete.Call(c.bold)
+		c.bold = 0
+	}
+	if c.embedded != 0 {
+		gdi32.NewProc("RemoveFontMemResourceEx").Call(c.embedded)
+		c.embedded = 0
+	}
+	c.hwnd = 0
+	c.accept = nil
+}
+
+func (a *app) chooseReplacement(name string, r *fontSwapReport, accept func(faceTarget, spacingPlan) bool) bool {
+	a.closeFontComparison()
 	c := &compareFonts{a: a, source: name, original: fontLabel(name), targets: r.Targets, index: -1}
 	comparing = c
-	defer func() { comparing = nil }()
+	c.accept = accept
 	c.categories = strings.Split(c.tr("Všechny kategorie|Patkové|Bezpatkové|Ozdobné|Rukopisné|Neproporcionální|Symboly|Ostatní", "All categories|Serif|Sans serif|Decorative|Script|Monospace|Symbols|Other"), "|")
 	original := name + " · " + c.tr("systémový náhled", "system preview")
 	if f := r.Original; f != nil && len(f.Preview) > 0 && len(f.Alias) > 0 {
@@ -108,7 +155,7 @@ func (a *app) chooseReplacement(name string, r *fontSwapReport) (faceTarget, spa
 		handle, _, _ := gdi32.NewProc("AddFontMemResourceEx").Call(uintptr(unsafe.Pointer(&f.Preview[0])), uintptr(len(f.Preview)), 0, uintptr(unsafe.Pointer(&n)))
 		runtime.KeepAlive(f.Preview)
 		if handle != 0 {
-			defer gdi32.NewProc("RemoveFontMemResourceEx").Call(handle)
+			c.embedded = handle
 			c.original = f.Alias
 			original = name
 		}
@@ -145,23 +192,33 @@ func (a *app) chooseReplacement(name string, r *fontSwapReport) (faceTarget, spa
 	d.add(1, 0x80, 276, 352, 140, 22, 0x10001, a.uiText("tx.font"))
 	d.add(2, 0x80, 422, 352, 84, 22, 0x10000, a.uiText("win32.redact.close"))
 	c.bold, _, _ = gdi32.NewProc("CreateFontW").Call(uintptr(-a.scale(13)), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(wideString("Segoe UI"))))
-	defer gdiDelete.Call(c.bold)
-	if d.show(a.window, compareProc) == 1 && c.index >= 0 && c.index < len(c.visible) {
-		return c.visible[c.index], c.plan, true
+	h, _, _ := user32.NewProc("CreateDialogIndirectParamW").Call(a.instance, uintptr(unsafe.Pointer(&d[0])), a.window, compareProc, 0)
+	runtime.KeepAlive(d)
+	if h == 0 {
+		c.release()
+		return false
 	}
-	return faceTarget{}, spacingPlan{}, false
+	user32.NewProc("ShowWindow").Call(h, 5)
+	return true
 }
 func dlgControl(h, id uintptr) uintptr { v, _, _ := user32.NewProc("GetDlgItem").Call(h, id); return v }
 func compareMessage(h, m, w, l uintptr) uintptr {
 	c := comparing
-	if c == nil {
+	if c == nil || c.hwnd != 0 && c.hwnd != h {
+		return 0
+	}
+	if m == 0x110 {
+		c.hwnd = h
+	}
+	if m == 0x82 { // WM_NCDESTROY also covers destruction of the owner
+		c.release()
 		return 0
 	}
 	get := func(id uintptr) uintptr { return dlgControl(h, id) }
 	send := func(id, msg, wp, lp uintptr) uintptr { v, _, _ := sendMessage.Call(get(id), msg, wp, lp); return v }
 	id, n := w&65535, w>>16
 	if m == wmClose || m == wmCommand && w == 2 {
-		user32.NewProc("EndDialog").Call(h, 2)
+		destroyWindow.Call(h)
 		return 1
 	}
 	if m == 0x2b && w == 23 && l != 0 {
@@ -264,7 +321,9 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 	invalidate(get(25))
 	invalidate(get(26))
 	if w == 1 && m == wmCommand && ok {
-		user32.NewProc("EndDialog").Call(h, 1)
+		if c.accept != nil && c.accept(c.visible[c.index], c.plan) {
+			destroyWindow.Call(h)
+		}
 	}
 	return 1
 }
