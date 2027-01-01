@@ -276,6 +276,19 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 	if keyDown(0x20) {
 		return false
 	}
+	// On small type the hit zones of opposite resize handles overlap the
+	// letters. Keep a plain text-cursor press inside the selected line for
+	// editing. The handles outside the text, the arrow and Alt remain usable.
+	if !v.secondary && a.mode == idTextTab && a.canvasTextCursor && a.textTool.mode == textObject &&
+		pick.change == replaceSelection && !keyDown(0x12) && v.mixed.pick.source == 0 &&
+		pick.source != 0 && pick.sameCanvasPage(a.textTool.pick) {
+		if page, bounds, ok := v.selectionTransformFrame(); ok &&
+			(bounds[3]-bounds[1])*float64(page.bottom-page.top) <= float64(a.scale(12)) &&
+			pick.point[0] >= bounds[0] && pick.point[0] <= bounds[2] &&
+			pick.point[1] >= bounds[1] && pick.point[1] <= bounds[3] {
+			return v.beginTextCaretGesture(pick, pos)
+		}
+	}
 	if v.beginCanvasContentMove(pick, pos) {
 		return true
 	}

@@ -784,7 +784,7 @@ func checkItalicInsertion(t *testing.T, a *app, dir string) {
 	v.rotations = []int{0, 0}
 	v.order = []int{1, 2}
 	v.viewport = rect{0, 0, 800, 600}
-	for index := range models {
+	for _, index := range []int{0, 1, 2, 2, 3} {
 		i := index % 2
 		name := []string{"italic-draft.pdf", "italic-copy.pdf"}[i]
 		v.page = index / 2
@@ -795,7 +795,13 @@ func checkItalicInsertion(t *testing.T, a *app, dir string) {
 		if source == 2 {
 			glyph, expected = 80, "Sample test"
 		}
-		a.clearInlineFrames()
+		if v.path == filepath.Join(dir, name) {
+			// Retain the selected line as when the native editor closes.
+			a.clearInlineFrames()
+		} else {
+			a.clearTextSelection()
+			v.generation++
+		}
 		v.path, v.draft, v.draftInfo = filepath.Join(dir, name), "", nil
 		v.original, _ = os.Stat(v.path)
 		a.textTool.tools.mode = 1 - i // Swap panel on draft, typography after reopening.
