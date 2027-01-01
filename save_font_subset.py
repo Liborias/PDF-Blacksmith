@@ -431,6 +431,8 @@ def swap_preview(src, document, data, report, request):
     rotation = request.get("swap_rotation", 0) if page==request["swap_preview"] else 0
     require(rotation in (0,90,180,270), "rotation")
     changed, expected = replace_page_faces(document, data)
+    if request.get("adjust"):
+        adjust_faces(document, data, request["adjust"])
     require(number in changed, "preview_page")
     buffer = BytesIO()
     document.save(buffer)
@@ -513,7 +515,7 @@ def _resource_owner(document, number, path):
 
 def _size_adjustment(data, adjust):
     scale = data.get("height_ratio", 0) if adjust.get("matchHeight") else 1
-    delta = 0 if adjust.get("matchHeight") else float(adjust.get("sizeDelta", 0))
+    delta = float(adjust.get("sizeDelta", 0))
     require(isfinite(scale) and 0 < scale <= 10 and isfinite(delta) and abs(delta) <= 500, "size")
     return scale, delta
 
@@ -540,7 +542,7 @@ def backup_faces(document, data, adjust):
                                       Tag=str(tag), Original=out.copy_foreign(font)))
         out.Root.Faces = rows
         out.Root.Target = data["identity"]["name"]
-        out.Root.Fit = bool(adjust.get("fit"))
+        out.Root.Fit = bool(adjust.get("fit") or adjust.get("widthDelta"))
         scale, delta = _size_adjustment(data, adjust)
         out.Root.SizeScale, out.Root.SizeDelta = str(scale), str(delta)
         buf = BytesIO()
@@ -549,18 +551,44 @@ def backup_faces(document, data, adjust):
         return b64encode(buf.getvalue()).decode()
 
 
-def _scale_runs(doc, owner, widths, restore=False, *, scale=1, delta=0, fit=True):
-    """Adjust only targeted Tf sizes and optionally bracket shows with local horizontal scaling."""
+def _restore_columns(op, layout):
+    """The undo token stores boundaries and kern values, never original glyph bytes."""
+    from text_edit import instruction
+    name, shape = layout
+    require(str(op.operator) == "TJ" and name in ("TJ", "Tj"), "changed_run")
+    data = b"".join(bytes(item) for item in op.operands[0] if isinstance(item, pdf.String))
+    result, start = [], 0
+    for part in shape:
+        if isinstance(part, int):
+            require(0 <= part <= len(data)-start, "changed_run")
+            result.append(pdf.String(data[start:start+part]))
+            start += part
+        else:
+            result.append(float(part))
+    require(start == len(data), "changed_run")
+    return instruction(name, result[0] if name == "Tj" else pdf.Array(result))
+
+
+def _scale_runs(doc, owner, widths, restore=False, *, scale=1, delta=0, fit=True,
+                stretch=1., spaces=None, layout=None):
+    """Fit text and keep each tab stop anchored, including gaps encoded as TJ shifts."""
     from text_edit import instruction, show_items
     ops = list(pdf.parse_content_stream(owner))
     result, stack = [], []
     tag, size, tc, tw, tz = None, 0, 0, 0, 100
     skip = False
+    drift = padding = 0
+    wrap = fit or stretch != 1
+    layout = {} if layout is None else layout
+    ordinal = 0
+    changed = False
     for i,op in enumerate(ops):
         if skip:
             skip=False
             continue
         name, args = str(op.operator), op.operands
+        if name in ("BT","Tm","Td","TD","T*","'",'"'):
+            drift = padding = 0
         if name=="q":
             stack.append((tag,size,tc,tw,tz))
         elif name=="Q":
@@ -570,6 +598,7 @@ def _scale_runs(doc, owner, widths, restore=False, *, scale=1, delta=0, fit=True
             if tag in widths and (scale != 1 or delta):
                 new_size = (_new_size(size, 1/scale, -delta/scale) if restore else _new_size(size, scale, delta))
                 op = instruction("Tf", args[0], round(new_size, 6))
+                changed = True
         elif name=="Tc":
             tc=float(args[0])
         elif name=="Tw":
@@ -578,41 +607,97 @@ def _scale_runs(doc, owner, widths, restore=False, *, scale=1, delta=0, fit=True
             tz=float(args[0])
         elif name=='"':
             tw,tc=map(float,args[:2])
-        if not fit or name not in ("Tj","TJ","'",'"') or tag not in widths:
+        if name not in ("Tj","TJ","'",'"') or tag not in widths:
             result.append(op)
             continue
+        ordinal += 1
+        key = str(ordinal)
         if restore:
-            require(i>0 and i+1<len(ops) and str(ops[i-1].operator)==str(ops[i+1].operator)=="Tz","changed_run")
-            result.pop()
+            if key in layout:
+                op = _restore_columns(op, layout.pop(key))
+                changed = True
+            if wrap:
+                require(i>0 and i+1<len(ops) and str(ops[i-1].operator)==str(ops[i+1].operator)=="Tz","changed_run")
+                result.pop()
+                tz=float(ops[i+1].operands[0])
+                skip=True
+                changed=True
             result.append(op)
-            tz=float(ops[i+1].operands[0])
-            skip=True
             continue
         step,old,new=widths[tag]
         before=after=0.
         adjusted_size = _new_size(size, scale, delta)
-        for value in show_items(op):
+        anchors = []
+        values = list(show_items(op)) if name in ("TJ","Tj") else [args[-1]]
+        gaps = (spaces or {}).get(tag,{})
+        for j,value in enumerate(values):
             if isinstance(value,pdf.String):
                 raw=bytes(value)
                 for k in range(0,len(raw),step):
                     code=int.from_bytes(raw[k:k+step],"big")
+                    if code in gaps:
+                        padding += gaps[code]
+                    else:
+                        if padding >= 2 and name in ("TJ","Tj"):
+                            anchors.append((j,k,before,after))
+                        padding = 0
                     extra=tc+(tw if step==1 and code==32 else 0)
-                    before+=old[code]*size/1000+extra
-                    after+=new[code]*adjusted_size/1000+extra
+                    before+=int(old[code])*size/1000+extra
+                    after+=int(new[code])*adjusted_size/1000+extra
             else:
+                if float(value)<=-500:
+                    padding = 2
                 before-=float(value)*size/1000
                 after-=float(value)*adjusted_size/1000
-        ratio=1 if before==after else before/after
-        require(.5<=ratio<=2,"extreme_scale")
-        result.extend([instruction("Tz",tz*ratio),op,instruction("Tz",tz)])
-    raw=pdf.unparse_content_stream(result)
-    if isinstance(owner,pdf.Page):
-        owner.obj.Contents=doc.make_stream(raw)
-    else:
-        owner.write(raw)
+        # The final field determines length once the prior columns are anchored.
+        a,b = anchors[-1][2:] if anchors else (0,0)
+        ratio=(before-a)/(after-b) if fit and after!=b else 1.
+        ratio*=stretch
+        require(isfinite(ratio) and .5<=ratio<=2,"extreme_scale")
+        signed_scale=round(tz*ratio,6)
+        shift=drift
+        if anchors and signed_scale and adjusted_size:
+            inserts={}
+            for j,k,x,y in anchors:
+                correction=(shift + y*signed_scale - x*tz)*1000/(signed_scale*adjusted_size)
+                if abs(correction)>1e-6:
+                    inserts.setdefault(j,[]).append((k,round(correction,6)))
+                    shift-=round(correction,6)*signed_scale*adjusted_size/1000
+            if inserts:
+                items=pdf.Array()
+                for j,v in enumerate(values):
+                    if j not in inserts:
+                        items.append(v)
+                        continue
+                    data=bytes(v)
+                    start=0
+                    for k,amount in inserts[j]:
+                        if k>start:
+                            items.append(pdf.String(data[start:k]))
+                        items.append(amount)
+                        start=k
+                    items.append(pdf.String(data[start:]))
+                layout[key] = [name,[len(bytes(v)) if isinstance(v,pdf.String) else str(v) for v in values]]
+                op=instruction("TJ",items)
+                changed=True
+        drift = shift + after*signed_scale-before*tz
+        if wrap:
+            result.extend([instruction("Tz",signed_scale),op,instruction("Tz",tz)])
+            changed=True
+        else:
+            result.append(op)
+    if restore:
+        require(not layout,"changed_run")
+    if changed:
+        raw=pdf.unparse_content_stream(result)
+        if isinstance(owner,pdf.Page):
+            owner.obj.Contents=doc.make_stream(raw)
+        else:
+            owner.write(raw)
+    return layout
 
 
-def adjust_faces(document, data, adjust):
+def adjust_faces(document, data, adjust, backup=None):
     from text_edit import source_widths, code_size, show_items
     tt, _, _=load_face(complete_program(data["path"],data["identity"]))
     grouped={}
@@ -649,8 +734,11 @@ def adjust_faces(document, data, adjust):
                                 adjusted_size = _new_size(size, scale, size_delta)
                                 delta += old[code]*size - new[code]*adjusted_size
                                 weight += adjusted_size
-    tracking=delta/weight if weight else float(adjust.get("tracking",0))
+    tracking=(delta/weight if weight else 0)+float(adjust.get("tracking",0))
     require(isfinite(tracking) and abs(tracking)<=500,"tracking")
+    stretch = 1+float(adjust.get("widthDelta",0))/100
+    require(isfinite(stretch) and .5 <= stretch <= 2, "extreme_scale")
+    layout = []
     for (number,path),fonts in grouped.items():
         owner,resources=_resource_owner(document,number,path)
         for tag,(step,old,new) in fonts.items():
@@ -666,14 +754,29 @@ def adjust_faces(document, data, adjust):
             else:
                 font.DescendantFonts[0].W=pdf.Array(x for code,value in sorted(new.items())
                                                     for x in (code,pdf.Array([value])))
-        if adjust.get("fit") or scale != 1 or size_delta:
-            _scale_runs(document, owner, fonts, scale=scale, delta=size_delta, fit=bool(adjust.get("fit")))
+        spaces = {tag:{code:2 if value=="\t" else 1 for code,value in data["locations"][number,path,tag].items()
+                       if value.isspace()} for tag in fonts}
+        changes = _scale_runs(document, owner, fonts, scale=scale, delta=size_delta, fit=bool(adjust.get("fit")),
+                              stretch=stretch, spaces=spaces)
+        if changes:
+            layout.append([number,list(map(str,path)),changes])
+    if not layout or not backup:
+        return backup
+    from base64 import b64decode,b64encode
+    with pdf.open(BytesIO(b64decode(backup,validate=True))) as saved:
+        saved.Root.ColumnLayout = saved.make_stream(json.dumps(layout).encode())
+        buf=BytesIO()
+        saved.save(buf)
+        require(0<buf.tell()<=48<<20,"backup")
+        return b64encode(buf.getvalue()).decode()
 
 
 def restore_faces(document, backup):
     from base64 import b64decode
     grouped={}
     with pdf.open(BytesIO(b64decode(backup,validate=True))) as saved:
+        layout = {(n,tuple(path)):entries for n,path,entries in
+                  json.loads(saved.Root.ColumnLayout.read_bytes())} if "/ColumnLayout" in saved.Root else {}
         for record in saved.Root.Faces:
             number,path,tag=int(record.PageNumber),tuple(map(str,record.PathKeys)),str(record.Tag)
             owner,resources=_resource_owner(document,number,path)
@@ -686,8 +789,10 @@ def restore_faces(document, backup):
             owner,resources=_resource_owner(document,number,path)
             scale = float(str(saved.Root.get("/SizeScale", 1)))
             delta = float(str(saved.Root.get("/SizeDelta", 0)))
-            if saved.Root.Fit or scale != 1 or delta:
-                _scale_runs(document, owner, fonts, restore=True, scale=scale, delta=delta, fit=bool(saved.Root.Fit))
+            columns = layout.get((number,tuple(map(str,path))))
+            if saved.Root.Fit or scale != 1 or delta or columns:
+                _scale_runs(document, owner, fonts, restore=True, scale=scale, delta=delta,
+                            fit=bool(saved.Root.Fit), layout=columns)
             for tag,font in fonts.items():
                 resources.Font[tag]=font
     return sorted({n for n,_ in grouped})

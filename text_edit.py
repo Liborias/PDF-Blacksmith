@@ -296,6 +296,20 @@ def source_widths(font, step, codes):
     return widths
 
 
+def rendered_widths(font, step, codes):
+    """Match PDFium's TrueType advances without changing the saved font metrics.
+
+    PDFium truncates fractional Widths/W entries before applying text spacing
+    and TJ adjustments. Accumulated fractions can otherwise make an editable
+    replaced line fail the origin check, particularly in dependent text runs.
+    """
+    widths = source_widths(font, step, codes)
+    face = font if step == 1 else font.DescendantFonts[0]
+    if str(face.get("/Subtype")) in ("/TrueType", "/CIDFontType2"):
+        return {code: int(value) for code, value in widths.items()}
+    return widths
+
+
 def glyph_advances(entry, style, font, glyphs, matrix, code_text, *, restore_spaces=False):
     source, size, tracking, spacing, *_ = style
     step = code_size(source)
@@ -308,7 +322,7 @@ def glyph_advances(entry, style, font, glyphs, matrix, code_text, *, restore_spa
         inverse = invert(matrix)
         codes = {int.from_bytes(value[offset:offset+step], "big") for value in strings
                  for offset in range(0, len(value), step)}
-        widths = source_widths(source, step, codes)
+        widths = rendered_widths(source, step, codes)
     except (TextError, AttributeError, IndexError, TypeError, ValueError, StopIteration):
         return None
     advances, indices, count, position, start = [], [], 0, 0.0, None
@@ -381,7 +395,7 @@ def authored_space_glyphs(entry, style, size, matrix, code_maps):
     spaces = {code for code, text in codes.items() if text == " "}
     if not spaces:
         return []
-    widths = source_widths(font, step, spaces)
+    widths = rendered_widths(font, step, spaces)
     result, x = [], 0.
     for item in items:
         if not isinstance(item, pdf.String):

@@ -28,6 +28,7 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+ OCRItems []ocrApplyItem `json:"ocr_items,omitempty"`
     OCRCrop *searchRect `json:"ocr_crop,omitempty"`
     OCRVerify *ocrVerifyRequest `json:"ocr_verify,omitempty"`
 	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"unicode/utf16"
-	"unicode/utf8"
+
 	"unsafe"
 )
 
@@ -182,13 +182,15 @@ func (a *app) chooseReplacement(name string, r *fontSwapReport, accept func(face
 		d.add(up+1, 0x80, 487, y+11, 19, 10, 0, "▾")
 	}
 	d.add(31, 0x80, 12, 259, 220, 18, 0x10003, c.tr("Přizpůsobit skutečnou výšku znaků", "Match actual glyph height"))
-	label(237, 262, 170, c.tr("Změna velikosti (pt)", "Size adjustment (pt)"))
+	label(237, 262, 170, c.tr("Ruční korekce výšky (pt)", "Height correction (pt)"))
 	spin(32, 33, 257)
 	d.add(27, 0x80, 12, 285, 220, 18, 0x10003, c.tr("Automatické proložení", "Automatic tracking"))
-	label(237, 288, 170, c.tr("Ruční proložení (1/1000 em)", "Manual tracking (1/1000 em)"))
+	label(237, 288, 170, c.tr("Ruční korekce proložení (‰ em)", "Tracking correction (‰ em)"))
 	spin(28, 35, 283)
-	d.add(29, 0x80, 12, 310, 494, 18, 0x10003, c.tr("Přizpůsobit šířku jednotlivých řádků původní délce", "Fit each line to its original length"))
-	label(12, 332, 494, c.tr("Náhled velikosti vychází z 12 pt. Ruční změna se přičte ke každé původní velikosti.", "Preview based on 12 pt. The adjustment is added to each original size."))
+	d.add(29, 0x80, 12, 310, 220, 18, 0x10003, c.tr("Automatická délka řádku", "Match original line length"))
+	label(237, 313, 170, c.tr("Ruční korekce délky (%)", "Length correction (%)"))
+	spin(39, 37, 308)
+	label(12, 332, 494, c.tr("Bez zaškrtnutí platí jen ruční korekce. Jinak upravuje automatický výsledek. Náhled 12 pt.", "Unchecked uses manual corrections alone. Checked applies them after automatic adjustment. Preview at 12 pt."))
 	d.add(1, 0x80, 276, 352, 140, 22, 0x10001, a.uiText("tx.font"))
 	d.add(2, 0x80, 422, 352, 84, 22, 0x10000, a.uiText("win32.redact.close"))
 	c.bold, _, _ = gdi32.NewProc("CreateFontW").Call(uintptr(-a.scale(13)), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(wideString("Segoe UI"))))
@@ -209,6 +211,7 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 	}
 	if m == 0x110 {
 		c.hwnd = h
+		c.a.applyWindowTheme(h)
 	}
 	if m == 0x82 { // WM_NCDESTROY also covers destruction of the owner
 		c.release()
@@ -217,6 +220,24 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 	get := func(id uintptr) uintptr { return dlgControl(h, id) }
 	send := func(id, msg, wp, lp uintptr) uintptr { v, _, _ := sendMessage.Call(get(id), msg, wp, lp); return v }
 	id, n := w&65535, w>>16
+	switch m {
+	case 0x136, wmCtlColorText, wmCtlColorButton, wmCtlColorEdit, wmCtlColorList:
+		if l == get(24) || l == get(25) || l == get(26) {
+			gdiTextColor.Call(w, paperInkColor.win())
+			gdiBkColor.Call(w, 0xffffff)
+			brush, _, _ := gdi32.NewProc("GetStockObject").Call(0)
+			return brush
+		}
+		bg, brush := panelColor, c.a.panelBrush
+		if m == wmCtlColorEdit || m == wmCtlColorList {
+			bg, brush = inputColor, c.a.inputBrush
+		}
+		if brush != 0 {
+			gdiTextColor.Call(w, textColor.win())
+			gdiBkColor.Call(w, bg.win())
+			return brush
+		}
+	}
 	if m == wmClose || m == wmCommand && w == 2 {
 		destroyWindow.Call(h)
 		return 1
@@ -243,9 +264,11 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 	} else if m != wmCommand {
 		return 0
 	}
-	if m == wmCommand && id >= 33 && id <= 36 && n == 0 {
+	if m == wmCommand && id >= 33 && id <= 38 && n == 0 {
 		field := uintptr(32)
-		if id >= 35 {
+		if id >= 37 {
+			field = 39
+		} else if id >= 35 {
 			field = 28
 		}
 		v, _ := strconv.ParseFloat(strings.ReplaceAll(getText(get(field)), ",", "."), 64)
@@ -253,7 +276,11 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 		if id%2 == 0 {
 			step = -step
 		}
-		value := strconv.FormatFloat(math.Min(500, math.Max(-500, v+step)), 'f', 1, 64)
+		lo, hi := -500., 500.
+		if field == 39 {
+			lo, hi = -50, 100
+		}
+		value := strconv.FormatFloat(math.Min(hi, math.Max(lo, v+step)), 'f', 1, 64)
 		if c.a.uiLocale != uiEnglish {
 			value = strings.ReplaceAll(value, ".", ",")
 		}
@@ -286,10 +313,7 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 	c.index = int(int32(send(23, 0x188, 0, 0)))
 	tr, err := strconv.ParseFloat(strings.ReplaceAll(getText(get(28)), ",", "."), 64)
 	auto := send(27, 0xf0, 0, 0) == 1
-	if auto {
-		tr = 0
-		err = nil
-	}
+	width, widthErr := strconv.ParseFloat(strings.ReplaceAll(getText(get(39)), ",", "."), 64)
 	delta, sizeErr := strconv.ParseFloat(strings.ReplaceAll(getText(get(32)), ",", "."), 64)
 	var target faceTarget
 	valid := c.index >= 0 && c.index < len(c.visible)
@@ -302,21 +326,13 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 	}
 	setEnabled(get(31), canMatch)
 	match := canMatch && send(31, 0xf0, 0, 0) == 1
-	if match {
-		delta, sizeErr = 0, nil
-	}
-	ok := valid && err == nil && math.Abs(tr) <= 500 && sizeErr == nil && math.Abs(delta) <= 500
+
+	ok := widthErr == nil && width >= -50 && width <= 100 && valid && err == nil && math.Abs(tr) <= 500 && sizeErr == nil && math.Abs(delta) <= 500
 	if !ok {
-		tr, delta = 0, 0
+		tr, delta, width = 0, 0, 0
 	}
-	c.plan = spacingPlan{Auto: auto, Tracking: tr, Fit: send(29, 0xf0, 0, 0) == 1, MatchHeight: match, SizeDelta: delta,
+	c.plan = spacingPlan{WidthDelta: width, Auto: auto, Tracking: tr, Fit: send(29, 0xf0, 0, 0) == 1, MatchHeight: match, SizeDelta: delta,
 		priority: []string{"width", "height", "exact"}[priority], recent: fontIdentity{key: target.Key, label: strings.TrimSpace(target.Family + " " + target.Style)}}
-	for _, control := range []uintptr{28, 35, 36} {
-		setEnabled(get(control), !auto)
-	}
-	for _, control := range []uintptr{32, 33, 34} {
-		setEnabled(get(control), !match)
-	}
 	setEnabled(get(1), ok)
 	invalidate(get(25))
 	invalidate(get(26))
@@ -329,7 +345,7 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 }
 func (c *compareFonts) draw(b *buttonDraw, target bool, s string) {
 	fillColor(b.dc, b.bounds, paletteColor{255, 255, 255})
-	const precision = 16
+	const precision = 64
 	height := precision * c.a.scale(23)
 	font := func(name, style string) uintptr {
 		weight, italic := 400, 0
@@ -349,6 +365,7 @@ func (c *compareFonts) draw(b *buttonDraw, target bool, s string) {
 	defer gdi32.NewProc("RestoreDC").Call(b.dc, saved)
 	bounds := b.bounds
 	ratio := float32(1)
+	tracking := 0.
 	if target {
 		if c.index < 0 || c.index >= len(c.visible) {
 			return
@@ -357,7 +374,7 @@ func (c *compareFonts) draw(b *buttonDraw, target bool, s string) {
 		original := c.a.captionWidth(s, f)
 		scale := 1 + c.plan.SizeDelta/12
 		if c.plan.MatchHeight {
-			scale = t.HeightRatio
+			scale = t.HeightRatio + c.plan.SizeDelta/12
 		}
 		if scale <= 0 {
 			return
@@ -370,23 +387,49 @@ func (c *compareFonts) draw(b *buttonDraw, target bool, s string) {
 		}
 		defer gdi32.NewProc("DeleteObject").Call(f)
 		width := c.a.captionWidth(s, f)
-		gaps := max(1, utf8.RuneCountInString(s)-1)
-		spacing := c.plan.Tracking * float64(height) / 1000
+		gaps := max(1, len([]rune(s))-1)
+		tracking = c.plan.Tracking * float64(height) / 1000
 		if c.plan.Auto {
-			spacing = float64(original-width) / float64(gaps)
+			tracking += float64(original-width) / float64(gaps)
 		}
-		extra := int(math.Round(spacing))
-		gdi32.NewProc("SetTextCharacterExtra").Call(b.dc, uintptr(extra))
-		if c.plan.Fit && original > 0 && width+extra*gaps > 0 {
-			ratio = float32(original) / float32(width+extra*gaps)
+		advance := float64(width) + tracking*float64(gaps)
+		if c.plan.Fit && original > 0 && advance > 0 {
+			ratio = float32(float64(original) / advance)
 		}
+		ratio *= float32(1 + c.plan.WidthDelta/100)
 	}
 	transform := [6]float32{ratio / precision, 0, 0, 1.0 / precision, 0, 0}
 	gdi32.NewProc("SetGraphicsMode").Call(b.dc, 2)
 	gdi32.NewProc("SetWorldTransform").Call(b.dc, uintptr(unsafe.Pointer(&transform[0])))
 	bounds.right = int32(float32(bounds.right*precision) / ratio)
 	bounds.bottom *= precision
-	drawText(b.dc, s, bounds, f, paletteColor{30, 30, 30}, 0x800)
+	// Explicit cumulative positions survive subpixel scaling and avoid the
+	// integer rounding of SetTextCharacterExtra before the world transform.
+	if len(s) == 0 {
+		return
+	}
+	old, _, _ := gdiSelect.Call(b.dc, f)
+	defer gdiSelect.Call(b.dc, old)
+	gdiTextColor.Call(b.dc, paperInkColor.win())
+	gdiBkMode.Call(b.dc, 1)
+	chars := utf16.Encode([]rune(s))
+	advances := make([]int32, len(chars))
+	var extent [2]int32
+	ok, _, _ := gdi32.NewProc("GetTextExtentExPointW").Call(b.dc, uintptr(unsafe.Pointer(&chars[0])), uintptr(len(chars)), 0, 0, uintptr(unsafe.Pointer(&advances[0])), uintptr(unsafe.Pointer(&extent[0])))
+	if ok == 0 {
+		return
+	}
+	var previous int32
+	gaps := 0
+	for i, ch := range chars {
+		if ch < 0xd800 || ch > 0xdbff {
+			gaps++
+		}
+		end := advances[i] + int32(math.Round(float64(gaps)*tracking))
+		advances[i] = end - previous
+		previous = end
+	}
+	gdi32.NewProc("ExtTextOutW").Call(b.dc, 0, uintptr((bounds.bottom-extent[1])/2), 4, uintptr(unsafe.Pointer(&bounds)), uintptr(unsafe.Pointer(&chars[0])), uintptr(len(chars)), uintptr(unsafe.Pointer(&advances[0])))
 }
 
 func (c *compareFonts) recentRank(t faceTarget) int {
@@ -428,9 +471,9 @@ func (c *compareFonts) drawFace(b *buttonDraw, list uintptr) {
 		return
 	}
 	t := c.visible[i]
-	bg, fg, muted := paletteColor{255, 255, 255}, paletteColor{30, 30, 34}, paletteColor{79, 82, 89}
+	bg, fg, muted := inputColor, textColor, mutedColor
 	if b.state&1 != 0 {
-		bg, fg, muted = paletteColor{119, 33, 64}, paletteColor{255, 255, 255}, paletteColor{255, 237, 244}
+		bg, fg, muted = selectionColor, paletteColor{255, 255, 255}, paletteColor{255, 255, 255}
 	}
 	fillColor(b.dc, b.bounds, bg)
 	font, _, _ := sendMessage.Call(list, 0x31, 0, 0)

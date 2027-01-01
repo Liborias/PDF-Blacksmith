@@ -618,23 +618,34 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
         if item.handle==p.swapPriority {return item,false}
         if !p.tools.visible(item,p.report) {return item,false}
 		t := &p.tools
-		if t.mode == 2 && item.handle == t.find { item.width = 146; if !t.unique { item.width = 94 } }
-		if t.mode == 1 && item.handle == t.status { item.y = 48 }
-		if t.listControl(item.handle) {
-			if t.mode == 1 { item.y -= 120 }
-			for _, row := range t.rows {
-				switch item.handle {
-				case row.label:
-					if t.mode==2 && row.state==5 {item.width=220} else if t.mode == 1 || row.state==6 { item.width = 258 } else if t.unique { item.width = 220 }
-				case row.black:
-					if t.mode == 1 { item.x = 280 }
-				}
-			}
-			if t.total > len(t.rows) {
-				if item.width > 40 { item.width -= 18 } else { item.x -= 18 }
-			}
-		}
-		if item.handle==a.propertyIconHelpLabel(p.copy) {return item,p.actionMask!=0}
+		if t.mode==2 && (item.handle==t.status || item.handle==t.jump){item.width=146}
+        if t.mode == 1 && item.handle == t.status { item.y = 48 }
+        if t.listControl(item.handle) {
+            y:=204
+            if t.mode==1 {y=84} else if t.missingCount>0{y+=38}
+            for _, row:=range t.rows {
+                if item.handle==row.label || item.handle==row.restore || item.handle==row.value || item.handle==row.black || item.handle==row.replace || item.handle==row.zoom {
+                    item.y=y
+                    if t.mode==1 {
+                        if item.handle==row.label {item.width=258}
+                        if item.handle==row.black {item.x=280}
+                        if item.handle==row.restore {item.y+=36}
+                    } else {
+                        if item.handle==row.restore {item.x=16;item.width=30}
+                        if item.handle==row.label {item.x=50;item.width=188;if row.isOCR {item.width=150}}
+                        if item.handle==row.value {item.y+=36}
+                    }
+                    break
+                }
+                y+=36
+                if row.state==3 || row.state==4 {y+=36}
+            }
+            if t.total>len(t.rows) {
+                if item.handle==t.rows[0].restore && t.mode==1 {item.width-=18
+                } else if item.width>40 {item.width-=18} else if item.x>100 {item.x-=18}
+            }
+        }
+        if item.handle==a.propertyIconHelpLabel(p.copy) {return item,p.actionMask!=0}
 		if placed,visible,matched:=contextActionItem(item,[]uintptr{p.copy,p.ocr},p.actionMask,16,40);matched {return placed,visible}
 	}
 	if tab==idOCRTab {
@@ -760,6 +771,13 @@ func (a *app) layoutPanel() {
 	active := a.detailsTab()
 	if active != idSaveDocumentAs && a.saveAs.fonts.key.tab != nil { a.saveAs.fonts.clear() }
 	a.refreshPDFPanel(active)
+ if t:=&a.textTool.tools;active==idTextTab && t.mode!=0 && len(t.rows)>0 && a.dpi>0 {
+    available:=int(a.detailsArea.bottom-a.detailsArea.top)*96/a.dpi
+    top:=204
+    if t.mode==1 {top=84}
+    n:=max(3,min(cap(t.rows),(available-top-14)/36))
+    if n!=len(t.rows) {t.rows=t.rows[:n]; t.render(a)}
+ }
  a.syncTextPanel(active)
 	items := a.visiblePropertyItems(active)
 	placed := make(map[uintptr]panelItem, len(items))
@@ -779,7 +797,7 @@ func (a *app) layoutPanel() {
 	getClientRect.Call(a.sidebar, uintptr(unsafe.Pointer(&inner)))
 	place(a.sideScroll.handle, int(inner.right)-a.scale(18), 0, a.scale(14), int(inner.bottom))
 	a.sideScroll.update(height, available, offset, true)
-	if t:=&a.textTool.tools; t.bar!=nil {
+	if t:=&a.textTool.tools; t.bar!=nil && len(t.rows)>0 {
 		y, bottom := placed[t.rows[0].label].y, 0
 		for h, row := range placed {
 			if t.listControl(h) { bottom = max(bottom, row.y+row.height) }
@@ -1069,7 +1087,7 @@ func (a *app) command(id, notification int) {
 	}
 	if notification == 0 && id == idPageNotes { a.readPageNotes(); return }
 	if a.readOnly && !readerAllows(id) { return }
- if notification==0 && a.textPanelCommand(id){return}
+ if (notification==0 || notification==1 && id>=txSource && id<=txWhole) && a.textPanelCommand(id){return}
  if notification==0 && a.magnetCommand(id){return}
  if a.guideContextStripCommand(id,notification){return}
  if a.guidePanelCommand(id,notification){return}

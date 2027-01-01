@@ -76,11 +76,6 @@ func (v *documentView) selectCanvasPoint(pick textSelection, paragraph bool) {
 }
 
 func (v *documentView) dispatchCanvasSelection(pick textSelection) {
-    if v.refiningOCR() {
-        v.refineOCR(pick)
-        return
-    }
-	a := v.app
 	if a.readOnly {
 		if pick.source == 0 { return }
 		pick.tool, pick.generation = a.mode, v.generation
@@ -280,11 +275,7 @@ func (v *documentView) canvasPointer(message uint32, x, y int32) bool {
 	if keyDown(0x20) {
 		return false
 	}
-	if v.refiningOCR() && region {
-        v.beginCanvasSelection(pick, pos, mode, 0x0202)
-        return true
-    }
-    if v.beginCanvasContentMove(pick, pos) {
+	if v.beginCanvasContentMove(pick, pos) {
 		return true
 	}
 	if a.mode == idTextTab && a.textTool.mode == textFrame && pick.change == replaceSelection {

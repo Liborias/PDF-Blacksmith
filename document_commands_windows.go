@@ -264,10 +264,12 @@ func (a *app) trackDocumentContext(v *documentView, pos point, editing bool) {
 	var icons []string
 	width := 280
  const redactSelection documentCommand = -365
+ const redactWord documentCommand = -366
  if !a.readOnly && v==a.view && a.mode==idTextTab && a.textTool.model!=nil && len(a.canvasTextGlyphs())>0 {
-    commands=append(commands,redactSelection)
-    items=append(items,popupItem{label:a.uiText("tx.erase"),disabled:a.busy})
-    icons=append(icons,"")
+    commands=append(commands,redactSelection,redactWord)
+    items=append(items,popupItem{label:a.uiText("tx.onlySelection"),disabled:a.busy},popupItem{label:a.uiText("tx.wholeSelection"),disabled:a.busy})
+    icons=append(icons,"","")
+    width=max(width,360)
  }
  for i, group := range groups {
 		if i > 0 {
@@ -293,7 +295,8 @@ func (a *app) trackDocumentContext(v *documentView, pos point, editing bool) {
 		return
 	}
 	if index := a.groupPopup(v, false, pos, width, items, icons...); index >= 0 {
-		if commands[index]==redactSelection {a.previewRedaction();return}
+		if commands[index]==redactWord {a.redactPicked(true);return}
+        if commands[index]==redactSelection {a.previewRedaction();return}
         a.doDocumentCommand(v, commands[index], editing)
 	}
 }

@@ -546,7 +546,7 @@ class SaveFontPlan(TestCase):
                                  swap_plan_id=plan,adjust=dict(auto=i==0,tracking=5,fit=i==1)))
             with pdf.open(out) as doc:
                 page=doc.pages[0]
-                self.assertEqual(float(page.Resources.Font.F.Widths[0]),500 if i==0 else 565)
+                self.assertEqual(float(page.Resources.Font.F.Widths[0]),505 if i==0 else 565)
                 self.assertEqual(b"Tz" in page.Contents.read_bytes(),i==1)
             restored=self.path.with_name(f"original{i}.pdf")
             dispatch(dict(input=str(out),action="font_restore",page_local=True,

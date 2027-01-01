@@ -242,6 +242,8 @@ def _verify_selection(page, request):
     hit = dict(text=text, rects=[word])
     vector_candidates(page, [hit], vertical=page.get_rotation() in (90, 270))
     candidates = dict(zip(hit.get("vector_ids", []), hit.get("vector_rects", [])))
+    if manual:
+        candidates.update(_nearby_paths(page, word))
     for key, box in zip(ids, boxes):
         if key not in candidates or any(abs(a-b) > 0.001 for a, b in zip(box, candidates[key])):
             raise OCRError("Křivky neodpovídají nálezu. Vyhledejte výraz znovu.")
@@ -342,50 +344,77 @@ def _verify_pixels(page, word, selection):
 
 def crop_preview(source, number, rect):
     """Render just the requested region in intrinsic reading orientation."""
-    from base64 import b64encode
-    from ctypes import c_double
-    from reader_render import paint_screen
-
     if not _valid_rect(rect):
         raise OCRError("Vyberte platnou oblast nálezu OCR.")
     with source.open("rb") as stream, pdfium.PdfDocument(stream) as document:
         with closing(document[number-1]) as page:
-            left, bottom, right, top = page.get_bbox()
-            rotation = page.get_rotation()
-            width, height = page.get_size()
-            l, b, r, t = rect
-            margin = 0.3 * (r-l if rotation % 180 else t-b)
-            if not _overlap(rect, (left, bottom, right, top)):
-                raise OCRError("Nález OCR je mimo viditelnou část stránky.")
-            l, b = max(left, l-margin), max(bottom, b-margin)
-            r, t = min(right, r+margin), min(top, t+margin)
-            w, h = (t-b, r-l) if rotation % 180 else (r-l, t-b)
-            scale = min(1198/w, 598/h)
-            if not 0 < max(width, height)*scale < (1 << 23):
-                raise OCRError("Oblast OCR nelze přesně zvětšit.")
-            size = max(1, round(width*scale)), max(1, round(height*scale))
+            detail = _render_detail(document, page, rect, 0.3)
+            context = _render_detail(document, page, rect, 6)
+            paths = _nearby_paths(page, rect)
+            context.update(vector_ids=list(paths), vector_rects=list(paths.values()))
+            detail["context"] = context
+            return detail
 
-            def project(x, y, inverse=False):
-                kind = c_double if inverse else c_int
-                convert = pdfium.raw.FPDF_DeviceToPage if inverse else pdfium.raw.FPDF_PageToDevice
-                u, v = kind(), kind()
-                if not convert(page, 0, 0, *size, 0, x, y, u, v):
-                    raise OCRError("Nelze určit polohu nálezu OCR.")
-                return u.value, v.value
 
-            x1, y1 = project(l, b)
-            x2, y2 = project(r, t)
-            x, y = max(0, min(x1, x2)), max(0, min(y1, y2))
-            w, h = min(size[0], max(x1, x2))-x, min(size[1], max(y1, y2))-y
-            if not (1 <= w <= 1200 and 1 <= h <= 600):
-                raise OCRError("Výřez OCR nelze zobrazit.")
-            a, b = project(x, y, True)
-            c, d = project(x+w, y+h, True)
-            actual = [min(a, c), min(b, d), max(a, c), max(b, d)]
-            data = bytearray(paint_screen(pdfium, document, page, (x, y, w, h), size, 0))
-            data[3::4] = b"\xff" * (w*h)  # Screen renderer provides opaque BGRx.
-            return dict(width=w, height=h, rotation=rotation, rect=actual,
-                        pixels=b64encode(data).decode("ascii"))
+def _nearby_paths(page, word):
+    """Offer independent paths fully inside the zoomed-out context, including marks and logos."""
+    left, bottom, right, top = page.get_bbox()
+    l, b, r, t = word
+    pad = 6 * (r-l if page.get_rotation() % 180 else t-b)
+    result = {}
+    for i, obj in enumerate(page.get_objects(max_depth=1)):
+        if obj.type != pdfium.raw.FPDF_PAGEOBJ_PATH:
+            continue
+        a, y, c, z = obj.get_bounds()
+        if (max(left, l-pad) <= a < c <= min(right, r+pad)
+                and max(bottom, b-pad) <= y < z <= min(top, t+pad)):
+            result[str(i)] = [a, y, c, z]
+            if len(result) == 1024:
+                break
+    return result
+
+
+def _render_detail(document, page, rect, padding):
+    from base64 import b64encode
+    from ctypes import c_double
+    from reader_render import paint_screen
+
+    left, bottom, right, top = page.get_bbox()
+    rotation = page.get_rotation()
+    width, height = page.get_size()
+    l, b, r, t = rect
+    margin = padding * (r-l if rotation % 180 else t-b)
+    if not _overlap(rect, (left, bottom, right, top)):
+        raise OCRError("Nález OCR je mimo viditelnou část stránky.")
+    l, b = max(left, l-margin), max(bottom, b-margin)
+    r, t = min(right, r+margin), min(top, t+margin)
+    w, h = (t-b, r-l) if rotation % 180 else (r-l, t-b)
+    scale = min(1198/w, 598/h)
+    if not 0 < max(width, height)*scale < (1 << 23):
+        raise OCRError("Oblast OCR nelze přesně zvětšit.")
+    size = max(1, round(width*scale)), max(1, round(height*scale))
+
+    def project(x, y, inverse=False):
+        kind = c_double if inverse else c_int
+        convert = pdfium.raw.FPDF_DeviceToPage if inverse else pdfium.raw.FPDF_PageToDevice
+        u, v = kind(), kind()
+        if not convert(page, 0, 0, *size, 0, x, y, u, v):
+            raise OCRError("Nelze určit polohu nálezu OCR.")
+        return u.value, v.value
+
+    x1, y1 = project(l, b)
+    x2, y2 = project(r, t)
+    x, y = max(0, min(x1, x2)), max(0, min(y1, y2))
+    w, h = min(size[0], max(x1, x2))-x, min(size[1], max(y1, y2))-y
+    if not (1 <= w <= 1200 and 1 <= h <= 600):
+        raise OCRError("Výřez OCR nelze zobrazit.")
+    a, b = project(x, y, True)
+    c, d = project(x+w, y+h, True)
+    actual = [min(a, c), min(b, d), max(a, c), max(b, d)]
+    data = bytearray(paint_screen(pdfium, document, page, (x, y, w, h), size, 0))
+    data[3::4] = b"\xff" * (w*h)  # Screen renderer provides opaque BGRx.
+    return dict(width=w, height=h, rotation=rotation, rect=actual,
+                pixels=b64encode(data).decode("ascii"))
 
 
 def verify_vectors(source, number, request):
@@ -396,7 +425,15 @@ def verify_vectors(source, number, request):
         with source.open("rb") as stream, pdfium.PdfDocument(stream) as document:
             with closing(document[number-1]) as page:
                 selection = _verify_selection(page, request)
-                changes = _verify_pixels(page, request["rect"], selection)
+                word = request["rect"]
+                if request.get("manual"):
+                    # Explicitly selected adjacent graphics may lie outside the word.
+                    # Never relax the test for an object crossing the OCR boundary.
+                    for _, box in selection:
+                        if not _overlap(request["rect"], box):
+                            word = [min(word[0], box[0]), min(word[1], box[1]),
+                                    max(word[2], box[2]), max(word[3], box[3])]
+                changes = _verify_pixels(page, word, selection)
     except OCRError as exc:
         return dict(ok=False, message=str(exc), changes=[])
     except (pdfium.PdfiumError, ValueError, OverflowError):
@@ -461,3 +498,199 @@ def recognize(pdf, source, pages, folder, exe, gs, stage, language, model_dir, r
                     words += added
             output.unlink()
     return updated, words
+
+
+def _ocr_bitmap(document, index, page, native, operators, box, black):
+    """Replace source samples on an independently placed, unmasked scan."""
+    from PIL import Image, ImageStat
+
+    images = [obj for obj in native.get_objects(max_depth=1)
+              if obj.type == pdfium.raw.FPDF_PAGEOBJ_IMAGE]
+    uses = [args[0] for args, op in operators if str(op) == "Do"
+            and page.resources.XObject[args[0]].get("/Subtype") == pikepdf.Name.Image]
+    if len(images) != 1 or len(uses) != 1:
+        raise OCRError("Výběr vyžaduje samostatný obrázek.")
+    image = page.resources.XObject[uses[0]]
+    if any(key in image for key in ("/Mask", "/SMask", "/Decode", "/ImageMask", "/Alternates")):
+        raise OCRError("Obrázek obsahuje masku nebo vlastní převod barev.")
+    for i, other in enumerate(document.pages):
+        if i != index and any(obj.objgen == image.objgen for _, obj in
+                              other.resources.get("/XObject", pikepdf.Dictionary()).items()):
+            raise OCRError("Obrázek je sdílený s další stránkou.")
+    obj = images[0]
+    a, b, c, d, x, y = obj.get_matrix().get()
+    l, bot, r, top = box
+    if (b or c or a <= 0 or d <= 0 or not (x <= l < r <= x+a and y <= bot < top <= y+d)
+            or any(o.type != pdfium.raw.FPDF_PAGEOBJ_IMAGE and _overlap(o.get_bounds(), box)
+                   for o in native.get_objects(max_depth=1))):
+        raise OCRError("Obrázek je otočený nebo se výběr překrývá s jiným objektem.")
+    w, h = int(image.Width), int(image.Height)
+    mode = {"/DeviceRGB": "RGB", "/DeviceGray": "L"}.get(str(image.ColorSpace))
+    if not mode or image.BitsPerComponent != 8 or not 0 < w*h <= 40000000:
+        raise OCRError("Nepodporovaný formát obrázku.")
+    try:
+        pixels = Image.frombytes(mode, (w, h), image.read_bytes())
+    except pikepdf.PdfError:
+        pixels = pikepdf.PdfImage(image).as_pil_image().convert(mode)
+    u, v = floor((l-x)*w/a), floor((y+d-top)*h/d)
+    s, t = ceil((r-x)*w/a), ceil((y+d-bot)*h/d)
+    if not 0 <= u < s <= w or not 0 <= v < t <= h:
+        raise OCRError("Výběr přesahuje obrázek.")
+    fill = 0
+    if not black:
+        if min(u, v, w-s, h-t) < 2:
+            raise OCRError("Kolem výběru chybí vzorek pozadí.")
+        ring = pixels.crop((u-2, v-2, s+2, t+2))
+        mask = Image.new("L", ring.size, 255)
+        mask.paste(0, (2, 2, ring.width-2, ring.height-2))
+        stats = ImageStat.Stat(ring, mask)
+        if max(stats.stddev) > 5 or min(stats.mean) < 90:
+            raise OCRError("Pozadí obrázku není dostatečně světlé a jednolité.")
+        fill = tuple(stats.median) if mode == "RGB" else stats.median[0]
+    pixels.paste(fill, (u, v, s, t))
+    replacement = document.make_stream(pixels.tobytes(), Type=pikepdf.Name.XObject,
+        Subtype=pikepdf.Name.Image, Width=w, Height=h, BitsPerComponent=8, ColorSpace=image.ColorSpace)
+    if "/Interpolate" in image:
+        replacement.Interpolate = image.Interpolate
+    resources = pikepdf.Dictionary(page.resources)
+    resources.XObject = pikepdf.Dictionary(resources.XObject)
+    resources.XObject[uses[0]] = replacement
+    page.obj.Resources = resources
+
+
+def _ocr_remove_paths(page, native, operators, ids):
+    """Only remove complete, independent path builders and their paint operator."""
+    paths = [str(i) for i, obj in enumerate(native.get_objects(max_depth=1))
+             if obj.type == pdfium.raw.FPDF_PAGEOBJ_PATH]
+    paints = [i for i, (_, op) in enumerate(operators) if str(op) in
+              ("S", "s", "f", "F", "f*", "B", "B*", "b", "b*")]
+    if len(paths) != len(paints) or not ids.issubset(paths):
+        raise OCRError("Křivky nelze jednoznačně přiřadit obsahu stránky.")
+    for key, end in zip(paths, paints):
+        if key not in ids:
+            continue
+        start = end
+        while start and str(operators[start-1][1]) in ("m", "l", "h", "c", "v", "y", "re"):
+            start -= 1
+        if start == end or str(operators[start][1]) not in ("m", "re"):
+            raise OCRError("Křivka není samostatná.")
+        operators[start:end+1] = [None]*(end-start+1)
+    return pikepdf.unparse_content_stream([op for op in operators if op is not None])
+
+
+def _ocr_live_text(document, page, box, value):
+    from io import BytesIO
+    from text_edit import encoded_runs
+    if not isinstance(value, str) or not 0 < len(value.strip()) <= 256 or not value.isprintable():
+        raise OCRError("Zadejte náhradní text na jeden řádek.")
+    data, _ = encoded_runs([value.strip()], {"family": 0, "size": 20},
+                           Path(__file__).resolve().parent / "text-fonts")
+    with pdfium.PdfDocument(data) as template, closing(template[0]) as source:
+        a, b, c, d = next(source.get_objects()).get_bounds()
+    l, bot, r, top = box
+    if c <= a or d <= b:
+        raise OCRError("Rozměry náhradního textu nelze určit.")
+    scale = min((r-l)/(c-a), (top-bot)/(d-b))*0.96
+    if scale*20 < 1:
+        raise OCRError("Náhradní text je pro výběr příliš dlouhý.")
+    with pikepdf.Pdf.open(BytesIO(data)) as encoded:
+        source = encoded.pages[0]
+        resources = pikepdf.Dictionary(page.resources)
+        resources.Font = pikepdf.Dictionary(resources.get("/Font", pikepdf.Dictionary()))
+        page.obj.Resources = resources
+        font = next(iter(source.resources.Font.items()))[1]
+        name = page.add_resource(document.copy_foreign(encoded.make_indirect(font)), pikepdf.Name.Font)
+        show = next(op for op in pikepdf.parse_content_stream(source) if str(op.operator) in ("Tj", "TJ"))
+        tx, ty = l+0.02*(r-l)-scale*a, (bot+top-scale*(b+d))/2
+        return (f"q 0 g BT {name} 20 Tf 0 Tc 0 Tw 100 Tz 0 Ts 0 Tr "
+                f"{scale:.8f} 0 0 {scale:.8f} {tx:.6f} {ty:.6f} Tm ").encode("ascii") + \
+               pikepdf.unparse_content_stream([show]) + b" ET Q\n"
+
+
+def _ocr_batch(document, data, items, pending):
+    from text_block import _project_bands, _redaction_pixels
+
+    if not isinstance(items, list) or not 1 <= len(items) <= 128:
+        raise OCRError("Vyberte jeden až 128 nálezů OCR.")
+    grouped = {}
+    for item in items:
+        number = item["source"]
+        if type(number) is not int or not 1 <= number <= len(document.pages) or not _valid_rect(item["rect"]):
+            raise OCRError("Neplatná strana nebo nález OCR.")
+        grouped.setdefault(number, []).append(item)
+    regions = {}
+    with pdfium.PdfDocument(data) as original:
+        for n, jobs in grouped.items():
+            page = document.pages[n-1]
+            if page.obj.get("/Annots") or int(page.obj.get("/Rotate", 0)) % 360:
+                raise OCRError("Úprava OCR vyžaduje neotočenou stránku bez anotací.")
+            operators = list(pikepdf.parse_content_stream(page))
+            ids, masks, overlays = set(), [], []
+            with closing(original[n-1]) as native:
+                for item in jobs:
+                    black = item.get("black", False)
+                    if type(black) is not bool:
+                        raise OCRError("Neplatný způsob náhrady OCR.")
+                    draft = item.get("draft")
+                    if draft is not None:
+                        if not _valid_rect(draft) or not _overlap(draft, item["rect"]):
+                            raise OCRError("Vyberte část obrázku přes rozpoznaný výraz.")
+                        _ocr_bitmap(document, n-1, page, native, operators, draft, black)
+                        boxes = [draft]
+                    else:
+                        selection = _verify_selection(native, item)
+                        boxes = [box for _, box in selection]
+                        scope = list(item["rect"])
+                        if item.get("manual"):
+                            for box in boxes:
+                                if not _overlap(item["rect"], box):
+                                    scope = [min(scope[0], box[0]), min(scope[1], box[1]),
+                                             max(scope[2], box[2]), max(scope[3], box[3])]
+                        _verify_pixels(native, scope, selection)
+                        ids.update(item["ids"])
+                    l, b, r, t = min(x[0] for x in boxes), min(x[1] for x in boxes), max(x[2] for x in boxes), max(x[3] for x in boxes)
+                    box = [l, b, r, t]
+                    if any(_overlap(box, previous) for previous in masks):
+                        raise OCRError("Výběry OCR se překrývají.")
+                    masks.append(box)
+                    if not draft:
+                        for i, obj in enumerate(native.get_objects(max_depth=1)):
+                            if str(i) not in item["ids"] and _overlap(obj.get_bounds(), box):
+                                raise OCRError("V oblasti výběru je další obsah.")
+                    if not black:
+                        overlays.append(_ocr_live_text(document, page, box, item.get("value")))
+                    elif not draft:
+                        overlays.append(f"q 0 g {l:.6f} {b:.6f} {r-l:.6f} {t-b:.6f} re f Q\n".encode())
+                if ids:
+                    content = _ocr_remove_paths(page, native, operators, ids)
+                    page.Contents = document.make_stream(content)
+                if overlays:
+                    page.contents_add(b"q\n", prepend=True)
+                    page.contents_add(b"\nn Q\n"+b"".join(overlays))
+                regions[n] = masks
+        document.save(pending)
+        with pdfium.PdfDocument(pending) as updated:
+            for n, masks in regions.items():
+                with closing(original[n-1]) as before, closing(updated[n-1]) as after:
+                    w, h = before.get_size()
+                    if not 0 < w*h < 6000000:
+                        raise OCRError("Stránka je pro kontrolu příliš velká.")
+                    size, boxes = _project_bands(before, masks, 0, w, h, min(3, (9000000/(w*h))**0.5))
+                    # Suppressing paths in the disposable document only changes pixels inside masks.
+                    if _redaction_pixels(original, before, size, 0, boxes) != _redaction_pixels(updated, after, size, 0, boxes):
+                        raise OCRError("Úprava OCR mění i okolní obsah stránky.")
+                    with closing(after.get_textpage()) as layer:
+                        text = layer.get_text_bounded()
+                        if any(not item.get("black") and item["value"].strip() not in text for item in grouped[n]):
+                            raise OCRError("Náhradní text nelze přečíst.")
+    return sorted(grouped)
+
+
+def apply_ocr_items(document, data, items, pending):
+    """Write only to the engine's unpublished transaction target."""
+    try:
+        return _ocr_batch(document, data, items, pending)
+    except OCRError:
+        raise
+    except Exception as exc:
+        raise OCRError("Nález OCR nelze v tomto PDF bezpečně upravit.") from exc

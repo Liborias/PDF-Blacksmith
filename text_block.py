@@ -1544,7 +1544,7 @@ def _recover_advances(run, source):
         run["glyph_indices"]=indices
 
 
-_TERM_PATTERN = re.compile(r"\w+(?:[-'’]\w+)*")
+_TERM_PATTERN = re.compile(r"\w+(?:[-'’‐‑]\w+)*")
 
 
 def _font_pages(document, doc, order, name):
@@ -1705,7 +1705,7 @@ def _check_term_layout(page, jobs, number, masks, source_page):
 
 
 def _replace_terms(document, page, jobs):
-    from text_edit import text_tree, source_widths
+    from text_edit import text_tree, rendered_widths
     from embedded_fonts import unicode_codes
     changes = {}
     for token, (run, source, edits) in jobs.items():
@@ -1721,7 +1721,7 @@ def _replace_terms(document, page, jobs):
             if any(c not in table for c in value) or not step or size <= 0:
                 raise TextError("Náhradní text obsahuje znaky mimo vložené písmo.")
             codes = [table[c] for c in value]
-            widths = source_widths(font, step, codes)
+            widths = rendered_widths(font, step, codes)
             if set(codes) != widths.keys() or ids != list(range(ids[0], ids[0]+len(ids))):
                 raise TextError("Nelze ověřit šířky náhradních znaků.")
             width = sum(widths[c]+1000*(tracking+(word if step == 1 and c == 32 else 0))/size for c in codes)
@@ -1744,6 +1744,116 @@ def _replace_terms(document, page, jobs):
         changes[token] = instruction("TJ", pdf.Array(output))
     ops, _ = text_tree(page, document, replacements=changes)
     page.obj.Contents = document.make_stream(pdf.unparse_content_stream(ops))
+
+
+def _target_jobs(page, actions):
+    """Resolve individual PDFium hits by geometry, never just by their spelling."""
+    from text_edit import source_objects, text_tree
+    _, sources = text_tree(page)
+    jobs, erase, changes = {}, {}, []
+    runs = source_objects(page, sources)
+    occupied = set()
+    for run in runs:
+        _recover_advances(run, sources.get(run["block_token"]))
+    for action in actions:
+        query, rects = action["word"], action.get("rects")
+        if not query or not query.strip() or not rects:
+            raise TextError("Chybí poloha nálezu.")
+        pattern = re.compile(r"\s+".join(map(re.escape, query.split())), re.I)
+        candidates = []
+        for run in runs:
+            glyphs = run["glyphs"]
+            text = "".join(g["text"] for g in glyphs)
+            if any(len(g["text"]) != 1 for g in glyphs):
+                continue
+            for match in pattern.finditer(text):
+                def covered(g):
+                    l,b,r,t = g["bounds"]
+                    return any(x-.4 <= (l+r)/2 <= u+.4 and y-.4 <= (b+t)/2 <= v+.4
+                               for x,y,u,v in rects)
+                if not all(covered(g) for g in glyphs[match.start():match.end()] if not g["text"].isspace()):
+                    continue
+                start,end = match.span()
+                if action.get("whole") and action.get("black"):
+                    for token in _TERM_PATTERN.finditer(text):
+                        if token.start() < end and start < token.end():
+                            start,end = min(start,token.start()), max(end,token.end())
+                candidates.append((run,range(start,end),text[start:end]))
+        if len(candidates)!=1:
+            raise TextError("Nález nelze jednoznačně přiřadit znakům. Upřesněte výběr v dokumentu.")
+        run,span,original = candidates[0]
+        token = run["block_token"]
+        positions = {(token,i) for i in span}
+        if positions <= occupied and action.get("black") and set(span)<=set(erase.get(token,())):
+            continue
+        if not token or positions & occupied:
+            raise TextError("Vybrané výrazy se překrývají.")
+        occupied.update(positions)
+        value = "" if action.get("black") else action.get("value","")
+        if action.get("black"):
+            erase.setdefault(token,[]).extend(span)
+        elif not run["advances"] or not value.strip() or len(value)>512:
+            raise TextError("Zkontrolujte náhradní výraz a kódování písma.")
+        else:
+            jobs.setdefault(token,(run,sources[token],[]))[2].append((span,value))
+        changes.append((original,value))
+    for _,_,edits in jobs.values():
+        edits.sort(key=lambda pair: pair[0].start)
+    return jobs,erase,changes
+
+
+def _target_batch(document,data,request,pending,order):
+    from collections import Counter
+    from contextlib import closing
+    from io import BytesIO
+    import pypdfium2 as pdfium
+    grouped,changes,masks = {},{},{}
+    for item in request["terms"]:
+        n=item.get("source")
+        if n not in order:
+            raise TextError("Strana nálezu se změnila.")
+        grouped.setdefault(n,[]).append(item)
+    for n,items in grouped.items():
+        jobs,erase,changes[n]=_target_jobs(document.pages[n-1],items)
+        if erase:
+            selections=[dict(token=k,glyphs=sorted(v)) for k,v in erase.items()]
+            redaction_preview(document,data,dict(view=dict(page=n),text_selection=selections),False,masks=masks)
+    pages=list(range(1,len(document.pages)+1))
+    if masks:
+        buf=BytesIO()
+        document.save(buf)
+        untouched=[n for n in pages if n not in masks]
+        if untouched:
+            _check_redaction_pages(buf.getvalue(),document,None,untouched,0,[])
+        _redacted_copy(document,buf.getvalue(),data,0,masks,pages,[0]*len(pages),pending)
+    if any(not item.get("black") for item in request["terms"]):
+        with pdf.open(pending if masks else BytesIO(data),allow_overwriting_input=bool(masks)) as target:
+            for n,items in grouped.items():
+                replacements=[v for v in items if not v.get("black")]
+                if not replacements:
+                    continue
+                page=target.pages[n-1]
+                jobs,_,_=_target_jobs(page,replacements)
+                _replace_terms(target,page,jobs)
+                _check_term_layout(page,jobs,order.index(n)+1,masks.get(n,()),n)
+            target.save(pending)
+    with pdf.open(pending) as check:
+        if len(check.pages)!=len(pages) or check.check_pdf_syntax():
+            raise TextError("Výsledek úpravy nelze ověřit.")
+    def visible(text):
+        return Counter(c for c in text if not c.isspace())
+    def content(doc,n):
+        with closing(doc[n-1]) as page, closing(page.get_textpage()) as layer:
+            return visible(layer.get_text_bounded())
+    with closing(pdfium.PdfDocument(data)) as original, closing(pdfium.PdfDocument(pending)) as result:
+        for n in grouped:
+            expected=content(original,n)
+            for old,new in changes[n]:
+                expected.subtract(visible(old))
+                expected.update(visible(new))
+            if expected!=content(result,n):
+                raise TextError("Po změně nelze ověřit text na straně %d." % n)
+    return pages if masks else sorted(grouped)
 
 
 def text_batch(document, data, request, pending=None):
@@ -1769,6 +1879,29 @@ def text_batch(document, data, request, pending=None):
                     counts.update(w for w in _TERM_PATTERN.findall(text.get_text_bounded())
                                   if query and query in w.casefold())
         return [dict(word=w, count=counts[w]) for w in sorted(counts, key=str.casefold)]
+    if any(item.get("source") or item.get("part") for item in request.get("terms", [])):
+        # Resolve unique terms to the same anchored operations as individual hits.
+        targets = []
+        for item in request["terms"]:
+            if item.get("source"):
+                targets.append(item)
+                continue
+            seen = 0
+            for n in dict.fromkeys(order):
+                for match, run, _ in _term_runs(document.pages[n-1]):
+                    if match.group() != item["word"]:
+                        continue
+                    seen += 1
+                    query = item.get("part") or item["word"]
+                    for sub in re.finditer(re.escape(query), match.group(), re.I):
+                        start = match.start()+sub.start()
+                        glyphs = run["glyphs"][start:start+len(sub.group())]
+                        targets.append(dict(item,source=n,word=sub.group(),rects=[g["bounds"] for g in glyphs]))
+            if seen != item["count"]:
+                raise TextError("Počet výskytů výrazu se změnil.")
+        if not targets:
+            raise TextError("Vyberte text.")
+        return _target_batch(document,data,dict(request,terms=targets),pending,order)
     actions = {r["word"]: r for r in request.get("terms", [])}
     masks, changed, selections = {}, set(), {}
     if request.get("text_selection"):
@@ -1840,7 +1973,7 @@ def text_batch(document, data, request, pending=None):
         # Validate per page against the full-text layer, independently of
         # tokenisation in the content streams. Disallow partial-word edits.
         with closing(pdfium.PdfDocument(data)) as original, closing(pdfium.PdfDocument(pending)) as result:
-            pattern = re.compile(r"\w+(?:[-'’]\w+)*")
+            pattern = re.compile(r"\w+(?:[-'’‐‑]\w+)*")
             def words(doc, n):
                 with closing(doc[n-1]) as page, closing(page.get_textpage()) as text:
                     return pattern.findall(text.get_text_bounded())

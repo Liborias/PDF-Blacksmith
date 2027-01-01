@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -574,4 +575,63 @@ func savedFrameLineBreak(previous, next *storedTextBlock, lastText string) strin
 		return " "
 	}
 	return ""
+}
+
+// Match full words on the displayed line, not in isolated PDF text operators.
+// Keep an internal apostrophe or hyphen only when there are word characters on
+// both sides. A gap implied by positioning remains a boundary via writeGlyphLine.
+var wholeWordPattern = regexp.MustCompile(`[\p{L}\p{M}\p{N}_]+(?:[-'’‐‑\x{00AD}][\p{L}\p{M}\p{N}_]+)*`)
+
+func (v *documentView) wholeWordGlyphs(model *textPage, pick textSelection, selected []layoutGlyph) []layoutGlyph {
+	if len(selected) == 0 || model == nil || pick.source < 1 || pick.source > len(v.rotations) {
+		return nil
+	}
+	all, _, _ := v.nativeTextGeometry(model, pick)
+	return expandSelectedWords(all, selected)
+}
+
+func expandSelectedWords(all, selected []layoutGlyph) []layoutGlyph {
+	type glyphID struct{ run, index int }
+	wanted := make(map[glyphID]bool, len(selected))
+	for _, g := range selected {
+		wanted[glyphID{g.run, g.index}] = true
+	}
+	// Preserve selected punctuation and spaces. Never infer a selection just from
+	// matching text, which could target a second occurrence on the same line.
+	chosen := slices.Clone(selected)
+	added := make(map[glyphID]bool)
+	for _, line := range glyphRows(all) {
+		touches := false
+		for _, g := range line.glyphs {
+			if wanted[glyphID{g.run, g.index}] {
+				touches = true
+				break
+			}
+		}
+		if !touches {
+			continue
+		}
+		var glyphs []layoutGlyph
+		var offsets []int
+		content := writeGlyphLine(line, func(s string, g layoutGlyph) {
+			for i := 0; i < len(s); i++ {
+				offsets = append(offsets, len(glyphs))
+			}
+			glyphs = append(glyphs, g)
+		})
+		for _, span := range wholeWordPattern.FindAllStringIndex(content, -1) {
+			group := glyphs[offsets[span[0]] : offsets[span[1]-1]+1]
+			if !slices.ContainsFunc(group, func(g layoutGlyph) bool { return wanted[glyphID{g.run, g.index}] }) {
+				continue
+			}
+			for _, g := range group {
+				id := glyphID{g.run, g.index}
+				if !wanted[id] && !added[id] {
+					chosen = append(chosen, g)
+					added[id] = true
+				}
+			}
+		}
+	}
+	return chosen
 }

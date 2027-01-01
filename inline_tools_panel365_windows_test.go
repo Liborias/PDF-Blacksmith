@@ -28,7 +28,12 @@ func TestInlineTextToolsComparison(t *testing.T) {
 			sendMessage.Call(dlgControl(h, 36), 0xf5, 0, 0)
 			stepped = comparing.plan.SizeDelta == 0.1 && comparing.plan.Tracking == -0.1
 			sendMessage.Call(dlgControl(h, 31), 0xf5, 0, 0)
-			matched = comparing.plan.MatchHeight && comparing.plan.SizeDelta == 0
+			sendMessage.Call(dlgControl(h, 27), 0xf5, 0, 0)
+			sendMessage.Call(dlgControl(h, 29), 0xf5, 0, 0)
+			sendMessage.Call(dlgControl(h, 37), 0xf5, 0, 0)
+			matched = comparing.plan.MatchHeight && comparing.plan.SizeDelta == 0.1 && comparing.plan.Auto && comparing.plan.Tracking == -0.1 && comparing.plan.Fit && comparing.plan.WidthDelta == .1
+			sendMessage.Call(dlgControl(h, 27), 0xf5, 0, 0)
+			sendMessage.Call(dlgControl(h, 29), 0xf5, 0, 0)
 			sendMessage.Call(dlgControl(h, 31), 0xf5, 0, 0)
 			sendMessage.Call(dlgControl(h, 30), 0x14e, 1, 0)
 			sendMessage.Call(h, wmCommand, 30|1<<16, dlgControl(h, 30))

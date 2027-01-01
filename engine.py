@@ -1026,7 +1026,7 @@ def swap_document_face(src, request):
                 backup = backup_faces(doc, data, adjust) if adjust else None
                 changed, expected = replace_page_faces(doc, data)
                 if adjust:
-                    adjust_faces(doc, data, adjust)
+                    backup = adjust_faces(doc, data, adjust, backup)
                 clear_pdfx_claim(doc)
                 doc.save(pending, encryption=doc.is_encrypted, fix_metadata_version=False)
                 with open_pdf(pending, password) as written:
@@ -2320,7 +2320,23 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
                         list(signature_fields(doc)) or "/Perms" in doc.Root):
                     raise UserError("Úprava vyžaduje nechráněný dokument a novou pracovní verzi.")
                 with output_file(src, request) as pending:
-                    changed = text_batch(doc, data, request, pending)
+                    if request.get("ocr_items"):
+                        from ocr import OCRError, apply_ocr_items
+                        try:
+                            if request.get("terms"):
+                                with tempfile.TemporaryDirectory(prefix="mixed-edit-") as folder:
+                                    intermediate = Path(folder) / "native.pdf"
+                                    first = text_batch(doc, data, request, intermediate)
+                                    staged = intermediate.read_bytes()
+                                    with open_pdf(BytesIO(staged), "") as mixed:
+                                        second = apply_ocr_items(mixed, staged, request["ocr_items"], pending)
+                                    changed = sorted(set(first) | set(second))
+                            else:
+                                changed = apply_ocr_items(doc, data, request["ocr_items"], pending)
+                        except OCRError as exc:
+                            raise UserError(str(exc)) from exc
+                    else:
+                        changed = text_batch(doc, data, request, pending)
                     if digest(src) != sha256(data).hexdigest():
                         raise UserError("Dokument se změnil.")
                     return describe_edit(doc, request, changed, False, pending=pending)

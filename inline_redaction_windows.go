@@ -25,7 +25,8 @@ type redactionReport struct {
 	Verified, Protected, Extra, Complex bool
 }
 
-func (a *app) previewRedaction() {
+func (a *app) previewRedaction() {a.redactPicked(false)}
+func (a *app) redactPicked(whole bool) {
 	p, v := &a.textTool, a.view
 	if a.busy || a.readOnly || !v.ready() {
 		return
@@ -37,6 +38,7 @@ func (a *app) previewRedaction() {
 		return
 	}
 	glyphs := a.canvasTextGlyphs()
+ if whole {glyphs=v.wholeWordGlyphs(p.model,p.pick,glyphs)}
 	if len(glyphs) == 0 {
 		invalid()
 		return

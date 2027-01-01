@@ -22,12 +22,21 @@ const (
 	txSelectedOnly
 	txOCR
 	txOCRAll
+	txSource
+	txScope
+	txWhole
+	txBulk
 	wmOCRIndex  = 0x83a6
-	txRow       = 19620
+	txRow       = 24000
 	wmTextPanel = 0x83a5
 )
 
 type textTerm struct {
+	Source    int          `json:"source,omitempty"`
+	Rects     []searchRect `json:"rects,omitempty"`
+	Whole     bool         `json:"whole,omitempty"`
+	Part      string       `json:"part,omitempty"`
+	marked    bool
 	Word      string `json:"word"`
 	Count     int    `json:"count"`
 	Black     bool   `json:"black,omitempty"`
@@ -36,6 +45,7 @@ type textTerm struct {
 }
 type fontChange struct{ original, current, backup string }
 type spacingPlan struct {
+	WidthDelta  float64 `json:"widthDelta,omitempty"`
 	SizeDelta   float64 `json:"sizeDelta,omitempty"`
 	MatchHeight bool    `json:"matchHeight,omitempty"`
 	priority    string
@@ -45,6 +55,8 @@ type spacingPlan struct {
 	Fit         bool    `json:"fit"`
 }
 type textToolsRow struct {
+	zoom                                  uintptr
+	isOCR                                 bool
 	label, black, replace, value, restore uintptr
 	state                                 int
 }
@@ -57,15 +69,19 @@ type termCollision struct {
 }
 
 type termCursor struct {
-    refining bool
-    chosen []bool
-    check *ocrCheckResult
-	word string
-	rows []searchRow
-	at   int
+	chosen []bool
+	check  *ocrCheckResult
+	word   string
+	rows   []searchRow
+	at     int
 }
 
 type textToolsPanel struct {
+	source, scope, whole, bulk                       uintptr
+	pageOnly, sourceKind                             int
+	entries                                          []panelEntry
+	drafts                                           map[string]*textTerm
+	pool                                             [60]textToolsRow
 	ocr                                              panelOCRIndex
 	bar                                              *panelScrollbar
 	total                                            int
@@ -86,7 +102,7 @@ type textToolsPanel struct {
 	started, termsReady                              bool
 	unique, setting                                  bool
 	erase, query, find, all, distinct, apply, status uintptr
-	rows                                             [7]textToolsRow
+	rows                                             []textToolsRow
 	terms                                            []textTerm
 	fonts                                            *fontSwapReport
 	tab                                              *documentTab
@@ -99,22 +115,29 @@ type textToolsPanel struct {
 }
 
 func (p *textToolsPanel) build(a *app) {
-	p.query = a.edit(16, 54, 298, false)
+	p.source = a.uiCombo(txSource, 16, 16, 142, []uiMessage{"tx.sourceText", "tx.sourceOCR", "tx.both"})
+	p.scope = a.uiCombo(txScope, 164, 16, 150, []uiMessage{"tx.doc", "tx.page"})
+	p.whole = a.uiCombo(txWhole, 16, 130, 142, []uiMessage{"tx.part", "tx.word"})
+	p.bulk = a.uiButton("tx.erase", txBulk, 164, 130, 150, 0)
+	p.query = a.edit(16, 54, 192, false)
 	a.bindUIHelp(p.query, "tx.hint")
-	p.find = a.uiButton("tx.search", txFind, 16, 90, 298, 0)
+	p.find = a.uiButton("tx.search", txFind, 214, 54, 100, 0)
 	p.ocr.button = a.uiButton("tx.ocr", txOCR, 116, 90, 96, 0)
 	p.ocr.allButton = a.uiButton("tx.ocrAll", txOCRAll, 218, 90, 96, 0)
 	a.bindUIHelp(p.ocr.allButton, "tx.ocrAllHelp")
 	a.bindUIHelp(p.ocr.button, "tx.ocrHelp")
 	p.filter = a.uiButton("tx.selectedOnly", txSelectedOnly, 168, 90, 146, 0)
-	p.all = a.uiButton("tx.all", txAll, 16, 128, 146, 0)
-	p.distinct = a.uiButton("tx.unique", txUnique, 168, 128, 146, 0)
+	p.all = a.uiButton("tx.all", txAll, 16, 92, 146, 0)
+	p.distinct = a.uiButton("tx.unique", txUnique, 168, 92, 146, 0)
 	p.status = a.label("", 16, 166, 298, false)
 	p.jump = a.button("", txCollision, 16, 166, 298, 0)
-	for i := range p.rows {
-		r := &p.rows[i]
-		y := 204 + 76*i
-		id := txRow + i*4
+	p.rows = p.pool[:7]
+	for i := range p.pool {
+		r := &p.pool[i]
+		y := 242 + 76*i
+		id := txRow + i*5
+		r.zoom = a.button("⊕", id+4, 204, y, 34, 0)
+		a.bindUIHelp(r.zoom, "tx.ocrZoom")
 		r.label = a.button("", id, 16, y, 298, 0)
 		r.black = a.button("█", id+1, 242, y, 34, 0)
 		r.replace = a.button("⇄", id+2, 280, y, 34, 0)
@@ -132,7 +155,7 @@ func (p *textToolsPanel) build(a *app) {
 	for i := range p.summaryCounts {
 		p.summaryCounts[i] = a.label("0", 146+78*(i%2), 760+26*(i/2), 76, false)
 	}
-	p.missing = a.button("", txMissing, 16, 856, 298, 0)
+	p.missing = a.button("", txMissing, 16, 204, 298, 0)
 	p.heading = a.uiLabel("tx.embedded", 16, 16, 298, true)
 	p.bar = a.addPanelScrollbar(a.sidebar, func(pos int) {
 		if a.busy || p.mode == 0 || a.detailsTab() != idTextTab {
@@ -145,11 +168,11 @@ func (p *textToolsPanel) build(a *app) {
 		p.render(a)
 		a.layoutPanel()
 	})
-	p.apply = a.uiButton("tx.apply", txApply, 16, 818, 298, 0)
+	p.apply = a.uiButton("tx.apply", txApply, 168, 166, 146, 0)
 }
 func (p *textToolsPanel) listControl(h uintptr) bool {
 	for _, r := range p.rows {
-		if h != 0 && (h == r.label || h == r.restore || h == r.value || h == r.black || h == r.replace) {
+		if h != 0 && (h == r.zoom || h == r.label || h == r.restore || h == r.value || h == r.black || h == r.replace) {
 			return true
 		}
 	}
@@ -194,10 +217,10 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 		return true
 	}
 	switch h {
-	case p.erase, p.query, p.find, p.all, p.distinct:
+	case p.erase, p.filter, p.ocr.button, p.ocr.allButton:
+		return false
+	case p.source, p.scope, p.whole, p.bulk, p.query, p.find, p.all, p.distinct, p.apply:
 		return p.mode == 2
-	case p.ocr.button, p.ocr.allButton:
-		return p.mode == 2 && !p.unique
 	case p.jump:
 		return p.mode == 2 && p.unique && p.collision != nil
 	case p.status:
@@ -205,25 +228,21 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 	case p.heading:
 		return p.mode == 1
 	case p.missing:
-		return p.mode == 2 && p.unique && p.missingCount > 0
-	case p.filter, p.apply:
-		return p.mode == 2 && p.unique
+		return p.mode == 2 && p.missingCount > 0
 	}
 	if slices.Contains(p.summaryLabels[:], h) || slices.Contains(p.summaryCounts[:], h) {
-		return p.mode == 2 && p.unique
+		return false
 	}
-	for _, r := range p.rows {
+	for i, r := range p.pool {
 		switch h {
-		case r.label:
-			return p.mode != 0 && r.state != 0
-		case r.restore:
-			return p.mode == 1 && r.state == 4
-		case r.black:
-			return (p.mode == 1 || p.mode == 2 && (p.unique || r.state==5)) && r.state != 0
-		case r.replace:
-			return p.mode == 2 && (p.unique || r.state==5 || r.state==6) && r.state != 0
-		case r.value:
-			return p.mode == 2 && p.unique && r.state == 3
+		case r.zoom, r.label, r.restore, r.black, r.replace, r.value:
+			if i >= len(p.rows) || r.state == 0 || p.mode == 0 {
+				return false
+			}
+			if p.mode == 1 {
+				return h == r.label || h == r.black || h == r.restore && r.state == 4
+			}
+			return (h != r.zoom || r.isOCR) && (h != r.value || r.state == 3)
 		}
 	}
 	return p.mode == 0 && (it.y < 701 || it.y >= 897)
@@ -270,9 +289,11 @@ func (p *textToolsPanel) scan(a *app, req request) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	p.request, p.cancel, p.done = req, cancel, make(chan response, 1)
 	done, serial, hwnd := p.done, p.serial, a.window
-	run:=runOperationContext
- if req.OCRVerify!=nil {run=runOCRVerification}
- setText(p.status, a.uiText("tx.running"))
+	run := runOperationContext
+	if req.OCRVerify != nil {
+		run = runOCRVerification
+	}
+	setText(p.status, a.uiText("tx.running"))
 	go func() {
 		defer cancel()
 		if req.Action == "text_terms" {
@@ -299,22 +320,33 @@ func (a *app) receiveTextPanel(serial uintptr) {
 		p.path = ""
 		return
 	}
-	if req.OCRCrop!=nil {
- if !p.matchesOCRSource(a.view){return}
- p.render(a)
- if res.Status!="ok" || res.View==nil || res.View.OCRCrop==nil {a.reportStatus(res.Message);return}
- p.openOCRDetail(a,res.View.OCRCrop)
- return
- }
- if req.OCRVerify!=nil {
- if !p.matchesOCRSource(a.view) || p.cursor.at>=len(p.cursor.rows) || p.cursor.rows[p.cursor.at].page.Number!=req.View.Page{return}
- result:=&ocrCheckResult{Message:res.Message}
- if res.Status=="ok" && res.View!=nil && res.View.OCRCheck!=nil {result=res.View.OCRCheck}
- if result.Message=="" {result.Message=a.uiText("tx.ocrFailed")}
- p.finishOCRCheck(a,result)
- return
- }
- if res.Status != "ok" || res.View == nil {
+	if req.OCRCrop != nil {
+		if !p.matchesOCRSource(a.view) {
+			return
+		}
+		p.render(a)
+		if res.Status != "ok" || res.View == nil || res.View.OCRCrop == nil {
+			a.reportStatus(res.Message)
+			return
+		}
+		p.openOCRDetail(a, res.View.OCRCrop)
+		return
+	}
+	if req.OCRVerify != nil {
+		if !p.matchesOCRSource(a.view) || p.cursor.at >= len(p.cursor.rows) || p.cursor.rows[p.cursor.at].page.Number != req.View.Page {
+			return
+		}
+		result := &ocrCheckResult{Message: res.Message}
+		if res.Status == "ok" && res.View != nil && res.View.OCRCheck != nil {
+			result = res.View.OCRCheck
+		}
+		if result.Message == "" {
+			result.Message = a.uiText("tx.ocrFailed")
+		}
+		p.finishOCRCheck(a, result)
+		return
+	}
+	if res.Status != "ok" || res.View == nil {
 		setText(p.status, res.Message)
 		a.reportStatus(res.Message)
 		return
@@ -342,7 +374,7 @@ func (a *app) receiveTextPanel(serial uintptr) {
 		}
 		for i := range res.View.TermPages {
 			page := &res.View.TermPages[i]
-			if page.Position < 1 || page.Position > len(a.view.order) || a.view.order[page.Position-1] != page.Number {
+			if p.pageOnly > 0 && page.Position != p.pageOnly || page.Position < 1 || page.Position > len(a.view.order) || a.view.order[page.Position-1] != page.Number {
 				continue
 			}
 			for j := range page.Hits {
@@ -396,6 +428,15 @@ func (p *textToolsPanel) resetSearch(a *app) {
 	p.clearOccurrence(a.view)
 	p.clearCollision(a)
 	p.terms, p.termsReady = nil, false
+	p.drafts = make(map[string]*textTerm)
+	p.entries = nil
+	p.pageOnly = 0
+	if comboIndex(p.scope) == 1 {
+		p.pageOnly = a.view.page + 1
+	}
+	if p.ocr.position != 0 && p.pageOnly > 0 && p.ocr.position != p.pageOnly {
+		p.ocr.stop()
+	}
 	p.offset, p.otherOffset = 0, 0
 	p.selectedOnly, p.unfilteredOffset, p.selectedIndices = false, 0, nil
 	q := strings.TrimSpace(getText(p.query))
@@ -407,7 +448,7 @@ func (p *textToolsPanel) resetSearch(a *app) {
 }
 
 func (p *textToolsPanel) matchesSearch(v *documentView) bool {
-	return p.started && v.search.query == strings.Join(strings.Fields(p.queryText), " ")
+	return p.sourceKind != 1 && p.started && v.search.query == strings.Join(strings.Fields(p.queryText), " ")
 }
 
 // Changing the result view keeps the draft and the page in each list.
@@ -418,11 +459,18 @@ func (p *textToolsPanel) showResults(a *app) {
 		}
 		return
 	}
+	if p.sourceKind != 0 && p.ocr.position == 0 && !a.inlineDirty() {
+		a.toggleOCRIndex(p.pageOnly == 0)
+	}
+	if p.sourceKind == 1 {
+		p.termsReady = true
+		return
+	}
 	if p.unique {
 		if p.termsReady || p.done != nil {
 			return
 		}
-		p.scan(a, request{Action: "text_terms", TermQuery: p.queryText, TermOrder: slices.Clone(a.view.order)})
+		p.scan(a, request{Action: "text_terms", TermQuery: p.queryText, TermOrder: p.searchOrder(a.view)})
 	} else if !p.matchesSearch(a.view) || !a.view.searchIdentityCurrent() {
 		a.view.queueSearch(p.queryText)
 	}
@@ -439,17 +487,18 @@ func (a *app) textPanelChange(h uintptr) bool {
 		return true
 	}
 	for i, r := range p.rows {
-		if p.unique && h == r.value && r.state == 3 {
-			index := p.termIndex(p.offset + i)
-			if index < 0 || index >= len(p.terms) {
+		if h == r.value && r.state == 3 {
+			index := p.offset + i
+			if index >= len(p.entries) {
 				return true
 			}
-			if p.collision != nil && p.terms[index].Word == p.collision.Word {
+			t := p.entries[index].term
+			if p.collision != nil && t.Word == p.collision.Word {
 				p.clearCollision(a)
 				setText(a.textTool.report, "")
 				a.layoutPanel()
 			}
-			p.terms[index].Value = getText(h)
+			t.Value = getText(h)
 			wasMissing := p.missingCount > 0
 			p.enableApply(a)
 			if wasMissing != (p.missingCount > 0) {
@@ -464,7 +513,12 @@ func (p *textToolsPanel) enableApply(a *app) {
 	// Count selected actions across the whole result set, including unfinished edits.
 	var replacements, replacedHits, redactions, redactedHits int
 	p.firstMissing, p.missingCount = -1, 0
-	for i, t := range p.terms {
+	marked := 0
+	for i, e := range p.entries {
+		t := e.term
+		if t.marked {
+			marked++
+		}
 		switch {
 		case t.Black:
 			redactions++
@@ -492,7 +546,8 @@ func (p *textToolsPanel) enableApply(a *app) {
 			setText(p.missing, label)
 		}
 	}
-	setEnabled(p.apply, p.missingCount == 0 && replacements+redactions > 0)
+	setEnabled(p.bulk, marked > 0)
+	setEnabled(p.apply, p.ocr.done == nil && p.missingCount == 0 && replacements+redactions > 0)
 }
 
 // Keep a single editable batch. Only the displayed positions change under the filter.
@@ -525,7 +580,6 @@ func (p *textToolsPanel) toggleFilter() {
 func (p *textToolsPanel) render(a *app) {
 	p.setting = true
 	defer func() { p.setting = false }()
-	s := &a.view.search
 	count := 0
 	if p.mode == 1 {
 		if p.fonts != nil {
@@ -550,27 +604,16 @@ func (p *textToolsPanel) render(a *app) {
 		}
 		setEnabled(p.filter, len(p.selectedIndices) > 0)
 		invalidate(p.filter)
-	} else if p.matchesSearch(a.view) && a.view.searchIdentityCurrent() {
-		count = len(s.rows)
 	}
-	if p.mode == 2 && !p.unique {
-		o := &p.ocr
-		o.filter(p.queryText, p.started)
-		count += len(o.rows)
-		single, all := a.uiText("tx.ocr"), a.uiText("tx.ocrAll")
-		if o.done != nil {
-			if o.all {
-				all = a.uiText("tx.ocrStop")
-			} else {
-				single = a.uiText("tx.ocrStop")
-			}
-		} else if o.position > 0 && !o.all {
-			single = fmt.Sprintf("OCR · %d", o.position)
+	if p.mode == 2 {
+		p.buildEntries(a.view)
+		count = len(p.entries)
+		label := a.uiText("tx.search")
+		if p.ocr.done != nil {
+			label = a.uiText("tx.ocrStop")
 		}
-		setText(o.button, single)
-		setText(o.allButton, all)
-		invalidate(o.button)
-		invalidate(o.allButton)
+		setText(p.find, label)
+		setEnabled(p.find, p.ocr.done != nil || p.queryText != "" && (utf8.RuneCountInString(p.queryText) < 3 || p.sourceKind != 0 && p.ocr.position == 0))
 	}
 	p.total = count
 	p.offset = max(0, min(p.offset, count-len(p.rows)))
@@ -581,19 +624,20 @@ func (p *textToolsPanel) render(a *app) {
 		} else if p.mode == 2 && utf8.RuneCountInString(p.queryText) < 3 {
 			msg = a.uiText("tx.hint")
 		}
-		if o := &p.ocr; p.mode == 2 && !p.unique && o.all {
+		if o := &p.ocr; p.mode == 2 && o.all {
 			msg = fmt.Sprintf("OCR %d/%d · %s", len(o.pages), len(a.view.order), msg)
 		}
-		if !p.unique && p.mode==2 && p.cursor.check!=nil {
- msg=p.cursor.check.Message
- if p.cursor.refining {msg=fmt.Sprintf("%d/%d · %s",p.cursor.count(),len(p.cursor.chosen),msg)}
- }
- setText(p.status, msg)
- a.setTooltip(p.status,msg)
+		if p.mode == 2 && p.cursor.check != nil {
+			msg = p.cursor.check.Message
+
+		}
+		setText(p.status, msg)
+		a.setTooltip(p.status, msg)
 	}
 	for i := range p.rows {
 		r := &p.rows[i]
 		r.state = 0
+		r.isOCR = false
 		j := i + p.offset
 		if j >= count {
 			continue
@@ -614,52 +658,36 @@ func (p *textToolsPanel) render(a *app) {
 					break
 				}
 			}
-		} else if p.unique {
-			setText(r.black, "█")
-			a.setTooltip(r.black, a.uiText("tx.black"))
-			t := p.terms[p.termIndex(j)]
-			label = fmt.Sprintf("%s  (%d)", t.Word, t.Count)
-			if p.cursor.word == t.Word && len(p.cursor.rows) > 0 {
-				label = fmt.Sprintf("%s  (%d/%d)", t.Word, p.cursor.at+1, len(p.cursor.rows))
-			}
+		} else {
+			e := p.entries[j]
+			t := e.term
+			r.isOCR = len(e.ocr) > 0
+			label = e.label
 			if t.Black {
 				r.state = 2
 			} else if t.replacing {
 				r.state = 3
 			}
+			setText(r.black, "█")
+			setText(r.replace, "⇄")
+			a.setTooltip(r.black, a.uiText("tx.black")+" · "+getText(p.whole))
+			a.setTooltip(r.replace, a.uiText("tx.replace"))
+			a.setTooltip(r.restore, a.uiText("tx.mark"))
+			if t.marked {
+				setText(r.restore, "☑")
+			} else {
+				setText(r.restore, "☐")
+			}
 			if getText(r.value) != t.Value {
 				setText(r.value, t.Value)
 			}
-			a.setTooltip(r.label, label+" · "+a.uiText("tx.nextTerm"))
-		} else if j < len(p.ocr.rows) {
-			row := p.ocr.rows[j]
-			hit := row.page.Hits[row.index]
-			prefix, help := "OCR", a.uiText("tx.ocrWordHelp")
- r.state=6
- setText(r.replace,"⊕")
- a.setTooltip(r.replace,a.uiText("tx.ocrZoom"))
- if hit.draft!=nil {prefix="OCR ▣";help=a.uiText("tx.ocrDraft")}
- if len(hit.VectorIDs)>0 && len(hit.VectorIDs)==len(hit.VectorRects) {
- r.state=5
- icon:="✎"
- if p.cursor.refining && len(p.cursor.rows)>0 && p.cursor.rows[0]==row {icon="✓"}
- setText(r.black,icon)
- a.setTooltip(r.black,a.uiText("tx.ocrRefine"))
- }
-			switch hit.VectorState {
-			case "likely":
-				prefix += " · " + a.uiText("tx.ocrPaths")
-				help = a.uiText("tx.ocrPathsHelp")
-			case "review":
-				prefix += " · " + a.uiText("tx.ocrReview")
-				help = a.uiText("tx.ocrReviewHelp")
+			tip := label
+			if r.isOCR {
+				tip += " · " + a.uiText("tx.zoomHelp")
+			} else if p.unique {
+				tip += " · " + a.uiText("tx.nextTerm")
 			}
-			label = fmt.Sprintf("%s · %d · %s", prefix, row.page.Position, hit.Text)
-			a.setTooltip(r.label, label+" · "+help)
-		} else {
-			hit := s.rows[j-len(p.ocr.rows)]
-			label = fmt.Sprintf("%d · %s", hit.page.Position, hit.page.Hits[hit.index].Text)
-			a.setTooltip(r.label, label)
+			a.setTooltip(r.label, tip)
 		}
 		setText(r.label, label)
 		invalidate(r.black)
@@ -671,7 +699,7 @@ func (p *textToolsPanel) render(a *app) {
 }
 func (a *app) textPanelCommand(id int) bool {
 	p, v := &a.textTool.tools, a.view
-	if id < txType || id > txOCRAll && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
+	if id < txType || id > txBulk && (id < txRow || id >= txRow+5*len(p.rows)) || a.detailsTab() != idTextTab {
 		return false
 	}
 	if a.busy || !v.ready() {
@@ -702,6 +730,19 @@ func (a *app) textPanelCommand(id int) bool {
 		a.panelScroll[idTextTab] = 0
 		a.layout()
 		return true
+	case txSource, txScope:
+		p.sourceKind = comboIndex(p.source)
+		p.ocr.stop()
+		p.resetSearch(a)
+		v.invalidateCanvas()
+	case txWhole:
+	case txBulk:
+		for _, e := range p.entries {
+			if e.term.marked {
+				e.term.Black = true
+				e.term.replacing = false
+			}
+		}
 	case txOCR, txOCRAll:
 		if p.mode == 2 && !p.unique && !a.inlineDirty() {
 			a.toggleOCRIndex(id == txOCRAll)
@@ -713,7 +754,7 @@ func (a *app) textPanelCommand(id int) bool {
 		}
 		p.toggleFilter()
 	case txMissing:
-		if p.mode == 2 && p.unique && p.termsReady && p.missingCount > 0 {
+		if p.mode == 2 && p.missingCount > 0 {
 			p.focusReplacement(a, p.firstMissing)
 		}
 		return true
@@ -721,6 +762,13 @@ func (a *app) textPanelCommand(id int) bool {
 		a.jumpToTermCollision()
 		return true
 	case txFind:
+		if p.ocr.done != nil {
+			p.ocr.stop()
+			p.clearOccurrence(v)
+			p.render(a)
+			a.layoutPanel()
+			return true
+		}
 		p.started = p.queryText != ""
 		p.showResults(a)
 	case txAll, txUnique:
@@ -730,7 +778,6 @@ func (a *app) textPanelCommand(id int) bool {
 		}
 		p.stop()
 		p.clearOccurrence(v)
-		p.ocr.stop()
 		p.unique = unique
 		p.offset, p.otherOffset = p.otherOffset, p.offset
 		if p.collision != nil {
@@ -739,33 +786,10 @@ func (a *app) textPanelCommand(id int) bool {
 		p.showResults(a)
 		v.invalidateCanvas()
 	case txApply:
-		if p.mode != 2 || !p.unique || !p.termsReady || p.missingCount > 0 {
-			return true
-		}
-		p.stop()
-		p.clearOccurrence(v)
-		p.clearCollision(a)
-		p.render(a)
-		a.layoutPanel()
-		var items []textTerm
-		for _, t := range p.terms {
-			if t.Black || t.replacing {
-				items = append(items, t)
-			}
-		}
-		if a.inlineDirty() {
-			notice(a.window, a.uiText("win32.swap.dirty"), 0x30)
-			return true
-		}
-		if len(items) > 0 && p.unique {
-			req := v.request("text_batch")
-			req.Terms = items
-			req.TermOrder = slices.Clone(v.order)
-			a.runDocumentDraft(req, a.uiText("tx.running"), a.textTool.report)
-		}
+		p.applyBatch(a)
 		return true
 	default:
-		i, op := (id-txRow)/4, (id-txRow)%4
+		i, op := (id-txRow)/5, (id-txRow)%5
 		j := i + p.offset
 		if p.mode == 1 && p.fonts != nil && j < len(p.fonts.Sources) {
 			source := p.fonts.Sources[j].Name
@@ -798,53 +822,18 @@ func (a *app) textPanelCommand(id int) bool {
 			}
 			return true
 		}
-		if !p.unique {
- if op==1 && p.cursor.refining && j>=0 && j<len(p.ocr.rows) && p.cursor.rows[0]==p.ocr.rows[j] {
- p.cursor.refining=false
- a.cancelCanvasSelections()
- p.render(a)
- v.invalidateCanvas()
- return true
- }
- if a.inlineDirty(){return true}
- if op==2 && j>=0 && j<len(p.ocr.rows) {
- row:=p.ocr.rows[j]
- if len(p.cursor.rows)!=1 || p.cursor.rows[0]!=row {
- p.clearOccurrence(v)
- p.cursor=termCursor{word:p.queryText,rows:[]searchRow{row}}
- }
- p.showOccurrence(a)
- hit:=row.page.Hits[row.index]
- if len(hit.Rects)>0 {p.scan(a,request{Action:"ocr_crop",View:&viewRequest{Page:row.page.Number},OCRCrop:&hit.Rects[0]})}
- return true
- }
- p.clearOccurrence(v)
- if j >= 0 && j < len(p.ocr.rows) {
-				p.cursor = termCursor{word: p.queryText, rows: []searchRow{p.ocr.rows[j]}}
-				p.showOccurrence(a)
- hit:=p.ocr.rows[j].page.Hits[p.ocr.rows[j].index]
- if len(hit.VectorIDs)>0 && len(hit.VectorIDs)==len(hit.VectorRects) {
- p.cursor.chosen=make([]bool,len(hit.VectorIDs))
- for i:=range p.cursor.chosen {p.cursor.chosen[i]=true}
- if op==1 {
- p.cursor.refining=true
- a.textCommand(idTextSelectRectangle,0)
- a.reportStatus(a.uiText("tx.ocrRefine"))
- }
- p.verifyOCR(a,false)
- }
- } else if p.matchesSearch(v) {
-				v.jumpToSearch(j - len(p.ocr.rows))
-			}
+		if j >= len(p.entries) {
 			return true
 		}
-		j = p.termIndex(j)
-		if j < 0 || j >= len(p.terms) {
+		e := p.entries[j]
+		t := e.term
+		if op == 0 || op == 4 {
+			p.openEntry(a, e, op == 4)
 			return true
 		}
-		t := &p.terms[j]
-		if op == 0 {
-			p.nextOccurrence(a, t.Word)
+		if op == 3 {
+			t.marked = !t.marked
+			p.render(a)
 			return true
 		}
 		if p.collision != nil && t.Word == p.collision.Word {
@@ -873,6 +862,9 @@ func (a *app) textPanelCommand(id int) bool {
 	return true
 }
 func (d *documentContent) recordTextChanges(req request, data *viewResponse) {
+	for _, item := range req.OCRItems {
+		d.redacted = d.redacted || item.Black
+	}
 	if len(req.TextSelection) > 0 && req.Action == "text_batch" {
 		d.redacted = true
 	}
@@ -974,11 +966,7 @@ func (a *app) jumpToTermCollision() {
 }
 
 func (p *textToolsPanel) focusReplacement(a *app, i int) {
-	if i < 0 || i >= len(p.terms) || !p.terms[i].replacing {
-		return
-	}
-	i = p.termPosition(i)
-	if i < 0 {
+	if i < 0 || i >= len(p.entries) || !p.entries[i].term.replacing {
 		return
 	}
 	p.offset = i / len(p.rows) * len(p.rows)
@@ -992,9 +980,11 @@ func (p *textToolsPanel) focusReplacement(a *app, i int) {
 
 func (p *textToolsPanel) clearOccurrence(v *documentView) {
 	if p.cursor.word != "" {
- if (p.request.OCRVerify!=nil||p.request.OCRCrop!=nil) && p.done!=nil {p.stop()}
- if p.cursor.refining {v.app.cancelCanvasSelections()}
- p.cursor = termCursor{}
+		if (p.request.OCRVerify != nil || p.request.OCRCrop != nil) && p.done != nil {
+			p.stop()
+		}
+
+		p.cursor = termCursor{}
 		v.invalidateCanvas()
 	}
 }
@@ -1030,7 +1020,7 @@ func (p *textToolsPanel) occurrenceRects(v *documentView, number int) []searchRe
 }
 
 func (p *textToolsPanel) ocrPathAreas(v *documentView, number int) ([]searchRect, bool) {
-	if p.unique || len(p.ocr.pages) == 0 || p.cursor.at >= len(p.cursor.rows) {
+	if len(p.ocr.pages) == 0 || p.cursor.at >= len(p.cursor.rows) {
 		return nil, false
 	}
 	row := p.cursor.rows[p.cursor.at]
@@ -1055,12 +1045,16 @@ func (p *textToolsPanel) occurrenceAreas(v *documentView, number int, paths bool
 	var rects []searchRect
 	boxes := page.Hits[row.index].Rects
 	if paths {
- boxes = page.Hits[row.index].VectorRects
- if len(p.cursor.chosen)==len(boxes) {
- var filtered []searchRect
- for i,on:=range p.cursor.chosen {if on {filtered=append(filtered,boxes[i])}}
- boxes=filtered
- }
+		boxes = page.Hits[row.index].VectorRects
+		if len(p.cursor.chosen) == len(boxes) {
+			var filtered []searchRect
+			for i, on := range p.cursor.chosen {
+				if on {
+					filtered = append(filtered, boxes[i])
+				}
+			}
+			boxes = filtered
+		}
 	}
 	for _, r := range boxes {
 		geometry.Bounds = r
@@ -1240,7 +1234,7 @@ func (a *app) receiveOCRIndex(serial uintptr) {
 	res := <-o.done
 	o.done = nil
 	pos := o.position
-	if v == nil || p.tab != a.activeTab || p.generation != v.generation || p.mode != 2 || p.unique || pos < 1 || pos > len(v.order) || p.order != fmt.Sprint(v.order) {
+	if v == nil || p.tab != a.activeTab || p.generation != v.generation || p.mode != 2 || pos < 1 || pos > len(v.order) || p.order != fmt.Sprint(v.order) {
 		o.stop()
 		return
 	}
@@ -1270,100 +1264,324 @@ func (a *app) receiveOCRIndex(serial uintptr) {
 }
 
 type ocrVerifyRequest struct {
- Rect searchRect `json:"rect"`
- IDs []string `json:"ids"`
- Rects []searchRect `json:"rects"`
- Text string `json:"text"`
- Manual bool `json:"manual"`
+	Rect   searchRect   `json:"rect"`
+	IDs    []string     `json:"ids"`
+	Rects  []searchRect `json:"rects"`
+	Text   string       `json:"text"`
+	Manual bool         `json:"manual"`
 }
 type ocrCheckResult struct {
- OK bool
- Message string
- Changes []searchRect
+	OK      bool
+	Message string
+	Changes []searchRect
 }
-var runOCRVerification=runOperationContext
+
+var runOCRVerification = runOperationContext
 
 func (c *termCursor) count() int {
- n:=0
- for _,on:=range c.chosen {if on {n++}}
- return n
+	n := 0
+	for _, on := range c.chosen {
+		if on {
+			n++
+		}
+	}
+	return n
 }
-func(p *textToolsPanel) matchesOCRSource(v *documentView)bool{
- if v==nil || p.mode!=2 || p.unique || p.tab!=v.app.activeTab || p.generation!=v.generation || len(p.ocr.pages)==0 || len(p.cursor.rows)!=1 || v.app.readOnly || v.app.busy || v.app.detailsTab()!=idTextTab{return false}
- path,_:=v.readSource()
- return p.path==path && p.order==fmt.Sprint(v.order) && v.sourceUnchanged()
+func (p *textToolsPanel) matchesOCRSource(v *documentView) bool {
+	if v == nil || p.mode != 2 || p.tab != v.app.activeTab || p.generation != v.generation || len(p.ocr.pages) == 0 || len(p.cursor.rows) != 1 || v.app.readOnly || v.app.busy || v.app.detailsTab() != idTextTab {
+		return false
+	}
+	path, _ := v.readSource()
+	return p.path == path && p.order == fmt.Sprint(v.order) && v.sourceUnchanged()
 }
-func(p *textToolsPanel) finishOCRCheck(a *app,r *ocrCheckResult){
- p.cursor.check=r
- p.render(a)
- a.layoutPanel()
- a.reportStatus(r.Message)
- a.view.invalidateCanvas()
+func (p *textToolsPanel) finishOCRCheck(a *app, r *ocrCheckResult) {
+	p.cursor.check = r
+	p.render(a)
+	a.layoutPanel()
+	a.reportStatus(r.Message)
+	a.view.invalidateCanvas()
 }
-func(p *textToolsPanel) verifyOCR(a *app,manual bool){
- p.stop()
- p.cursor.check=nil
- a.view.invalidateCanvas()
- if !p.matchesOCRSource(a.view){return}
- row:=p.cursor.rows[0]
- hit:=row.page.Hits[row.index]
- if len(hit.Rects)==0 || len(hit.VectorIDs)!=len(p.cursor.chosen) {return}
- body:=&ocrVerifyRequest{Rect:hit.Rects[0],Text:hit.Text,Manual:manual}
- for i,on:=range p.cursor.chosen {
- if !on {continue}
- id:=hit.VectorIDs[i]
- for j,other:=range row.page.Hits {
- if j!=row.index && slices.Contains(other.VectorIDs,id){
- p.finishOCRCheck(a,&ocrCheckResult{Message:a.uiText("tx.ocrShared")})
- return
- }
- }
- body.IDs=append(body.IDs,id)
- body.Rects=append(body.Rects,hit.VectorRects[i])
- }
- if len(body.IDs)==0 {p.finishOCRCheck(a,&ocrCheckResult{Message:a.uiText("tx.ocrNone")});return}
- p.scan(a,request{Action:"ocr_verify",View:&viewRequest{Page:row.page.Number},OCRVerify:body})
- p.render(a)
- a.layoutPanel()
+func (p *textToolsPanel) verifyOCR(a *app, manual bool) {
+	p.stop()
+	p.cursor.check = nil
+	a.view.invalidateCanvas()
+	if !p.matchesOCRSource(a.view) {
+		return
+	}
+	row := p.cursor.rows[0]
+	hit := row.page.Hits[row.index]
+	if len(hit.Rects) == 0 || len(hit.VectorIDs) != len(p.cursor.chosen) {
+		return
+	}
+	body := &ocrVerifyRequest{Rect: hit.Rects[0], Text: hit.Text, Manual: manual}
+	for i, on := range p.cursor.chosen {
+		if !on {
+			continue
+		}
+		id := hit.VectorIDs[i]
+		for j, other := range row.page.Hits {
+			if j != row.index && slices.Contains(other.VectorIDs, id) {
+				p.finishOCRCheck(a, &ocrCheckResult{Message: a.uiText("tx.ocrShared")})
+				return
+			}
+		}
+		body.IDs = append(body.IDs, id)
+		body.Rects = append(body.Rects, hit.VectorRects[i])
+	}
+	if len(body.IDs) == 0 {
+		p.finishOCRCheck(a, &ocrCheckResult{Message: a.uiText("tx.ocrNone")})
+		return
+	}
+	p.scan(a, request{Action: "ocr_verify", View: &viewRequest{Page: row.page.Number}, OCRVerify: body})
+	p.render(a)
+	a.layoutPanel()
 }
-func(v *documentView) refiningOCR()bool{
- a:=v.app
- return !v.secondary && a.mode==idTextTab && !a.readOnly && a.textTool.tools.cursor.refining && (a.textTool.mode==textRectangle || polygonSelectionMode(a.textTool.mode))
+func chooseOCRPaths(chosen []bool, boxes []searchRect, pick textSelection) bool {
+	if len(chosen) != len(boxes) {
+		return false
+	}
+	pointIndex := -1
+	if !pick.region() {
+		pointIndex = textHit(boxes, pick.point, pick.tolerance)
+		if pointIndex < 0 {
+			return false
+		}
+	}
+	any := false
+	for i, b := range boxes {
+		match := i == pointIndex
+		if pick.region() && b[2] > b[0] && b[3] > b[1] {
+			switch {
+			case pick.mode == textCrossing:
+				match = polylineTouchesRect(pick.polygon, b)
+			case pick.crossing():
+				match = polygonTouchesRect(pick.polygon, b)
+			default:
+				match = polygonContainsRect(pick.polygon, b)
+			}
+		}
+		if match {
+			any = true
+		}
+		switch pick.change {
+		case toggleSelection:
+			chosen[i] = chosen[i] != match
+		case addSelection:
+			chosen[i] = chosen[i] || match
+		case subtractSelection:
+			chosen[i] = chosen[i] && !match
+		default:
+			chosen[i] = match
+		}
+	}
+	return any || pick.change == replaceSelection
 }
-func(v *documentView) refineOCR(pick textSelection){
- p:=&v.app.textTool.tools
- if !p.matchesOCRSource(v)||pick.generation!=v.generation{return}
- row:=p.cursor.rows[0]
- if pick.source!=row.page.Number || pick.source<1 || pick.source>len(v.rotations){return}
- geom:=termCollision{Source:pick.source,Boxes:row.page.Boxes,Rotation:row.page.Rotation}
- boxes:=make([]searchRect,len(p.cursor.chosen))
- for i,r:=range row.page.Hits[row.index].VectorRects{
- geom.Bounds=r
- boxes[i],_=geom.display(v)
- }
- if chooseOCRPaths(p.cursor.chosen,boxes,pick){p.verifyOCR(v.app,true)}
+
+type panelEntry struct {
+	term   *textTerm
+	label  string
+	native int
+	ocr    []searchRow
 }
-func chooseOCRPaths(chosen []bool,boxes []searchRect,pick textSelection)bool{
- if len(chosen)!=len(boxes){return false}
- pointIndex:=-1
- if !pick.region(){pointIndex=textHit(boxes,pick.point,pick.tolerance);if pointIndex<0{return false}}
- any:=false
- for i,b:=range boxes {
- match:=i==pointIndex
- if pick.region() && b[2]>b[0] && b[3]>b[1] {
- switch {
- case pick.mode==textCrossing: match=polylineTouchesRect(pick.polygon,b)
- case pick.crossing(): match=polygonTouchesRect(pick.polygon,b)
- default: match=polygonContainsRect(pick.polygon,b)
- }
- }
- if match {any=true}
- switch pick.change {
- case toggleSelection: chosen[i]=chosen[i]!=match
- case addSelection: chosen[i]=chosen[i]||match
- case subtractSelection: chosen[i]=chosen[i]&&!match
- default:chosen[i]=match
- }
- }
- return any||pick.change==replaceSelection
+type ocrApplyItem struct {
+	ocrVerifyRequest
+	Source int         `json:"source"`
+	Draft  *searchRect `json:"draft,omitempty"`
+	Black  bool        `json:"black"`
+	Value  string      `json:"value,omitempty"`
+}
+
+func (p *textToolsPanel) searchOrder(v *documentView) []int {
+	if p.pageOnly > 0 && p.pageOnly <= len(v.order) {
+		return []int{v.order[p.pageOnly-1]}
+	}
+	return slices.Clone(v.order)
+}
+func (p *textToolsPanel) pendingTerm(key string, t textTerm) *textTerm {
+	if p.drafts == nil {
+		p.drafts = make(map[string]*textTerm)
+	}
+	if old := p.drafts[key]; old != nil {
+		return old
+	}
+	p.drafts[key] = &t
+	return &t
+}
+func (p *textToolsPanel) buildEntries(v *documentView) {
+	p.entries = p.entries[:0]
+	p.ocr.filter(p.queryText, p.started)
+	if len(p.ocr.rows) > 0 {
+		groups := map[string]int{}
+		for _, row := range p.ocr.rows {
+			if p.pageOnly > 0 && row.page.Position != p.pageOnly {
+				continue
+			}
+			hit := row.page.Hits[row.index]
+			key := fmt.Sprintf("ocr/%d/%d", row.page.Number, row.index)
+			if p.unique {
+				key = "ocr/unique/" + hit.Text
+				if at, ok := groups[key]; ok {
+					e := &p.entries[at]
+					e.ocr = append(e.ocr, row)
+					e.term.Count = len(e.ocr)
+					e.label = fmt.Sprintf("OCR · %s (%d)", hit.Text, e.term.Count)
+					continue
+				}
+				groups[key] = len(p.entries)
+			}
+			term := p.pendingTerm(key, textTerm{Word: hit.Text})
+			term.Count = 1
+			prefix := "OCR"
+			if hit.VectorState == "review" {
+				prefix += " · " + v.app.uiText("tx.ocrReview")
+			}
+			if hit.VectorState == "likely" {
+				prefix += " · " + v.app.uiText("tx.ocrPaths")
+			}
+			label := fmt.Sprintf("%s · %d · %s", prefix, row.page.Position, hit.Text)
+			if p.unique {
+				label = fmt.Sprintf("%s · %s (1)", prefix, hit.Text)
+			}
+			p.entries = append(p.entries, panelEntry{term: term, ocr: []searchRow{row}, label: label})
+		}
+	}
+	if p.sourceKind == 1 {
+		return
+	}
+	if p.unique {
+		count := len(p.terms)
+		if p.selectedOnly {
+			count = len(p.selectedIndices)
+		}
+		for i := 0; i < count; i++ {
+			t := &p.terms[p.termIndex(i)]
+			label := fmt.Sprintf("%s  (%d)", t.Word, t.Count)
+			if p.cursor.word == t.Word && len(p.cursor.rows) > 0 {
+				label = fmt.Sprintf("%s  (%d/%d)", t.Word, p.cursor.at+1, len(p.cursor.rows))
+			}
+			p.entries = append(p.entries, panelEntry{term: t, label: label, native: -1})
+		}
+	} else if p.matchesSearch(v) && v.searchIdentityCurrent() {
+		for i, row := range v.search.rows {
+			if p.pageOnly != 0 && row.page.Position != p.pageOnly {
+				continue
+			}
+			h := row.page.Hits[row.index]
+			key := fmt.Sprintf("text/%d/%d", row.page.Number, row.index)
+			t := p.pendingTerm(key, textTerm{Word: p.queryText, Source: row.page.Number, Rects: h.Rects, Count: 1})
+			p.entries = append(p.entries, panelEntry{term: t, label: fmt.Sprintf("%d · %s", row.page.Position, h.Text), native: i})
+		}
+	}
+}
+func (p *textToolsPanel) openEntry(a *app, e panelEntry, detail bool) {
+	v := a.view
+	if a.inlineDirty() {
+		return
+	}
+	if len(e.ocr) == 0 {
+		if p.unique {
+			p.nextOccurrence(a, e.term.Word)
+		} else {
+			p.clearOccurrence(v)
+			v.jumpToSearch(e.native)
+		}
+		return
+	}
+	at := 0
+	if len(p.cursor.rows) == 1 {
+		if i := slices.Index(e.ocr, p.cursor.rows[0]); i >= 0 {
+			at = i
+			if !detail {
+				at = (i + 1) % len(e.ocr)
+			}
+		}
+	}
+	row := e.ocr[at]
+	hit := &row.page.Hits[row.index]
+	if len(hit.Rects) == 0 {
+		return
+	}
+	p.clearOccurrence(v)
+	p.cursor = termCursor{word: p.queryText, rows: []searchRow{row}, chosen: slices.Clone(hit.chosen)}
+	p.showOccurrence(a)
+	if detail {
+		p.scan(a, request{Action: "ocr_crop", View: &viewRequest{Page: row.page.Number}, OCRCrop: &hit.Rects[0]})
+		return
+	}
+	if hit.draft == nil && len(hit.VectorIDs) > 0 && len(hit.VectorIDs) == len(hit.VectorRects) {
+		manual := p.cursor.chosen != nil
+		if !manual {
+			for range hit.VectorIDs {
+				p.cursor.chosen = append(p.cursor.chosen, true)
+			}
+		}
+		p.verifyOCR(a, manual)
+	}
+}
+
+func (p *textToolsPanel) applyBatch(a *app) {
+	v := a.view
+	if p.mode != 2 || p.missingCount > 0 || p.ocr.done != nil {
+		return
+	}
+	if a.inlineDirty() {
+		notice(a.window, a.uiText("win32.swap.dirty"), 0x30)
+		return
+	}
+	req := v.request("text_batch")
+	req.TermOrder = p.searchOrder(v)
+	whole := comboIndex(p.whole) == 1
+	for _, e := range p.entries {
+		t := *e.term
+		if !t.Black && !t.replacing {
+			continue
+		}
+		if len(e.ocr) == 0 {
+			t.Whole = whole
+			if t.Black && p.unique && !whole && !strings.EqualFold(t.Word, p.queryText) {
+				t.Part = p.queryText
+			}
+			req.Terms = append(req.Terms, t)
+			continue
+		}
+		for _, row := range e.ocr {
+			hit := row.page.Hits[row.index]
+			if len(hit.Rects) == 0 {
+				return
+			}
+			item := ocrApplyItem{Source: row.page.Number, Draft: hit.draft, Black: t.Black, Value: t.Value}
+			item.Text, item.Rect, item.Manual = hit.Text, hit.Rects[0], hit.chosen != nil
+			if t.Black && !whole && !strings.EqualFold(hit.Text, p.queryText) && !item.Manual && item.Draft == nil {
+				a.reportStatus(a.uiText("tx.partialOCR"))
+				return
+			}
+			if item.Draft == nil {
+				if len(hit.VectorIDs) == 0 {
+					item.Draft = &item.Rect
+				} else {
+					for i, id := range hit.VectorIDs {
+						if item.Manual && (i >= len(hit.chosen) || !hit.chosen[i]) {
+							continue
+						}
+						for j, other := range row.page.Hits {
+							if j != row.index && slices.Contains(other.VectorIDs, id) {
+								a.reportStatus(a.uiText("tx.ocrShared"))
+								return
+							}
+						}
+						item.IDs = append(item.IDs, id)
+						item.Rects = append(item.Rects, hit.VectorRects[i])
+					}
+				}
+			}
+			req.OCRItems = append(req.OCRItems, item)
+		}
+	}
+	if len(req.Terms)+len(req.OCRItems) == 0 {
+		return
+	}
+	p.stop()
+	p.clearOccurrence(v)
+	p.clearCollision(a)
+	a.runDocumentDraft(req, a.uiText("tx.running"), a.textTool.report)
 }

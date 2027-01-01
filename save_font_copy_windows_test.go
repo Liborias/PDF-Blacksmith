@@ -395,19 +395,19 @@ oldRun:=runOCRPage
             }
             a.receiveOCRIndex(p.ocr.serial)
         }
-        click(p.ocr.button)
+        a.toggleOCRIndex(false)
         receive()
         if p.total!=len(v.search.rows)+1 || len(p.ocr.rows)!=1 {t.Fatal("mixed OCR results",p.total,p.ocr.position,p.queryText)}
         click(p.rows[0].label)
         if len(p.occurrenceRects(v,v.order[v.page]))!=1 {t.Fatal("OCR highlight")}
-        click(p.ocr.button)
+        a.toggleOCRIndex(false)
         if len(p.ocr.pages)!=0 || p.total!=len(v.search.rows) || len(p.occurrenceRects(v,v.order[v.page]))!=0 {t.Fatal("disable OCR")}
-        click(p.ocr.allButton)
+        a.toggleOCRIndex(true)
         receive()
         if len(p.ocr.rows)!=1 || !strings.Contains(getText(p.status),"1/2"){t.Fatal("OCR progress",getText(p.status))}
         stale:=p.ocr.serial
-        click(p.ocr.allButton)
-        click(p.ocr.allButton)
+        a.toggleOCRIndex(true)
+        a.toggleOCRIndex(true)
         a.receiveOCRIndex(stale)
         if len(p.ocr.pages)!=0 || p.ocr.done==nil {t.Fatal("stale OCR response")}
         receive()
@@ -420,16 +420,11 @@ oldRun:=runOCRPage
         click(p.rows[0].label)
         if boxes, review := p.ocrPathAreas(v,1); review || len(boxes)!=2 || boxes[0][2]>=boxes[1][0] {t.Fatal("separate OCR paths")}
         checkResult()
-        click(p.rows[0].black)
-        if !v.refiningOCR(){t.Fatal("OCR refinement off")}
-        boxes,_:=p.ocrPathAreas(v,1)
-        if len(boxes)!=2 {t.Fatal("missing candidates")}
-        v.dispatchCanvasSelection(textSelection{source:1,generation:v.generation,point:textPoint{(boxes[0][0]+boxes[0][2])/2,(boxes[0][1]+boxes[0][3])/2},change:subtractSelection})
-        if p.cursor.count()!=1 || !p.request.OCRVerify.Manual {t.Fatal("OCR subtract")}
+        p.cursor.chosen=[]bool{false,true}
+        p.verifyOCR(a,true)
         checkResult()
-        click(p.rows[0].black)
-        if v.refiningOCR(){t.Fatal("OCR refinement still on")}
-        detail:=ocrDetailDialog{area:rect{0,0,500,200},start:textPoint{.7,.8},end:textPoint{.2,.3}}
+        if p.cursor.count()!=1 || !p.request.OCRVerify.Manual {t.Fatal("OCR manual verification")}
+                detail:=ocrDetailDialog{area:rect{0,0,500,200},start:textPoint{.7,.8},end:textPoint{.2,.3}}
         detail.commitDrag()
         if detail.draft==nil || *detail.draft!=(searchRect{.2,.3,.7,.8}) {t.Fatal("rectangle draft")}
         detail.boxes=[]searchRect{{.1,.1,.3,.8},{.6,.1,.8,.8}}
@@ -450,7 +445,7 @@ oldRun:=runOCRPage
         p.openOCRDetail(a,&ocrDetailCrop{Width:100,Height:50,Rect:searchRect{10,20,50,50},Pixels:make([]byte,20000)})
         ocrDetailProc=oldProc
         if !opened || p.cursor.count()!=1 {t.Fatal("cancel crop")}
-        click(p.ocr.allButton)
+        a.toggleOCRIndex(true)
         if boxes,_:=p.ocrPathAreas(v,1); len(boxes)!=0 {t.Fatal("stale OCR paths")}
         click(p.distinct)
 		if !p.unique || p.done != nil || !p.termsReady {
@@ -481,7 +476,8 @@ oldRun:=runOCRPage
 	if comparing!=nil || v.draft!="" || a.busy {t.Fatal("cancel must not change the document")}
 	click(a.detailButtons[txWords])
 	click(p.distinct)
-	setFocus.Call(p.query)
+ chooseCombo(p.whole,1)
+ setFocus.Call(p.query)
 	for i := 1; i <= 3; i++ {
 		sendMessage.Call(p.query, 0x102, 'A', 0)
 		focus(p.query)
@@ -505,7 +501,10 @@ oldRun:=runOCRPage
 		}
 	}
 	// Exercise both pages of the native list without adding fake terms to the PDF.
-	actual := p.terms
+	if len(p.rows)<=7 {t.Fatal("results should expand on tall panels",len(p.rows))}
+    // Simulate a smaller viewport for the fixed 7-row pagination fixture.
+    p.rows=p.pool[:7:7]
+    actual := p.terms
 	p.terms = make([]textTerm, 2*len(p.rows))
 	for i := range p.terms {
 		p.terms[i] = textTerm{Word: string(rune('A'+i)), Count: i+1}
@@ -559,7 +558,7 @@ oldRun:=runOCRPage
 	p.bar.setPosition(len(p.rows))
 	click(p.rows[1].black)
 	checkSummary([4]string{"1", "8", "2", "10"}, true)
-	click(p.filter)
+	a.textPanelCommand(txSelectedOnly)
 	if !p.selected(p.filter) || p.offset != 0 || p.rows[3].state != 0 || getText(p.rows[1].value) != "NEW" {
 		t.Fatal("expected selected terms from both pages")
 	}
@@ -571,7 +570,7 @@ oldRun:=runOCRPage
 	setText(p.rows[2].value, "DRAFT")
 	click(p.rows[2].black)
 	checkSummary([4]string{"1", "8", "2", "10"}, true)
-	click(p.filter)
+	a.textPanelCommand(txSelectedOnly)
 	if p.selectedOnly || p.offset != len(p.rows) || getText(p.rows[0].value) != "EDIT" ||
 		p.terms[2].Value != "KEEP" || p.terms[8].Value != "DRAFT" || !p.terms[8].Black {
 		t.Fatal("filtered edits or original page lost", p.terms)
@@ -579,7 +578,7 @@ oldRun:=runOCRPage
 	p.bar.setPosition(0)
 	click(p.rows[0].black)
 	checkSummary([4]string{"1", "8", "1", "9"}, true)
-	click(p.filter)
+	a.textPanelCommand(txSelectedOnly)
 	click(p.rows[0].replace)
 	if !p.selectedOnly || p.rows[0].state != 2 || p.termIndex(0) != 8 {
 		t.Fatal("filtered list did not compact")
@@ -593,7 +592,7 @@ oldRun:=runOCRPage
 	}
 	p.render(a)
 	a.layoutPanel()
-	click(p.filter)
+	a.textPanelCommand(txSelectedOnly)
 	p.bar.setPosition(len(p.rows))
 	if p.termIndex(p.offset+6) != 8 || p.offset != 1 {
 		t.Fatal("second filtered page")
@@ -602,8 +601,9 @@ oldRun:=runOCRPage
 	if p.offset != 0 || !p.selectedOnly || p.terms[8].Black || !p.terms[7].Black {
 		t.Fatal("removing final page should reveal preceding page")
 	}
-	click(p.filter)
-	p.terms = actual
+	a.textPanelCommand(txSelectedOnly)
+	p.rows=p.pool[:7]
+ p.terms = actual
 	p.render(a)
 	a.layoutPanel()
 	checkSummary([4]string{"0", "0", "0", "0"}, false)
@@ -643,7 +643,7 @@ oldRun:=runOCRPage
 	click(p.rows[0].black)
     click(p.rows[1].replace)
     setText(p.rows[1].value,"AAAAAAAA")
-	click(p.filter)
+	a.textPanelCommand(txSelectedOnly)
 	click(p.rows[0].label)
 	waitTerms("AA")
 	first := p.occurrenceRects(v, 1)
