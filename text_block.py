@@ -565,6 +565,17 @@ def strip_selection(document, page, selected, *, recover=False, palette=None, em
             if recover and any(i not in chosen and raw in raw_glyphs
                                for i,raw in enumerate(run["glyph_indices"])):
                 raise TextError("Vyberte celou ligaturu.")
+            if (recover and code_size(source) == 2 and style[1] > 0 and
+                    source.DescendantFonts[0].get("/PBBaseCMap") is True):
+                # PDFium places these CID glyphs using integer W entries. Keep
+                # fractional Tc separate when compensating the removed glyphs.
+                from text_edit import source_widths
+                chunks = (bytes(chunk) for chunk in show_items(operators[index-1]) if isinstance(chunk, pdf.String))
+                codes = [int.from_bytes(chunk[i:i+2], "big") for chunk in chunks for i in range(0, len(chunk), 2)]
+                if len(codes) != len(advances):
+                    raise TextError("Nelze ověřit šířky vybraných znaků.")
+                widths = source_widths(source, 2, set(codes))
+                advances = [int(widths[code]) + 1000*style[2]/style[1] for code in codes]
             replacements[token] = remove_glyphs(operators[index-1], code_size(style[0]), advances, raw_glyphs)
         elif independent and len(chosen) == count:
             replacements[token] = instruction("TJ", pdf.Array())
