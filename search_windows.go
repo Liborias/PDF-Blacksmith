@@ -757,6 +757,9 @@ var alphaBlend = syscall.NewLazyDLL("msimg32.dll").NewProc("AlphaBlend")
 func (v *documentView) paintSearchHighlights(dc uintptr, number int, bounds rect) {
  if !v.secondary {
     p:=&v.app.textTool.tools
+    if rects := p.markRects(v, number); len(rects) > 0 {
+        paintTextSelectionTint(dc, bounds, rects, [2]float64{1,1})
+    }
     if rects := p.occurrenceRects(v, number); len(rects) > 0 {
         paintTextSelectionTint(dc, bounds, rects, [2]float64{1,1})
     }

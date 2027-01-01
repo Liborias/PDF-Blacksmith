@@ -338,6 +338,8 @@ var win32Translations = map[uiMessage]uiTranslation{
 	"win32.redact.save": {Czech:"Uložit znečitelněnou kopii…",English:"Save redacted copy…"},
 	"win32.redact.again": {Czech:"Na straně %d zůstane další výskyt textu nebo jeho části. Odstraní se jen výběr.",English:"Another occurrence of the text or part of it remains on page %d. Only the selection will be removed."},
 	    "tx.type": {Czech:"Typografie",English:"Typography"},
+    "tx.embedded": {Czech:"Vložená písma",English:"Embedded fonts"},
+    "tx.markFont": {Czech:"Zvýraznit nebo skrýt text s tímto písmem",English:"Highlight or hide text using this font"},
     "tx.font": {Czech:"Náhrada fontu",English:"Replace font"},
     "tx.words": {Czech:"Náhrada textu",English:"Replace text"},
     "tx.erase": {Czech:"Znečitelnit výběr",English:"Redact selection"},

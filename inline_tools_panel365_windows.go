@@ -17,8 +17,6 @@ const (
 	txAll
 	txUnique
 	txApply
-	txPrev
-	txNext
 	txCollision
 	txMissing
 	txSelectedOnly
@@ -58,30 +56,35 @@ type termCursor struct {
 }
 
 type textToolsPanel struct {
-	cursor                                                       termCursor
-	filter                                                       uintptr
-	selectedOnly                                                 bool
-	unfilteredOffset                                             int
-	selectedIndices                                              []int
-	missing                                                      uintptr
-	missingCount, firstMissing                                   int
-	summaryLabels, summaryCounts                                 [4]uintptr
-	collision                                                    *termCollision
-	jump                                                         uintptr
-	mode, offset, otherOffset                                    int
-	started, termsReady                                          bool
-	unique, setting                                              bool
-	erase, query, find, all, distinct, apply, prev, next, status uintptr
-	rows                                                         [7]textToolsRow
-	terms                                                        []textTerm
-	fonts                                                        *fontSwapReport
-	tab                                                          *documentTab
-	generation                                                   int
-	path, queryText, order                                       string
-	cancel                                                       context.CancelFunc
-	serial                                                       uintptr
-	done                                                         chan response
-	request                                                      request
+	bar                                              *panelScrollbar
+	total                                            int
+	heading                                          uintptr
+	marked                                           string
+	marks                                            map[int]searchPage
+	cursor                                           termCursor
+	filter                                           uintptr
+	selectedOnly                                     bool
+	unfilteredOffset                                 int
+	selectedIndices                                  []int
+	missing                                          uintptr
+	missingCount, firstMissing                       int
+	summaryLabels, summaryCounts                     [4]uintptr
+	collision                                        *termCollision
+	jump                                             uintptr
+	mode, offset, otherOffset                        int
+	started, termsReady                              bool
+	unique, setting                                  bool
+	erase, query, find, all, distinct, apply, status uintptr
+	rows                                             [7]textToolsRow
+	terms                                            []textTerm
+	fonts                                            *fontSwapReport
+	tab                                              *documentTab
+	generation                                       int
+	path, queryText, order                           string
+	cancel                                           context.CancelFunc
+	serial                                           uintptr
+	done                                             chan response
+	request                                          request
 }
 
 func (p *textToolsPanel) build(a *app) {
@@ -115,11 +118,36 @@ func (p *textToolsPanel) build(a *app) {
 		p.summaryCounts[i] = a.label("0", 146+78*(i%2), 760+26*(i/2), 76, false)
 	}
 	p.missing = a.button("", txMissing, 16, 856, 298, 0)
-	p.prev = a.button("‹", txPrev, 16, 818, 46, 0)
-	p.next = a.button("›", txNext, 268, 818, 46, 0)
-	p.apply = a.uiButton("tx.apply", txApply, 68, 818, 194, 0)
+	p.heading = a.uiLabel("tx.embedded", 16, 16, 298, true)
+	p.bar = a.addPanelScrollbar(a.sidebar, func(pos int) {
+		if a.busy || p.mode == 0 || a.detailsTab() != idTextTab {
+			return
+		}
+		if focus, _, _ := user32.NewProc("GetFocus").Call(); p.listControl(focus) {
+			setFocus.Call(a.sidebar)
+		}
+		p.offset = pos
+		p.render(a)
+		a.layoutPanel()
+	})
+	p.apply = a.uiButton("tx.apply", txApply, 16, 818, 298, 0)
+}
+func (p *textToolsPanel) listControl(h uintptr) bool {
+	for _, r := range p.rows {
+		if h != 0 && (h == r.label || h == r.restore || h == r.value || h == r.black || h == r.replace) {
+			return true
+		}
+	}
+	return false
 }
 func (p *textToolsPanel) selected(h uintptr) bool {
+	if p.mode == 1 && p.fonts != nil && h != 0 {
+		for i, r := range p.rows {
+			if h == r.black && p.offset+i < len(p.fonts.Sources) {
+				return p.marked == p.fonts.Sources[p.offset+i].Name
+			}
+		}
+	}
 	if h == 0 || p.mode != 2 {
 		return false
 	}
@@ -154,8 +182,8 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 		return p.mode == 2 && p.unique && p.collision != nil
 	case p.status:
 		return p.mode != 0 && (!p.unique || p.collision == nil)
-	case p.prev, p.next:
-		return p.mode != 0 && (p.offset > 0 || p.rows[len(p.rows)-1].state != 0)
+	case p.heading:
+		return p.mode == 1
 	case p.missing:
 		return p.mode == 2 && p.unique && p.missingCount > 0
 	case p.filter, p.apply:
@@ -170,7 +198,9 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 			return p.mode != 0 && r.state != 0
 		case r.restore:
 			return p.mode == 1 && r.state == 4
-		case r.black, r.replace:
+		case r.black:
+			return (p.mode == 1 || p.mode == 2 && p.unique) && r.state != 0
+		case r.replace:
 			return p.mode == 2 && p.unique && r.state != 0
 		case r.value:
 			return p.mode == 2 && p.unique && r.state == 3
@@ -205,6 +235,7 @@ func (a *app) syncTextPanel(active int) {
 	p.tab, p.generation, p.path, p.order = a.activeTab, v.generation, path, order
 	p.collision = nil
 	p.terms, p.fonts, p.offset = nil, nil, 0
+	p.marked, p.marks = "", nil
 	if p.mode == 1 {
 		p.scan(a, request{Action: "font_replacement_check", SwapOrder: slices.Clone(v.order)})
 	} else {
@@ -250,7 +281,24 @@ func (a *app) receiveTextPanel(serial uintptr) {
 		a.reportStatus(res.Message)
 		return
 	}
-	if req.TermWord != "" {
+	if req.FontMark != "" {
+		if p.mode != 1 || !slices.Equal(req.TermOrder, a.view.order) || !a.view.sourceUnchanged() {
+			return
+		}
+		p.marks = make(map[int]searchPage)
+		for _, page := range res.View.TermPages {
+			p.marks[page.Number] = page
+		}
+		if len(p.marks) > 0 {
+			p.marked = req.FontMark
+			if _, ok := p.marks[a.view.order[a.view.page]]; !ok {
+				a.view.gotoPage(res.View.TermPages[0].Position-1, false)
+			}
+		} else {
+			a.reportStatus(a.uiText("tx.empty"))
+		}
+		a.view.invalidateCanvas()
+	} else if req.TermWord != "" {
 		if !p.unique || p.mode != 2 || !slices.Equal(req.TermOrder, a.view.order) || !a.view.sourceUnchanged() {
 			return
 		}
@@ -472,9 +520,8 @@ func (p *textToolsPanel) render(a *app) {
 	} else if p.matchesSearch(a.view) && a.view.searchIdentityCurrent() {
 		count = len(s.rows)
 	}
-	if p.offset >= count {
-		p.offset = 0
-	}
+	p.total = count
+	p.offset = max(0, min(p.offset, count-len(p.rows)))
 	if p.done == nil {
 		msg := a.uiText("tx.empty")
 		if count > 0 {
@@ -494,6 +541,8 @@ func (p *textToolsPanel) render(a *app) {
 		r.state = 1
 		label := ""
 		if p.mode == 1 {
+			setText(r.black, "◉")
+			a.setTooltip(r.black, a.uiText("tx.markFont"))
 			f := p.fonts.Sources[j]
 			label = f.Name
 			a.setTooltip(r.label, f.Name+" · "+f.summary(a.uiLocale))
@@ -506,6 +555,8 @@ func (p *textToolsPanel) render(a *app) {
 				}
 			}
 		} else if p.unique {
+			setText(r.black, "█")
+			a.setTooltip(r.black, a.uiText("tx.black"))
 			t := p.terms[p.termIndex(j)]
 			label = fmt.Sprintf("%s  (%d)", t.Word, t.Count)
 			if p.cursor.word == t.Word && len(p.cursor.rows) > 0 {
@@ -529,8 +580,6 @@ func (p *textToolsPanel) render(a *app) {
 		invalidate(r.black)
 		invalidate(r.replace)
 	}
-	setEnabled(p.prev, p.offset > 0)
-	setEnabled(p.next, p.offset+len(p.rows) < count)
 	p.enableApply(a)
 	invalidate(p.all)
 	invalidate(p.distinct)
@@ -560,6 +609,8 @@ func (a *app) textPanelCommand(id int) bool {
 		p.stop()
 		p.clearOccurrence(v)
 		p.clearCollision(a)
+		p.marked, p.marks = "", nil
+		v.invalidateCanvas()
 		p.mode = id - txType
 		p.path = ""
 		a.panelScroll[idTextTab] = 0
@@ -595,10 +646,6 @@ func (a *app) textPanelCommand(id int) bool {
 		}
 		p.showResults(a)
 		v.invalidateCanvas()
-	case txPrev:
-		p.offset = max(0, p.offset-len(p.rows))
-	case txNext:
-		p.offset += len(p.rows)
 	case txApply:
 		if p.mode != 2 || !p.unique || !p.termsReady || p.missingCount > 0 {
 			return true
@@ -634,6 +681,17 @@ func (a *app) textPanelCommand(id int) bool {
 				notice(a.window, a.uiText("win32.swap.dirty"), 0x30)
 				return true
 			}
+			if op == 1 {
+				same := p.marked == source || p.done != nil && p.request.FontMark == source
+				p.stop()
+				p.marks, p.marked = nil, ""
+				v.invalidateCanvas()
+				if !same {
+					p.scan(a, request{Action: "text_terms", FontMark: source, TermOrder: slices.Clone(v.order)})
+				}
+				p.render(a)
+				return true
+			}
 			if op == 3 {
 				for _, f := range v.fontHistory {
 					if f.current == source {
@@ -644,11 +702,7 @@ func (a *app) textPanelCommand(id int) bool {
 					}
 				}
 			} else {
-				priority := "width"
-				if c := a.choices[a.textTool.swapPriority]; c != nil && c.index >= 0 && c.index < 3 {
-					priority = []string{"width", "height", "exact"}[c.index]
-				}
-				p.scan(a, request{Action: "font_replacement_check", SwapSource: source, SwapPriority: priority, SwapOrder: slices.Clone(v.order)})
+				p.scan(a, request{Action: "font_replacement_check", SwapSource: source, SwapPriority: "width", SwapOrder: slices.Clone(v.order)})
 			}
 			return true
 		}
@@ -879,4 +933,25 @@ func (p *textToolsPanel) showOccurrence(a *app) {
 	v.invalidateCanvas()
 	p.render(a)
 	a.layoutPanel()
+}
+
+func (p *textToolsPanel) markRects(v *documentView, number int) []searchRect {
+	if p.mode != 1 || p.marked == "" || p.tab != v.app.activeTab || p.generation != v.generation || v.app.detailsTab() != idTextTab || number < 1 || number > len(v.rotations) {
+		return nil
+	}
+	page, ok := p.marks[number]
+	if !ok {
+		return nil
+	}
+	geometry := termCollision{Source: number, Rotation: page.Rotation, Boxes: page.Boxes}
+	var rects []searchRect
+	for _, hit := range page.Hits {
+		for _, r := range hit.Rects {
+			geometry.Bounds = r
+			if area, ok := geometry.display(v); ok {
+				rects = append(rects, area)
+			}
+		}
+	}
+	return rects
 }

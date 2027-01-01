@@ -390,6 +390,9 @@ func (a *app) wheelSettings(location uintptr, delta int, ctrl bool) bool {
 	if bar != nil && bar != a.sideScroll && delta != 0 && bar.setPosition(bar.position-rows) {
 		return true
 	}
+	if t:=&a.textTool.tools; a.detailsTab()==idTextTab && t.mode!=0 && t.bar!=nil && t.listControl(hover) && t.bar.setPosition(t.offset-rows) {
+		return true
+	}
 	a.sideScroll.setPosition(a.sideScroll.position - delta*62/120)
 	return true
 }

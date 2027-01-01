@@ -615,16 +615,23 @@ func contextActionItem(item panelItem, handles []uintptr, mask uint8, start, ste
 func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) {
 	if tab==idTextTab {
 		p:=&a.textTool
-        if item.handle==p.swapPriority {item.y=16;return item,p.tools.mode==1}
+        if item.handle==p.swapPriority {return item,false}
         if !p.tools.visible(item,p.report) {return item,false}
-		if p.tools.mode == 2 && p.tools.unique {
-			if item.handle == p.tools.find {
-				item.width = 146
-			}
-			for _, r := range p.tools.rows {
-				if item.handle == r.label {
-					item.width = 220
+		t := &p.tools
+		if t.mode == 2 && t.unique && item.handle == t.find { item.width = 146 }
+		if t.mode == 1 && item.handle == t.status { item.y = 48 }
+		if t.listControl(item.handle) {
+			if t.mode == 1 { item.y -= 120 }
+			for _, row := range t.rows {
+				switch item.handle {
+				case row.label:
+					if t.mode == 1 { item.width = 258 } else if t.unique { item.width = 220 }
+				case row.black:
+					if t.mode == 1 { item.x = 280 }
 				}
+			}
+			if t.total > len(t.rows) {
+				if item.width > 40 { item.width -= 18 } else { item.x -= 18 }
 			}
 		}
 		if item.handle==a.propertyIconHelpLabel(p.copy) {return item,p.actionMask!=0}
@@ -772,6 +779,15 @@ func (a *app) layoutPanel() {
 	getClientRect.Call(a.sidebar, uintptr(unsafe.Pointer(&inner)))
 	place(a.sideScroll.handle, int(inner.right)-a.scale(18), 0, a.scale(14), int(inner.bottom))
 	a.sideScroll.update(height, available, offset, true)
+	if t:=&a.textTool.tools; t.bar!=nil {
+		y, bottom := placed[t.rows[0].label].y, 0
+		for h, row := range placed {
+			if t.listControl(h) { bottom = max(bottom, row.y+row.height) }
+		}
+		pos:=a.scaleSettingsItem(panelItem{x:300,width:14})
+		moveWindow.Call(t.bar.handle,uintptr(pos.x),uintptr(a.scale(y-offset)),uintptr(pos.width),uintptr(a.scale(max(1,bottom-y))),0)
+		t.bar.update(t.total,len(t.rows),t.offset,active==idTextTab && t.mode!=0)
+	}
 	for _, controls := range a.panelItems {
 		for _, control := range controls {
 			item, show := placed[control.handle]
@@ -1007,6 +1023,7 @@ func (a *app) clearDocumentControls() {
  p:=&a.textTool.tools
  p.stop()
  p.cursor=termCursor{}
+ p.marked,p.marks="",nil
  p.path,p.tab,p.terms,p.fonts,p.request="",nil,nil,nil,request{}
  p.collision=nil
  p.setting=true

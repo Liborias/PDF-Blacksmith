@@ -383,14 +383,14 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	}
 	// Exercise both pages of the native list without adding fake terms to the PDF.
 	actual := p.terms
-	p.terms = make([]textTerm, len(p.rows)+2)
+	p.terms = make([]textTerm, 2*len(p.rows))
 	for i := range p.terms {
 		p.terms[i] = textTerm{Word: string(rune('A'+i)), Count: i+1}
 	}
 	p.render(a)
 	a.layoutPanel()
 	click(p.rows[0].black)
-	click(p.next)
+	p.bar.setPosition(len(p.rows))
 	click(p.rows[0].replace)
 	checkSummary([4]string{"1", "8", "1", "1"}, false)
 	checkMissing := func(n int, suffix string) {
@@ -407,9 +407,9 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	}
 	setText(p.rows[0].value, "   ")
 	checkMissing(1, "(1)")
-	click(p.prev)
+	p.bar.setPosition(0)
 	click(p.rows[2].replace)
-	click(p.next)
+	p.bar.setPosition(len(p.rows))
 	checkMissing(2, "(2)")
 	click(p.missing)
 	focus(p.rows[2].value)
@@ -431,9 +431,9 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 		t.Fatal("whitespace not selected")
 	}
 	checkMissing(0, "")
-	click(p.prev)
+	p.bar.setPosition(0)
 	click(p.rows[2].replace)
-	click(p.next)
+	p.bar.setPosition(len(p.rows))
 	click(p.rows[1].black)
 	checkSummary([4]string{"1", "8", "2", "10"}, true)
 	click(p.filter)
@@ -453,7 +453,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 		p.terms[2].Value != "KEEP" || p.terms[8].Value != "DRAFT" || !p.terms[8].Black {
 		t.Fatal("filtered edits or original page lost", p.terms)
 	}
-	click(p.prev)
+	p.bar.setPosition(0)
 	click(p.rows[0].black)
 	checkSummary([4]string{"1", "8", "1", "9"}, true)
 	click(p.filter)
@@ -465,17 +465,17 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 	if p.selectedOnly || p.rows[0].state != 1 || p.terms[7].Value != "EDIT" {
 		t.Fatal("expected unfiltered list after clearing last choice")
 	}
-	for i := 1; i < len(p.terms); i++ {
+	for i := 1; i <= 8; i++ {
 		p.terms[i].Black = true
 	}
 	p.render(a)
 	a.layoutPanel()
 	click(p.filter)
-	click(p.next)
-	if p.termIndex(p.offset) != 8 || p.rows[1].state != 0 {
+	p.bar.setPosition(len(p.rows))
+	if p.termIndex(p.offset+6) != 8 || p.offset != 1 {
 		t.Fatal("second filtered page")
 	}
-	click(p.rows[0].black)
+	click(p.rows[6].black)
 	if p.offset != 0 || !p.selectedOnly || p.terms[8].Black || !p.terms[7].Black {
 		t.Fatal("removing final page should reveal preceding page")
 	}

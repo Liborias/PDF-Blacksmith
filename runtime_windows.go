@@ -39,6 +39,7 @@ type request struct {
 	SwapPriority string `json:"swap_priority,omitempty"`
 	SwapTarget string `json:"swap_target,omitempty"`
 	Terms []textTerm `json:"terms,omitempty"`
+ FontMark string `json:"font_mark,omitempty"`
  TermWord string `json:"term_word,omitempty"`
  TermQuery string `json:"term_query,omitempty"`
  TermOrder []int `json:"term_order,omitempty"`

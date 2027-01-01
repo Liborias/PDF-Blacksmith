@@ -884,8 +884,12 @@ def _check_font_graph(obj, seen, key="", depth=0):
     if obj.get("/Subtype") == pdf.Name.Type3:
         raise TextError("Písmo Type 3 obsahuje kreslicí příkazy.")
     for name, value in obj.items():
+        # Our embedded TrueType fallback records this one boolean on the CID face.
+        if (name == "/PBBaseCMap" and value is True and key == "/DescendantFonts"
+                and obj.get("/Subtype") == pdf.Name.CIDFontType2):
+            continue
         if name[1:] not in _FONT_KEYS:
-            raise TextError("Nepodporovaná data písma.")
+            raise TextError("Znečitelnění zastaveno. Písmo obsahuje údaj, který nelze bezpečně přenést.")
         _check_font_graph(value, seen, name, depth+1)
 
 
@@ -1532,6 +1536,40 @@ def _recover_advances(run, source):
 _TERM_PATTERN = re.compile(r"\w+(?:[-'’]\w+)*")
 
 
+def _font_pages(document, doc, order, name):
+    """Match the same subset-stripped PDF names as the embedded face inventory."""
+    from contextlib import closing
+    from ctypes import byref, c_int, create_string_buffer
+    from pypdfium2 import raw
+    buffer, flags = create_string_buffer(1024), c_int()
+    result = []
+    for position, number in enumerate(order, 1):
+        with closing(doc[number-1]) as page, closing(page.get_textpage()) as text:
+            start, rects = None, []
+            count = text.count_chars()
+            for i in range(count+1):
+                matches = False
+                if i < count and not raw.FPDFText_IsGenerated(text, i):
+                    length = raw.FPDFText_GetFontInfo(text, i, buffer, len(buffer), byref(flags))
+                    if 0 < length <= len(buffer):
+                        matches = re.sub(r"^[A-Z]{6}\+", "", buffer.value.decode("utf8", "replace")) == name
+                if matches and start is None:
+                    start = i
+                elif not matches and start is not None:
+                    for j in range(text.count_rects(start, i-start)):
+                        bounds = text.get_rect(j)
+                        if all(map(isfinite, bounds)):
+                            rects.append(bounds)
+                    start = None
+            if rects:
+                source = document.pages[number-1]
+                result.append(dict(number=number, position=position, hits=[dict(rects=rects)],
+                                   rotation=int(source.obj.get("/Rotate", 0)) % 360,
+                                   boxes={key: list(map(float, getattr(source, key+"box")))
+                                          for key in ("media", "crop", "trim", "bleed")}))
+    return result
+
+
 def _term_pages(document, doc, order, word):
     """Locate only the exact token, preserving PDFium character indices."""
     import pypdfium2 as pdfium
@@ -1709,6 +1747,8 @@ def text_batch(document, data, request, pending=None):
         raise TextError("Neplatné pořadí stran.")
     if pending is None:
         with closing(pdfium.PdfDocument(data, password=request.get("pdf_password") or None)) as doc:
+            if request.get("font_mark"):
+                return _font_pages(document, doc, order, request["font_mark"])
             if request.get("term_word"):
                 return _term_pages(document, doc, order, request["term_word"])
             query = request["term_query"].strip().casefold()

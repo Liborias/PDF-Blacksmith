@@ -264,6 +264,39 @@ class SaveFontPlan(TestCase):
                 self.assertEqual(float(page.Resources.Font.F.Widths[0]),500)
                 self.assertNotIn(b"Tz",page.Contents.read_bytes())
 
+    def test_replaced_cid_redaction(self):
+        from text_block import _check_font_graph
+        from text_edit import describe_text, TextError
+        self.fixture(cid=True)
+        self.add(style="Regular")
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            doc.pages[0].Contents = doc.make_stream(b"BT /F 12 Tf 40 700 Td <0002> Tj 0 -36 Td <0002> Tj ET")
+            doc.save(self.path)
+        req = dict(input=str(self.path), action="font_replacement_check",
+                   swap_order=[1], swap_priority="width", swap_source="Demo-Bold")
+        req["swap_target"] = dispatch(req)["swap"]["targets"][0]["key"]
+        plan = dispatch(req)["swap"]["plan_id"]
+        swapped = self.path.with_name("swapped.pdf")
+        dispatch(dict(req, action="text_edit", page_local=True, output=str(swapped),
+                      swap_plan_id=plan, adjust=dict(auto=False, tracking=0, fit=False)))
+        with pdf.open(swapped) as doc:
+            font = doc.pages[0].Resources.Font.F
+            face = font.DescendantFonts[0]
+            self.assertIs(face.PBBaseCMap, True)
+            token = describe_text(doc.pages[0])["objects"][0]["block_token"]
+            _check_font_graph(font, set())
+            face.PBBaseCMap = pdf.String("private")
+            with self.assertRaises(TextError):
+                _check_font_graph(font, set())
+        marks = dispatch(dict(input=str(swapped), action="text_terms", font_mark="Demo-Regular"))["term_pages"]
+        self.assertEqual(len(marks), 1)
+        self.assertEqual(len(marks[0]["hits"][0]["rects"]), 2)
+        out = self.path.with_name("clean.pdf")
+        dispatch(dict(input=str(swapped), action="text_batch", page_local=True, view=dict(page=1),
+                      text_selection=[dict(token=token, glyphs=[0])], output=str(out)))
+        self.assertEqual(dispatch(dict(input=str(out), action="text_terms", term_query="A"))["terms"],
+                         [dict(word="A", count=1)])
+
     def test_redaction_preview(self):
         from base64 import b64decode
         from text_edit import describe_text
