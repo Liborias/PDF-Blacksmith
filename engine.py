@@ -2329,7 +2329,7 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
                                     first = text_batch(doc, data, request, intermediate)
                                     staged = intermediate.read_bytes()
                                     with open_pdf(BytesIO(staged), "") as mixed:
-                                        second = apply_ocr_items(mixed, staged, request["ocr_items"], pending)
+                                        second = apply_ocr_items(mixed, staged, request["ocr_items"], pending, before_text=data)
                                     changed = sorted(set(first) | set(second))
                             else:
                                 changed = apply_ocr_items(doc, data, request["ocr_items"], pending)

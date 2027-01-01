@@ -595,6 +595,60 @@ class SaveFontPlan(TestCase):
                 self.assertEqual(obj["text"],"A"*32)
                 self.assertTrue(obj["editable"] and obj["block_token"])
 
+    def test_same_page_native_paths_and_scan(self):
+        from text_edit import describe_text
+        with pdf.open(self.path,allow_overwriting_input=True) as doc:
+            p=doc.pages[0]
+            samples=bytearray([255])*30000
+            samples[125*200+20:125*200+27]=bytes([40])*7
+            p.Resources.XObject=pdf.Dictionary(Im=doc.make_stream(bytes(samples), Type=pdf.Name.XObject,Subtype=pdf.Name.Image,
+                Width=200,Height=150,ColorSpace=pdf.Name.DeviceGray,BitsPerComponent=8))
+            p.Contents=doc.make_stream(b"BT /F 12 Tf 72 720 Td (AAA) Tj ET "
+                b"10 20 m 14 20 l 12 30 l h f 16 20 4 10 re f 30 20 4 10 re f "
+                b"q 200 0 0 150 100 0 cm /Im Do Q")
+            doc.save(self.path)
+        before=self.path.read_bytes()
+        output=self.path.with_name("mixed.pdf")
+        req=dict(input=str(self.path),action="text_batch",page_local=True,view=dict(page=1),output=str(output),term_order=[1])
+        native=dict(word="AAA",count=1,value="AA",source=1,rects=[[72,718,90,732]])
+        vector=dict(source=1,rect=[10,20,20,30],ids=["1","2"],rects=[[10,20,14,30],[16,20,20,30]],text="AB",value="AA")
+        scan=dict(source=1,rect=[110,20,140,30],draft=[110,20,140,30],text="AB",value="AA")
+        fonts=self.path.parent/"text-fonts"
+        fonts.mkdir()
+        (fonts/"LiberationSans-Regular.ttf").write_bytes(program(style="Regular"))
+        with patch("ocr.__file__",str(self.path.parent/"ocr.py")):
+            with self.assertRaises(UserError):
+                dispatch(dict(req,terms=[native],ocr_items=[vector,dict(scan,draft=[110,70,120,80])]))
+            self.assertFalse(output.exists())
+            self.assertEqual(self.path.read_bytes(),before)
+            # IDs valid only after the preceding text object is removed must
+            # never be accepted as the user's original selection.
+            with self.assertRaises(UserError):
+                dispatch(dict(req,terms=[dict(native,black=True,value="")],
+                              ocr_items=[dict(vector,ids=["0","1"]),scan]))
+            self.assertFalse(output.exists())
+            erased=self.path.with_name("erased.pdf")
+            dispatch(dict(req,output=str(erased),terms=[dict(native,black=True,value="")],
+                          ocr_items=[dict(item,black=True,value="") for item in (vector,scan)]))
+            with pdf.open(erased) as doc:
+                page=doc.pages[0]
+                self.assertFalse(describe_text(page)["objects"])
+                self.assertEqual(page.Resources.XObject.Im.read_bytes().count(bytes([0])),300)
+                self.assertIn(b"30 20 4 10 re",pdf.unparse_content_stream(pdf.parse_content_stream(page)))
+            dispatch(dict(req,terms=[native],ocr_items=[vector,scan]))
+        with pdf.open(output) as doc:
+            page=doc.pages[0]
+            runs=describe_text(page)["objects"]
+            self.assertEqual([o["text"] for o in runs],["AA"]*3)
+            self.assertTrue(all(o["editable"] and o["block_token"] for o in runs))
+            self.assertEqual(page.Resources.XObject.Im.read_bytes(),bytes([255])*30000)
+            self.assertIn(b"30 20 4 10 re",pdf.unparse_content_stream(pdf.parse_content_stream(page)))
+        second=self.path.with_name("again.pdf")
+        dispatch(dict(req,input=str(output),output=str(second),terms=[dict(word="AA",count=3,value="A")]))
+        with pdf.open(second) as doc:
+            self.assertEqual([o["text"] for o in describe_text(doc.pages[0])["objects"]],["A"]*3)
+        self.assertEqual(self.path.read_bytes(),before)
+
     def test_scoped_word_actions(self):
         from text_edit import describe_text
         with pdf.open(self.path, allow_overwriting_input=True) as doc:

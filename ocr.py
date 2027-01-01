@@ -607,7 +607,28 @@ def _ocr_live_text(document, page, box, value):
                pikepdf.unparse_content_stream([show]) + b" ET Q\n"
 
 
-def _ocr_batch(document, data, items, pending):
+def _reindex_paths(before, after, jobs):
+    """Native edits can remove text objects. Original paths retain their order.
+    Native blackout markers are appended after all original paints.
+    """
+    def paths(page):
+        return [(str(i), tuple(obj.get_bounds())) for i, obj in enumerate(page.get_objects(max_depth=1))
+                if obj.type == pdfium.raw.FPDF_PAGEOBJ_PATH]
+
+    old, new = paths(before), paths(after)
+    if len(new) < len(old) or any(a[1] != b[1] for a, b in zip(old, new)):
+        raise OCRError("Po úpravě textu se změnila geometrie křivek.")
+    keys = {a[0]: b[0] for a, b in zip(old, new)}
+    result = []
+    for item in jobs:
+        if item.get("draft") is None:
+            _verify_selection(before, item)
+            item = dict(item, ids=[keys[key] for key in item["ids"]])
+        result.append(item)
+    return result
+
+
+def _ocr_batch(document, data, items, pending, prior):
     from text_block import _project_bands, _redaction_pixels
 
     if not isinstance(items, list) or not 1 <= len(items) <= 128:
@@ -627,6 +648,9 @@ def _ocr_batch(document, data, items, pending):
             operators = list(pikepdf.parse_content_stream(page))
             ids, masks, overlays = set(), [], []
             with closing(original[n-1]) as native:
+                if prior is not None and any(item.get("draft") is None for item in jobs):
+                    with closing(prior[n-1]) as before:
+                        jobs = _reindex_paths(before, native, jobs)
                 for item in jobs:
                     black = item.get("black", False)
                     if type(black) is not bool:
@@ -686,10 +710,13 @@ def _ocr_batch(document, data, items, pending):
     return sorted(grouped)
 
 
-def apply_ocr_items(document, data, items, pending):
+def apply_ocr_items(document, data, items, pending, *, before_text=None):
     """Write only to the engine's unpublished transaction target."""
     try:
-        return _ocr_batch(document, data, items, pending)
+        if before_text is not None:
+            with pdfium.PdfDocument(before_text) as prior:
+                return _ocr_batch(document, data, items, pending, prior)
+        return _ocr_batch(document, data, items, pending, None)
     except OCRError:
         raise
     except Exception as exc:
