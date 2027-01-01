@@ -864,7 +864,9 @@ func checkItalicInsertion(t *testing.T, a *app, dir string) {
 		if index == 3 {
 			models = append(models, commitItalicCell(t, a, v.path, filepath.Join(dir, "typed.pdf")))
 		} else if index == 4 {
-			commitItalicCell(t, a, v.path, filepath.Join(dir, "typed-again.pdf"))
+			path := filepath.Join(dir, "typed-again.pdf")
+			last := commitItalicCell(t, a, v.path, path)
+			checkItalicRedaction(t, a, path, last)
 		}
 		t.Log(name, source, "caret insertion verified", start)
 	}
@@ -896,4 +898,57 @@ func commitItalicCell(t *testing.T, a *app, path, output string) textPage {
 	}
 	t.Log("verified italic text, search and neighboring columns", edit.Block.Text)
 	return page
+}
+
+// Run the actual draft transition and inspect the active PDF after each history operation.
+func checkItalicRedaction(t *testing.T, a *app, path string, model textPage) {
+	t.Helper()
+	v := a.view
+	a.clearTextSelection()
+	a.textTool.tools.mode = 0
+	v.path, v.draft, v.draftInfo = path, "", nil
+	v.original, _ = os.Stat(path)
+	v.generation++
+	v.redacted = false
+	v.history = nil
+	var selected []glyphSelection
+	for _, run := range model.Objects {
+		item := glyphSelection{Token: run.BlockToken}
+		for i, g := range run.Glyphs {
+			if strings.Contains("žř?", g.Text) {
+				item.Glyphs = append(item.Glyphs, i)
+			}
+		}
+		if len(item.Glyphs) > 0 {
+			selected = append(selected, item)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	req := request{Action: "text_batch", Input: path, Output: filepath.Join(t.TempDir(), "redacted.pdf"), PageLocal: true, View: &viewRequest{Page: 2}, TextSelection: selected}
+	res := executeEngineOperation(ctx, exec.CommandContext(ctx, "python", os.Getenv("BLACKSMITH_TEST_C5")), req, nil)
+	if res.Status != "ok" || !a.applyDocumentDraft(req, res) {
+		t.Fatal("italic redaction", res.Message)
+	}
+	check := func(want bool, again string) {
+		t.Helper()
+		active, _ := v.readSource()
+		if v.redacted != want || (active == path) == want {
+			t.Fatal("unexpected active version", active, v.redacted)
+		}
+		script := "import sys; sys.path.insert(0,'tests'); from check_save_font_plan import verify_italic_history; verify_italic_history(sys.argv[1],sys.argv[2],sys.argv[3]=='true',sys.argv[4])"
+		flag := "false"
+		if want {
+			flag = "true"
+		}
+		if data, err := exec.CommandContext(ctx, "python", "-c", script, path, active, flag, again).CombinedOutput(); err != nil {
+			t.Fatal(err, string(data))
+		}
+	}
+	check(true, "")
+	v.undo()
+	check(false, "")
+	a.redoDocument()
+	check(true, filepath.Join(t.TempDir(), "survivors.pdf"))
+	t.Log("verified selective italic redaction, undo, redo, search and survivor edit")
 }

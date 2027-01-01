@@ -977,6 +977,20 @@ class SaveFontPlan(TestCase):
             page.Contents = doc.make_stream(pdf.unparse_content_stream(ops))
             self.assertEqual(describe_text(page)["objects"][0]["text"].strip(), "A")
 
+    def test_editor_layout_redaction_tags(self):
+        from text_block import _redaction_content, TextError
+        with pdf.Pdf.new() as doc:
+            page=doc.add_blank_page()
+            for extra in (b"", b"/ActualText (secret)", b"/Alt (secret)", b"/PBTracking (secret)", b"/PBUnknown 1"):
+                with self.subTest(extra=extra):
+                    page.Contents=doc.make_stream(b"/Span << /PBRow 0 /PBParagraph 0 /PBWordWrap 0 "+extra+b" >> BDC EMC")
+                    if extra:
+                        with self.assertRaises(TextError):
+                            _redaction_content(page)
+                    else:
+                        content,_=_redaction_content(page)
+                        self.assertFalse(content.strip())
+
     def test_redaction_unsafe_tags(self):
         from text_block import _redaction_content, _check_untagged_output, TextError
         with pdf.Pdf.new() as doc:
@@ -1682,3 +1696,37 @@ def verify_italic_commit(source, output, edit):
     events=list(search_responses(json.dumps(dict(input=str(output),order=[1,2],query=query))))
     assert events[-1]["status"]=="ok" and events[-1]["total"]==1 and events[0]["page"]["number"]==2, events
     return saved
+
+
+def verify_italic_history(source, active, redacted, again=None):
+    """Read the actual revision selected by Win32, including undo/redo."""
+    import json
+    from engine import search_responses
+
+    def runs(path):
+        return dispatch(dict(action="text_probe", input=path, view=dict(page=2)))["text_page"]["objects"]
+
+    def hits(path, text):
+        events=list(search_responses(json.dumps(dict(input=path,order=[1,2],query=text))))
+        assert events[-1]["status"]=="ok", events
+        return events[-1]["total"]
+
+    def glyphs(objects):
+        return [(g["text"], *g["origin"]) for o in objects for g in o["glyphs"] if not g["text"].isspace()]
+
+    before=glyphs(runs(source))
+    objects=runs(active)
+    after=glyphs(objects)
+    if redacted:
+        before=[g for g in before if g[0] not in "žř?"]
+    assert len(before)==len(after)
+    for (a,x,y),(b,u,v) in zip(before,after):
+        assert a==b and abs(x-u)<.01 and abs(y-v)<.01, (a,x,y,b,u,v)
+    assert hits(active,"žř?")==int(not redacted)
+    assert hits(active,"mple test")==1
+    assert all(o["italic"] and o["editable"] for o in objects)
+    if again:
+        # Change only a survivor, using existing letters from this font.
+        dispatch(dict(input=active,output=again,action="text_batch",page_local=True,view=dict(page=2),
+                      term_order=[2],terms=[dict(word="italic",count=1,value="ital")]))
+        assert hits(again,"ital text")==1 and hits(again,"žř?")==0

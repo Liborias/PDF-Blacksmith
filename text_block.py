@@ -727,6 +727,13 @@ def _same_live_glyphs(expected, actual):
     return not any(extra.values())
 
 
+class _MarkerBands(list):
+    """Painted rectangles, plus original ink extents used only for verification."""
+    def __init__(self):
+        super().__init__()
+        self.overhangs = []
+
+
 def redaction_preview(document, src, request, signed, *, copy=None, masks=None):
     """Caller owns a disposable document. Never publish or return its trial rewrite."""
     from collections import Counter
@@ -760,7 +767,7 @@ def redaction_preview(document, src, request, signed, *, copy=None, masks=None):
         if count > 8000 or len(selected[token]) != len(indices):
             raise TextError(invalid)
 
-    bands, removed, fragments = [], Counter(), []
+    bands, removed, fragments = _MarkerBands(), Counter(), []
     angled = False
     for run in runs:
         chosen = selected.get(run["block_token"])
@@ -781,6 +788,24 @@ def redaction_preview(document, src, request, signed, *, copy=None, masks=None):
             if not g["text"].isspace():
                 removed[g["text"], round(x, 2), round(y, 2)] += 1
             if horizontal:
+                # Italic ink can overhang the next cell. The glyphs themselves
+                # are removed below. Trim only the painted marker, and only at
+                # the edges next to surviving letters on the same baseline.
+                if run.get("italic"):
+                    for j in (i-1, i+1):
+                        if j in chosen or not 0 <= j < len(run["glyphs"]):
+                            continue
+                        neighbor = run["glyphs"][j]
+                        if neighbor["text"].isspace() or abs(neighbor["origin"][1]-y) > .05*em:
+                            continue
+                        limit = min(.15*em, (r-l)*.25)
+                        left, _, right, _ = neighbor["bounds"]
+                        if j < i and 0 < right-l <= limit:
+                            bands.overhangs.append((l, bottom, right, top))
+                            l = right
+                        elif j > i and 0 < r-left <= limit:
+                            bands.overhangs.append((left, bottom, r, top))
+                            r = left
                 bottom, top = min(bottom, y-.22*em), max(top, y+.88*em)
                 if (previous is not None and i == previous+1 and abs(y-baseline) < .15*em and
                         bands[-1][0] <= l <= bands[-1][2]+.45*em):
@@ -1079,6 +1104,33 @@ def _redaction_graphics_state(state):
     return result
 
 
+def _editor_layout_tag(tag, props):
+    """Recognize only layout fields we write. Never copy them into the clean stream."""
+    if not isinstance(props, pdf.Dictionary):
+        return False
+    if tag == pdf.Name.Div:
+        required = {"/PBTextBlock", "/PBWidth", "/PBFirstX", "/PBFirstY", "/PBAngle", "/PBAlign", "/PBLeading"}
+        optional = {"/PBAngleMicro", "/PBFixedWidth", "/PBFrameShear", "/PBBaselineOffset",
+                    "/PBTracking", "/PBBold", "/PBItalic", "/PBParagraphSpacing", "/PBParagraphIndents"}
+    elif tag == pdf.Name.Span:
+        required = {"/PBRow", "/PBParagraph", "/PBWordWrap"}
+        optional = {"/PBSpaceAfter", "/PBBold", "/PBItalic", "/PBTracking", "/PBStyleFace",
+                    "/PBScript", "/PBScriptRise", "/PBBaselineShift", "/PBWordSpacing",
+                    "/PBSmallCaps", "/PBSmallCapsScale"}
+    else:
+        return False
+    if not required <= set(props.keys()) <= required | optional:
+        return False
+    for key, value in props.items():
+        if key in ("/PBParagraphSpacing", "/PBParagraphIndents"):
+            unit = 4 if key == "/PBParagraphSpacing" else 6
+            if not isinstance(value, pdf.String) or len(bytes(value)) not in range(unit, 257*unit, unit):
+                return False
+        elif type(value) is not int:
+            return False
+    return True
+
+
 def _redaction_untag(ops):
     """Keep paint and live text only. MCIDs would refer to the discarded structure tree."""
     clean, ids, depth = [], set(), 0
@@ -1095,8 +1147,10 @@ def _redaction_untag(ops):
             continue
         depth += 1
         if name == "BMC":
-            if len(args) != 1 or args[0] != pdf.Name.Artifact:
+            if len(args) != 1 or args[0] not in (pdf.Name.Artifact, UNDERLINE, STRIKE):
                 raise TextError("Nepodporovaná značka obsahu.")
+            continue
+        if len(args) == 2 and _editor_layout_tag(*args):
             continue
         if (len(args) != 2 or args[0] not in (pdf.Name.P, pdf.Name.Figure)
                 or not isinstance(args[1], pdf.Dictionary) or set(args[1].keys()) != {"/MCID"}):
@@ -1478,6 +1532,17 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
                     r,g,b=diff.split()
                     return ImageChops.lighter(ImageChops.lighter(r,g),b).point(lambda v:255 if v>1 else 0)
 
+                markers = masks.get(index, [])
+                if isinstance(markers, _MarkerBands) and markers.overhangs:
+                    # Check all surviving ink outside the narrower painted bands
+                    # against the stripped page. Only the comparison with the
+                    # original also excludes ink of the deleted italic glyph.
+                    clean = _redaction_pixels(trial,expected,size,angle,boxes)
+                    painted = _redaction_pixels(result,after,size,0,boxes)
+                    if not _matching_redaction_pixels(clean,painted,size,boxes):
+                        raise TextError(label+"změnil se obraz mimo pruh.")
+                    markers = markers + markers.overhangs
+                    size, boxes = _project_bands(before,markers,angle,width,height,300/72)
                 delta=compare(size,boxes)
                 if delta is not None:
                     # A tiny TJ rounding shift can flip PDFium's subpixel
@@ -1496,7 +1561,7 @@ def _redacted_copy(document, data, source, number, bands, order, rotations, pend
                     # at either higher resolution, including a one-pixel halo.
                     matched=False
                     for dpi in (330,360):
-                        higher, projected = _project_bands(before,masks[index],angle,width,height,dpi/72)
+                        higher, projected = _project_bands(before,markers,angle,width,height,dpi/72)
                         pixels=higher[0]*higher[1]
                         remaining-=pixels
                         if pixels>25_000_000 or remaining<0:
