@@ -357,7 +357,15 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 		click(p.rows[0].label)
 		if !v.search.selectedValid || v.search.selectedRow != 0 {
 			t.Fatal("occurrence navigation")
-		}
+        }
+        click(p.rows[0].restore)
+        click(p.bulk)
+        if !p.entries[0].term.Black || !p.entries[0].term.marked {t.Fatal("missing selected occurrence")}
+        click(p.rows[0].black)
+        click(p.rows[0].restore)
+        click(p.rows[0].replace)
+        if !p.entries[0].term.replacing {t.Fatal("missing occurrence replacement")}
+        click(p.rows[0].replace)
 		                oldVerify:=runOCRVerification
         defer func(){runOCRVerification=oldVerify}()
         runOCRVerification=func(ctx context.Context,req request)response{
@@ -487,6 +495,20 @@ oldRun:=runOCRPage
 		}
 	}
 	waitTerms("AAA")
+    for source:=0;source<3;source++ {
+        for _,pageOnly:=range []int{0,1} {
+            panel:=textToolsPanel{mode:2,unique:true,started:true,queryText:"AAA",pageOnly:pageOnly,sourceKind:source}
+            if source!=1 {panel.terms=[]textTerm{{Word:"AAA", Count:1}}}
+            if source!=0 {
+                for pos:=1;pos<=2;pos++ {
+                    panel.ocr.pages=append(panel.ocr.pages,&searchPage{Number:pos,Position:pos,Hits:[]searchHit{{Text:"AAA"}}})
+                }
+            }
+            panel.buildEntries(v)
+            want:=[]int{1,2-pageOnly,3-pageOnly}[source]
+            if len(panel.entries)!=1 || panel.entries[0].term.Count!=want {t.Fatal("scope",source,pageOnly,panel.entries)}
+        }
+    }
 	focus(p.query)
 	checkSummary := func(want [4]string, canApply bool) {
 		t.Helper()

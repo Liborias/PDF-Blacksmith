@@ -357,6 +357,8 @@ var win32Translations = map[uiMessage]uiTranslation{
     "tx.partialOCR": {Czech:"Ve výřezu vyznačte část slova, kterou chcete znečitelnit.",English:"Mark the matched part of the word in the detail view."},
     "tx.zoomHelp": {Czech:"Kolečkem přibližte nebo oddalte nález a upravte výběr.",English:"Zoom with the wheel and refine the selection."},
     "tx.erase": {Czech:"Znečitelnit výběr",English:"Redact selection"},
+    "tx.oneBlack": {Czech:"Znečitelnit tento výskyt",English:"Redact this occurrence"},
+    "tx.oneReplace": {Czech:"Nahradit tento výskyt",English:"Replace this occurrence"},
     "tx.black": {Czech:"Znečitelnit všechny výskyty výrazu",English:"Redact every occurrence"},
     "tx.replace": {Czech:"Nahradit všechny výskyty výrazu",English:"Replace every occurrence"},
     "tx.search": {Czech:"Vyhledat",English:"Search"},

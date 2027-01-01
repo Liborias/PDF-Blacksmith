@@ -262,7 +262,7 @@ func (a *app) syncTextPanel(active int) {
 	}
 	path, _ := v.readSource()
 	order := fmt.Sprint(v.order)
-	if p.tab == a.activeTab && p.generation == v.generation && path == p.path && order == p.order {
+	if p.tab == a.activeTab && p.generation == v.generation && path == p.path && order == p.order && (p.mode != 2 || p.pageOnly == 0 || p.pageOnly == v.page+1) {
 		return
 	}
 	p.ocr.stop()
@@ -547,7 +547,7 @@ func (p *textToolsPanel) enableApply(a *app) {
 		}
 	}
 	setEnabled(p.bulk, marked > 0)
-	setEnabled(p.apply, p.ocr.done == nil && p.missingCount == 0 && replacements+redactions > 0)
+	setEnabled(p.apply, p.ocr.done == nil && (!p.unique || p.termsReady) && p.missingCount == 0 && replacements+redactions > 0)
 }
 
 // Keep a single editable batch. Only the displayed positions change under the filter.
@@ -670,8 +670,12 @@ func (p *textToolsPanel) render(a *app) {
 			}
 			setText(r.black, "█")
 			setText(r.replace, "⇄")
-			a.setTooltip(r.black, a.uiText("tx.black")+" · "+getText(p.whole))
-			a.setTooltip(r.replace, a.uiText("tx.replace"))
+			black, replace := uiMessage("tx.black"), uiMessage("tx.replace")
+			if !p.unique {
+				black, replace = "tx.oneBlack", "tx.oneReplace"
+			}
+			a.setTooltip(r.black, a.uiText(black)+" · "+getText(p.whole))
+			a.setTooltip(r.replace, a.uiText(replace))
 			a.setTooltip(r.restore, a.uiText("tx.mark"))
 			if t.marked {
 				setText(r.restore, "☑")
@@ -905,7 +909,11 @@ func (p *textToolsPanel) collisionIndex(a *app, c *termCollision) int {
 		return -1
 	}
 	for i, t := range p.terms {
-		if t.Word == c.Word && t.replacing && t.Value == c.Value {
+		if t.Word == c.Word {
+			j := p.entryPosition(i)
+			if j < 0 || !p.entries[j].term.replacing || p.entries[j].term.Value != c.Value {
+				continue
+			}
 			return i
 		}
 	}
@@ -918,7 +926,7 @@ func (a *app) offerTermCollision(req request, result response) bool {
 	if index < 0 || p.path != req.Input || !slices.Equal(req.TermOrder, a.view.order) || !a.view.sourceUnchanged() {
 		return false
 	}
-	index = p.termPosition(index)
+	index = p.entryPosition(index)
 	if index < 0 {
 		return false
 	}
@@ -962,7 +970,17 @@ func (a *app) jumpToTermCollision() {
 		v.gotoPage(position, false)
 	}
 	v.invalidateCanvas()
-	p.focusReplacement(a, i)
+	p.focusReplacement(a, p.entryPosition(i))
+}
+func (p *textToolsPanel) entryPosition(i int) int {
+	if i >= 0 && i < len(p.terms) {
+		for j, e := range p.entries {
+			if e.term == &p.terms[i] || e.nativeCount > 0 && e.term.Word == p.terms[i].Word {
+				return j
+			}
+		}
+	}
+	return -1
 }
 
 func (p *textToolsPanel) focusReplacement(a *app, i int) {
@@ -1378,10 +1396,11 @@ func chooseOCRPaths(chosen []bool, boxes []searchRect, pick textSelection) bool 
 }
 
 type panelEntry struct {
-	term   *textTerm
-	label  string
-	native int
-	ocr    []searchRow
+	term        *textTerm
+	label       string
+	native      int
+	nativeCount int
+	ocr         []searchRow
 }
 type ocrApplyItem struct {
 	ocrVerifyRequest
@@ -1410,8 +1429,8 @@ func (p *textToolsPanel) pendingTerm(key string, t textTerm) *textTerm {
 func (p *textToolsPanel) buildEntries(v *documentView) {
 	p.entries = p.entries[:0]
 	p.ocr.filter(p.queryText, p.started)
+	groups := map[string]int{}
 	if len(p.ocr.rows) > 0 {
-		groups := map[string]int{}
 		for _, row := range p.ocr.rows {
 			if p.pageOnly > 0 && row.page.Position != p.pageOnly {
 				continue
@@ -1455,6 +1474,17 @@ func (p *textToolsPanel) buildEntries(v *documentView) {
 		}
 		for i := 0; i < count; i++ {
 			t := &p.terms[p.termIndex(i)]
+			if at, ok := groups["ocr/unique/"+t.Word]; ok {
+				e := &p.entries[at]
+				if t.Black || t.replacing || t.marked {
+					*e.term = *t
+					t.Black, t.replacing, t.marked = false, false, false
+				}
+				e.nativeCount = t.Count
+				e.term.Count = len(e.ocr) + t.Count
+				e.label = fmt.Sprintf("%s · %s (%d)", v.app.uiText("tx.both"), t.Word, e.term.Count)
+				continue
+			}
 			label := fmt.Sprintf("%s  (%d)", t.Word, t.Count)
 			if p.cursor.word == t.Word && len(p.cursor.rows) > 0 {
 				label = fmt.Sprintf("%s  (%d/%d)", t.Word, p.cursor.at+1, len(p.cursor.rows))
@@ -1486,6 +1516,19 @@ func (p *textToolsPanel) openEntry(a *app, e panelEntry, detail bool) {
 			v.jumpToSearch(e.native)
 		}
 		return
+	}
+	if e.nativeCount > 0 && !detail {
+		r := p.cursor.rows
+		if len(r) == 1 && slices.Contains(e.ocr, r[0]) {
+			if r[0] == e.ocr[len(e.ocr)-1] {
+				p.clearOccurrence(v)
+				p.nextOccurrence(a, e.term.Word)
+				return
+			}
+		} else if p.cursor.word != e.term.Word || len(r) == 0 || p.cursor.at+1 < len(r) {
+			p.nextOccurrence(a, e.term.Word)
+			return
+		}
 	}
 	at := 0
 	if len(p.cursor.rows) == 1 {
@@ -1536,13 +1579,15 @@ func (p *textToolsPanel) applyBatch(a *app) {
 		if !t.Black && !t.replacing {
 			continue
 		}
-		if len(e.ocr) == 0 {
+		if len(e.ocr) == 0 || e.nativeCount > 0 {
+			if e.nativeCount > 0 {
+				t.Count = e.nativeCount
+			}
 			t.Whole = whole
 			if t.Black && p.unique && !whole && !strings.EqualFold(t.Word, p.queryText) {
 				t.Part = p.queryText
 			}
 			req.Terms = append(req.Terms, t)
-			continue
 		}
 		for _, row := range e.ocr {
 			hit := row.page.Hits[row.index]

@@ -74,7 +74,7 @@ func TestInlineTextToolsComparison(t *testing.T) {
 	if !recent || !stepped || !matched || plan.priority != "height" || target.Score != 81 {
 		t.Fatalf("recent=%v stepped=%v auto=%v plan=%+v target=%+v", recent, stepped, matched, plan, target)
 	}
-	if !ok || !manual || !sample || !filtered || target.Key != "two" || plan.Tracking != 15 || !painted[0] || !painted[1] {
+	if !ok || !manual || !sample || !filtered || target.Key != "two" || plan.Tracking != 15 || plan.WidthDelta != .1 || plan.SizeDelta != .1 || !painted[0] || !painted[1] {
 		t.Fatalf("ok %v, manual %v sample %v filter %v target %v spacing %v painted %v", ok, manual, sample, filtered, target.Key, plan, painted)
 	}
 	for _, choice := range []uintptr{11, 12, 2} {

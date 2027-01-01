@@ -1466,7 +1466,7 @@ func (a *app) updateActions() {
 		}
 	}
 	a.updateTextActions()
- if p:=&a.textTool.tools;ready && a.detailsTab()==idTextTab && p.mode!=0 && (p.tab!=a.activeTab || p.generation!=a.view.generation) {a.layoutPanel()}
+ if p:=&a.textTool.tools;ready && a.detailsTab()==idTextTab && p.mode!=0 && (p.tab!=a.activeTab || p.generation!=a.view.generation || p.mode==2 && p.pageOnly>0 && p.pageOnly!=a.view.page+1) {a.layoutPanel()}
  a.updateObjectActions()
 	a.updateHistoryButtons()
 	a.refreshPDFPanel(a.detailsTab())

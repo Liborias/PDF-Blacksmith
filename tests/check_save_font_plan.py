@@ -400,6 +400,7 @@ class SaveFontPlan(TestCase):
                         if str(op.operator) == "Tf"]
 
         for i, (adjust, expected) in enumerate([(dict(matchHeight=True, fit=True), [10, 15]),
+                                                (dict(matchHeight=True, sizeDelta=.3, auto=True, tracking=.1, fit=True, widthDelta=2), [10.3,15.3]),
                                                 (dict(sizeDelta=.1, tracking=.1), [12.1, 18.1]),
                                                 (dict(sizeDelta=-.1, auto=True, fit=True), [11.9, 17.9])]):
             out = self.path.with_name(f"changed{i}.pdf")
@@ -557,6 +558,43 @@ class SaveFontPlan(TestCase):
                 self.assertEqual(float(page.Resources.Font.F.Widths[0]),500)
                 self.assertNotIn(b"Tz",page.Contents.read_bytes())
 
+    def test_column_origins_survive_width_change(self):
+        from save_font_subset import _scale_runs
+        widths={"/F":(1,{65:500,32:250,9:500},{65:700,32:320,9:670})}
+        for show in (b"(A  A) Tj", b"(A\\011A) Tj", b"[(A) -500 (A)] TJ"):
+            with pdf.Pdf.new() as doc:
+                page=doc.add_blank_page()
+                page.Contents=doc.make_stream(b"BT /F 10 Tf "+show+b" ET")
+                original=pdf.unparse_content_stream(pdf.parse_content_stream(page))
+                layout=_scale_runs(doc,page,widths,fit=False,stretch=1.1,spaces={"/F":{32:1,9:2}})
+                items=next(args[0] for args,op in pdf.parse_content_stream(page) if str(op)=="TJ")
+                advance=sum(sum(widths["/F"][2][k] for k in bytes(item)) if isinstance(item,pdf.String)
+                            else -float(item) for item in list(items)[:-1])
+                self.assertAlmostEqual(advance*1.1,1000,places=5)
+                _scale_runs(doc,page,widths,restore=True,fit=False,stretch=1.1,layout=layout)
+                self.assertEqual(original,page.Contents.read_bytes())
+
+    def test_long_replaced_run_editable(self):
+        from text_edit import describe_text
+        for cid in (False,True):
+            self.fixture(cid=cid)
+            self.catalog.clear()
+            self.add(style="Regular")
+            with pdf.open(self.path,allow_overwriting_input=True) as doc:
+                show=b"<"+b"0002"*32+b">" if cid else b"("+b"A"*32+b")"
+                doc.pages[0].Contents=doc.make_stream(b"BT /F 20 Tf 40 700 Td "+show+b" Tj ET")
+                doc.save(self.path)
+            req=dict(input=str(self.path), action="font_replacement_check",
+                     swap_order=[1],swap_priority="width",swap_source="Demo-Bold")
+            req["swap_target"]=dispatch(req)["swap"]["targets"][0]["key"]
+            out=self.path.with_name("long%d.pdf"%cid)
+            dispatch(dict(req,action="text_edit",page_local=True,output=str(out),
+                          swap_plan_id=dispatch(req)["swap"]["plan_id"],adjust=dict(tracking=.8)))
+            with pdf.open(out) as doc:
+                obj=describe_text(doc.pages[0])["objects"][0]
+                self.assertEqual(obj["text"],"A"*32)
+                self.assertTrue(obj["editable"] and obj["block_token"])
+
     def test_scoped_word_actions(self):
         from text_edit import describe_text
         with pdf.open(self.path, allow_overwriting_input=True) as doc:
@@ -593,7 +631,9 @@ class SaveFontPlan(TestCase):
             page=doc.add_blank_page(page_size=(200,150))
             page.Contents=doc.make_stream(b"10 20 m 14 20 l 12 30 l h f 16 20 4 10 re f 30 20 4 10 re f")
             page=doc.add_blank_page(page_size=(200,150))
-            image=doc.make_stream(bytes([255])*30000, Type=pdf.Name.XObject,Subtype=pdf.Name.Image,
+            samples=bytearray([255])*30000
+            samples[125*200+20:125*200+27]=bytes([40])*7
+            image=doc.make_stream(bytes(samples), Type=pdf.Name.XObject,Subtype=pdf.Name.Image,
                 Width=200,Height=150,ColorSpace=pdf.Name.DeviceGray,BitsPerComponent=8)
             page.Resources=pdf.Dictionary(XObject=pdf.Dictionary(Im=image))
             page.Contents=doc.make_stream(b"q 200 0 0 150 0 0 cm /Im Do Q")
@@ -608,6 +648,19 @@ class SaveFontPlan(TestCase):
             self.assertNotIn(b"12 30 l",doc.pages[0].Contents.read_bytes() if isinstance(doc.pages[0].Contents,pdf.Stream) else pdf.unparse_content_stream(pdf.parse_content_stream(doc.pages[0])))
             pixels=doc.pages[1].Resources.XObject.Im.read_bytes()
             self.assertEqual(pixels.count(b"\x00"),300)
+        output.unlink()
+        from text_edit import describe_text
+        fonts=self.path.parent/"text-fonts"
+        fonts.mkdir()
+        (fonts/"LiberationSans-Regular.ttf").write_bytes(program(style="Regular"))
+        with patch("ocr.__file__", str(self.path.parent/"ocr.py")):
+            dispatch(dict(req,ocr_items=[dict(item,black=False,value="AA") for item in (vector,scan)]))
+        with pdf.open(output) as doc:
+            for page in doc.pages:
+                obj=describe_text(page)["objects"][0]
+                self.assertEqual(obj["text"],"AA")
+                self.assertTrue(obj["editable"] and obj["block_token"])
+            self.assertEqual(doc.pages[1].Resources.XObject.Im.read_bytes(), bytes([255])*30000)
         output.unlink()
         with self.assertRaises(UserError):
             dispatch(dict(req,ocr_items=[vector,dict(scan,draft=[10,70,20,80])]))
