@@ -358,7 +358,19 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 		if !v.search.selectedValid || v.search.selectedRow != 0 {
 			t.Fatal("occurrence navigation")
 		}
-		click(p.distinct)
+		// Feed the UI a deterministic page, independent of installed OCR models.
+        number:=v.order[v.page]
+        page:=&searchPage{Number:number, Boxes:map[string]searchRect{},Hits:[]searchHit{{Text:p.queryText+"X",Rects:[]searchRect{{20,30,40,44}}}}}
+        page.Boxes[v.box()]=searchRect{0,0,612,792}
+        p.ocr.position,p.ocr.done=v.page+1,make(chan response,1)
+        p.ocr.done<-response{Status:"ok",View:&viewResponse{OCRPage:page}}
+        a.receiveOCRIndex(p.ocr.serial)
+        if p.total!=len(v.search.rows)+1 || len(p.ocr.rows)!=1 {t.Fatal("mixed OCR results",p.total,p.ocr.position,p.queryText)}
+        click(p.rows[0].label)
+        if len(p.occurrenceRects(v,number))!=1 {t.Fatal("OCR highlight")}
+        click(p.ocr.button)
+        if p.ocr.page!=nil || p.total!=len(v.search.rows) || len(p.occurrenceRects(v,number))!=0 {t.Fatal("disable OCR")}
+        click(p.distinct)
 		if !p.unique || p.done != nil || !p.termsReady {
 			t.Fatal("unnecessary rescan")
 		}

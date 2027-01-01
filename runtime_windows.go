@@ -138,6 +138,7 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+    OCRPage *searchPage `json:"ocr_page"`
 	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
 	Redaction *redactionReport `json:"redaction,omitempty"`
 	TermPages []searchPage `json:"term_pages"`

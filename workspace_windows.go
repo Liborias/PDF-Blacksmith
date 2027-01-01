@@ -618,7 +618,7 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
         if item.handle==p.swapPriority {return item,false}
         if !p.tools.visible(item,p.report) {return item,false}
 		t := &p.tools
-		if t.mode == 2 && t.unique && item.handle == t.find { item.width = 146 }
+		if t.mode == 2 && item.handle == t.find { item.width = 146 }
 		if t.mode == 1 && item.handle == t.status { item.y = 48 }
 		if t.listControl(item.handle) {
 			if t.mode == 1 { item.y -= 120 }
@@ -1022,6 +1022,7 @@ func (a *app) openDocument(path, password string) {
 func (a *app) clearDocumentControls() {
  a.closeFontComparison()
  p:=&a.textTool.tools
+ p.ocr.stop()
  p.stop()
  p.cursor=termCursor{}
  p.marked,p.marks="",nil

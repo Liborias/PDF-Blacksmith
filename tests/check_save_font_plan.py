@@ -71,6 +71,66 @@ class SaveFontPlan(TestCase):
             page.Contents = doc.make_stream(b"BT /F 12 Tf "+text+b" ET")
             doc.save(self.path)
 
+    def test_ocr_index_rotated_crop_and_empty(self):
+        from ocr import invisible_words, placement
+
+        with pdf.Pdf.new() as doc:
+            original = doc.add_blank_page()
+            original.CropBox = [10, 20, 310, 420]
+            original.Rotate = 90
+            layer = doc.add_blank_page(page_size=(400, 300))
+            font = pdf.Dictionary(BaseFont=pdf.Name.GlyphLessFont,
+                                  DescendantFonts=[pdf.Dictionary(DW=500)])
+            layer.Resources = pdf.Dictionary(Font=pdf.Dictionary(F=font))
+            layer.Contents = doc.make_stream(b"BT /F 10 Tf 1 0 0 1 5 10 Tm [<0041>] TJ ET")
+            matrix = placement(original, layer)
+            hits = []
+            self.assertEqual(invisible_words(layer, matrix, [], index=hits), ([], 1))
+            self.assertEqual(hits, [{"text": "A", "rects": [[290, 25, 300, 30]]}])
+            existing = hits[0]["rects"]
+            hits = []
+            self.assertEqual(invisible_words(layer, matrix, existing, index=hits), ([], 0))
+            self.assertEqual(hits, [])
+
+    def test_ocr_index_read_only(self):
+        with pdf.Pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page = doc.pages[0]
+            page.Contents = doc.make_stream(b"BT /F 12 Tf 40 700 Td (AAA) Tj ET")
+            doc.add_blank_page()
+            doc.pages.reverse()
+            doc.save(self.path)
+        before = self.path.read_bytes()
+        models = self.path.parent
+        (models / "ces.traineddata").touch()
+        request = dict(action="ocr_index", input=str(self.path), view=dict(page=2),
+                       ocr_models=str(models), ocr_language="ces")
+
+        def simulate(exe, folder, args, **kwargs):
+            self.assertIn("-sPageList=2", args)
+            self.assertIn("-sOCRLanguage=ces", args)
+            with pdf.Pdf.new() as layer:
+                page = layer.add_blank_page()
+                font = pdf.Dictionary(BaseFont=pdf.Name.GlyphLessFont,
+                                      DescendantFonts=[pdf.Dictionary(DW=500)])
+                page.Resources = pdf.Dictionary(Font=pdf.Dictionary(F=font))
+                page.Contents = layer.make_stream(
+                    b"BT /F 12 Tf 100 Tz 1 0 0 1 40 700 Tm [<004100410041>] TJ "
+                    b"1 0 0 1 100 650 Tm [<006B016F0148>] TJ ET")
+                layer.save(folder / "layer.pdf")
+
+        with patch("engine.ghostscript_path", return_value="gs"), \
+                patch("engine.run_ghostscript", side_effect=simulate), \
+                patch("ocr.append_text", side_effect=AssertionError):
+            result = dispatch(request)["ocr_page"]
+        self.assertEqual(result["number"], 2)
+        self.assertEqual(result["rotation"], 0)
+        self.assertEqual(result["boxes"]["crop"], [0, 0, 612, 792])
+        self.assertEqual(result["hits"], [{"text": "kůň", "rects": [[100, 650, 118, 662]]}])
+        self.assertEqual(before, self.path.read_bytes())
+        for number in (0, True, 3):
+            with self.assertRaises(UserError):
+                dispatch(dict(request, view=dict(page=number)))
+
     def add(self, **kw):
         file = self.path.with_name(f"local-{len(self.catalog)}.ttf")
         file.write_bytes(program(**kw))

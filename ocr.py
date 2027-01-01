@@ -88,8 +88,8 @@ def in_region(bounds, polygon):
     return inside
 
 
-def invisible_words(layer, matrix, existing, region=None):
-    """Copy only the pinned pdfocr8 text format, and force render mode 3."""
+def invisible_words(layer, matrix, existing, region=None, *, index=None):
+    """Extract pdfocr8 words for a search index or invisible text stream."""
     instructions = []
     font, size, stretch, origin = None, 0, 100, None
     words = 0
@@ -119,6 +119,15 @@ def invisible_words(layer, matrix, existing, region=None):
             word = (x, y, x + glyphs*size*stretch/200, y + size)
             bounds = map_bounds(word, matrix)
             if in_region(bounds, region) and not already_searchable(bounds, existing, matrix[0] == 0):
+                if index is not None:
+                    try:
+                        text = bytes(args[0][0]).decode("utf-16-be").strip()
+                    except UnicodeDecodeError as exc:
+                        raise OCRError("Ghostscript vrátil neplatné kódování textu OCR.") from exc
+                    if text:
+                        index.append({"text": text, "rects": [list(bounds)]})
+                        words += 1
+                    continue
                 instructions.extend((([font, size], pikepdf.Operator("Tf")),
                                      ([stretch], pikepdf.Operator("Tz")),
                                      ([1, 0, 0, 1, x, y], pikepdf.Operator("Tm")),
@@ -148,7 +157,9 @@ def append_text(pdf, page, layer_pdf, layer, existing, region=None):
     return words
 
 
-def recognize(pdf, source, pages, folder, exe, gs, stage, language, model_dir, region=None):
+def recognize(pdf, source, pages, folder, exe, gs, stage, language, model_dir, region=None, *, index=None):
+    if index is not None and len(pages) != 1:
+        raise OCRError("Vyberte jednu stranu pro vyhledávání OCR.")
     if region is not None and (len(pages) != 1 or not isinstance(region, list) or not 3 <= len(region) <= 64
             or any(not isinstance(pair, list) or len(pair) != 2
                    or any(type(value) not in (int, float) or not (-1e7 < value < 1e7) for value in pair) for pair in region)):
@@ -172,7 +183,12 @@ def recognize(pdf, source, pages, folder, exe, gs, stage, language, model_dir, r
                     raise OCRError("Ghostscript nevrátil textovou vrstvu pro všechny vybrané strany.")
                 for number, layer in zip(batch, layer_pdf.pages):
                     with closing(document[number-1]) as page:
-                        added = append_text(pdf, pdf.pages[number-1], layer_pdf, layer, existing_text(page), region)
+                        existing = existing_text(page)
+                    original = pdf.pages[number-1]
+                    if index is None:
+                        added = append_text(pdf, original, layer_pdf, layer, existing, region)
+                    else:
+                        _, added = invisible_words(layer, placement(original, layer), existing, region, index=index)
                     updated += bool(added)
                     words += added
             output.unlink()

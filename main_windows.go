@@ -590,7 +590,10 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 	case wmSubsetQuestion:
 		a.subsetQuestion(wParam)
 		return 0
-	case wmTextPanel:
+	case wmOCRIndex:
+        a.receiveOCRIndex(wParam)
+        return 0
+    case wmTextPanel:
         a.receiveTextPanel(wParam)
         return 0
     case wmFaceCheck:
@@ -672,6 +675,7 @@ func wndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 		a.closeWindow()
 		return 0
 	case wmDestroy:
+        a.textTool.tools.ocr.stop()
 		a.textTool.catalog.stop()
 		a.saveAs.fonts.clear()
 		a.home.stop()

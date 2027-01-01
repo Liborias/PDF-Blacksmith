@@ -1465,6 +1465,32 @@ def edit_object_document(src, request):
     }[edit["operation"]]}
 
 
+def ocr_index(src, request):
+    """Recognize one physical source page without editing or saving the PDF."""
+    from ocr import OCRError, recognize
+
+    number = request.get("view", {}).get("page")
+    source_state = src.stat()
+    hits = []
+    with open_pdf(src, request.get("pdf_password", "")) as pdf:
+        if type(number) is not int or not 1 <= number <= len(pdf.pages):
+            raise UserError("Vyberte platnou stranu pro vyhledávání OCR.")
+        page = pdf.pages[number-1]
+        rotation = int(page.obj.get("/Rotate", 0)) % 360
+        boxes = {key: list(page_box(page, key+"box")) for key in ("media", "crop", "trim", "bleed")}
+        models = request.get("ocr_models") or Path(__file__).resolve().parent / "tessdata"
+        with tempfile.TemporaryDirectory(prefix="pdf-ocr-index-") as work:
+            try:
+                recognize(pdf, src, [number], Path(work), ghostscript_path(request),
+                          run_ghostscript, stage_for_render, request.get("ocr_language", "ces+eng"),
+                          models, index=hits)
+            except OCRError as exc:
+                raise UserError(str(exc)) from exc
+    if not same_file_state(source_state, src.stat()):
+        raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
+    return {"ocr_page": {"number": number, "rotation": rotation, "boxes": boxes, "hits": hits}}
+
+
 def ocr_document(src, request):
     from ocr import OCRError, recognize
 
@@ -2228,6 +2254,8 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
+    if request["action"] == "ocr_index":
+        return ocr_index(src, request)
     if request["action"] == "font_restore":
         from save_font_subset import restore_faces, digest, verify_swap_positions
         if (not request.get("output") or Path(request["output"]).exists() or

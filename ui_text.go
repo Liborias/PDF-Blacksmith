@@ -349,6 +349,8 @@ var win32Translations = map[uiMessage]uiTranslation{
     "tx.replace": {Czech:"Nahradit všechny výskyty výrazu",English:"Replace every occurrence"},
     "tx.search": {Czech:"Vyhledat",English:"Search"},
     "tx.all": {Czech:"Všechny výskyty",English:"All occurrences"},
+    "tx.ocr": {Czech:"OCR stránky",English:"Page OCR"},
+    "tx.ocrHelp": {Czech:"Vyhledat také slova v obrazech a křivkách na aktuální stránce. Dalším kliknutím OCR vypnete. Nálezy jsou jen ke čtení.",English:"Also search words in images and outlines on the current page. Click again to disable OCR. Results are read-only."},
     "tx.unique": {Czech:"Unikátní výrazy",English:"Unique terms"},
     "tx.collision": {Czech:"Ukázat kolizi · str. %d · %s",English:"Show overlap · p. %d · %s"},
     "tx.nextTerm": {Czech:"Přejít na další výskyt výrazu",English:"Go to next occurrence of this term"},
