@@ -772,7 +772,7 @@ func checkItalicInsertion(t *testing.T, a *app, dir string) {
 		t.Fatal(err)
 	}
 	var models []textPage
-	if err := json.Unmarshal(raw, &models); err != nil || len(models) != 2 {
+	if err := json.Unmarshal(raw, &models); err != nil || len(models) != 4 {
 		t.Fatal(err, len(models))
 	}
 	v := a.view
@@ -784,29 +784,38 @@ func checkItalicInsertion(t *testing.T, a *app, dir string) {
 	v.rotations = []int{0, 0}
 	v.order = []int{1, 2}
 	v.viewport = rect{0, 0, 800, 600}
-	v.spread = layoutPage(pageSize{612, 792}, 0, 1, 0)
-	for i, name := range []string{"italic-draft.pdf", "italic-copy.pdf"} {
+	for index := range models {
+		i := index % 2
+		name := []string{"italic-draft.pdf", "italic-copy.pdf"}[i]
+		v.page = index / 2
+		source := v.page + 1
+		v.spread = layoutPage(pageSize{612, 792}, v.page, 1, 0)
+		v.scrollX, v.scrollY = 0, 0
+		glyph, expected := 2, "Test Arial Italic"
+		if source == 2 {
+			glyph, expected = 80, "Sample test"
+		}
 		a.clearInlineFrames()
 		v.path, v.draft, v.draftInfo = filepath.Join(dir, name), "", nil
 		v.original, _ = os.Stat(v.path)
 		a.textTool.tools.mode = 1 - i // Swap panel on draft, typography after reopening.
-		model := &models[i]
-		if len(model.Objects) != 2 || !model.Objects[0].Italic || !strings.Contains(model.Objects[0].Font, "Calibri") {
+		model := &models[index]
+		if len(model.Objects) != 2-v.page || !model.Objects[0].Italic || !strings.Contains(model.Objects[0].Font, "Calibri") {
 			t.Fatal(name, "missing italic runs")
 		}
-		pick := textSelection{source: 1, generation: v.generation, box: "crop", tool: idTextTab, mode: textObject, change: replaceSelection}
+		pick := textSelection{source: source, generation: v.generation, box: "crop", tool: idTextTab, mode: textObject, change: replaceSelection}
 		glyphs, dim, _ := v.nativeTextGeometry(model, pick)
-		if len(glyphs) < 4 {
+		if len(glyphs) <= glyph {
 			t.Fatal(name, "missing glyphs")
 		}
-		box := glyphs[2].bounds
+		box := glyphs[glyph].bounds
 		pick.point = textPoint{(box[0] + box[2]) / (2 * dim[0]), (box[1] + box[3]) / (2 * dim[1])}
-		area, n := v.textSheetAt(0, 0, 1)
-		if n != 1 {
-			t.Fatal(name, "first page outside viewport")
+		area, n := v.textSheetAt(0, 0, source)
+		if n != source {
+			t.Fatal(name, "page outside viewport")
 		}
 		pt := screenTextPoint(area, pick.point)
-		v.nativeText.model, v.nativeText.source, v.nativeText.generation = model, 1, v.generation
+		v.nativeText.model, v.nativeText.source, v.nativeText.generation = model, source, v.generation
 		if !v.canvasPointer(0x201, pt.x, pt.y) {
 			t.Fatal(name, "mouse press", area, pt)
 		}
@@ -814,14 +823,14 @@ func checkItalicInsertion(t *testing.T, a *app, dir string) {
 		e := &a.textTool.inline
 		start, end := inlineSelection(e.handle)
 		before := a.inlineValue()
-		if !e.visible || start != end || start <= 0 || start >= len(before) || before != "Test Arial Italic" {
+		if !e.visible || start != end || start <= 0 || start >= len(before) || !strings.Contains(before, expected) {
 			t.Fatal(name, "caret", e.visible, start, end, before, model.Objects[0].Editable, model.Objects[0].WholeRunOnly)
 		}
 		sendMessage.Call(e.handle, 0x102, 'X', 0)
 		if got := a.inlineValue(); got != before[:start]+"X"+before[start:] {
 			t.Fatal(name, "typed", got)
 		}
-		t.Log(name, "caret insertion verified", start)
+		t.Log(name, source, "caret insertion verified", start)
 	}
 	a.clearInlineFrames()
 }

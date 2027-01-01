@@ -1617,6 +1617,20 @@ def italic_swap_probe(folder, source, target):
             page=doc.add_blank_page(page_size=(612,792))
             page.Resources=pdf.Dictionary(Font=pdf.Dictionary(F=font))
             page.Contents=doc.make_stream(b"BT /F 18 Tf 72 700 Td (Test Arial Italic) Tj 0 -36 Td (Italic test) Tj ET")
+        # Multi-column price row: one Identity-H show instruction, uneven
+        # horizontal scaling and individual kerning adjustments between CIDs.
+        chars="123456789 "+"Test Arial Italic with several words in a narrow table column 2027. "+"Sample test for italic text. "+"1234 1234567890123 0.123 1 -- "
+        glyphs=b"".join((tt.getGlyphID(cmap[k]) if k in cmap else 0).to_bytes(2,"big") for k in range(127))
+        child=pdf.Dictionary(Type=pdf.Name.Font,Subtype=pdf.Name.CIDFontType2,BaseFont=face,
+            CIDSystemInfo=pdf.Dictionary(Registry="Adobe",Ordering="Identity",Supplement=0),
+            FontDescriptor=desc,CIDToGIDMap=doc.make_stream(glyphs),W=[32,widths])
+        mapping=("95 beginbfchar\n"+"\n".join(f"<{k:04x}> <{k:04x}>" for k in range(32,127))+"\nendbfchar").encode()
+        cid=pdf.Dictionary(Type=pdf.Name.Font,Subtype=pdf.Name.Type0,BaseFont=face,Encoding=pdf.Name("/Identity-H"),
+            ToUnicode=doc.make_stream(mapping),DescendantFonts=[doc.make_indirect(child)])
+        page.Resources=pdf.Dictionary(Font=pdf.Dictionary(F=doc.make_indirect(cid)))
+        gaps={10:-1914.4,78:-7723.1,107:-23669.4,112:-565,126:-605.8,132:-1683.3,134:-2272.1,137:-2338.6}
+        row=" ".join(f"<{ord(ch):04x}> {gaps.get(i,-.2)}" for i,ch in enumerate(chars,1))
+        page.Contents=doc.make_stream(("BT /F 5.69056 Tf .833837 0 0 1.14224 57.325 434.693 Tm ["+row+"] TJ ET").encode())
         doc.save(path)
     with TTFont(target) as tt:
         info=metadata(tt)
@@ -1631,4 +1645,4 @@ def italic_swap_probe(folder, source, target):
         for page in doc.pages:
             assert info["postscript"] in str(page.Resources.Font.F.BaseFont)
         doc.save(copy)
-    return [dispatch(dict(action="text_probe",input=str(p),view=dict(page=1)))["text_page"] for p in (draft,copy)]
+    return [dispatch(dict(action="text_probe",input=str(p),view=dict(page=n)))["text_page"] for n in (1,2) for p in (draft,copy)]
