@@ -1624,7 +1624,7 @@ def italic_swap_probe(folder, source, target):
         child=pdf.Dictionary(Type=pdf.Name.Font,Subtype=pdf.Name.CIDFontType2,BaseFont=face,
             CIDSystemInfo=pdf.Dictionary(Registry="Adobe",Ordering="Identity",Supplement=0),
             FontDescriptor=desc,CIDToGIDMap=doc.make_stream(glyphs),W=[32,widths])
-        mapping=("95 beginbfchar\n"+"\n".join(f"<{k:04x}> <{k:04x}>" for k in range(32,127))+"\nendbfchar").encode()
+        mapping=("94 beginbfchar\n"+"\n".join(f"<{k:04x}> <{k:04x}>" for k in range(32,127) if k!=63)+"\nendbfchar").encode()
         cid=pdf.Dictionary(Type=pdf.Name.Font,Subtype=pdf.Name.Type0,BaseFont=face,Encoding=pdf.Name("/Identity-H"),
             ToUnicode=doc.make_stream(mapping),DescendantFonts=[doc.make_indirect(child)])
         page.Resources=pdf.Dictionary(Font=pdf.Dictionary(F=doc.make_indirect(cid)))
@@ -1646,3 +1646,39 @@ def italic_swap_probe(folder, source, target):
             assert info["postscript"] in str(page.Resources.Font.F.BaseFont)
         doc.save(copy)
     return [dispatch(dict(action="text_probe",input=str(p),view=dict(page=n)))["text_page"] for n in (1,2) for p in (draft,copy)]
+
+
+def verify_italic_commit(source, output, edit):
+    """Save an actual RichEdit request, reopen via the reader and check neighboring cells."""
+    import json
+    from engine import search_responses
+    from embedded_fonts import unicode_codes
+
+    def probe(path):
+        return dispatch(dict(action="text_probe", input=str(path), view=dict(page=2)))["text_page"]
+
+    def anchors(model):
+        row=next(o for o in model["objects"] if o["block"] is None)
+        text="".join(g["text"] for g in row["glyphs"])
+        return [row["glyphs"][text.index(word)]["origin"] for word in ("Test Arial","1234 ","0.123","--")]
+
+    with pdf.open(source) as doc:
+        codes=unicode_codes(doc.pages[1].Resources.Font.F)
+        assert not set("ž?ř").intersection(codes.values())
+    original=probe(source)
+    dispatch(dict(action="text_edit", input=str(source), output=str(output), page_local=True,
+                  view=dict(page=2), text_edit=edit))
+    saved=probe(output)
+    for start, end in zip(anchors(original), anchors(saved)):
+        assert all(abs(a-b)<.01 for a,b in zip(start,end)), (start,end)
+    runs=[o for o in saved["objects"] if o["block"] is not None]
+    expected=edit["block"]["text"].strip()
+    assert "".join(o["text"] for o in runs)==expected, [o["text"] for o in runs]
+    assert all(o["italic"] and o["editable"] and o["block_token"] and
+               o["font"].replace(" ","").startswith("Calibri") for o in runs), [
+                   (o["font"],o["italic"],o["editable"]) for o in runs]
+    query=expected[expected.index("ž"):expected.index("?")+1]
+    assert query in ("ž?","žř?"), query
+    events=list(search_responses(json.dumps(dict(input=str(output),order=[1,2],query=query))))
+    assert events[-1]["status"]=="ok" and events[-1]["total"]==1 and events[0]["page"]["number"]==2, events
+    return saved

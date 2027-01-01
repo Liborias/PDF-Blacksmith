@@ -784,10 +784,13 @@ func checkItalicInsertion(t *testing.T, a *app, dir string) {
 	v.rotations = []int{0, 0}
 	v.order = []int{1, 2}
 	v.viewport = rect{0, 0, 800, 600}
-	for _, index := range []int{0, 1, 2, 2, 3} {
+	for _, index := range []int{0, 1, 2, 2, 3, 4} {
 		i := index % 2
 		name := []string{"italic-draft.pdf", "italic-copy.pdf"}[i]
-		v.page = index / 2
+		v.page = min(1, index/2)
+		if index == 4 {
+			name = "typed.pdf"
+		}
 		source := v.page + 1
 		v.spread = layoutPage(pageSize{612, 792}, v.page, 1, 0)
 		v.scrollX, v.scrollY = 0, 0
@@ -806,11 +809,21 @@ func checkItalicInsertion(t *testing.T, a *app, dir string) {
 		v.original, _ = os.Stat(v.path)
 		a.textTool.tools.mode = 1 - i // Swap panel on draft, typography after reopening.
 		model := &models[index]
-		if len(model.Objects) != 2-v.page || !model.Objects[0].Italic || !strings.Contains(model.Objects[0].Font, "Calibri") {
+		if index != 4 && (len(model.Objects) != 2-v.page || !model.Objects[0].Italic || !strings.Contains(model.Objects[0].Font, "Calibri")) {
 			t.Fatal(name, "missing italic runs")
 		}
 		pick := textSelection{source: source, generation: v.generation, box: "crop", tool: idTextTab, mode: textObject, change: replaceSelection}
 		glyphs, dim, _ := v.nativeTextGeometry(model, pick)
+		if index == 4 {
+			expected = "ž?"
+			glyph = len(glyphs)
+			for j, g := range glyphs {
+				if g.text == "?" {
+					glyph = j
+					break
+				}
+			}
+		}
 		if len(glyphs) <= glyph {
 			t.Fatal(name, "missing glyphs")
 		}
@@ -832,11 +845,55 @@ func checkItalicInsertion(t *testing.T, a *app, dir string) {
 		if !e.visible || start != end || start <= 0 || start >= len(before) || !strings.Contains(before, expected) {
 			t.Fatal(name, "caret", e.visible, start, end, before, model.Objects[0].Editable, model.Objects[0].WholeRunOnly)
 		}
-		sendMessage.Call(e.handle, 0x102, 'X', 0)
-		if got := a.inlineValue(); got != before[:start]+"X"+before[start:] {
+		added := "X"
+		if index == 3 {
+			added = "ž?"
+		}
+		if index == 4 {
+			start = len([]rune(strings.Split(before, "ž")[0])) + 1
+			selectInline(e.handle, start, start)
+			added = "ř"
+		}
+		for _, ch := range added {
+			sendMessage.Call(e.handle, 0x102, uintptr(ch), 0)
+		}
+		r := []rune(before)
+		if got := a.inlineValue(); got != string(r[:start])+added+string(r[start:]) {
 			t.Fatal(name, "typed", got)
+		}
+		if index == 3 {
+			models = append(models, commitItalicCell(t, a, v.path, filepath.Join(dir, "typed.pdf")))
+		} else if index == 4 {
+			commitItalicCell(t, a, v.path, filepath.Join(dir, "typed-again.pdf"))
 		}
 		t.Log(name, source, "caret insertion verified", start)
 	}
 	a.clearInlineFrames()
+}
+
+// Send the editor's real PDF payload through the save and search implementations.
+func commitItalicCell(t *testing.T, a *app, path, output string) textPage {
+	t.Helper()
+	a.layoutInlineEditor()
+	edit := a.inlineBlockRequest(a.inlineCurrent(), a.inlineStyle())
+	payload, err := json.Marshal(edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "import sys,json; sys.path.insert(0,'tests'); from check_save_font_plan import verify_italic_commit; print(json.dumps(verify_italic_commit(sys.argv[1],sys.argv[2],json.load(sys.stdin.buffer))))"
+	cmd := exec.Command("python", "-c", script, path, output)
+	cmd.Stdin = strings.NewReader(string(payload))
+	data, err := cmd.Output()
+	if err != nil {
+		if failure, ok := err.(*exec.ExitError); ok {
+			t.Fatal(err, string(failure.Stderr), string(payload))
+		}
+		t.Fatal(err)
+	}
+	var page textPage
+	if err = json.Unmarshal(data, &page); err != nil {
+		t.Fatal(err)
+	}
+	t.Log("verified italic text, search and neighboring columns", edit.Block.Text)
+	return page
 }
