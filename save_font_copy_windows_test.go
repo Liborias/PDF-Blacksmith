@@ -364,6 +364,11 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
         runOCRPage=func(ctx context.Context,req request)response{
             number:=req.View.Page
             page:=&searchPage{Number:number, Boxes:map[string]searchRect{"crop":{0,0,612,792}},Hits:[]searchHit{{Text:query+"X",Rects:[]searchRect{{20,30,40,44}}}}}
+            hit := &page.Hits[0]
+            hit.VectorState = "likely"
+            if number == 2 { hit.VectorState = "review" }
+            hit.VectorRects = []searchRect{{20,30,29,44},{31,30,40,44}}
+            hit.VectorIDs = []string{"1","2"}
             return response{Status:"ok",View:&viewResponse{OCRPage:page}}
         }
         receive:=func(){
@@ -395,8 +400,12 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
         if p.ocr.done!=nil || len(p.ocr.rows)!=2 || p.total!=len(v.search.rows)+2 {t.Fatal("OCR all pages")}
         click(p.rows[1].label)
         if v.page!=1 || len(p.occurrenceRects(v,2))!=1 {t.Fatal("OCR second page")}
+        if boxes, review := p.ocrPathAreas(v,2); !review || len(boxes)!=2 || !strings.Contains(getText(p.rows[1].label),a.uiText("tx.ocrReview")) {t.Fatal("uncertain paths")}
+        if boxes,_:=p.ocrPathAreas(v,1); len(boxes)!=0 {t.Fatal("OCR paths on unrelated page")}
         click(p.rows[0].label)
+        if boxes, review := p.ocrPathAreas(v,1); review || len(boxes)!=2 || boxes[0][2]>=boxes[1][0] {t.Fatal("separate OCR paths")}
         click(p.ocr.allButton)
+        if boxes,_:=p.ocrPathAreas(v,1); len(boxes)!=0 {t.Fatal("stale OCR paths")}
         click(p.distinct)
 		if !p.unique || p.done != nil || !p.termsReady {
 			t.Fatal("unnecessary rescan")

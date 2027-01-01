@@ -114,6 +114,81 @@ class SaveFontPlan(TestCase):
                     self.assertTrue(bottom <= low < bottom+30 < high <= bottom+60, rect)
                     self.assertEqual(self.path.read_bytes(), before)
 
+        def test_ocr_outlines_ghostscript(self):
+            from fontTools.pens.basePen import BasePen
+
+            commands = []
+
+            class Outline(BasePen):
+                def _moveTo(self, pt):
+                    commands.append("%g %g m" % pt)
+
+                def _lineTo(self, pt):
+                    commands.append("%g %g l" % pt)
+
+                def _curveToOne(self, a, b, c):
+                    commands.append("%g %g %g %g %g %g c" % (a+b+c))
+
+                def _closePath(self):
+                    commands.append("h")
+
+            with TTFont(Path(os.environ["WINDIR"]) / "Fonts" / "arial.ttf") as font:
+                scale = 36 / font["head"].unitsPerEm
+                glyphs = font.getGlyphSet()
+                commands.append(f"q {scale:.8f} 0 0 {scale:.8f} 150 400 cm")
+                for char in "MARKET":
+                    glyph = glyphs[font.getBestCmap()[ord(char)]]
+                    glyph.draw(Outline(glyphs))
+                    commands.append(f"f 1 0 0 1 {glyph.width} 0 cm")
+                commands.append("Q 140 390 200 1 re f")
+            with pdf.Pdf.new() as doc:
+                page = doc.add_blank_page()
+                page.Contents = doc.make_stream("\n".join(commands).encode("ascii"))
+                doc.save(self.path)
+            before = self.path.read_bytes()
+            result = dispatch(dict(action="ocr_index", input=str(self.path),
+                                   view=dict(page=1), ocr_language="eng",
+                                   ghostscript=os.environ["BLACKSMITH_TEST_GS"],
+                                   ocr_models=str(real_ocr_models())))["ocr_page"]
+            word, = result["hits"]
+            self.assertEqual(word["text"].upper(), "MARKET")
+            self.assertEqual(word["vector_state"], "likely")
+            self.assertEqual(len(set(word["vector_ids"])), 6)
+            self.assertTrue(all(399 <= box[1] < box[3] < 430 for box in word["vector_rects"]))
+            self.assertEqual(before, self.path.read_bytes())
+
+    def test_ocr_vector_candidates(self):
+        from contextlib import closing
+        import pypdfium2 as pdfium
+        from ocr import vector_candidates
+
+        with pdf.Pdf.new() as doc:
+            page = doc.add_blank_page()
+            shapes = b"0 0 m 4 0 l 2 10 l h f 6 0 m 10 0 l 8 10 l h f "
+            form = doc.make_stream(shapes, Type=pdf.Name.XObject, Subtype=pdf.Name.Form,
+                                   BBox=[0, 0, 10, 10], Resources=pdf.Dictionary())
+            page.Resources = pdf.Dictionary(XObject=pdf.Dictionary(Fm=form))
+            page.Contents = doc.make_stream(
+                b"0 0 300 300 re f 0 23 200 1 re f 10 20 m 190 20 l S "
+                b"q 1 0 0 1 10 20 cm " + shapes + b"Q "
+                b"q 1 0 0 1 30 20 cm /Fm Do Q q 1 0 0 1 50 20 cm /Fm Do Q "
+                b"70 20 6 10 re f 74 20 6 10 re f "
+                b"90 20 10 10 re f")
+            doc.save(self.path)
+        before = self.path.read_bytes()
+        hits = [{"text": "AB", "rects": [[x, 20, x+10, 30]]} for x in (10, 30, 50, 70, 90, 94, 120)]
+        with pdfium.PdfDocument(before) as document, closing(document[0]) as page:
+            vector_candidates(page, hits)
+        self.assertEqual(hits[0]["vector_state"], "likely")
+        self.assertEqual(hits[0]["vector_rects"], [[10, 20, 14, 30], [16, 20, 20, 30]])
+        for hit in hits[1:6]:
+            self.assertEqual(hit["vector_state"], "review")
+        self.assertEqual(hits[1]["vector_rects"][0], [30, 20, 34, 30])
+        self.assertNotEqual(hits[1]["vector_ids"], hits[2]["vector_ids"])
+        self.assertEqual(hits[4]["vector_ids"], hits[5]["vector_ids"])
+        self.assertNotIn("vector_state", hits[6])
+        self.assertEqual(before, self.path.read_bytes())
+
     def test_ocr_index_rotated_crop_and_empty(self):
         from ocr import invisible_words, placement
 

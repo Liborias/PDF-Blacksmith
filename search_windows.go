@@ -40,6 +40,9 @@ type searchRequest struct {
 }
 
 type searchHit struct {
+    VectorState string `json:"vector_state,omitempty"`
+    VectorRects []searchRect `json:"vector_rects,omitempty"`
+    VectorIDs []string `json:"vector_ids,omitempty"`
 	Text  string       `json:"text"`
 	Rects []searchRect `json:"rects"`
 }
@@ -754,6 +757,28 @@ func (v *documentView) drawSearchRow(item *buttonDraw) bool {
 
 var alphaBlend = syscall.NewLazyDLL("msimg32.dll").NewProc("AlphaBlend")
 
+var ocrFrameRect = user32.NewProc("FrameRect")
+
+// Frames are temporary view overlays. Keep the entire OCR word visible underneath.
+func (v *documentView) paintOCRPaths(dc uintptr, number int, bounds rect) {
+    areas, review := v.app.textTool.tools.ocrPathAreas(v, number)
+    if len(areas) == 0 { return }
+    ink := paletteColor{0, 133, 103}
+    if review { ink = paletteColor{222, 103, 12} }
+    brush := makeBrush(ink)
+    defer gdiDelete.Call(brush)
+    w, h := float64(bounds.right-bounds.left), float64(bounds.bottom-bounds.top)
+    for _, area := range areas {
+        frame := rect{
+            bounds.left + int32(math.Floor(w*area[0])),
+            bounds.top + int32(math.Floor(h*area[1])),
+            bounds.left + int32(math.Ceil(w*area[2])),
+            bounds.top + int32(math.Ceil(h*area[3])),
+        }
+        ocrFrameRect.Call(dc, uintptr(unsafe.Pointer(&frame)), brush)
+    }
+}
+
 func (v *documentView) paintSearchHighlights(dc uintptr, number int, bounds rect) {
  if !v.secondary {
     p:=&v.app.textTool.tools
@@ -762,6 +787,7 @@ func (v *documentView) paintSearchHighlights(dc uintptr, number int, bounds rect
     }
     if rects := p.occurrenceRects(v, number); len(rects) > 0 {
         paintTextSelectionTint(dc, bounds, rects, [2]float64{1,1})
+        v.paintOCRPaths(dc, number, bounds)
     }
     if c:=p.collision; c!=nil && c.shown && c.Source==number && p.collisionIndex(v.app,c)>=0 {
         if area,ok:=c.display(v);ok{

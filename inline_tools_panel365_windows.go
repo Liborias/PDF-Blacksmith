@@ -608,8 +608,18 @@ func (p *textToolsPanel) render(a *app) {
 			a.setTooltip(r.label, label+" · "+a.uiText("tx.nextTerm"))
 		} else if j < len(p.ocr.rows) {
 			row := p.ocr.rows[j]
-			label = fmt.Sprintf("OCR · %d · %s", row.page.Position, row.page.Hits[row.index].Text)
-			a.setTooltip(r.label, label+" · "+a.uiText("tx.ocrHelp"))
+			hit := row.page.Hits[row.index]
+			prefix, help := "OCR", a.uiText("tx.ocrWordHelp")
+			switch hit.VectorState {
+			case "likely":
+				prefix += " · " + a.uiText("tx.ocrPaths")
+				help = a.uiText("tx.ocrPathsHelp")
+			case "review":
+				prefix += " · " + a.uiText("tx.ocrReview")
+				help = a.uiText("tx.ocrReviewHelp")
+			}
+			label = fmt.Sprintf("%s · %d · %s", prefix, row.page.Position, hit.Text)
+			a.setTooltip(r.label, label+" · "+help)
 		} else {
 			hit := s.rows[j-len(p.ocr.rows)]
 			label = fmt.Sprintf("%d · %s", hit.page.Position, hit.page.Hits[hit.index].Text)
@@ -948,6 +958,22 @@ func (p *textToolsPanel) nextOccurrence(a *app, word string) {
 }
 
 func (p *textToolsPanel) occurrenceRects(v *documentView, number int) []searchRect {
+	return p.occurrenceAreas(v, number, false)
+}
+
+func (p *textToolsPanel) ocrPathAreas(v *documentView, number int) ([]searchRect, bool) {
+	if p.unique || len(p.ocr.pages) == 0 || p.cursor.at >= len(p.cursor.rows) {
+		return nil, false
+	}
+	row := p.cursor.rows[p.cursor.at]
+	hit := row.page.Hits[row.index]
+	if hit.VectorState != "likely" && hit.VectorState != "review" {
+		return nil, false
+	}
+	return p.occurrenceAreas(v, number, true), hit.VectorState == "review"
+}
+
+func (p *textToolsPanel) occurrenceAreas(v *documentView, number int, paths bool) []searchRect {
 	if p.mode != 2 || (!p.unique && len(p.ocr.pages) == 0) || p.tab != v.app.activeTab || p.generation != v.generation ||
 		v.app.detailsTab() != idTextTab || p.cursor.at >= len(p.cursor.rows) || number < 1 || number > len(v.rotations) {
 		return nil
@@ -959,7 +985,11 @@ func (p *textToolsPanel) occurrenceRects(v *documentView, number int) []searchRe
 	}
 	geometry := termCollision{Source: number, Rotation: page.Rotation, Boxes: page.Boxes}
 	var rects []searchRect
-	for _, r := range page.Hits[row.index].Rects {
+	boxes := page.Hits[row.index].Rects
+	if paths {
+		boxes = page.Hits[row.index].VectorRects
+	}
+	for _, r := range boxes {
 		geometry.Bounds = r
 		if area, ok := geometry.display(v); ok {
 			rects = append(rects, area)

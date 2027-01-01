@@ -1,6 +1,8 @@
 """Recognize page images and keep only Ghostscript's invisible text."""
 
 from contextlib import closing
+from ctypes import c_int
+from math import floor, isfinite
 from pathlib import Path
 
 import pikepdf
@@ -138,6 +140,83 @@ def invisible_words(layer, matrix, existing, region=None, *, index=None):
     return instructions, words
 
 
+def _cells(rect):
+    left, bottom, right, top = (floor(x / 48) for x in rect)
+    if (right-left+1)*(top-bottom+1) <= 256:
+        for i in range(left, right+1):
+            for j in range(bottom, top+1):
+                yield i, j
+
+
+def vector_candidates(page, hits, vertical=False):
+    """Hint at outlined glyphs. IDs refer only to this page's current object tree."""
+    if not hits:
+        return
+    grid, matches, uncertain = {}, [[] for _ in hits], set()
+    for i, hit in enumerate(hits):
+        for cell in _cells(hit["rects"][0]):
+            grid.setdefault(cell, set()).add(i)
+    raw = pdfium.raw
+    # PDFium reports child bounds relative to their containing Form XObject.
+    parents = [("", pdfium.PdfMatrix())]
+    counters = [0]
+    try:
+        for obj in page.get_objects(max_depth=12):
+            level = obj.level
+            prefix, matrix = parents[level]
+            key = prefix + str(counters[level])
+            counters[level] += 1
+            if obj.type == raw.FPDF_PAGEOBJ_FORM:
+                parents[level+1:] = [(key+"/", obj.get_matrix().multiply(matrix))]
+                counters[level+1:] = [0]
+                continue
+            if obj.type != raw.FPDF_PAGEOBJ_PATH:
+                continue
+            fill, stroke = c_int(), c_int()
+            if not raw.FPDFPath_GetDrawMode(obj, fill, stroke) or not fill.value:
+                continue
+            box = matrix.on_rect(*obj.get_bounds())
+            if not all(map(isfinite, box)):
+                continue
+            a, b, c, d = box
+            w, h = c-a, d-b
+            if min(w, h) <= 0 or max(w, h) > 16*min(w, h):
+                continue
+            neighbors = set()
+            for cell in _cells(box):
+                neighbors.update(grid.get(cell, ()))
+            owners = []
+            for i in neighbors:
+                l, bot, r, t = hits[i]["rects"][0]
+                overlap = max(0, min(c, r)-max(a, l))*max(0, min(d, t)-max(b, bot))
+                height, glyph = (r-l, w) if vertical else (t-bot, h)
+                if overlap < 0.3*w*h or not 0.28*height <= glyph <= 1.4*height:
+                    continue
+                owners.append(i)
+                matches[i].append((key, list(box)))
+                if level or stroke.value or overlap < 0.85*w*h or glyph < 0.5*height:
+                    uncertain.add(i)
+            if len(owners) > 1:
+                uncertain.update(owners)
+    except pdfium.PdfiumError:
+        # Optional hints must not prevent ordinary OCR on malformed page objects.
+        return
+
+    for i, items in enumerate(matches):
+        if not items:
+            continue
+        hit = hits[i]
+        axis = int(vertical)
+        bounds = hit["rects"][0]
+        spans = sorted((rect[axis], rect[axis+2]) for _, rect in items)
+        length = bounds[axis+2]-bounds[axis]
+        likely = (i not in uncertain and len(items) == len(hit["text"]) >= 2
+                  and sum(end-start for start, end in spans) >= 0.6*length
+                  and all(end <= start+0.02*length for (_, end), (start, _) in zip(spans, spans[1:])))
+        hit.update(vector_state="likely" if likely else "review",
+                   vector_ids=[key for key, _ in items], vector_rects=[rect for _, rect in items])
+
+
 def append_text(pdf, page, layer_pdf, layer, existing, region=None):
     matrix = placement(page, layer)
     instructions, words = invisible_words(layer, matrix, existing, region)
@@ -182,13 +261,15 @@ def recognize(pdf, source, pages, folder, exe, gs, stage, language, model_dir, r
                 if len(layer_pdf.pages) != len(batch):
                     raise OCRError("Ghostscript nevrátil textovou vrstvu pro všechny vybrané strany.")
                 for number, layer in zip(batch, layer_pdf.pages):
+                    original = pdf.pages[number-1]
                     with closing(document[number-1]) as page:
                         existing = existing_text(page)
-                    original = pdf.pages[number-1]
-                    if index is None:
-                        added = append_text(pdf, original, layer_pdf, layer, existing, region)
-                    else:
-                        _, added = invisible_words(layer, placement(original, layer), existing, region, index=index)
+                        if index is None:
+                            added = append_text(pdf, original, layer_pdf, layer, existing, region)
+                        else:
+                            matrix = placement(original, layer)
+                            _, added = invisible_words(layer, matrix, existing, region, index=index)
+                            vector_candidates(page, index, vertical=matrix[0] == 0)
                     updated += bool(added)
                     words += added
             output.unlink()
