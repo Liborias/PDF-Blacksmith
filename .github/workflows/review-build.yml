@@ -4,7 +4,7 @@ on:
     types: [opened]
     branches: [codex/ui-palette-v6]
   push:
-    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names, integration/exe-object-groups, integration/exe-prepress-tac, integration/exe-pdf-output, integration/exe-text-groups, integration/exe-text-fixes, integration/exe-text-viewport, integration/exe-magnet]
+    branches: [chatgpt/ui-review, codex/ui-palette-v6, integration/exe-guides-c1-c2-1, integration/exe-split-names, integration/exe-object-groups, integration/exe-prepress-tac, integration/exe-pdf-output, integration/exe-text-groups, integration/exe-text-fixes, integration/exe-text-viewport, integration/exe-ocr-382]
     paths:
       - docs/pracovni/chatgpt/BUILD_REQUEST.txt
       - docs/pracovni/codex/BUILD_REQUEST.txt
@@ -31,17 +31,18 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install build tools
+        timeout-minutes: 5
         run: |
           if [ "$GITHUB_REF" = refs/heads/integration/exe-object-groups ] ||
              [ "$GITHUB_REF" = refs/heads/integration/exe-prepress-tac ] ||
              [ "$GITHUB_REF" = refs/heads/integration/exe-pdf-output ] ||
-             [ "$GITHUB_REF" = refs/heads/integration/exe-text-groups ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-fixes ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-viewport ] || [ "$GITHUB_REF" = refs/heads/integration/exe-magnet ]; then
+             [ "$GITHUB_REF" = refs/heads/integration/exe-text-groups ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-fixes ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-viewport ] || [ "$GITHUB_REF" = refs/heads/integration/exe-text-panel-373 ]; then
             # The regional mirror stalled on optional GUI dependencies.
             if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
               sudo sed -i -E 's#https?://[a-z0-9.-]+\.ec2\.archive\.ubuntu\.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' /etc/apt/sources.list.d/ubuntu.sources
             fi
-            sudo apt-get -o Acquire::Retries=2 update
-            sudo apt-get -o Acquire::Retries=2 install -y --no-install-recommends p7zip-full unzip curl binutils xz-utils inkscape
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update
+            sudo apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends p7zip-full unzip curl binutils xz-utils inkscape
           else
             sudo apt-get update
             sudo apt-get install -y p7zip-full unzip curl binutils xz-utils inkscape
@@ -60,7 +61,9 @@ jobs:
           cp docs/pracovni/rozhrani/ikony/lucide/LICENSE review-output/LICENSE-LUCIDE.txt
           (
             cd review-output
-            sha256sum "$name" > SHA256SUMS.txt
+            sha256sum "$name" | tee SHA256SUMS.txt
+            stat -c "%n %s bytes" "$name"
+            objdump -f "$name" | grep -F "pei-x86-64"
             printf 'Source commit: %s\nBuild run: %s\n' "$sha" "$GITHUB_RUN_ID" > BUILD_INFO.txt
           )
       - uses: actions/upload-artifact@v4
@@ -73,7 +76,7 @@ jobs:
 
   verify-object-groups:
     name: Verify the native Windows review executable
-    if: github.ref == 'refs/heads/integration/exe-object-groups' || github.ref == 'refs/heads/integration/exe-prepress-tac' || github.ref == 'refs/heads/integration/exe-pdf-output' || github.ref == 'refs/heads/integration/exe-text-groups' || github.ref == 'refs/heads/integration/exe-text-fixes' || github.ref == 'refs/heads/integration/exe-text-viewport' || github.ref == 'refs/heads/integration/exe-magnet'
+    if: github.ref == 'refs/heads/integration/exe-object-groups' || github.ref == 'refs/heads/integration/exe-prepress-tac' || github.ref == 'refs/heads/integration/exe-pdf-output' || github.ref == 'refs/heads/integration/exe-text-groups' || github.ref == 'refs/heads/integration/exe-text-fixes' || github.ref == 'refs/heads/integration/exe-text-viewport' || github.ref == 'refs/heads/integration/exe-text-panel-373'
     needs: build
     runs-on: windows-latest
     timeout-minutes: 18
@@ -103,21 +106,26 @@ jobs:
           import unittest
           from pathlib import Path
           import pikepdf
+          import subprocess
+          for module in ("engine.py","ocr.py","reader_render.py","text_block.py","text_edit.py","save_font_plan.py","save_font_subset.py","save_font_inventory.py","document_fonts.py"):
+              assert (Path("verified-runtime") / module).read_bytes() == subprocess.check_output(["git","show","HEAD:"+module])
 
           root = Path.cwd()
           sys.path.insert(0, str(root / "tests"))
           os.environ["BLACKSMITH_TEST_GS"] = str(root / "verified-runtime/ghostscript/bin/gswin64c.exe")
+          import shutil
+          shutil.copytree(root / "verified-runtime/tessdata", root / "verified-runtime/ghostscript/test-tessdata")
           expected = next(line.split("==", 1)[1] for line in (root / "requirements-win.txt").read_text().splitlines()
                           if line.startswith("pikepdf=="))
           assert pikepdf.__version__ == expected
           suite = unittest.defaultTestLoader.loadTestsFromNames(
-              ["check_export_inventory", "check_export_note_filter", "check_export_preflight",
+              ["check_save_font_family", "check_save_font_full", "check_save_font_subset", "check_save_font_plan", "check_save_font_inventory", "check_export_inventory", "check_export_note_filter", "check_export_preflight",
                "check_export_copy_stage", "check_export_target_guard", "check_export_target_protocol",
                "check_export_target_probe", "check_export_probe_engine", "check_export_transaction",
                "check_export_print_stage", "check_export_rgb_stage", "check_page_geometry",
-               "test_color_conversion", "check_export_k_quality", "check_proof_tac", "check_print_pdf"])
+               "test_color_conversion", "check_export_k_quality", "check_proof_tac", "check_print_pdf", "check_split_selection"])
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun != 172 or not result.wasSuccessful() or result.skipped:
+          if result.testsRun != 243 or not result.wasSuccessful() or result.skipped:
               raise SystemExit(1)
           for script in ("check_objects.py", "check_page_inventory.py", "check_bookmarks.py",
                          "check_reader_layers.py", "check_print_content.py"):
@@ -131,6 +139,6 @@ jobs:
         run: |
           ./verified-runtime/python.exe -B tests/check_review_exe_windows.py split "review-output/PDFBlacksmith-review-${GITHUB_SHA:0:12}.exe"
       - name: Exercise all three separation conversions from the review EXE
-        if: github.ref == 'refs/heads/integration/exe-prepress-tac' || github.ref == 'refs/heads/integration/exe-pdf-output' || github.ref == 'refs/heads/integration/exe-text-groups' || github.ref == 'refs/heads/integration/exe-text-fixes' || github.ref == 'refs/heads/integration/exe-text-viewport' || github.ref == 'refs/heads/integration/exe-magnet'
+        if: github.ref == 'refs/heads/integration/exe-prepress-tac' || github.ref == 'refs/heads/integration/exe-pdf-output' || github.ref == 'refs/heads/integration/exe-text-groups' || github.ref == 'refs/heads/integration/exe-text-fixes' || github.ref == 'refs/heads/integration/exe-text-viewport' || github.ref == 'refs/heads/integration/exe-text-panel-373'
         run: |
           ./verified-runtime/python.exe -B tests/check_review_exe_windows.py separation "review-output/PDFBlacksmith-review-${GITHUB_SHA:0:12}.exe"
