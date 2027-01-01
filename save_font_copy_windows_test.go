@@ -282,7 +282,7 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 			t.Fatal("focus moved", getText(h), getText(actual))
 		}
 	}
-	waitTerms := func(want string) {
+	waitPanel := func(want string) {
 		t.Helper()
 		if p.done == nil {
 			t.Fatal("no scan", p.mode, p.unique, getText(p.query))
@@ -295,6 +295,10 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 			t.Fatal("timeout", want)
 		}
 		a.receiveTextPanel(p.serial)
+	}
+	waitTerms := func(want string) {
+		t.Helper()
+		waitPanel(want)
 		if len(p.terms) == 0 || p.terms[0].Word != want {
 			t.Fatal("terms", want, p.terms, getText(p.status))
 		}
@@ -356,6 +360,14 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 			t.Fatal("unnecessary rescan")
 		}
 	}
+	click(a.detailButtons[txFont])
+	waitPanel("embedded fonts")
+	if p.fonts==nil || len(p.fonts.Sources)!=1 {t.Fatal("font inventory")}
+	click(p.rows[0].black)
+	waitPanel("highlight")
+	if len(p.markRects(v,1))==0 || !p.selected(p.rows[0].black) {t.Fatal("font highlight",p.marked,getText(p.status))}
+	click(p.rows[0].black)
+	if len(p.markRects(v,1))!=0 || p.done!=nil {t.Fatal("font highlight still active")}
 	click(a.detailButtons[txWords])
 	click(p.distinct)
 	setFocus.Call(p.query)

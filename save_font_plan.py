@@ -365,15 +365,19 @@ def source_metrics(samples):
     return result
 
 
-def distance(tt, samples, priority):
+def distance(tt, samples, priority, details=None):
     cmap = tt.getBestCmap() or {}
     weight, width, italic = face_style(tt)
     dw = dh = style = total = heights = 0
+    old_height = new_height = 0
     identical = True
     for code, w, h, count, (old_weight, old_width, old_italic) in samples:
         require(code in cmap and tt.getGlyphID(cmap[code]) > 0, "missing_glyph")
         advance, height = glyph_metrics(tt, cmap[code])
         dw += count * abs(advance-w) / max(w, .1)
+        if h > 0 and height > 0:
+            old_height += count*h
+            new_height += count*height
         if h or height:
             dh += count * abs(height-h) / max(h, .1)
             heights += count
@@ -382,6 +386,10 @@ def distance(tt, samples, priority):
         total += count
     dw, dh = dw/total, dh/max(1, heights)
     score = (.8*dw+.2*dh if priority == "width" else .2*dw+.8*dh) + style/total
+    if details is not None:
+        details.update(heightScore=round(max(0,100*(1-.2*dw-.8*dh-style/total)),1),
+                       heightRatio=old_height/new_height if new_height else 0,
+                       exact=identical and bool(heights), widthDiff=round(dw*100,1), heightDiff=round(dh*100,1))
     return score, round(dw*100, 1), round(dh*100, 1), identical and bool(heights)
 
 
@@ -390,10 +398,11 @@ def ranked_faces(targets, samples, priority):
     for key, (info, path, index) in targets.items():
         name = f"{info['family']} · {info['face']} ({info['postscript']})"
         category, similarity = 7, 0
+        metrics = {}
         try:
             with TTFont(path, fontNumber=index, lazy=True) as tt:
                 category = font_category(tt)
-                score, w, h, same = distance(tt, samples, priority) if samples else (1,0,0,False)
+                score, w, h, same = distance(tt, samples, priority, metrics) if samples else (1,0,0,False)
                 similarity = round(max(0,100*(1-score)),1)
             restricted = bool(restrictions(info["version"], info["flags"], subset=False, editable=True))
             rank = (int(restricted or (priority == "exact" and not same)), score, name.casefold())
@@ -401,7 +410,7 @@ def ranked_faces(targets, samples, priority):
         except Exception:
             rank = (2, 0, name.casefold())
             label = name
-        rows.append((rank, dict(key=key, name=label, file=path.name, category=category, score=similarity, family=info["family"], style=info["face"])))
+        rows.append((rank, dict(key=key, name=label, file=path.name, category=category, score=similarity, family=info["family"], style=info["face"], **metrics)))
     return [entry for _, entry in sorted(rows, key=lambda x: x[0])]
 
 
@@ -499,7 +508,12 @@ def replacement_check(document, source="", target="", order=None, *, write_data=
 
     missing = sorted(x for x in chars if not glyph_id(x))
     if write_data is not None:
-        write_data.update(locations=locations, gids={x: glyph_id(x) for x in chars},
+        metrics = {}
+        try:
+            distance(tt, source_metrics(samples), priority, metrics)
+        except Exception:
+            pass
+        write_data.update(height_ratio=metrics.get("heightRatio", 0), locations=locations, gids={x: glyph_id(x) for x in chars},
                           identity=identity, path=targets[target][1])
     reasons = restrictions(info["version"], info["flags"], subset=False, editable=True)
     mismatch = False

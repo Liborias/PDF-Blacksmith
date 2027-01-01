@@ -12,7 +12,8 @@ func TestInlineTextToolsComparison(t *testing.T) {
 	a := &app{dpi: 96, window: owner, uiLocale: uiCzech}
 	window = a
 	var painted [2]bool
-	var sample, manual, filtered bool
+	var sample, manual, filtered, stepped, matched, recent bool
+	a.recentFonts = []fontIdentity{{key: "one", label: "Verdana"}}
 	compareProc = syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
 		result := compareMessage(h, m, w, l)
 		if m == 0x2b && (w == 25 || w == 26) {
@@ -21,7 +22,16 @@ func TestInlineTextToolsComparison(t *testing.T) {
 		if m == 0x110 {
 			sample = getText(dlgControl(h, 24)) == "Příliš žluťoučký kůň úpěl ďábelské ódy."
 			manual = !comparing.plan.Auto
+			recent = comparing.recentCount == 1 && comparing.visible[0].Key == "one"
 			setText(dlgControl(h, 20), "arial")
+			sendMessage.Call(dlgControl(h, 33), 0xf5, 0, 0)
+			sendMessage.Call(dlgControl(h, 36), 0xf5, 0, 0)
+			stepped = comparing.plan.SizeDelta == 0.1 && comparing.plan.Tracking == -0.1
+			sendMessage.Call(dlgControl(h, 31), 0xf5, 0, 0)
+			matched = comparing.plan.MatchHeight && comparing.plan.SizeDelta == 0
+			sendMessage.Call(dlgControl(h, 31), 0xf5, 0, 0)
+			sendMessage.Call(dlgControl(h, 30), 0x14e, 1, 0)
+			sendMessage.Call(h, wmCommand, 30|1<<16, dlgControl(h, 30))
 			setText(dlgControl(h, 24), "Test 123")
 			setText(dlgControl(h, 28), "15")
 			filtered = len(comparing.visible) == 1
@@ -34,8 +44,11 @@ func TestInlineTextToolsComparison(t *testing.T) {
 	})
 	target, plan, ok := a.chooseReplacement("Segoe UI", &fontSwapReport{Targets: []faceTarget{
 		{Key: "one", Name: "Verdana", Family: "Verdana", Category: 2, Score: 95},
-		{Key: "two", Name: "Arial", Family: "Arial", Category: 2, Score: 90},
+		{Key: "two", Name: "Arial", Family: "Arial", Category: 2, Score: 90, HeightRatio: 1.04, HeightScore: 81},
 	}})
+	if !recent || !stepped || !matched || plan.priority != "height" || target.Score != 81 {
+		t.Fatalf("recent=%v stepped=%v auto=%v plan=%+v target=%+v", recent, stepped, matched, plan, target)
+	}
 	if !ok || !manual || !sample || !filtered || target.Key != "two" || plan.Tracking != 15 || !painted[0] || !painted[1] {
 		t.Fatalf("ok %v, manual %v sample %v filter %v target %v spacing %v painted %v", ok, manual, sample, filtered, target.Key, plan, painted)
 	}

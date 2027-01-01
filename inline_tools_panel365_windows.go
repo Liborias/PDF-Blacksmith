@@ -33,9 +33,13 @@ type textTerm struct {
 }
 type fontChange struct{ original, current, backup string }
 type spacingPlan struct {
-	Auto     bool    `json:"auto"`
-	Tracking float64 `json:"tracking"`
-	Fit      bool    `json:"fit"`
+	SizeDelta   float64 `json:"sizeDelta,omitempty"`
+	MatchHeight bool    `json:"matchHeight,omitempty"`
+	priority    string
+	recent      fontIdentity
+	Auto        bool    `json:"auto"`
+	Tracking    float64 `json:"tracking"`
+	Fit         bool    `json:"fit"`
 }
 type textToolsRow struct {
 	label, black, replace, value, restore uintptr
@@ -341,6 +345,7 @@ func (a *app) receiveTextPanel(serial uintptr) {
 			}
 			if t, plan, ok := a.chooseReplacement(req.SwapSource, r); ok {
 				req.SwapTarget = t.Key
+				req.SwapPriority = plan.priority
 				req.Adjust = &plan
 				p.scan(a, req)
 				return

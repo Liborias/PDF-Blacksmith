@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -63,6 +64,8 @@ func (a *app) confirmRedactedSave() uintptr {
 }
 
 type compareFonts struct {
+	recentCount      int
+	bold             uintptr
 	a                *app
 	source, original string
 	targets, visible []faceTarget
@@ -111,23 +114,38 @@ func (a *app) chooseReplacement(name string, r *fontSwapReport) (faceTarget, spa
 		}
 	}
 	var d toolsDialog
-	d.init(a.uiText("tx.font"), 466, 354)
-	label := func(y uint16, s string) { d.add(65535, 0x82, 12, y, 440, 13, 0x80, s) }
-	label(9, c.tr("Hledat systémové písmo                                      Kategorie                                    Min. podobnost (%)", "Find a system font                                                Category                                     Min. similarity (%)"))
-	d.add(20, 0x81, 12, 23, 208, 19, 0x810080, "")
-	d.add(21, 0x85, 226, 23, 137, 156, 0x210003, "")
-	d.add(22, 0x81, 370, 23, 84, 19, 0x812080, "0")
-	d.add(23, 0x83, 12, 48, 442, 90, 0xa10101, "")
-	d.add(24, 0x81, 12, 143, 442, 20, 0x810080, fontSample(a.uiLocale))
-	label(170, c.tr("Původní · ", "Original · ")+original)
-	d.add(25, 0x82, 12, 184, 442, 32, 13, "")
-	d.add(26, 0x82, 12, 221, 442, 32, 13, "")
-	d.add(27, 0x80, 12, 262, 175, 18, 0x10003, c.tr("Automatické proložení", "Automatic tracking"))
-	d.add(65535, 0x82, 190, 265, 186, 16, 0, c.tr("Ruční proložení (1/1000 em)", "Manual tracking (1/1000 em)"))
-	d.add(28, 0x81, 378, 261, 76, 19, 0x810080, "0")
-	d.add(29, 0x80, 12, 285, 442, 18, 0x10003, c.tr("Přizpůsobit šířku jednotlivých řádků původní délce", "Fit each line to its original length"))
-	d.add(1, 0x80, 224, 320, 140, 22, 0x10001, a.uiText("tx.font"))
-	d.add(2, 0x80, 370, 320, 84, 22, 0x10000, a.uiText("win32.redact.close"))
+	d.init(a.uiText("tx.font"), 518, 384)
+	label := func(x, y, w uint16, s string) { d.add(65535, 0x82, x, y, w, 13, 0x80, s) }
+	label(12, 9, 142, c.tr("Hledat systémové písmo", "Find a system font"))
+	label(158, 9, 108, c.tr("Kategorie", "Category"))
+	label(270, 9, 155, c.tr("Porovnávat podle", "Compare by"))
+	label(430, 9, 78, c.tr("Podobnost od %", "Min. match %"))
+	d.add(20, 0x81, 12, 23, 140, 19, 0x810080, "")
+	d.add(21, 0x85, 158, 23, 106, 156, 0x210003, "")
+	d.add(30, 0x85, 270, 23, 154, 110, 0x210003, "")
+	d.add(22, 0x81, 430, 23, 76, 19, 0x812080, "0")
+	d.add(23, 0x83, 12, 48, 494, 90, 0xa10151, "")
+	d.add(24, 0x81, 12, 143, 494, 20, 0x810080, fontSample(a.uiLocale))
+	label(12, 169, 494, c.tr("Původní · ", "Original · ")+original)
+	d.add(25, 0x82, 12, 183, 494, 32, 13, "")
+	d.add(26, 0x82, 12, 219, 494, 32, 13, "")
+	spin := func(edit, up, y uint16) {
+		d.add(edit, 0x81, 410, y, 76, 21, 0x810080, "0")
+		d.add(up, 0x80, 487, y, 19, 11, 0, "▴")
+		d.add(up+1, 0x80, 487, y+11, 19, 10, 0, "▾")
+	}
+	d.add(31, 0x80, 12, 259, 220, 18, 0x10003, c.tr("Přizpůsobit skutečnou výšku znaků", "Match actual glyph height"))
+	label(237, 262, 170, c.tr("Změna velikosti (pt)", "Size adjustment (pt)"))
+	spin(32, 33, 257)
+	d.add(27, 0x80, 12, 285, 220, 18, 0x10003, c.tr("Automatické proložení", "Automatic tracking"))
+	label(237, 288, 170, c.tr("Ruční proložení (1/1000 em)", "Manual tracking (1/1000 em)"))
+	spin(28, 35, 283)
+	d.add(29, 0x80, 12, 310, 494, 18, 0x10003, c.tr("Přizpůsobit šířku jednotlivých řádků původní délce", "Fit each line to its original length"))
+	label(12, 332, 494, c.tr("Náhled velikosti vychází z 12 pt. Ruční změna se přičte ke každé původní velikosti.", "Preview based on 12 pt. The adjustment is added to each original size."))
+	d.add(1, 0x80, 276, 352, 140, 22, 0x10001, a.uiText("tx.font"))
+	d.add(2, 0x80, 422, 352, 84, 22, 0x10000, a.uiText("win32.redact.close"))
+	c.bold, _, _ = gdi32.NewProc("CreateFontW").Call(uintptr(-a.scale(13)), 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(wideString("Segoe UI"))))
+	defer gdiDelete.Call(c.bold)
 	if d.show(a.window, compareProc) == 1 && c.index >= 0 && c.index < len(c.visible) {
 		return c.visible[c.index], c.plan, true
 	}
@@ -146,6 +164,10 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 		user32.NewProc("EndDialog").Call(h, 2)
 		return 1
 	}
+	if m == 0x2b && w == 23 && l != 0 {
+		c.drawFace((*buttonDraw)(unsafe.Pointer(l)), get(23))
+		return 1
+	}
 	if m == 0x2b && (w == 25 || w == 26) && l != 0 {
 		b := (*buttonDraw)(unsafe.Pointer(l))
 		c.draw(b, w == 26, getText(get(24)))
@@ -156,28 +178,51 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 			send(21, 0x143, 0, uintptr(unsafe.Pointer(wideString(s))))
 		}
 		send(21, 0x14e, 0, 0)
+		for _, key := range []uiMessage{"win32.swap.width", "win32.swap.height", "win32.swap.exact"} {
+			send(30, 0x143, 0, uintptr(unsafe.Pointer(wideString(c.a.uiText(key)))))
+		}
+		send(30, 0x14e, 0, 0)
+		send(23, 0x1a0, 0, uintptr(c.a.scale(26)))
 	} else if m != wmCommand {
 		return 0
 	}
-	if m == 0x110 || (id == 20 || id == 22) && n == 0x300 || id == 21 && n == 1 {
+	if m == wmCommand && id >= 33 && id <= 36 && n == 0 {
+		field := uintptr(32)
+		if id >= 35 {
+			field = 28
+		}
+		v, _ := strconv.ParseFloat(strings.ReplaceAll(getText(get(field)), ",", "."), 64)
+		step := 0.1
+		if id%2 == 0 {
+			step = -step
+		}
+		value := strconv.FormatFloat(math.Min(500, math.Max(-500, v+step)), 'f', 1, 64)
+		if c.a.uiLocale != uiEnglish {
+			value = strings.ReplaceAll(value, ".", ",")
+		}
+		setText(get(field), value)
+		return 1
+	}
+	priority := min(2, max(0, int(int32(send(30, 0x147, 0, 0)))))
+	if m == 0x110 || (id == 20 || id == 22) && n == 0x300 || (id == 21 || id == 30) && n == 1 {
 		q := strings.ToLower(strings.TrimSpace(getText(get(20))))
 		category := int(send(21, 0x147, 0, 0))
 		minimum, _ := strconv.Atoi(getText(get(22)))
 		send(23, 0xb, 0, 0)
 		send(23, 0x184, 0, 0)
-		c.visible = nil
-		for _, t := range c.targets {
-			if !strings.Contains(strings.ToLower(t.Name), q) || category > 0 && category != t.Category || t.Score < float64(minimum) {
-				continue
-			}
-			c.visible = append(c.visible, t)
-			label := t.Name
-			if t.Category > 0 && t.Category < len(c.categories) {
-				label = fmt.Sprintf("%.1f%% · %s · %s", t.Score, c.categories[t.Category], label)
-			}
-			send(23, 0x180, 0, uintptr(unsafe.Pointer(wideString(label))))
+		current := ""
+		if c.index >= 0 && c.index < len(c.visible) {
+			current = c.visible[c.index].Key
 		}
-		send(23, 0x186, 0, 0)
+		c.filter(q, category, minimum, priority)
+		selected := 0
+		for i, t := range c.visible {
+			if t.Key == current {
+				selected = i
+			}
+			send(23, 0x180, 0, uintptr(unsafe.Pointer(wideString(t.Name))))
+		}
+		send(23, 0x186, uintptr(selected), 0)
 		send(23, 0xb, 1, 0)
 		invalidate(get(23))
 	}
@@ -188,9 +233,33 @@ func compareMessage(h, m, w, l uintptr) uintptr {
 		tr = 0
 		err = nil
 	}
-	c.plan = spacingPlan{auto, tr, send(29, 0xf0, 0, 0) == 1}
-	ok := c.index >= 0 && c.index < len(c.visible) && err == nil && math.Abs(tr) <= 500
-	setEnabled(get(28), !auto)
+	delta, sizeErr := strconv.ParseFloat(strings.ReplaceAll(getText(get(32)), ",", "."), 64)
+	var target faceTarget
+	valid := c.index >= 0 && c.index < len(c.visible)
+	if valid {
+		target = c.visible[c.index]
+	}
+	canMatch := target.HeightRatio > 0 && target.HeightRatio <= 10
+	if !canMatch {
+		send(31, 0xf1, 0, 0)
+	}
+	setEnabled(get(31), canMatch)
+	match := canMatch && send(31, 0xf0, 0, 0) == 1
+	if match {
+		delta, sizeErr = 0, nil
+	}
+	ok := valid && err == nil && math.Abs(tr) <= 500 && sizeErr == nil && math.Abs(delta) <= 500
+	if !ok {
+		tr, delta = 0, 0
+	}
+	c.plan = spacingPlan{Auto: auto, Tracking: tr, Fit: send(29, 0xf0, 0, 0) == 1, MatchHeight: match, SizeDelta: delta,
+		priority: []string{"width", "height", "exact"}[priority], recent: fontIdentity{key: target.Key, label: strings.TrimSpace(target.Family + " " + target.Style)}}
+	for _, control := range []uintptr{28, 35, 36} {
+		setEnabled(get(control), !auto)
+	}
+	for _, control := range []uintptr{32, 33, 34} {
+		setEnabled(get(control), !match)
+	}
 	setEnabled(get(1), ok)
 	invalidate(get(25))
 	invalidate(get(26))
@@ -227,6 +296,14 @@ func (c *compareFonts) draw(b *buttonDraw, target bool, s string) {
 		}
 		t := c.visible[c.index]
 		original := c.a.captionWidth(s, f)
+		scale := 1 + c.plan.SizeDelta/12
+		if c.plan.MatchHeight {
+			scale = t.HeightRatio
+		}
+		if scale <= 0 {
+			return
+		}
+		height = int(math.Round(float64(height) * scale))
 		f = font(strings.Split(t.Name, " · ")[0], t.Name)
 		if t.Family != "" {
 			gdi32.NewProc("DeleteObject").Call(f)
@@ -251,4 +328,76 @@ func (c *compareFonts) draw(b *buttonDraw, target bool, s string) {
 	bounds.right = int32(float32(bounds.right*precision) / ratio)
 	bounds.bottom *= precision
 	drawText(b.dc, s, bounds, f, paletteColor{30, 30, 30}, 0x800)
+}
+
+func (c *compareFonts) recentRank(t faceTarget) int {
+	for i, r := range c.a.recentFonts {
+		if r.key == t.Key || strings.EqualFold(r.label, strings.TrimSpace(t.Family+" "+t.Style)) ||
+			(strings.EqualFold(r.label, t.Family) && (strings.EqualFold(t.Style, "Regular") || t.Style == "")) {
+			return i
+		}
+	}
+	return len(c.a.recentFonts)
+}
+
+func (c *compareFonts) filter(q string, category, minimum, priority int) {
+	c.visible = nil
+	c.recentCount = 0
+	for _, t := range c.targets {
+		if priority != 0 {
+			t.Score = t.HeightScore
+		}
+		if priority == 2 && !t.Exact || !strings.Contains(strings.ToLower(t.Name), q) || category > 0 && category != t.Category || t.Score < float64(minimum) {
+			continue
+		}
+		if c.recentRank(t) < len(c.a.recentFonts) {
+			c.recentCount++
+		}
+		c.visible = append(c.visible, t)
+	}
+	slices.SortStableFunc(c.visible, func(a, b faceTarget) int {
+		if n := c.recentRank(a) - c.recentRank(b); n != 0 {
+			return n
+		}
+		return strings.Compare(strings.ToLower(a.Family+" "+a.Style), strings.ToLower(b.Family+" "+b.Style))
+	})
+}
+
+func (c *compareFonts) drawFace(b *buttonDraw, list uintptr) {
+	i := int(b.itemID)
+	if i < 0 || i >= len(c.visible) {
+		return
+	}
+	t := c.visible[i]
+	bg, fg, muted := paletteColor{255, 255, 255}, paletteColor{30, 30, 34}, paletteColor{79, 82, 89}
+	if b.state&1 != 0 {
+		bg, fg, muted = paletteColor{119, 33, 64}, paletteColor{255, 255, 255}, paletteColor{255, 237, 244}
+	}
+	fillColor(b.dc, b.bounds, bg)
+	font, _, _ := sendMessage.Call(list, 0x31, 0, 0)
+	r := b.bounds
+	d := c.a.scale
+	if i == c.recentCount && i > 0 {
+		line := r
+		line.bottom = line.top + int32(d(1))
+		fillColor(b.dc, line, paletteColor{152, 152, 152})
+	}
+	r.left += int32(d(10))
+	right := r.right - int32(d(8))
+	r.right = r.left + (right-r.left)*37/100
+	name := t.Family
+	if name == "" {
+		name = t.Name
+	}
+	drawText(b.dc, name, r, c.bold, fg, 0x8000)
+	r.left = r.right + int32(d(6))
+	r.right = right - int32(d(194))
+	drawText(b.dc, t.Style, r, font, fg, 0x8000)
+	r.left = r.right + int32(d(4))
+	r.right = right
+	info := fmt.Sprintf("%.1f%%", t.Score)
+	if t.HeightRatio > 0 {
+		info = fmt.Sprintf("↔ %.1f%%   ↕ %.1f%%     %s", t.WidthDiff, t.HeightDiff, info)
+	}
+	drawText(b.dc, info, r, font, muted, 2)
 }

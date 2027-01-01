@@ -118,6 +118,42 @@ class SaveFontPlan(TestCase):
             self.assertEqual(report["ready"], i == 0)
             self.assertEqual(report["height_mismatch"], i == 1)
 
+    def test_adjusted_height_and_size(self):
+        self.add(style="Regular")
+        _, path, _ = self.catalog[0]
+        with TTFont(path) as tt:
+            tt["glyf"]["A"].coordinates[2] = (100, 660)
+            output = BytesIO()
+            tt.save(output)
+        path.write_bytes(output.getvalue())
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            doc.pages[0].Contents = doc.make_stream(b"BT /F 12 Tf 40 700 Td (AA) Tj /F 18 Tf 0 -36 Td (AA) Tj ET")
+            doc.save(self.path)
+        req = dict(input=str(self.path), action="font_replacement_check",
+                   swap_order=[1], swap_priority="width", swap_source="Demo-Bold")
+        face = dispatch(req)["swap"]["targets"][0]
+        self.assertAlmostEqual(face["heightRatio"], 550/660)
+        self.assertLess(face["heightScore"], face["score"])
+        req["swap_target"] = face["key"]
+        plan = dispatch(req)["swap"]["plan_id"]
+
+        def sizes(path):
+            with pdf.open(path) as doc:
+                return [float(op.operands[1]) for op in pdf.parse_content_stream(doc.pages[0])
+                        if str(op.operator) == "Tf"]
+
+        for i, (adjust, expected) in enumerate([(dict(matchHeight=True, fit=True), [10, 15]),
+                                                (dict(sizeDelta=.1, tracking=.1), [12.1, 18.1]),
+                                                (dict(sizeDelta=-.1, auto=True, fit=True), [11.9, 17.9])]):
+            out = self.path.with_name(f"changed{i}.pdf")
+            result = dispatch(dict(req, action="text_edit", page_local=True, output=str(out),
+                                   swap_plan_id=plan, adjust=adjust))
+            self.assertEqual(sizes(out), expected)
+            restored = self.path.with_name(f"restored{i}.pdf")
+            dispatch(dict(input=str(out), action="font_restore", page_local=True,
+                          restore=result["backup"], output=str(restored)))
+            self.assertEqual(sizes(restored), [12, 18])
+
     def test_batch_ligature_advance_and_origin_rounding(self):
         from collections import Counter
         from text_block import _recover_advances, _same_live_glyphs

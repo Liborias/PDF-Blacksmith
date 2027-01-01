@@ -511,6 +511,21 @@ def _resource_owner(document, number, path):
     return owner, resources
 
 
+def _size_adjustment(data, adjust):
+    scale = data.get("height_ratio", 0) if adjust.get("matchHeight") else 1
+    delta = 0 if adjust.get("matchHeight") else float(adjust.get("sizeDelta", 0))
+    require(isfinite(scale) and 0 < scale <= 10 and isfinite(delta) and abs(delta) <= 500, "size")
+    return scale, delta
+
+
+def _new_size(size, scale, delta):
+    if not size:
+        return size
+    result = abs(size)*scale + delta
+    require(isfinite(result) and result > 0, "size")
+    return result if size > 0 else -result
+
+
 def backup_faces(document, data, adjust):
     """The undo payload contains resource dictionaries only, never original text."""
     from base64 import b64encode
@@ -526,14 +541,16 @@ def backup_faces(document, data, adjust):
         out.Root.Faces = rows
         out.Root.Target = data["identity"]["name"]
         out.Root.Fit = bool(adjust.get("fit"))
+        scale, delta = _size_adjustment(data, adjust)
+        out.Root.SizeScale, out.Root.SizeDelta = str(scale), str(delta)
         buf = BytesIO()
         out.save(buf)
         require(0<buf.tell()<=48<<20,"backup")
         return b64encode(buf.getvalue()).decode()
 
 
-def _scale_runs(doc, owner, widths, restore=False):
-    """Bracket each PDF text show with local horizontal scaling. Keep other faces intact."""
+def _scale_runs(doc, owner, widths, restore=False, *, scale=1, delta=0, fit=True):
+    """Adjust only targeted Tf sizes and optionally bracket shows with local horizontal scaling."""
     from text_edit import instruction, show_items
     ops = list(pdf.parse_content_stream(owner))
     result, stack = [], []
@@ -550,6 +567,9 @@ def _scale_runs(doc, owner, widths, restore=False):
             tag,size,tc,tw,tz=stack.pop()
         elif name=="Tf":
             tag,size=str(args[0]),float(args[1])
+            if tag in widths and (scale != 1 or delta):
+                new_size = (_new_size(size, 1/scale, -delta/scale) if restore else _new_size(size, scale, delta))
+                op = instruction("Tf", args[0], round(new_size, 6))
         elif name=="Tc":
             tc=float(args[0])
         elif name=="Tw":
@@ -558,7 +578,7 @@ def _scale_runs(doc, owner, widths, restore=False):
             tz=float(args[0])
         elif name=='"':
             tw,tc=map(float,args[:2])
-        if name not in ("Tj","TJ","'",'"') or tag not in widths:
+        if not fit or name not in ("Tj","TJ","'",'"') or tag not in widths:
             result.append(op)
             continue
         if restore:
@@ -570,6 +590,7 @@ def _scale_runs(doc, owner, widths, restore=False):
             continue
         step,old,new=widths[tag]
         before=after=0.
+        adjusted_size = _new_size(size, scale, delta)
         for value in show_items(op):
             if isinstance(value,pdf.String):
                 raw=bytes(value)
@@ -577,10 +598,10 @@ def _scale_runs(doc, owner, widths, restore=False):
                     code=int.from_bytes(raw[k:k+step],"big")
                     extra=tc+(tw if step==1 and code==32 else 0)
                     before+=old[code]*size/1000+extra
-                    after+=new[code]*size/1000+extra
+                    after+=new[code]*adjusted_size/1000+extra
             else:
                 before-=float(value)*size/1000
-                after-=float(value)*size/1000
+                after-=float(value)*adjusted_size/1000
         ratio=1 if before==after else before/after
         require(.5<=ratio<=2,"extreme_scale")
         result.extend([instruction("Tz",tz*ratio),op,instruction("Tz",tz)])
@@ -603,6 +624,7 @@ def adjust_faces(document, data, adjust):
         natural={c:1000*tt["hmtx"][tt.getGlyphName(data["gids"][s])][0]/tt["head"].unitsPerEm
                  for c,s in mapping.items()}
         grouped.setdefault((number,path),{})[tag]=(step,old,natural)
+    scale, size_delta = _size_adjustment(data, adjust)
     delta=weight=0.
     if adjust.get("auto"):
         for (number,path),fonts in grouped.items():
@@ -624,8 +646,9 @@ def adjust_faces(document, data, adjust):
                             raw=bytes(item)
                             for k in range(0,len(raw),step):
                                 code=int.from_bytes(raw[k:k+step],"big")
-                                delta+=(old[code]-new[code])*size
-                                weight+=size
+                                adjusted_size = _new_size(size, scale, size_delta)
+                                delta += old[code]*size - new[code]*adjusted_size
+                                weight += adjusted_size
     tracking=delta/weight if weight else float(adjust.get("tracking",0))
     require(isfinite(tracking) and abs(tracking)<=500,"tracking")
     for (number,path),fonts in grouped.items():
@@ -643,8 +666,8 @@ def adjust_faces(document, data, adjust):
             else:
                 font.DescendantFonts[0].W=pdf.Array(x for code,value in sorted(new.items())
                                                     for x in (code,pdf.Array([value])))
-        if adjust.get("fit"):
-            _scale_runs(document,owner,fonts)
+        if adjust.get("fit") or scale != 1 or size_delta:
+            _scale_runs(document, owner, fonts, scale=scale, delta=size_delta, fit=bool(adjust.get("fit")))
 
 
 def restore_faces(document, backup):
@@ -661,8 +684,10 @@ def restore_faces(document, backup):
             grouped.setdefault((number,path),{})[tag]=document.copy_foreign(record.Original)
         for (number,path),fonts in grouped.items():
             owner,resources=_resource_owner(document,number,path)
-            if saved.Root.Fit:
-                _scale_runs(document,owner,fonts,restore=True)
+            scale = float(str(saved.Root.get("/SizeScale", 1)))
+            delta = float(str(saved.Root.get("/SizeDelta", 0)))
+            if saved.Root.Fit or scale != 1 or delta:
+                _scale_runs(document, owner, fonts, restore=True, scale=scale, delta=delta, fit=bool(saved.Root.Fit))
             for tag,font in fonts.items():
                 resources.Font[tag]=font
     return sorted({n for n,_ in grouped})

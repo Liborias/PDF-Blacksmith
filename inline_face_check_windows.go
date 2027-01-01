@@ -21,7 +21,12 @@ type faceUsage struct {
 	Pages []int
 }
 
-type faceTarget struct { Key, Name, File,Family,Style string; Score float64; Category int }
+type faceTarget struct {
+	Key, Name, File, Family, Style string
+	Score, HeightScore, HeightRatio, WidthDiff, HeightDiff float64
+	Exact bool
+	Category int
+}
 
 type fontSwapReport struct {
  Original *catalogFace

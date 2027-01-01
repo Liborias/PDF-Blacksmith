@@ -148,6 +148,9 @@ func (a *app) applyDocumentDraft(req request, result response) bool {
 		a.dropRedo(a.activeTab)
 		next := base
         next.recordTextChanges(req,data)
+        if req.SwapPlanID!="" && req.Adjust!=nil && req.Adjust.recent.label!="" {
+            a.recentFonts=rememberFont(a.recentFonts,req.Adjust.recent)
+        }
 		// Optional partial geometry is checked against the unchanged reader dimensions.
 		next.geometry = refreshReaderGeometry(base.geometry, base.sizes, data.ChangedPages, data.ChangedPageGeometry)
 		next.draft, next.draftInfo = req.Output, info
