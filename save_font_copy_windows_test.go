@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+    "encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -141,6 +142,7 @@ func TestWin32SubsetCopy(t *testing.T) {
 	a.saveAs.reset(a)
 	if a.saveAs.scope!=keepEmbedding || a.saveAs.extended(a) { t.Fatal("options persisted") }
  checkTextPanelWorkflow(t,a,dir,command)
+ checkItalicInsertion(t,a,dir)
 }
 
 func TestSaveFontTargetIdentity(t *testing.T) {
@@ -752,4 +754,52 @@ oldRun:=runOCRPage
 		t.Fatal("copy", err, string(out))
 	}
 	t.Log("Text panel: keyboard focus, 1/2/3 characters, two replacements, undo/redo, collision jump and retry, redaction, tab isolation, copy verified")
+}
+
+// Exercise the native caret using glyphs read from both versions of a two-page swap.
+func checkItalicInsertion(t *testing.T, a *app, dir string) {
+    t.Helper()
+    fontDir:=filepath.Join(os.Getenv("WINDIR"),"Fonts")
+    src,dst:=filepath.Join(fontDir,"ariali.ttf"),filepath.Join(fontDir,"calibrii.ttf")
+    if _,err:=os.Stat(dst);err!=nil {dst=filepath.Join(fontDir,"timesi.ttf")}
+    t.Log("Italic probe",src,dst)
+    script:="import sys,json; sys.path.insert(0,'tests'); from check_save_font_plan import italic_swap_probe; print(json.dumps(italic_swap_probe(*sys.argv[1:])))"
+    cmd:=exec.Command("python","-c",script,dir,src,dst)
+    raw,err:=cmd.Output()
+    if err!=nil {t.Fatal(err,string(err.(*exec.ExitError).Stderr))}
+    var models []textPage
+    if err:=json.Unmarshal(raw,&models);err!=nil || len(models)!=2 {t.Fatal(err,len(models))}
+    v:=a.view
+    a.textTool.tools.stop()
+    a.textTool.tools.mode=0
+    a.mode,a.tool,a.canvasTextCursor=idTextTab,idTextTab,true
+    a.textTool.mode=textObject
+    v.page=0
+    v.rotations=[]int{0,0}
+    v.order=[]int{1,2}
+    v.viewport=rect{0,0,800,600}
+    v.spread=layoutPage(pageSize{612,792},0,1,0)
+    for i,name:=range []string{"italic-draft.pdf","italic-copy.pdf"} {
+        a.clearInlineFrames()
+        v.path,v.draft,v.draftInfo=filepath.Join(dir,name),"",nil
+        v.original,_=os.Stat(v.path)
+        model:=&models[i]
+        if len(model.Objects)!=2 || !model.Objects[0].Italic {t.Fatal(name,"missing italic runs")}
+        pick:=textSelection{source:1,generation:v.generation,box:"crop",tool:idTextTab,mode:textObject,change:replaceSelection}
+        glyphs,dim,_:=v.nativeTextGeometry(model,pick)
+        if len(glyphs)<4 {t.Fatal(name,"missing glyphs")}
+        box:=glyphs[2].bounds
+        pick.point=textPoint{(box[0]+box[2])/(2*dim[0]),(box[1]+box[3])/(2*dim[1])}
+        a.matchTextSelection(v,model,pick)
+        e:=&a.textTool.inline
+        start,end:=inlineSelection(e.handle)
+        before:=a.inlineValue()
+        if !e.visible || start!=end || start<=0 || start>=len(before) || before!="Test Arial Italic" {
+            t.Fatal(name,"caret",e.visible,start,end,before,model.Objects[0].Editable,model.Objects[0].WholeRunOnly)
+        }
+        sendMessage.Call(e.handle,0x102,'X',0)
+        if got:=a.inlineValue();got!=before[:start]+"X"+before[start:] {t.Fatal(name,"typed",got)}
+        t.Log(name,"caret insertion verified",start)
+    }
+    a.clearInlineFrames()
 }

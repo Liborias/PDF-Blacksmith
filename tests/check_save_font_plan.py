@@ -1543,3 +1543,38 @@ def real_ocr_models():
             raise ValueError("Unexpected OCR model digest")
         target.write_bytes(data)
     return folder
+
+def italic_swap_probe(folder, source, target):
+    """Use installed faces in temporary PDFs only. Return the draft and reopened copy."""
+    from text_edit import describe_text
+    source,target=Path(source),Path(target)
+    path=Path(folder)/"italic.pdf"
+    with TTFont(source) as tt, pdf.Pdf.new() as doc:
+        ps=tt["name"].getDebugName(6)
+        face=pdf.Name("/"+ps)
+        cmap=tt.getBestCmap()
+        widths=[round(tt["hmtx"][cmap[i]][0]*1000/tt["head"].unitsPerEm) for i in range(32,127)]
+        desc=pdf.Dictionary(Type=pdf.Name.FontDescriptor,FontName=face,Flags=96,
+            ItalicAngle=float(tt["post"].italicAngle),FontBBox=[-500,-300,1500,1100],
+            Ascent=910,Descent=-220,CapHeight=710,StemV=80,FontFile2=doc.make_stream(source.read_bytes()))
+        font=doc.make_indirect(pdf.Dictionary(Type=pdf.Name.Font,Subtype=pdf.Name.TrueType,BaseFont=face,
+            Encoding=pdf.Name.WinAnsiEncoding,FirstChar=32,LastChar=126,Widths=widths,FontDescriptor=desc))
+        for _ in range(2):
+            page=doc.add_blank_page(page_size=(612,792))
+            page.Resources=pdf.Dictionary(Font=pdf.Dictionary(F=font))
+            page.Contents=doc.make_stream(b"BT /F 18 Tf 72 700 Td (Test Arial Italic) Tj 0 -36 Td (Italic test) Tj ET")
+        doc.save(path)
+    with TTFont(target) as tt:
+        info=metadata(tt)
+    req=dict(input=str(path),action="font_replacement_check",swap_order=[1,2],swap_source=ps,swap_priority="width")
+    draft=path.with_name("italic-draft.pdf")
+    copy=path.with_name("italic-copy.pdf")
+    with patch("save_font_plan.local_fonts",return_value=[(info,target,-1)]):
+        req["swap_target"]=dispatch(req)["swap"]["targets"][0]["key"]
+        plan=dispatch(req)["swap"]["plan_id"]
+        dispatch(dict(req,action="text_edit",page_local=True,output=str(draft),swap_plan_id=plan,adjust=dict(tracking=0.1)))
+    with pdf.open(draft) as doc:
+        for page in doc.pages:
+            assert info["postscript"] in str(page.Resources.Font.F.BaseFont)
+        doc.save(copy)
+    return [dispatch(dict(action="text_probe",input=str(p),view=dict(page=1)))["text_page"] for p in (draft,copy)]
