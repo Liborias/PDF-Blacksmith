@@ -157,6 +157,85 @@ class SaveFontPlan(TestCase):
             self.assertTrue(all(399 <= box[1] < box[3] < 430 for box in word["vector_rects"]))
             self.assertEqual(before, self.path.read_bytes())
 
+    def test_ocr_crop_rotation_and_clipping(self):
+        from base64 import b64decode
+
+        with pdf.Pdf.new() as doc:
+            for angle in (0, 90, 180, 270):
+                page = doc.add_blank_page(page_size=(220, 160))
+                page.CropBox = [10, 20, 200, 150]
+                page.Rotate = angle
+                page.Contents = doc.make_stream(
+                    b"1 0 0 rg 50 60 10 10 re f 0 1 0 rg 50 50 10 10 re f "
+                    b"0 0 1 rg 60 50 10 10 re f 0 0 0 rg 60 60 10 10 re f")
+            doc.save(self.path)
+        before = self.path.read_bytes()
+
+        def crop(number, rect):
+            return dispatch(dict(action="ocr_crop", input=str(self.path), view=dict(page=number),
+                                 ocr_crop=rect))["ocr_crop"]
+
+        for i, bgr in enumerate(((0, 0, 255), (0, 255, 0), (255, 0, 0), (0, 0, 0))):
+            result = crop(i+1, [50, 50, 70, 70])
+            self.assertEqual(result["rotation"], i*90)
+            for value, expected in zip(result["rect"], [44, 44, 76, 76]):
+                self.assertAlmostEqual(value, expected, delta=0.06)
+            w, h = result["width"], result["height"]
+            self.assertTrue(1 <= w <= 1200 and 1 <= h <= 600)
+            pixels = b64decode(result["pixels"], validate=True)
+            self.assertEqual(len(pixels), 4*w*h)
+            offset = 4*((h//4)*w+w//4)
+            self.assertEqual(pixels[offset:offset+4], bytes((*bgr, 255)))
+            self.assertEqual(pixels[:4], bytes([255]*4))
+        edge = crop(1, [10, 20, 100, 25])
+        self.assertAlmostEqual(edge["rect"][0], 10, places=3)
+        self.assertAlmostEqual(edge["rect"][1], 20, places=3)
+        self.assertTrue(1196 <= edge["width"] <= 1200)
+        for rect in ([1, 1, 5, 5], [40, 50, 30, 60], [], None):
+            with self.assertRaises(UserError):
+                crop(1, rect)
+        self.assertEqual(before, self.path.read_bytes())
+
+    def test_ocr_verify_pixels(self):
+        with pdf.Pdf.new() as doc:
+            page = doc.add_blank_page(page_size=(200, 150))
+            page.CropBox = [5, 5, 195, 145]
+            page.Contents = doc.make_stream(
+                b"10 20 m 14 20 l 12 30 l h f 16 20 4 10 re f "
+                b"30 20 m 34 20 l 32 30 l h f 36 20 4 10 re f "
+                b"50 20 4 10 re f 52 20 4 10 re f "
+                b"1 g 70 20 4 10 re f")
+            doc.save(self.path)
+        before = self.path.read_bytes()
+
+        def verify(**kwargs):
+            payload = dict(rect=[10, 20, 20, 30], ids=["0", "1"],
+                           rects=[[10, 20, 14, 30], [16, 20, 20, 30]], text="AB", manual=False)
+            payload.update(kwargs)
+            return dispatch(dict(action="ocr_verify", input=str(self.path), view=dict(page=1),
+                                 ocr_verify=payload))["ocr_check"]
+
+        result = verify()
+        self.assertTrue(result["ok"], result)
+        self.assertGreater(len(result["changes"]), 2)
+        self.assertIn([16, 20, 20, 30], result["changes"])
+        self.assertTrue(all(10 <= a < c <= 20 and 20 <= b < d <= 30
+                            for a, b, c, d in result["changes"]))
+        subset = dict(ids=["1"], rects=[[16, 20, 20, 30]])
+        self.assertFalse(verify(**subset)["ok"])
+        self.assertEqual(verify(**subset, manual=True)["changes"], [[16, 20, 20, 30]])
+        for options in (dict(ids=["2", "3"]), dict(ids=["0/0", "1"]),
+                        dict(rects=[[10, 21, 14, 30], [16, 20, 20, 30]]),
+                        dict(rect=[11, 20, 20, 30]), dict(ids=["1", "1"]),
+                        dict(rect=[50, 20, 56, 30], ids=["4"], rects=[[50, 20, 54, 30]]),
+                        dict(rect=[70, 20, 74, 30], ids=["6"], rects=[[70, 20, 74, 30]])):
+            with self.subTest(options=options):
+                blocked = verify(manual=True, **options)
+                self.assertFalse(blocked["ok"], blocked)
+                self.assertTrue(blocked["message"])
+                self.assertEqual(blocked["changes"], [])
+        self.assertEqual(before, self.path.read_bytes())
+
     def test_ocr_vector_candidates(self):
         from contextlib import closing
         import pypdfium2 as pdfium

@@ -625,7 +625,7 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
 			for _, row := range t.rows {
 				switch item.handle {
 				case row.label:
-					if t.mode == 1 { item.width = 258 } else if t.unique { item.width = 220 }
+					if t.mode==2 && row.state==5 {item.width=220} else if t.mode == 1 || row.state==6 { item.width = 258 } else if t.unique { item.width = 220 }
 				case row.black:
 					if t.mode == 1 { item.x = 280 }
 				}

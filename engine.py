@@ -1491,6 +1491,29 @@ def ocr_index(src, request):
     return {"ocr_page": {"number": number, "rotation": rotation, "boxes": boxes, "hits": hits}}
 
 
+def ocr_inspect(src, request):
+    from ocr import OCRError, crop_preview, verify_vectors
+
+    number = request.get("view", {}).get("page")
+    state = src.stat()
+    with open_pdf(src, request.get("pdf_password", "")) as pdf:
+        if type(number) is not int or not 1 <= number <= len(pdf.pages):
+            raise UserError("Vyberte platnou stranu pro ověření OCR.")
+        with tempfile.TemporaryDirectory(prefix="pdf-ocr-verify-") as work:
+            staged = Path(work) / "source.pdf"
+            stage_for_render(pdf, src, staged)
+            if request["action"] == "ocr_crop":
+                try:
+                    result = {"ocr_crop": crop_preview(staged, number, request.get("ocr_crop"))}
+                except OCRError as exc:
+                    raise UserError(str(exc)) from exc
+            else:
+                result = {"ocr_check": verify_vectors(staged, number, request.get("ocr_verify"))}
+    if not same_file_state(state, src.stat()):
+        raise UserError("Původní PDF se mezitím změnilo. Otevřete je znovu.")
+    return result
+
+
 def ocr_document(src, request):
     from ocr import OCRError, recognize
 
@@ -2254,6 +2277,8 @@ def dispatch(request, *, raster=False, reader=None, progress=None, font_confirm=
     src = Path(request["input"])
     if not src.is_file():
         raise UserError("Vyberte existující soubor PDF.")
+    if request["action"] in ("ocr_verify", "ocr_crop"):
+        return ocr_inspect(src, request)
     if request["action"] == "ocr_index":
         return ocr_index(src, request)
     if request["action"] == "font_restore":

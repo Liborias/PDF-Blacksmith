@@ -2,7 +2,7 @@
 
 from contextlib import closing
 from ctypes import c_int
-from math import floor, isfinite
+from math import ceil, floor, isfinite
 from pathlib import Path
 
 import pikepdf
@@ -215,6 +215,193 @@ def vector_candidates(page, hits, vertical=False):
                   and all(end <= start+0.02*length for (_, end), (start, _) in zip(spans, spans[1:])))
         hit.update(vector_state="likely" if likely else "review",
                    vector_ids=[key for key, _ in items], vector_rects=[rect for _, rect in items])
+
+
+def _valid_rect(box):
+    return (isinstance(box, list) and len(box) == 4
+            and all(type(v) in (float, int) and -1e7 < v < 1e7 for v in box)
+            and box[0] < box[2] and box[1] < box[3])
+
+
+def _overlap(a, b):
+    return max(a[0], b[0]) < min(a[2], b[2]) and max(a[1], b[1]) < min(a[3], b[3])
+
+
+def _verify_selection(page, request):
+    ids, boxes = request.get("ids"), request.get("rects")
+    word, text = request.get("rect"), request.get("text")
+    manual = request.get("manual", False)
+    if (not _valid_rect(word) or not isinstance(text, str) or not text.strip()
+            or not isinstance(manual, bool) or not isinstance(ids, list)
+            or not isinstance(boxes, list) or not 1 <= len(ids) == len(boxes) <= 128
+            or not all(isinstance(key, str) for key in ids) or len(set(ids)) != len(ids)
+            or not all(map(_valid_rect, boxes))):
+        raise OCRError("Vyberte platné křivky jednoho výrazu.")
+    if any("/" in key for key in ids):
+        raise OCRError("Křivka je součástí formuláře, který může být sdílený.")
+    hit = dict(text=text, rects=[word])
+    vector_candidates(page, [hit], vertical=page.get_rotation() in (90, 270))
+    candidates = dict(zip(hit.get("vector_ids", []), hit.get("vector_rects", [])))
+    for key, box in zip(ids, boxes):
+        if key not in candidates or any(abs(a-b) > 0.001 for a, b in zip(box, candidates[key])):
+            raise OCRError("Křivky neodpovídají nálezu. Vyhledejte výraz znovu.")
+    if not manual and (hit.get("vector_state") != "likely" or set(ids) != set(candidates)):
+        raise OCRError("Přiřazení křivek není jednoznačné. Upřesněte výběr ručně.")
+
+    selected = {key: candidates[key] for key in ids}
+    objects = {}
+    for i, obj in enumerate(page.get_objects(max_depth=1)):
+        key = str(i)
+        bounds = obj.get_bounds()
+        if not all(map(isfinite, bounds)):
+            raise OCRError("Rozměry objektu nelze ověřit.")
+        if any(other != key and _overlap(bounds, box) for other, box in selected.items()):
+            raise OCRError("Vybrané křivky se překrývají s jiným objektem.")
+        if key in selected:
+            objects[key] = obj
+    if len(objects) != len(ids):
+        raise OCRError("Vybrané křivky nelze samostatně skrýt.")
+    return [(objects[key], selected[key]) for key in ids]
+
+
+def _changed_runs(image, x, y):
+    """Merge contiguous rows with identical runs of nonzero pixels."""
+    import re
+    from PIL import ImageChops
+
+    red, green, blue = image.split()
+    mask = ImageChops.lighter(ImageChops.lighter(red, green), blue).tobytes()
+    previous = {}
+    for row in range(image.height):
+        start = row*image.width
+        current = {}
+        for match in re.finditer(rb"[^\x00]+", mask[start:start+image.width]):
+            span = match.span()
+            run = previous.get(span)
+            if run is None:
+                run = [x+span[0], y+row, x+span[1], y+row+1]
+                yield run
+            else:
+                run[3] += 1
+            current[span] = run
+        previous = current
+
+
+def _verify_pixels(page, word, selection):
+    """Compare two complete page renders. Only disjoint raster areas are attributable."""
+    from PIL import ImageChops
+
+    left, bottom, right, top = page.get_bbox()
+    width, height = right-left, top-bottom
+    if not (0 < width <= 12000 and 0 < height <= 12000):
+        raise OCRError("Rozměry stránky nelze ověřit.")
+    scale = min(4, 8000/max(width, height), (10000000/(width*height))**0.5)
+    if scale < 1:
+        raise OCRError("Stránka je pro přesné porovnání příliš velká.")
+
+    def render():
+        with closing(page.render(scale=scale, rotation=(-page.get_rotation()) % 360)) as bitmap:
+            return bitmap.to_pil().convert("RGB")
+
+    before = render()
+    sx, sy = before.width/width, before.height/height
+
+    def pixels(box):
+        l, b, r, t = box
+        return floor((l-left)*sx), floor((top-t)*sy), ceil((r-left)*sx), ceil((top-b)*sy)
+
+    regions = []
+    for obj, box in selection:
+        area = pixels(box)
+        if area[0] < 0 or area[1] < 0 or area[2] > before.width or area[3] > before.height:
+            raise OCRError("Křivka přesahuje viditelnou část stránky.")
+        if any(_overlap(area, other) for other in regions):
+            raise OCRError("Křivky jsou příliš blízko pro samostatné ověření.")
+        regions.append(area)
+        if not pdfium.raw.FPDFPageObj_SetIsActive(obj, False):
+            raise OCRError("Křivku nelze samostatně skrýt.")
+    diff = ImageChops.difference(before, render())
+    l, y, r, z = pixels(word)
+    changes = []
+    for region in regions:
+        local = diff.crop(region).getbbox()
+        if not local:
+            raise OCRError("Skrytí křivky nemá žádný viditelný účinek.")
+        a, b, c, d = (v+region[i % 2] for i, v in enumerate(local))
+        if a < l or b < y or c > r or d > z:
+            raise OCRError("Změna přesahuje oblast rozpoznaného výrazu.")
+        for run in _changed_runs(diff.crop((a, b, c, d)), a, b):
+            if len(changes) >= 8192:
+                raise OCRError("Změna je příliš složitá. Vyberte méně křivek.")
+            changes.append(run)
+        diff.paste((0, 0, 0), region)
+    if diff.getbbox():
+        raise OCRError("Skrytím křivek se mění i okolní obsah stránky.")
+    return [[left+a/sx, top-d/sy, left+c/sx, top-b/sy] for a, b, c, d in changes]
+
+
+def crop_preview(source, number, rect):
+    """Render just the requested region in intrinsic reading orientation."""
+    from base64 import b64encode
+    from ctypes import c_double
+    from reader_render import paint_screen
+
+    if not _valid_rect(rect):
+        raise OCRError("Vyberte platnou oblast nálezu OCR.")
+    with source.open("rb") as stream, pdfium.PdfDocument(stream) as document:
+        with closing(document[number-1]) as page:
+            left, bottom, right, top = page.get_bbox()
+            rotation = page.get_rotation()
+            width, height = page.get_size()
+            l, b, r, t = rect
+            margin = 0.3 * (r-l if rotation % 180 else t-b)
+            if not _overlap(rect, (left, bottom, right, top)):
+                raise OCRError("Nález OCR je mimo viditelnou část stránky.")
+            l, b = max(left, l-margin), max(bottom, b-margin)
+            r, t = min(right, r+margin), min(top, t+margin)
+            w, h = (t-b, r-l) if rotation % 180 else (r-l, t-b)
+            scale = min(1198/w, 598/h)
+            if not 0 < max(width, height)*scale < (1 << 23):
+                raise OCRError("Oblast OCR nelze přesně zvětšit.")
+            size = max(1, round(width*scale)), max(1, round(height*scale))
+
+            def project(x, y, inverse=False):
+                kind = c_double if inverse else c_int
+                convert = pdfium.raw.FPDF_DeviceToPage if inverse else pdfium.raw.FPDF_PageToDevice
+                u, v = kind(), kind()
+                if not convert(page, 0, 0, *size, 0, x, y, u, v):
+                    raise OCRError("Nelze určit polohu nálezu OCR.")
+                return u.value, v.value
+
+            x1, y1 = project(l, b)
+            x2, y2 = project(r, t)
+            x, y = max(0, min(x1, x2)), max(0, min(y1, y2))
+            w, h = min(size[0], max(x1, x2))-x, min(size[1], max(y1, y2))-y
+            if not (1 <= w <= 1200 and 1 <= h <= 600):
+                raise OCRError("Výřez OCR nelze zobrazit.")
+            a, b = project(x, y, True)
+            c, d = project(x+w, y+h, True)
+            actual = [min(a, c), min(b, d), max(a, c), max(b, d)]
+            data = bytearray(paint_screen(pdfium, document, page, (x, y, w, h), size, 0))
+            data[3::4] = b"\xff" * (w*h)  # Screen renderer provides opaque BGRx.
+            return dict(width=w, height=h, rotation=rotation, rect=actual,
+                        pixels=b64encode(data).decode("ascii"))
+
+
+def verify_vectors(source, number, request):
+    """Discard all temporary PDFium object state when leaving the document."""
+    try:
+        if not isinstance(request, dict):
+            raise OCRError("Chybí výběr křivek.")
+        with source.open("rb") as stream, pdfium.PdfDocument(stream) as document:
+            with closing(document[number-1]) as page:
+                selection = _verify_selection(page, request)
+                changes = _verify_pixels(page, request["rect"], selection)
+    except OCRError as exc:
+        return dict(ok=False, message=str(exc), changes=[])
+    except (pdfium.PdfiumError, ValueError, OverflowError):
+        return dict(ok=False, message="Vykreslení křivek nelze bezpečně porovnat.", changes=[])
+    return dict(ok=True, message="Vykreslení se změnilo pouze v oblasti vybraných křivek.", changes=changes)
 
 
 def append_text(pdf, page, layer_pdf, layer, existing, region=None):

@@ -28,6 +28,8 @@ var runtimeVersion = sync.OnceValue(func() string {
 })
 
 type request struct {
+    OCRCrop *searchRect `json:"ocr_crop,omitempty"`
+    OCRVerify *ocrVerifyRequest `json:"ocr_verify,omitempty"`
 	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
 	SwapPreview int `json:"swap_preview,omitempty"`
 	SwapAnchor *textPoint `json:"swap_anchor,omitempty"`
@@ -138,6 +140,8 @@ type plateInfo struct {
 }
 
 type viewResponse struct {
+    OCRCrop *ocrDetailCrop `json:"ocr_crop,omitempty"`
+    OCRCheck *ocrCheckResult `json:"ocr_check,omitempty"`
     OCRPage *searchPage `json:"ocr_page"`
 	GuideData *map[int]guidePageData `json:"blacksmith_guides,omitempty"`
 	Redaction *redactionReport `json:"redaction,omitempty"`

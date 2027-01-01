@@ -358,7 +358,22 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
 		if !v.search.selectedValid || v.search.selectedRow != 0 {
 			t.Fatal("occurrence navigation")
 		}
-		        oldRun:=runOCRPage
+		                oldVerify:=runOCRVerification
+        defer func(){runOCRVerification=oldVerify}()
+        runOCRVerification=func(ctx context.Context,req request)response{
+            return response{Status:"ok",View:&viewResponse{OCRCheck:&ocrCheckResult{OK:true,Message:"Checked",Changes:req.OCRVerify.Rects}}}
+        }
+        checkResult:=func(){
+            t.Helper()
+            until:=time.Now().Add(3*time.Second)
+            for len(p.done)==0 {
+                if time.Now().After(until){t.Fatal("OCR verification timeout")}
+                time.Sleep(time.Millisecond)
+            }
+            a.receiveTextPanel(p.serial)
+            if p.cursor.check==nil || !p.cursor.check.OK {t.Fatal("OCR verification missing")}
+        }
+oldRun:=runOCRPage
         defer func(){runOCRPage=oldRun}()
         query:=p.queryText
         runOCRPage=func(ctx context.Context,req request)response{
@@ -404,6 +419,37 @@ func checkTextPanelWorkflow(t *testing.T, a *app, dir string, command func(conte
         if boxes,_:=p.ocrPathAreas(v,1); len(boxes)!=0 {t.Fatal("OCR paths on unrelated page")}
         click(p.rows[0].label)
         if boxes, review := p.ocrPathAreas(v,1); review || len(boxes)!=2 || boxes[0][2]>=boxes[1][0] {t.Fatal("separate OCR paths")}
+        checkResult()
+        click(p.rows[0].black)
+        if !v.refiningOCR(){t.Fatal("OCR refinement off")}
+        boxes,_:=p.ocrPathAreas(v,1)
+        if len(boxes)!=2 {t.Fatal("missing candidates")}
+        v.dispatchCanvasSelection(textSelection{source:1,generation:v.generation,point:textPoint{(boxes[0][0]+boxes[0][2])/2,(boxes[0][1]+boxes[0][3])/2},change:subtractSelection})
+        if p.cursor.count()!=1 || !p.request.OCRVerify.Manual {t.Fatal("OCR subtract")}
+        checkResult()
+        click(p.rows[0].black)
+        if v.refiningOCR(){t.Fatal("OCR refinement still on")}
+        detail:=ocrDetailDialog{area:rect{0,0,500,200},start:textPoint{.7,.8},end:textPoint{.2,.3}}
+        detail.commitDrag()
+        if detail.draft==nil || *detail.draft!=(searchRect{.2,.3,.7,.8}) {t.Fatal("rectangle draft")}
+        detail.boxes=[]searchRect{{.1,.1,.3,.8},{.6,.1,.8,.8}}
+        detail.chosen=[]bool{true,true}
+        detail.start,detail.end=textPoint{.05,.05},textPoint{.4,.9}
+        detail.commitDrag()
+        if !detail.chosen[0] || detail.chosen[1] {t.Fatal("crop selection")}
+        oldProc:=ocrDetailProc
+        opened:=false
+        ocrDetailProc=syscall.NewCallback(func(h,m,w,l uintptr)uintptr{
+            if m==0x110 {
+                opened=true
+                postMessage.Call(h,wmCommand,2,0)
+                return 1
+            }
+            return ocrDetailMessage(h,m,w,l)
+        })
+        p.openOCRDetail(a,&ocrDetailCrop{Width:100,Height:50,Rect:searchRect{10,20,50,50},Pixels:make([]byte,20000)})
+        ocrDetailProc=oldProc
+        if !opened || p.cursor.count()!=1 {t.Fatal("cancel crop")}
         click(p.ocr.allButton)
         if boxes,_:=p.ocrPathAreas(v,1); len(boxes)!=0 {t.Fatal("stale OCR paths")}
         click(p.distinct)

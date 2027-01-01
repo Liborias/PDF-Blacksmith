@@ -40,6 +40,7 @@ type searchRequest struct {
 }
 
 type searchHit struct {
+    draft *searchRect
     VectorState string `json:"vector_state,omitempty"`
     VectorRects []searchRect `json:"vector_rects,omitempty"`
     VectorIDs []string `json:"vector_ids,omitempty"`
@@ -761,7 +762,27 @@ var ocrFrameRect = user32.NewProc("FrameRect")
 
 // Frames are temporary view overlays. Keep the entire OCR word visible underneath.
 func (v *documentView) paintOCRPaths(dc uintptr, number int, bounds rect) {
-    areas, review := v.app.textTool.tools.ocrPathAreas(v, number)
+    p:=&v.app.textTool.tools
+    if p.unique || len(p.cursor.rows)!=1 {return}
+    row:=p.cursor.rows[0]
+    hit:=row.page.Hits[row.index]
+    geom:=termCollision{Source:number,Rotation:row.page.Rotation,Boxes:row.page.Boxes}
+    if hit.draft!=nil {
+        geom.Bounds=*hit.draft
+        if box,ok:=geom.display(v);ok {
+            fillColor(dc,ocrPixelRect(bounds,box),paletteColor{0,0,0})
+        }
+    }
+    if result:=p.cursor.check;result!=nil && result.OK {
+        var marks []searchRect
+        for _,raw:=range result.Changes {
+            geom.Bounds=raw
+            if box,ok:=geom.display(v);ok {marks=append(marks,box)}
+        }
+        paintTextSelectionTint(dc,bounds,marks,[2]float64{1,1})
+    }
+    areas, review := p.ocrPathAreas(v, number)
+    if p.cursor.check!=nil {review=!p.cursor.check.OK}
     if len(areas) == 0 { return }
     ink := paletteColor{0, 133, 103}
     if review { ink = paletteColor{222, 103, 12} }
@@ -862,4 +883,155 @@ func (v *documentView) invalidateStaleSearch() {
 }
 func (v *documentView) restartSearchIfPending() {
 	if v.ready() && !v.app.busy && v.search.pending!="" {v.launchSearch()}
+}
+
+// The dialog paints the clipped source raster directly. Coordinates are kept
+// normalized until confirmation, so DPI and letterboxing do not move the mask.
+type ocrDetailCrop struct {
+ Width, Height, Rotation int
+ Rect searchRect
+ Pixels []byte
+}
+type ocrDetailDialog struct {
+ crop *ocrDetailCrop
+ area rect
+ boxes []searchRect
+ chosen []bool
+ draft *searchRect
+ dragging bool
+ start,end textPoint
+ change selectionChange
+}
+var activeOCRDetail *ocrDetailDialog
+var ocrDetailProc=syscall.NewCallback(ocrDetailMessage)
+
+func ocrPixelRect(area rect,b searchRect) rect {
+ w,h:=float64(area.right-area.left),float64(area.bottom-area.top)
+ return rect{area.left+int32(math.Floor(w*b[0])),area.top+int32(math.Floor(h*b[1])),area.left+int32(math.Ceil(w*b[2])),area.top+int32(math.Ceil(h*b[3]))}
+}
+func ocrDragBox(a,b textPoint)searchRect{
+ return searchRect{min(a[0],b[0]),min(a[1],b[1]),max(a[0],b[0]),max(a[1],b[1])}
+}
+func(d *ocrDetailDialog) commitDrag(){
+ b:=ocrDragBox(d.start,d.end)
+ tiny:=(b[2]-b[0])*float64(d.area.right-d.area.left)<3 || (b[3]-b[1])*float64(d.area.bottom-d.area.top)<3
+ if len(d.boxes)==0 {
+ if !tiny { d.draft=&b }
+ return
+ }
+ pick:=textSelection{mode:textRectangle,point:d.end,change:d.change}
+ if !tiny {pick.polygon=[]textPoint{d.start,{d.end[0],d.start[1]},d.end,{d.start[0],d.end[1]}}}
+ chooseOCRPaths(d.chosen,d.boxes,pick)
+}
+func(d *ocrDetailDialog) paint(hwnd,dc uintptr){
+ area:=rect{10,34,410,222}
+ user32.NewProc("MapDialogRect").Call(hwnd,uintptr(unsafe.Pointer(&area)))
+ fillColor(dc,area,paletteColor{55,57,61})
+ c:=d.crop
+ scale:=min(float64(area.right-area.left)/float64(c.Width),float64(area.bottom-area.top)/float64(c.Height))
+ w,h:=max(1,int32(float64(c.Width)*scale)),max(1,int32(float64(c.Height)*scale))
+ x,y:=(area.left+area.right-w)/2,(area.top+area.bottom-h)/2
+ d.area=rect{x,y,x+w,y+h}
+ gdi32.NewProc("SetStretchBltMode").Call(dc,4)
+ drawBitmap(dc,&printBitmap{width:c.Width,height:c.Height,pixels:c.Pixels},int(x),int(y),int(w),int(h))
+ draw:=func(box searchRect,color paletteColor){
+ r:=ocrPixelRect(d.area,box)
+ brush:=makeBrush(color)
+ ocrFrameRect.Call(dc,uintptr(unsafe.Pointer(&r)),brush)
+ gdiDelete.Call(brush)
+ }
+ for i,box:=range d.boxes{
+ if d.chosen[i] {paintTextSelectionTint(dc,d.area,[]searchRect{box},[2]float64{1,1});draw(box,paletteColor{0,135,105})}else{draw(box,paletteColor{222,103,12})}
+ }
+ if d.draft!=nil && !d.dragging {fillColor(dc,ocrPixelRect(d.area,*d.draft),paletteColor{0,0,0})}
+ if d.dragging {
+ b:=ocrDragBox(d.start,d.end)
+ if len(d.boxes)==0 {fillColor(dc,ocrPixelRect(d.area,b),paletteColor{0,0,0})}
+ draw(b,paletteColor{215,55,80})
+ }
+}
+func ocrDetailMessage(hwnd,msg,wp,lp uintptr)uintptr{
+ d:=activeOCRDetail
+ if d==nil{return 0}
+ switch msg{
+ case wmPaint:
+ var info paintInfo
+ dc,_,_:=user32.NewProc("BeginPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))
+ d.paint(hwnd,dc)
+ user32.NewProc("EndPaint").Call(hwnd,uintptr(unsafe.Pointer(&info)))
+ return 1
+ case 0x201,0x200,0x202:
+ x,y:=int32(int16(lp)),int32(int16(lp>>16))
+ if msg==0x201 {
+ if !contains(d.area,x,y){return 0}
+ d.dragging=true
+ d.change=canvasSelectionChange()
+ d.start=normalizedTextPoint(d.area,x,y)
+ user32.NewProc("SetCapture").Call(hwnd)
+ }
+ if !d.dragging{return 0}
+ d.end=normalizedTextPoint(d.area,max(d.area.left,min(d.area.right,x)),max(d.area.top,min(d.area.bottom,y)))
+ if msg==0x202 {d.dragging=false;user32.NewProc("ReleaseCapture").Call();d.commitDrag()}
+ invalidate(hwnd)
+ return 1
+ case 0x215:
+ if d.dragging {d.dragging=false;invalidate(hwnd)}
+ case wmClose:
+ user32.NewProc("EndDialog").Call(hwnd,2)
+ return 1
+ case wmCommand:
+ switch wp&0xffff {
+ case 3:
+ for i:=range d.chosen{d.chosen[i]=true}
+ d.draft=nil
+ invalidate(hwnd)
+ return 1
+ case 1,2:
+ user32.NewProc("EndDialog").Call(hwnd,wp&0xffff)
+ return 1
+ }
+ }
+ return 0
+}
+
+func(p *textToolsPanel) openOCRDetail(a *app,c *ocrDetailCrop){
+ if activeOCRDetail!=nil || c.Width<1 || c.Height<1 || c.Width>1200 || c.Height>600 || len(c.Pixels)!=4*c.Width*c.Height {a.reportStatus(a.uiText("tx.ocrFailed"));return}
+ row:=p.cursor.rows[0]
+ hit:=&row.page.Hits[row.index]
+ d:=&ocrDetailDialog{crop:c}
+ hint:=a.uiText("tx.ocrDrag")
+ if len(hit.VectorIDs)>0 && len(hit.VectorIDs)==len(hit.VectorRects){
+ hint=a.uiText("tx.ocrChoose")
+ for i,r:=range hit.VectorRects {
+ box,_:=searchDisplayRect(r,c.Rect,c.Rotation)
+ d.boxes=append(d.boxes,box)
+ d.chosen=append(d.chosen,len(p.cursor.chosen)!=len(hit.VectorIDs)||p.cursor.chosen[i])
+ }
+ }else if hit.draft!=nil {
+ if b,ok:=searchDisplayRect(*hit.draft,c.Rect,c.Rotation);ok{d.draft=&b}
+ }
+ var dialog toolsDialog
+ dialog.init(a.uiText("tx.ocrZoom")+" · "+hit.Text,420,258)
+ dialog.add(4,0x82,10,6,400,26,0,hint)
+ dialog.add(3,0x80,10,230,92,20,0x10000,a.uiText("tx.ocrReset"))
+ dialog.add(1,0x80,216,230,96,20,0x10001,a.uiText("tx.ocrUse"))
+ dialog.add(2,0x80,318,230,92,20,0x10000,a.uiText("tx.ocrCancel"))
+ activeOCRDetail=d
+ answer:=dialog.show(a.window,ocrDetailProc)
+ activeOCRDetail=nil
+ if answer!=1 || !p.matchesOCRSource(a.view)||p.cursor.rows[0]!=row{return}
+ if len(d.boxes)>0{
+ p.cursor.chosen=d.chosen
+ p.verifyOCR(a,true)
+ return
+ }
+ hit.draft=nil
+ if d.draft!=nil {
+ b:=*d.draft
+ r:=ocrDragBox(textPointToPDF(textPoint{b[0],b[1]},c.Rect,c.Rotation),textPointToPDF(textPoint{b[2],b[3]},c.Rect,c.Rotation))
+ hit.draft=&r
+ a.reportStatus(a.uiText("tx.ocrDraft"))
+ }
+ p.render(a)
+ a.view.invalidateCanvas()
 }
