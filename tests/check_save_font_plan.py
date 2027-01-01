@@ -557,6 +557,63 @@ class SaveFontPlan(TestCase):
                 self.assertEqual(float(page.Resources.Font.F.Widths[0]),500)
                 self.assertNotIn(b"Tz",page.Contents.read_bytes())
 
+    def test_scoped_word_actions(self):
+        from text_edit import describe_text
+        with pdf.open(self.path, allow_overwriting_input=True) as doc:
+            page=doc.pages[0]
+            page.Contents=doc.make_stream(b"BT /F 12 Tf 72 720 Td (AAA) Tj 0 -36 Td (AAA) Tj ET")
+            doc.pages.append(page)
+            doc.save(self.path)
+        before=self.path.read_bytes()
+        def terms(path):
+            return dispatch(dict(input=str(path), action="text_terms",term_query="A"))["terms"]
+        for whole in (False,True):
+            out=self.path.with_name(f"scoped{whole}.pdf")
+            item=dict(word="aa",source=2,rects=[[72,718,84,732]],count=1,black=True,whole=whole)
+            dispatch(dict(action="text_batch",page_local=True,input=str(self.path),view=dict(page=2),
+                          output=str(out),terms=[item],term_order=[2]))
+            expected=[dict(word="AAA",count=3)]
+            if not whole:
+                expected.insert(0,dict(word="A",count=1))
+            self.assertEqual(terms(out),expected)
+        item=dict(word="AAA",source=2,rects=[[72,718,90,732]],count=1,value="AA")
+        first=self.path.with_name("first.pdf")
+        req=dict(action="text_batch",page_local=True,input=str(self.path),view=dict(page=2),
+                 output=str(first),terms=[item],term_order=[2])
+        dispatch(req)
+        with pdf.open(first) as doc:
+            self.assertTrue(describe_text(doc.pages[1])["objects"][0]["block_token"])
+        second=self.path.with_name("second.pdf")
+        dispatch(dict(req,input=str(first),output=str(second),terms=[dict(item,word="AA",value="A")]))
+        self.assertEqual(terms(second),[dict(word="A",count=1),dict(word="AAA",count=3)])
+        self.assertEqual(self.path.read_bytes(),before)
+
+    def test_ocr_apply_independent_paths_and_pixels(self):
+        with pdf.Pdf.new() as doc:
+            page=doc.add_blank_page(page_size=(200,150))
+            page.Contents=doc.make_stream(b"10 20 m 14 20 l 12 30 l h f 16 20 4 10 re f 30 20 4 10 re f")
+            page=doc.add_blank_page(page_size=(200,150))
+            image=doc.make_stream(bytes([255])*30000, Type=pdf.Name.XObject,Subtype=pdf.Name.Image,
+                Width=200,Height=150,ColorSpace=pdf.Name.DeviceGray,BitsPerComponent=8)
+            page.Resources=pdf.Dictionary(XObject=pdf.Dictionary(Im=image))
+            page.Contents=doc.make_stream(b"q 200 0 0 150 0 0 cm /Im Do Q")
+            doc.save(self.path)
+        before=self.path.read_bytes()
+        vector=dict(source=1,rect=[10,20,20,30],ids=["0","1"],rects=[[10,20,14,30],[16,20,20,30]],text="AB",black=True)
+        scan=dict(source=2,rect=[10,20,40,30],draft=[10,20,40,30],text="ABC",black=True)
+        output=self.path.with_name("both.pdf")
+        req=dict(input=str(self.path),action="text_batch",page_local=True,view=dict(page=1),output=str(output))
+        dispatch(dict(req,ocr_items=[vector,scan]))
+        with pdf.open(output) as doc:
+            self.assertNotIn(b"12 30 l",doc.pages[0].Contents.read_bytes() if isinstance(doc.pages[0].Contents,pdf.Stream) else pdf.unparse_content_stream(pdf.parse_content_stream(doc.pages[0])))
+            pixels=doc.pages[1].Resources.XObject.Im.read_bytes()
+            self.assertEqual(pixels.count(b"\x00"),300)
+        output.unlink()
+        with self.assertRaises(UserError):
+            dispatch(dict(req,ocr_items=[vector,dict(scan,draft=[10,70,20,80])]))
+        self.assertFalse(output.exists())
+        self.assertEqual(self.path.read_bytes(),before)
+
     def test_replaced_cid_redaction(self):
         from text_block import _check_font_graph
         from text_edit import describe_text, TextError

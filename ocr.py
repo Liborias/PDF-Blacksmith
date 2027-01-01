@@ -566,7 +566,7 @@ def _ocr_remove_paths(page, native, operators, ids):
               ("S", "s", "f", "F", "f*", "B", "B*", "b", "b*")]
     if len(paths) != len(paints) or not ids.issubset(paths):
         raise OCRError("Křivky nelze jednoznačně přiřadit obsahu stránky.")
-    for key, end in zip(paths, paints):
+    for key, end in reversed(list(zip(paths, paints))):
         if key not in ids:
             continue
         start = end

@@ -76,6 +76,7 @@ func (v *documentView) selectCanvasPoint(pick textSelection, paragraph bool) {
 }
 
 func (v *documentView) dispatchCanvasSelection(pick textSelection) {
+    a:=v.app
 	if a.readOnly {
 		if pick.source == 0 { return }
 		pick.tool, pick.generation = a.mode, v.generation
