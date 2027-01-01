@@ -618,7 +618,7 @@ func (a *app) panelItemLayout(tab, index int, item panelItem) (panelItem, bool) 
         if item.handle==p.swapPriority {return item,false}
         if !p.tools.visible(item,p.report) {return item,false}
 		t := &p.tools
-		if t.mode == 2 && item.handle == t.find { item.width = 146 }
+		if t.mode == 2 && item.handle == t.find { item.width = 146; if !t.unique { item.width = 94 } }
 		if t.mode == 1 && item.handle == t.status { item.y = 48 }
 		if t.listControl(item.handle) {
 			if t.mode == 1 { item.y -= 120 }

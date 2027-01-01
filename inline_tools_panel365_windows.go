@@ -21,6 +21,7 @@ const (
 	txMissing
 	txSelectedOnly
 	txOCR
+	txOCRAll
 	wmOCRIndex  = 0x83a6
 	txRow       = 19620
 	wmTextPanel = 0x83a5
@@ -98,8 +99,10 @@ func (p *textToolsPanel) build(a *app) {
 	p.query = a.edit(16, 54, 298, false)
 	a.bindUIHelp(p.query, "tx.hint")
 	p.find = a.uiButton("tx.search", txFind, 16, 90, 298, 0)
-	p.ocr.button = a.uiButton("tx.ocr", txOCR, 168, 90, 146, 0)
-	a.setTooltip(p.ocr.button, a.uiText("tx.ocrHelp"))
+	p.ocr.button = a.uiButton("tx.ocr", txOCR, 116, 90, 96, 0)
+	p.ocr.allButton = a.uiButton("tx.ocrAll", txOCRAll, 218, 90, 96, 0)
+	a.bindUIHelp(p.ocr.allButton, "tx.ocrAllHelp")
+	a.bindUIHelp(p.ocr.button, "tx.ocrHelp")
 	p.filter = a.uiButton("tx.selectedOnly", txSelectedOnly, 168, 90, 146, 0)
 	p.all = a.uiButton("tx.all", txAll, 16, 128, 146, 0)
 	p.distinct = a.uiButton("tx.unique", txUnique, 168, 128, 146, 0)
@@ -160,8 +163,8 @@ func (p *textToolsPanel) selected(h uintptr) bool {
 	if h == 0 || p.mode != 2 {
 		return false
 	}
-	if h == p.ocr.button {
-		return p.ocr.position > 0
+	if h == p.ocr.button || h == p.ocr.allButton {
+		return p.ocr.position > 0 && (h == p.ocr.allButton) == p.ocr.all
 	}
 	if h == p.filter {
 		return p.unique && p.selectedOnly
@@ -190,7 +193,7 @@ func (p *textToolsPanel) visible(it panelItem, report uintptr) bool {
 	switch h {
 	case p.erase, p.query, p.find, p.all, p.distinct:
 		return p.mode == 2
-	case p.ocr.button:
+	case p.ocr.button, p.ocr.allButton:
 		return p.mode == 2 && !p.unique
 	case p.jump:
 		return p.mode == 2 && p.unique && p.collision != nil
@@ -532,25 +535,22 @@ func (p *textToolsPanel) render(a *app) {
 	}
 	if p.mode == 2 && !p.unique {
 		o := &p.ocr
-		o.rows = o.rows[:0]
-		label := a.uiText("tx.ocr")
-		if o.done != nil {
-			label = fmt.Sprintf("OCR … · %d", o.position)
-		}
-		if o.page != nil {
-			label = fmt.Sprintf("OCR · %d", o.position)
-			if p.started && p.queryText != "" {
-				q := strings.ToLower(p.queryText)
-				for i, h := range o.page.Hits {
-					if strings.Contains(strings.ToLower(h.Text), q) {
-						o.rows = append(o.rows, searchRow{o.page, i})
-					}
-				}
-			}
-		}
+		o.filter(p.queryText, p.started)
 		count += len(o.rows)
-		setText(o.button, label)
+		single, all := a.uiText("tx.ocr"), a.uiText("tx.ocrAll")
+		if o.done != nil {
+			if o.all {
+				all = a.uiText("tx.ocrStop")
+			} else {
+				single = a.uiText("tx.ocrStop")
+			}
+		} else if o.position > 0 && !o.all {
+			single = fmt.Sprintf("OCR · %d", o.position)
+		}
+		setText(o.button, single)
+		setText(o.allButton, all)
 		invalidate(o.button)
+		invalidate(o.allButton)
 	}
 	p.total = count
 	p.offset = max(0, min(p.offset, count-len(p.rows)))
@@ -560,6 +560,9 @@ func (p *textToolsPanel) render(a *app) {
 			msg = fmt.Sprintf("%d–%d / %d", p.offset+1, min(count, p.offset+len(p.rows)), count)
 		} else if p.mode == 2 && utf8.RuneCountInString(p.queryText) < 3 {
 			msg = a.uiText("tx.hint")
+		}
+		if o := &p.ocr; p.mode == 2 && !p.unique && o.all {
+			msg = fmt.Sprintf("OCR %d/%d · %s", len(o.pages), len(a.view.order), msg)
 		}
 		setText(p.status, msg)
 	}
@@ -622,7 +625,7 @@ func (p *textToolsPanel) render(a *app) {
 }
 func (a *app) textPanelCommand(id int) bool {
 	p, v := &a.textTool.tools, a.view
-	if id < txType || id > txOCR && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
+	if id < txType || id > txOCRAll && (id < txRow || id >= txRow+4*len(p.rows)) || a.detailsTab() != idTextTab {
 		return false
 	}
 	if a.busy || !v.ready() {
@@ -653,9 +656,9 @@ func (a *app) textPanelCommand(id int) bool {
 		a.panelScroll[idTextTab] = 0
 		a.layout()
 		return true
-	case txOCR:
+	case txOCR, txOCRAll:
 		if p.mode == 2 && !p.unique && !a.inlineDirty() {
-			a.toggleOCRIndex()
+			a.toggleOCRIndex(id == txOCRAll)
 		}
 		return true
 	case txSelectedOnly:
@@ -945,7 +948,7 @@ func (p *textToolsPanel) nextOccurrence(a *app, word string) {
 }
 
 func (p *textToolsPanel) occurrenceRects(v *documentView, number int) []searchRect {
-	if p.mode != 2 || (!p.unique && p.ocr.page == nil) || p.tab != v.app.activeTab || p.generation != v.generation ||
+	if p.mode != 2 || (!p.unique && len(p.ocr.pages) == 0) || p.tab != v.app.activeTab || p.generation != v.generation ||
 		v.app.detailsTab() != idTextTab || p.cursor.at >= len(p.cursor.rows) || number < 1 || number > len(v.rotations) {
 		return nil
 	}
@@ -1049,45 +1052,80 @@ func (a *app) openFontComparison(req request, report *fontSwapReport) {
 	}
 }
 
-// One read-only page per search session. Typing filters the cached words
-// independently of the native search and never restarts the OCR worker.
+// Keep only word data in memory. Filter new pages incrementally as results arrive.
 type panelOCRIndex struct {
-	button, serial uintptr
-	position       int
-	page           *searchPage
-	rows           []searchRow
-	cancel         context.CancelFunc
-	done           chan response
+	button, allButton, serial uintptr
+	position                  int
+	all                       bool
+	language, query           string
+	pages                     []*searchPage
+	indexed                   int
+	rows                      []searchRow
+	done                      chan response
+}
+
+func (o *panelOCRIndex) filter(text string, started bool) {
+	q := ""
+	if started {
+		q = strings.ToLower(text)
+	}
+	if q != o.query {
+		o.query, o.indexed, o.rows = q, 0, nil
+	}
+	if q == "" {
+		return
+	}
+	for _, page := range o.pages[o.indexed:] {
+		for i, h := range page.Hits {
+			if strings.Contains(strings.ToLower(h.Text), q) {
+				o.rows = append(o.rows, searchRow{page, i})
+			}
+		}
+	}
+	o.indexed = len(o.pages)
 }
 
 func (o *panelOCRIndex) stop() {
-	if o.cancel != nil {
-		o.cancel()
-	}
-	*o = panelOCRIndex{button: o.button, serial: o.serial + 1}
+	// Discard pending replies. Let the active page clean up its temporary files
+	// and Ghostscript child normally. No next page is queued after cancellation.
+	*o = panelOCRIndex{button: o.button, allButton: o.allButton, serial: o.serial + 1}
 }
 
-func (a *app) toggleOCRIndex() {
+func (a *app) toggleOCRIndex(all bool) {
 	p, v := &a.textTool.tools, a.view
 	o := &p.ocr
-	active := o.position != 0
+	active := o.position != 0 && o.all == all
 	o.stop()
 	p.clearOccurrence(v)
 	p.offset = 0
 	if !active && v.page >= 0 && v.page < len(v.order) {
-		lang := [...]string{"ces+eng", "ces", "eng"}[max(0, comboIndex(a.ocr.language))]
-		req := request{Action: "ocr_index", Input: p.path, PDFPassword: v.password, View: &viewRequest{Page: v.order[v.page]}, OCRLanguage: lang}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		o.position, o.cancel, o.done = v.page+1, cancel, make(chan response, 1)
-		done, serial, hwnd := o.done, o.serial, a.window
-		go func() {
-			defer cancel()
-			done <- runOperationContext(ctx, req)
-			postMessage.Call(hwnd, wmOCRIndex, serial, 0)
-		}()
+		o.all, o.position = all, v.page+1
+		if all {
+			o.position = 1
+		}
+		o.language = [...]string{"ces+eng", "ces", "eng"}[max(0, comboIndex(a.ocr.language))]
+		a.scanOCRPage()
 	}
 	p.render(a)
 	a.layoutPanel()
+}
+
+// Test hook for the Windows panel, captured before starting each worker.
+var runOCRPage = runOperationContext
+
+func (a *app) scanOCRPage() {
+	p, v := &a.textTool.tools, a.view
+	o := &p.ocr
+	req := request{Action: "ocr_index", Input: p.path, PDFPassword: v.password, View: &viewRequest{Page: v.order[o.position-1]}, OCRLanguage: o.language}
+	o.serial++
+	o.done = make(chan response, 1)
+	done, serial, hwnd, run := o.done, o.serial, a.window, runOCRPage
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		done <- run(ctx, req)
+		postMessage.Call(hwnd, wmOCRIndex, serial, 0)
+	}()
 }
 
 func (a *app) receiveOCRIndex(serial uintptr) {
@@ -1097,23 +1135,33 @@ func (a *app) receiveOCRIndex(serial uintptr) {
 		return
 	}
 	res := <-o.done
+	o.done = nil
 	pos := o.position
-	o.stop()
 	if v == nil || p.tab != a.activeTab || p.generation != v.generation || p.mode != 2 || p.unique || pos < 1 || pos > len(v.order) || p.order != fmt.Sprint(v.order) {
+		o.stop()
 		return
 	}
 	path, _ := v.readSource()
 	if path != p.path || !v.sourceUnchanged() {
+		o.stop()
+		p.clearOccurrence(v)
+		p.render(a)
+		a.layoutPanel()
 		return
 	}
 	if res.Status == "ok" && res.View != nil && res.View.OCRPage != nil && res.View.OCRPage.Number == v.order[pos-1] {
-		o.position, o.page = pos, res.View.OCRPage
-		o.page.Position = pos
-		p.offset = 0
+		page := res.View.OCRPage
+		page.Position = pos
+		o.pages = append(o.pages, page)
+		if o.all && pos < len(v.order) {
+			o.position++
+			a.scanOCRPage()
+		}
+	} else {
+		o.stop()
+		p.clearOccurrence(v)
+		a.reportStatus(fmt.Sprintf("OCR · %d · %s", pos, res.Message))
 	}
 	p.render(a)
 	a.layoutPanel()
-	if o.page == nil && res.Message != "" {
-		a.reportStatus(res.Message)
-	}
 }

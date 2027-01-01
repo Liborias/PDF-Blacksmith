@@ -1,3 +1,4 @@
+import os
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -70,6 +71,48 @@ class SaveFontPlan(TestCase):
             page.Resources = D(Font=D(F=doc.make_indirect(font)))
             page.Contents = doc.make_stream(b"BT /F 12 Tf "+text+b" ET")
             doc.save(self.path)
+
+    if os.environ.get("BLACKSMITH_TEST_GS") and os.name == "nt":
+        def test_ocr_index_ghostscript(self):
+            from PIL import Image, ImageDraw, ImageFont
+
+            models = real_ocr_models()
+            font = ImageFont.truetype("arial.ttf", 120)
+            # Each page repeats its own native word as pixels at a different
+            # position. Only the image occurrence should survive deduplication.
+            samples = [("MARKET", 360), ("GARDEN", 180)]
+            with pdf.Pdf.new() as doc:
+                for word, bottom in samples:
+                    page = doc.add_blank_page(page_size=(612, 792))
+                    bitmap = Image.new("L", (1200, 240), 255)
+                    ImageDraw.Draw(bitmap).text((600, 120), word, fill=0, font=font, anchor="mm")
+                    image = doc.make_stream(bitmap.tobytes(), Type=pdf.Name.XObject,
+                                            Subtype=pdf.Name.Image, Width=1200, Height=240,
+                                            ColorSpace=pdf.Name.DeviceGray, BitsPerComponent=8)
+                    native = pdf.Dictionary(Type=pdf.Name.Font, Subtype=pdf.Name.Type1,
+                                            BaseFont=pdf.Name.Helvetica)
+                    page.Resources = pdf.Dictionary(Font=pdf.Dictionary(F=native),
+                                                    XObject=pdf.Dictionary(Im=image))
+                    page.Contents = doc.make_stream((
+                        f"BT /F 30 Tf 240 650 Td ({word}) Tj ET\n"
+                        f"q 300 0 0 60 156 {bottom} cm /Im Do Q\n").encode("ascii"))
+                doc.save(self.path)
+            before = self.path.read_bytes()
+            for number, (word, bottom) in enumerate(samples, 1):
+                with self.subTest(page=number):
+                    result = dispatch(dict(action="ocr_index", input=str(self.path),
+                                           view=dict(page=number), ocr_language="eng",
+                                           ghostscript=os.environ["BLACKSMITH_TEST_GS"],
+                                           ocr_models=str(models)))["ocr_page"]
+                    self.assertEqual(result["number"], number)
+                    self.assertEqual(result["rotation"], 0)
+                    self.assertEqual(result["boxes"]["crop"], [0, 0, 612, 792])
+                    self.assertEqual([hit["text"].upper() for hit in result["hits"]], [word])
+                    (rect,) = result["hits"][0]["rects"]
+                    left, low, right, high = rect
+                    self.assertTrue(156 <= left < 306 < right <= 456, rect)
+                    self.assertTrue(bottom <= low < bottom+30 < high <= bottom+60, rect)
+                    self.assertEqual(self.path.read_bytes(), before)
 
     def test_ocr_index_rotated_crop_and_empty(self):
         from ocr import invisible_words, placement
@@ -1215,3 +1258,24 @@ class SaveFontPlan(TestCase):
                             ("full", dict(family_faces=["Demo"])), ("family", dict(family_faces="Demo"))]:
             with self.assertRaises(UserError):
                 self.check(scope, **args)
+
+
+def real_ocr_models():
+    """Use the English model pinned by the review build in the Windows integration run."""
+    from hashlib import sha256
+    import re
+    from urllib.request import urlopen
+
+    build = (Path(__file__).resolve().parents[1] / "build.sh").read_text(encoding="utf-8")
+    base = re.search(r"ocr_models='(https://raw\.githubusercontent\.com/tesseract-ocr/tessdata_fast/[0-9a-f]{40})'", build)[1]
+    expected = re.search(r"([0-9a-f]{64})  eng\.traineddata", build)[1]
+    folder = Path(os.environ["BLACKSMITH_TEST_GS"]).parent.parent / "test-tessdata"
+    folder.mkdir(exist_ok=True)
+    target = folder / "eng.traineddata"
+    if not target.exists() or sha256(target.read_bytes()).hexdigest() != expected:
+        with urlopen(base + "/eng.traineddata", timeout=40) as src:
+            data = src.read()
+        if sha256(data).hexdigest() != expected:
+            raise ValueError("Unexpected OCR model digest")
+        target.write_bytes(data)
+    return folder
