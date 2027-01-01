@@ -60,4 +60,4 @@ Joint Windows x64 review 297–298, source 3af372f5c163d9b81ba6e9d54eae4136e12be
 
 319 2026-12-28. Approved joint Windows x64 review build. UI 7be44ece3fce655d1ea0527f693f94ec0a6a0129 (317, 318 text), layers 7f228a0bbc5220387a92446f0f65a77e189f3ef1 (318 layers), Codex d14982a9d6f27b772bde5df316a90334acab8a72 included. Verify both regression suites, bundled PDF runtime, split and separations. No release.
 
-382 2027-01-01. Approved Windows x64 review of 374–381 from 80922ac4f5ba076c7f16ec752b658bba5de79036. OCR selection, pixel difference checks and enlarged preview. Verify embedded modules, 243 PDF tests, split and separations. No release.
+382 2027-01-01. Approved Windows x64 review of 374–381 from 80922ac4f5ba076c7f16ec752b658bba5de79036. OCR selection, pixel difference checks and enlarged preview. Verify embedded modules, 243 PDF tests, split and separations. No release. Verify the native executable on the OCR build branch.
