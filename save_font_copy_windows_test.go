@@ -1052,7 +1052,7 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 		if overwrite {
 			reopen(original)
 			v.page = 1
-			redact.Output = filepath.Join(root, "second-draft.pdf")
+			redact.Output = filepath.Join(t.TempDir(), "second-draft.pdf")
 			r := runOperation(redact)
 			if r.Status != "ok" || !a.applyDocumentDraft(redact, r) {
 				t.Fatal("second draft", r.Message)
@@ -1079,6 +1079,19 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 		case r := <-a.results:
 			if r.Status != "ok" {
 				t.Fatal("save", r.Message)
+			}
+			// Drain the paired notification before the next modal message loop.
+			var msg winMessage
+			deadline := time.Now().Add(2 * time.Second)
+			for {
+				got, _, _ := user32.NewProc("PeekMessageW").Call(uintptr(unsafe.Pointer(&msg)), a.window, wmJobFinished, wmJobFinished, 1)
+				if got != 0 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("missing save notification")
+				}
+				time.Sleep(time.Millisecond)
 			}
 			a.finish(r)
 		case <-time.After(12 * time.Second):
