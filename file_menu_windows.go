@@ -335,6 +335,10 @@ func (a *app) saveDocument(saveAs bool) {
 	a.run(req)
 }
 
+var notifyOriginalConflict = func(a *app) {
+	notice(a.window, "Původní PDF se mezitím změnilo. Změny můžete uložit do nového souboru, pokud je pracovní PDF dostupné.", 0x30)
+}
+
 func (a *app) saveOriginal() bool {
  v := a.view
  if v.redacted {
@@ -345,7 +349,7 @@ func (a *app) saveOriginal() bool {
     }
  }
 	if !unchanged(v.path, v.original) {
-		notice(a.window, "Původní PDF se mezitím změnilo. Změny můžete uložit do nového souboru, pokud je pracovní PDF dostupné.", 0x30)
+		notifyOriginalConflict(a)
 		return false
 	}
 	req := v.request("save_document")

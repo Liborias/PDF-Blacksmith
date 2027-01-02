@@ -46,6 +46,40 @@ class SaveFontPlan(TestCase):
         self.addCleanup(mock.stop)
         self.fixture()
 
+    def test_external_change_preserves_draft_and_allows_copy(self):
+        from shutil import copyfile
+        draft = self.path.with_name("draft.pdf")
+        draft.write_bytes(self.path.read_bytes())
+        expected = draft.read_bytes()
+        with pdf.Pdf.new() as other:
+            other.add_blank_page()
+            other.save(self.path)
+        external = self.path.read_bytes()
+        self.assertNotEqual(len(expected), len(external))
+        for during in (False, True):
+            with self.subTest(during=during):
+                self.path.write_bytes(expected)
+                state = self.path.stat()
+                request = dict(action="save_document", input=str(draft), output=str(self.path),
+                               replace_document=str(self.path), replace_source=True, overwrite=True,
+                               source_size=state.st_size, source_mtime_ns=state.st_mtime_ns)
+
+                def concurrent_write(src, pending):
+                    copyfile(src, pending)
+                    self.path.write_bytes(external)
+
+                if not during:
+                    self.path.write_bytes(external)
+                with patch("engine.shutil.copyfile", side_effect=concurrent_write) as writer:
+                    with self.assertRaisesRegex(UserError, "Původní PDF se mezitím změnilo"):
+                        dispatch(request)
+                    self.assertEqual(writer.call_count, int(during))
+                self.assertEqual(draft.read_bytes(), expected)
+                copy = self.path.with_name(f"recovered-{during}.pdf")
+                dispatch(dict(action="save_document", input=str(draft), output=str(copy)))
+                self.assertEqual(copy.read_bytes(), expected)
+                self.assertEqual(self.path.read_bytes(), external)
+
     def fixture(self, flags=8, width=500, cid=False, target="0041"):
         D, N = pdf.Dictionary, pdf.Name
         with pdf.Pdf.new() as doc:

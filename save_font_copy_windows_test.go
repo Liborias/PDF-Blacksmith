@@ -1047,10 +1047,48 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 	if a.busy || dialogs != 1 || !valid || picks != 0 || !v.redacted || !v.changed() {
 		t.Fatal("redaction cancel", dialogs, valid, picks)
 	}
-	for n, path := range []string{copyPath, original} {
+	// A separate writer replaces the open PDF while its redacted draft is active.
+	external, err := os.ReadFile(filepath.Join(filepath.Dir(original), "italic-copy.pdf"))
+	if err != nil || len(external) == len(before) {
+		t.Fatal("external fixture", err)
+	}
+	draft, err := os.ReadFile(redact.Output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	depth := len(v.history)
+	if err = os.WriteFile(original, external, 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldConflict := notifyOriginalConflict
+	defer func() { notifyOriginalConflict = oldConflict }()
+	warnings := 0
+	notifyOriginalConflict = func(*app) { warnings++ }
+	choice = 11
+	a.saveDocument(false)
+	active, _ := v.readSource()
+	after, err := os.ReadFile(active)
+	if err != nil || active != redact.Output || string(after) != string(draft) || depth == 0 || len(v.history) != depth || !v.changed() || !v.redacted || a.busy || dialogs != 2 || warnings != 1 || picks != 0 {
+		t.Fatal("conflict lost draft or started overwrite", err, active, depth, len(v.history), dialogs, warnings, picks)
+	}
+	checkExternal := func() {
+		t.Helper()
+		current, err := os.ReadFile(original)
+		if err != nil || string(current) != string(external) {
+			t.Fatal("external revision overwritten", err)
+		}
+	}
+	checkExternal()
+	// Exercise normal overwrite independently on a pristine second document.
+	second := filepath.Join(root, "second.pdf")
+	if err = os.WriteFile(second, before, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for n, path := range []string{copyPath, second} {
 		overwrite := n == 1
 		if overwrite {
-			reopen(original)
+			reopen(second)
+			redact.Input = second
 			v.page = 1
 			redact.Output = filepath.Join(t.TempDir(), "second-draft.pdf")
 			r := runOperation(redact)
@@ -1067,7 +1105,7 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 			t.Fatal("missing redaction state")
 		}
 		a.saveDocument(false)
-		if !valid || dialogs != 2+n || picks != 1 || !a.busy || a.pending.Output != path || a.pending.ReplaceSource != overwrite || a.pending.Input != redact.Output {
+		if !valid || warnings != 1 || dialogs != 3+n || picks != 1 || !a.busy || a.pending.Output != path || a.pending.ReplaceSource != overwrite || a.pending.Input != redact.Output {
 			t.Fatal("save routing", dialogs, valid, picks, a.pending)
 		}
 		if a.waitingOverwrite {
@@ -1104,7 +1142,8 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 		if data, err := exec.Command("python", "-c", script, backup, path).CombinedOutput(); err != nil {
 			t.Fatal(err, string(data))
 		}
-		current, err := os.ReadFile(original)
+		checkExternal()
+		current, err := os.ReadFile(second)
 		if err != nil || (string(current) == string(before)) == overwrite {
 			t.Fatal("incorrect original file", err)
 		}
