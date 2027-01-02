@@ -985,11 +985,39 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 		return cmd, nil
 	}
+	// Keep an existing destination readable but deny replacement by the writer process.
+	locked := filepath.Join(root, "locked.pdf")
+	if err = os.WriteFile(locked, before, 0600); err != nil {
+		t.Fatal(err)
+	}
+	name, err := syscall.UTF16PtrFromString(locked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := syscall.CreateFile(name, syscall.GENERIC_READ, syscall.FILE_SHARE_READ, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(handle)
+	oldError := operationErrorNotice
+	defer func() { operationErrorNotice = oldError }()
+	errorsShown := 0
+	operationErrorNotice = func(owner uintptr, message string, flags uintptr) uintptr {
+		if owner != a.window || flags != 0x10 || !strings.Contains(message, "zavřete soubor v jiné aplikaci") {
+			t.Fatal("unexpected save error", message)
+		}
+		errorsShown++
+		return 1
+	}
 	choice, dialogs, picks := uintptr(2), 0, 0
 	valid := true
 	chooseDocumentCopy = func(_ *app, req *request, _ string, _ ...string) bool {
 		picks++
-		req.Output = copyPath
+		if picks == 1 {
+			req.Output, req.Overwrite = locked, true
+		} else {
+			req.Output = copyPath
+		}
 		return true
 	}
 	saveToolsProc = syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
@@ -1084,8 +1112,9 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 	if err = os.WriteFile(second, before, 0600); err != nil {
 		t.Fatal(err)
 	}
-	for n, path := range []string{copyPath, second} {
-		overwrite := n == 1
+	for n, path := range []string{locked, copyPath, second} {
+		overwrite := path == second
+		blocked := path == locked
 		if overwrite {
 			reopen(second)
 			redact.Input = second
@@ -1105,7 +1134,7 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 			t.Fatal("missing redaction state")
 		}
 		a.saveDocument(false)
-		if !valid || warnings != 1 || dialogs != 3+n || picks != 1 || !a.busy || a.pending.Output != path || a.pending.ReplaceSource != overwrite || a.pending.Input != redact.Output {
+		if !valid || warnings != 1 || dialogs != 3+n || picks != min(n+1, 2) || a.pending.Overwrite != (blocked || overwrite) || !a.busy || a.pending.Output != path || a.pending.ReplaceSource != overwrite || a.pending.Input != redact.Output {
 			t.Fatal("save routing", dialogs, valid, picks, a.pending)
 		}
 		if a.waitingOverwrite {
@@ -1115,8 +1144,8 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 		}
 		select {
 		case r := <-a.results:
-			if r.Status != "ok" {
-				t.Fatal("save", r.Message)
+			if (blocked && r.Status != "error") || (!blocked && r.Status != "ok") {
+				t.Fatal("save", r.Status, r.Message)
 			}
 			// Drain the paired notification before the next modal message loop.
 			var msg winMessage
@@ -1134,6 +1163,20 @@ func checkRedactedSaves(t *testing.T, a *app, redact request) {
 			a.finish(r)
 		case <-time.After(12 * time.Second):
 			t.Fatal("save timeout")
+		}
+		currentLocked, err := os.ReadFile(locked)
+		if err != nil || string(currentLocked) != string(before) || errorsShown != 1 {
+			t.Fatal("locked file or error notice", err, errorsShown)
+		}
+		if blocked {
+			checkExternal()
+			source, _ := v.readSource()
+			retained, err := os.ReadFile(source)
+			if err != nil || source != redact.Output || string(retained) != string(draft) || v.path != original || !v.redacted || !v.changed() || len(v.history) != depth || a.busy || a.pending.Action != "" {
+				t.Fatal("failed save lost draft or history", err, source, len(v.history))
+			}
+			t.Log("verified locked target, error notice and retained draft before retry")
+			continue
 		}
 		describe(path)
 		clean(path)

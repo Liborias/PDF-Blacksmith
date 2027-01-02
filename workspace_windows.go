@@ -1596,6 +1596,8 @@ func (a *app) launchJob(operation func() response) {
 	}()
 }
 
+var operationErrorNotice = notice
+
 func (a *app) finish(result response) {
 	req := a.pending
 	if req.Action == "export_target_probe" && a.exportProbe != nil {
@@ -1822,7 +1824,7 @@ func (a *app) finish(result response) {
 	if result.Status == "error" && req.Action=="text_batch" && a.offerTermCollision(req, result) {
         // The panel keeps the batch editable and offers a direct jump.
     } else if result.Status == "error" && (req.Action=="text_batch" || req.Action=="font_restore" || req.Action == "save_document" || req.Action == "print_page" || req.Action == "insert_pages" || req.Action == "object_edit") {
-		notice(a.window, result.Message, 0x10)
+		operationErrorNotice(a.window, result.Message, 0x10)
 	}
 	a.updateActions()
 	if active, _, _ := user32.NewProc("GetForegroundWindow").Call(); active == a.window {
