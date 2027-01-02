@@ -960,4 +960,141 @@ func checkItalicRedaction(t *testing.T, a *app, path string, model textPage) {
 	a.redoDocument()
 	check(true, filepath.Join(t.TempDir(), "survivors.pdf"))
 	t.Log("verified selective italic redaction, undo, redo, search and survivor edit")
+	checkRedactedSaves(t, a, req)
+}
+
+// Exercise the final save dialog and the real file writer using only test PDFs.
+func checkRedactedSaves(t *testing.T, a *app, redact request) {
+	t.Helper()
+	v := a.view
+	root := t.TempDir()
+	original := redact.Input
+	backup := filepath.Join(root, "before.pdf")
+	copyPath := filepath.Join(root, "copy.pdf")
+	before, err := os.ReadFile(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(backup, before, 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldCommand, oldPicker, oldDialog := newOperationCommand, chooseDocumentCopy, saveToolsProc
+	defer func() { newOperationCommand, chooseDocumentCopy, saveToolsProc = oldCommand, oldPicker, oldDialog }()
+	newOperationCommand = func(ctx context.Context, args ...string) (*exec.Cmd, error) {
+		cmd := exec.CommandContext(ctx, "python", append([]string{os.Getenv("BLACKSMITH_TEST_C5")}, args...)...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+		return cmd, nil
+	}
+	choice, dialogs, picks := uintptr(2), 0, 0
+	valid := true
+	chooseDocumentCopy = func(_ *app, req *request, _ string, _ ...string) bool {
+		picks++
+		req.Output = copyPath
+		return true
+	}
+	saveToolsProc = syscall.NewCallback(func(h, m, w, l uintptr) uintptr {
+		if m == 0x110 {
+			dialogs++
+			valid = valid && getText(dlgControl(h, 65535)) == a.uiText("tx.warn") && getText(dlgControl(h, 11)) == a.uiText("tx.save") && getText(dlgControl(h, 12)) == a.uiText("tx.copy")
+			postMessage.Call(h, wmCommand, choice, 0)
+			return 1
+		}
+		return saveToolsMessage(h, m, w, l)
+	})
+	// The workspace fixture stalls rendering. Supply the real reader description
+	// synchronously, leaving the renderer out of the save/history test.
+	describe := func(path string) {
+		t.Helper()
+		if v.path != path {
+			t.Fatal("wrong reopened path", v.path, path)
+		}
+		r := runOperation(request{Action: "describe", Input: path})
+		if r.Status != "ok" || r.View == nil || len(r.View.Sizes) != 2 {
+			t.Fatal("describe saved file", r)
+		}
+		v.describing = false
+		v.applyDescription(r.View)
+	}
+	clean := func(path string) {
+		t.Helper()
+		if a.activeTab == nil || v.path != path || v.redacted || v.changed() || len(v.history) != 0 || len(a.activeTab.redo) != 0 {
+			t.Fatal("saved revision retained history", v.path, len(v.history))
+		}
+		v.undo()
+		a.redoDocument()
+		if active, _ := v.readSource(); active != path || v.changed() {
+			t.Fatal("recovered a retired revision", active)
+		}
+	}
+	reopen := func(path string) {
+		t.Helper()
+		if v.changed() || a.inlineDirty() {
+			t.Fatal("unexpected dirty tab")
+		}
+		tab := a.activeTab
+		a.closeDocument()
+		if a.activeTab == tab {
+			t.Fatal("tab still active")
+		}
+		a.openDocument(path, "")
+		if a.activeTab == nil || a.activeTab == tab {
+			t.Fatal("no fresh tab")
+		}
+		describe(path)
+		clean(path)
+	}
+	a.saveDocument(false)
+	if a.busy || dialogs != 1 || !valid || picks != 0 || !v.redacted || !v.changed() {
+		t.Fatal("redaction cancel", dialogs, valid, picks)
+	}
+	for n, path := range []string{copyPath, original} {
+		overwrite := n == 1
+		if overwrite {
+			reopen(original)
+			v.page = 1
+			redact.Output = filepath.Join(root, "second-draft.pdf")
+			r := runOperation(redact)
+			if r.Status != "ok" || !a.applyDocumentDraft(redact, r) {
+				t.Fatal("second draft", r.Message)
+			}
+			v.undo()
+			a.redoDocument()
+			choice = 11
+		} else {
+			choice = 12
+		}
+		if !v.redacted || !v.changed() {
+			t.Fatal("missing redaction state")
+		}
+		a.saveDocument(false)
+		if !valid || dialogs != 2+n || picks != 1 || !a.busy || a.pending.Output != path || a.pending.ReplaceSource != overwrite || a.pending.Input != redact.Output {
+			t.Fatal("save routing", dialogs, valid, picks, a.pending)
+		}
+		if a.waitingOverwrite {
+			v.running = false
+			a.startOverwrite()
+			v.running = true
+		}
+		select {
+		case r := <-a.results:
+			if r.Status != "ok" {
+				t.Fatal("save", r.Message)
+			}
+			a.finish(r)
+		case <-time.After(12 * time.Second):
+			t.Fatal("save timeout")
+		}
+		describe(path)
+		clean(path)
+		reopen(path)
+		script := "import sys; sys.path.insert(0,'tests'); from check_save_font_plan import verify_italic_history; verify_italic_history(sys.argv[1],sys.argv[2],True)"
+		if data, err := exec.Command("python", "-c", script, backup, path).CombinedOutput(); err != nil {
+			t.Fatal(err, string(data))
+		}
+		current, err := os.ReadFile(original)
+		if err != nil || (string(current) == string(before)) == overwrite {
+			t.Fatal("incorrect original file", err)
+		}
+		t.Log("verified warning, save, closed and reopened without history", filepath.Base(path))
+	}
 }
