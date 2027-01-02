@@ -925,10 +925,19 @@ func checkItalicRedaction(t *testing.T, a *app, path string, model textPage) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	// The preceding save can replace the active tab. Load the geometry of
+	// this fixture before validating the page-local revision against it.
+	engine := os.Getenv("BLACKSMITH_TEST_C5")
+	info := executeEngineOperation(ctx, exec.CommandContext(ctx, "python", engine), request{Action: "describe", Input: path}, nil)
+	if info.Status != "ok" || info.View == nil || len(info.View.Sizes) != 2 {
+		t.Fatal("italic document geometry", info)
+	}
+	v.sizes = info.View.Sizes
+	v.geometry = decodeReaderGeometry(info.View.PageGeometry, v.sizes)
 	req := request{Action: "text_batch", Input: path, Output: filepath.Join(t.TempDir(), "redacted.pdf"), PageLocal: true, View: &viewRequest{Page: 2}, TextSelection: selected}
 	res := executeEngineOperation(ctx, exec.CommandContext(ctx, "python", os.Getenv("BLACKSMITH_TEST_C5")), req, nil)
 	if res.Status != "ok" || !a.applyDocumentDraft(req, res) {
-		t.Fatal("italic redaction", res.Message)
+		t.Fatal("italic redaction", res.Status, res.Message, res.View, len(v.sizes))
 	}
 	check := func(want bool, again string) {
 		t.Helper()
